@@ -170,12 +170,13 @@ limit.
 PRD section 7.3 estimates about 150 orders per month. At the measured mean cost
 per order, paid tier, effort `medium`:
 
-| Model and approach                  | Through 2026-12-31                   | From 2027-01-01                      |
-| ----------------------------------- | ------------------------------------ | ------------------------------------ |
-| Gemini 3.5 Flash-Lite, B (PDF)      | 150 × 7,059 µ$ ≈ US$ 1.06 per month  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  |
-| Gemini 3.5 Flash-Lite, A (text)     | 150 × 7,115 µ$ ≈ US$ 1.07 per month  | 150 × 7,115 µ$ ≈ US$ 1.07 per month  |
-| Gemini 3.8 Flash, B (PDF), 4 orders | 150 × 12,112 µ$ ≈ US$ 1.82 per month | 150 × 24,223 µ$ ≈ US$ 3.63 per month |
-| Gemini 3.8 Flash, A (text)          | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
+| Model and approach                              | Through 2026-12-31                   | From 2027-01-01                      |
+| ----------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Gemini 3.5 Flash-Lite, B (PDF)                  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  |
+| Gemini 3.5 Flash-Lite, B (PDF) + classification | 150 × 7,659 µ$ ≈ US$ 1.15 per month  | 150 × 7,659 µ$ ≈ US$ 1.15 per month  |
+| Gemini 3.5 Flash-Lite, A (text)                 | 150 × 7,115 µ$ ≈ US$ 1.07 per month  | 150 × 7,115 µ$ ≈ US$ 1.07 per month  |
+| Gemini 3.8 Flash, B (PDF), 4 orders             | 150 × 12,112 µ$ ≈ US$ 1.82 per month | 150 × 24,223 µ$ ≈ US$ 3.63 per month |
+| Gemini 3.8 Flash, A (text)                      | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
 
 These are Gemini prices and provisional:
 
@@ -190,6 +191,24 @@ These are Gemini prices and provisional:
   2027-01-01.
 - Contracts are left out, because 7.3 gives no monthly contract volume.
 - Retries and re-reads are left out as well.
+
+### Limits (provisional)
+
+Set from the sample and the PRD, as the task's support material asks
+("Defina limites (tamanho, páginas, tempo)"):
+
+| Limit                  | Provisional value | Basis                                                                                                |
+| ---------------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Pages per document     | 3                 | PRD 8 sets the time target for documents of up to 3 pages; the sample has at most 3 pages            |
+| File size              | 5 MB              | The largest sample file is 0.35 MB (the scanned contract); scans and phone photos can be much larger |
+| Time per model call    | 20 s              | The longest call measured was 7.6 s; 20 s leaves room for a retry within the PRD 8 limit of 60 s     |
+| Output tokens per call | 16,000            | `MAX_TOKENS` today; the largest output measured, thinking included, was 3,207 tokens                 |
+
+These values are provisional. IA-02 applies them in code, before and during
+the call. A document over the page or size limit, or a call over the time
+limit, ends with "Não foi possível ler este arquivo" (US-018), and the person
+types the data, as with any unreadable document. A 4-page or larger contract
+would hit the page limit, so IA-02 should confirm the limit with the client.
 
 ### Rules that hold for any approach
 
@@ -310,6 +329,13 @@ registry.
     `dependencies` when triage is wired to a route.
   - Rule 1 of the instructions says "you have no tools". It changes when the
     agent gets the tools above.
+  - The classification must show its reason to the person (US-018). The
+    spike asks only for the type.
+  - The sample has no document of another kind, so recognizing `outro`
+    (US-024) was not measured.
+  - The prompt has no examples yet (few-shot). Examples may improve the
+    alerts, the weakest field.
+  - The limits above must be applied in code.
 
 ## Alternatives considered
 

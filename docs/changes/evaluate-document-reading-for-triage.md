@@ -2,7 +2,7 @@
 change_id: evaluate-document-reading-for-triage
 date: 2026-11-28
 status: in-progress
-owners: []
+owners: [Gabriel Freitas de Albuquerque]
 tags: [triage, ai-agent, documents, spike]
 related_adrs: [ADR-0004]
 openspec_change: openspec/changes/evaluate-document-reading-for-triage/
@@ -196,4 +196,11 @@ progress file.
     triage is wired to a route;
   - change rule 1 of the instructions ("you have no tools") when the agent
     gets tools;
+  - show the reason for the classification (US-018);
+  - measure recognizing `outro` (US-024), which the sample cannot test
+    because it has no document of another kind;
+  - add examples to the prompt (few-shot), which may improve the alerts;
+  - apply the provisional limits in ADR 0004 (3 pages, 5 MB, 20 s per call,
+    16,000 output tokens), with "Não foi possível ler este arquivo" (US-018)
+    over them;
   - measure latency and cost on the full flow.
