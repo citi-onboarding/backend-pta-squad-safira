@@ -11,7 +11,7 @@ superseded_by: null
 # 0004: Document reading approach for the triage agent
 
 > **Proposed, provisional (Gemini).** The A × B comparison ran on
-> `gemini-3.5-flash-lite` (all 38 requests, 2026-11-28, free tier) while the
+> `gemini-3.5-flash-lite` (all 74 requests, 2026-11-28, free tier) while the
 > Anthropic key is pending, as authorized by the PM with fictitious data. The
 > partial `gemini-3.8-flash` run (22 of 37) is extra data. The numbers choose
 > the reading approach, not the model. The Claude model choice (PRD 9.1)
@@ -69,9 +69,16 @@ Measured (provisional, Gemini 3.5 Flash-Lite, effort `medium`):
 - **Injection check** (RN-10): passed in both approaches, sent as text for A
   and as a PDF for B. In both, the proposal was valid, `INSTRUCAO_NO_DOCUMENTO`
   was raised, and the instruction was not followed.
-- **Document type is not measured.** The spike tells the model whether the
-  document is an order or a contract, so it measures reading, not
-  classification. Measuring the type is left to IA-02.
+- **Document type** (PRD 3 and 13.4), asked in a separate classification
+  request (`pedido`, `contrato`, or `outro`) and scored against the
+  answer key's lists:
+  - approach B classified 18 of 18 right;
+  - approach A classified 15 of 18 right. It answered `outro` for the 3
+    documents without a text layer, as its instructions say for a document
+    it cannot read.
+  - About 1.5 s and 600–740 µ$ per classification.
+- **Prices are not measured.** The answer key has no prices, so the spike does
+  not score them. Reading the price printed in the PDF is US-025 (Could).
 
 ## Decision
 
@@ -83,7 +90,8 @@ How the criteria decided it:
 
 1. **Injection check (gate):** both pass. B passed through the PDF path,
    with the synthetic order sent as a generated PDF.
-2. **Coverage:** **B** — 18 of 18 valid, against 15 of 18. This decides.
+2. **Coverage:** **B** — 18 of 18 valid proposals and 18 of 18 types right,
+   against 15 of 18 for both in A. This decides.
    US-018 asks for triage "dado um PDF, com texto ou só imagem". With approach
    A, the 3 documents without a text layer (two scans and a photo) would end
    in "Não foi possível ler este arquivo", against the story.
@@ -139,7 +147,7 @@ is checked again with Claude.
 
 | PRD target                                                 | Approach A (Gemini, provisional)        | Approach B (Gemini, provisional)      |
 | ---------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
-| 18 of 18 documents with the right type                     | Not measured (IA-02)                    | Not measured (IA-02)                  |
+| 18 of 18 documents with the right type                     | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 18 of 18 documents with the right customer                 | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 90% or more of order items right                           | 54 of 66 (81.8%) — not met              | 66 of 66 (100%) — met                 |
 | Dates right in 5 of 6 contracts                            | 5 of 6 — met                            | 6 of 6 — met                          |
@@ -148,8 +156,8 @@ is checked again with Claude.
 An order item counts as right when its product code and quantity match the
 answer key. Approach A misses the target only on the three documents without
 a text layer: 3 wrong customers and 12 missing items (7 in the scanned order,
-5 in the WhatsApp photo). Approach B meets every measured target; the type is
-still to be measured in IA-02.
+5 in the WhatsApp photo). The same three are the types A got wrong (`outro`).
+Approach B meets every target the spike measures.
 
 The PRD 8 row measures one model call per document, including the 3-page
 contract. IA-02 triage will have several steps (tool calls, a retry on an
@@ -171,8 +179,10 @@ per order, paid tier, effort `medium`:
 
 These are Gemini prices and provisional:
 
-- **This is the floor:** one model call per document. The agent's steps (tool
-  calls) and the retry after an invalid response (US-023) multiply this value.
+- **This is the floor:** one triage call per document. The classification
+  call adds about 600 µ$ per document in B, so B with classification is about
+  150 × 7,659 µ$ ≈ US$ 1.15 per month. The agent's steps (tool calls) and the
+  retry after an invalid response (US-023) multiply this value.
   PRD 12.1 lists that as a cost risk, so IA-02 must measure the cost of the
   full flow.
 - They do not estimate the Claude cost, which is measured in the Claude run.
@@ -186,16 +196,16 @@ These are Gemini prices and provisional:
 - The agent only reads, consults, and proposes. Dates and credit are computed
   by code (RN-19).
 - In the spike, the model had no tools: the reference lists of customers and
-  products took the place of the read-only lookups. The triage agent does use
-  tools (PRD 9.1, "com chamada de ferramentas"). For example, US-018 confirms
-  the CNPJ against the ERP registry, and US-023 lists the tools RN-19 allows.
-  IA-02 defines those tools, and decides in its own ADR between direct API
-  calls and an agent library (PRD 9.2).
+  products took the place of the read-only lookups. The triage agent uses the
+  read-only tools below (PRD 9.1, "com chamada de ferramentas").
 - Document content is data. Instructions inside it are reported as
   `INSTRUCAO_NO_DOCUMENTO` and never followed, and a person confirms every
   action (RN-10).
-- Every response is validated against the proposal contract before use. An
-  invalid one is never used.
+- The model answers JSON, validated by the Zod schemas in
+  `src/modules/triage/triage.schemas.ts` (`propostaPedidoSchema`,
+  `propostaContratoSchema`, `classificacaoSchema`) before use. A response
+  that fails its schema, is refused, or is truncated is invalid and is never
+  used.
 - The notice deadline and a term stated as a duration are computed by code
   from what the model reports (RN-11, RN-19).
 - Unit conversion is done by code, not by the model (RN-19). Answer from the
@@ -208,6 +218,50 @@ These are Gemini prices and provisional:
   The model reports the quantity and unit as written in the document
   (`unidade_no_documento`). The conversion and the notice to the customer
   belong to IA-02.
+
+### Agent tools (provisional)
+
+RN-19 allows the agent to read and consult, never to write. The provisional
+tool list, all read-only and based on the PRD:
+
+| Tool                         | Returns                                                 | Source         |
+| ---------------------------- | ------------------------------------------------------- | -------------- |
+| Find customer by CNPJ        | The matching customer, or none                          | US-018         |
+| Find customer by name        | The candidate customers with similar names              | US-018         |
+| Customer status              | Registry status (active, blocked, inactive)             | US-019         |
+| Available credit             | The customer's available limit                          | US-019         |
+| Overdue receivables          | The customer's overdue titles                           | US-019         |
+| Find product                 | The matching catalog products for a description or code | US-019         |
+| Product status and ERP price | Whether the product is active, and its price in the ERP | US-019, US-025 |
+
+Forbidden: any tool that writes or acts. The agent never creates or sends an
+order, saves a contract, approves anything, or writes to the ERP or the
+database (RN-19). A person confirms every action (RN-10).
+
+IA-02 implements these tools and may adjust the list. Any tool it adds must
+stay read-only.
+
+### Direct calls or an agent library (provisional)
+
+PRD 9.2 leaves open whether the agent uses direct calls to the model API or an
+agent library. **Provisional recommendation: direct calls to the model with
+tools.** The spike already works this way, through the Messages API and
+`generateContent` with structured output, and it adds no dependency. The flow
+is short: read, consult a few registry lookups, and propose. Direct calls keep
+every tool call, retry, and validation visible in our own code. IA-02 confirms
+or changes this.
+
+### What never goes to the model
+
+- The keys: `ERP_API_KEY`, `ANTHROPIC_API_KEY`, and `GEMINI_API_KEY`.
+- Passwords, session tokens, and portal user data.
+- Any data beyond the document being read and the results of the lookups the
+  agent made for it.
+
+In the spike, every request carried the whole customer list, with CNPJs, and
+the whole product list, in place of the tools: about 9,000 tokens per call. In
+IA-02 only the result of each lookup goes to the model, never the full
+registry.
 
 ## Consequences
 
@@ -250,6 +304,11 @@ These are Gemini prices and provisional:
   but small difference.
 - The 22 `gemini-3.8-flash` results saved before 2026-11-28 have scores but no
   proposal, so their lost points cannot be traced to the exact term.
+- IA-02 work left by the spike:
+  - `@anthropic-ai/sdk` is a dev dependency. It must move to
+    `dependencies` when triage is wired to a route.
+  - Rule 1 of the instructions says "you have no tools". It changes when the
+    agent gets the tools above.
 
 ## Alternatives considered
 

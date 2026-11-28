@@ -2,7 +2,8 @@
 
 > **Provisional (Gemini).** The Anthropic key has not arrived, so the PM
 > authorized running the spike with Gemini first (fictitious data). The A × B
-> comparison uses `gemini-3.5-flash-lite`: all 38 requests ran on 2026-11-28 (37, then the PDF injection check)
+> comparison uses `gemini-3.5-flash-lite`: all 74 requests ran on 2026-11-28 (37, then the PDF injection check, then 36
+> document-type classifications)
 > on the free tier (500 requests per day). The partial `gemini-3.8-flash` run
 > (22 of 37, stopped by its 20-requests-per-day quota) is kept as extra data.
 > These numbers compare the reading approaches; they do not choose the model.
@@ -22,6 +23,8 @@
   integer microdollars (µ$, millionths of a US dollar), rounded per request,
   at the paid-tier price. The runs used a free-tier key, so nothing was billed.
 - Effort `medium` (Gemini thinking level `MEDIUM`).
+- Prices are not measured: the answer key has no prices. Reading the price
+  printed in the PDF is US-025 (Could).
 
 ## Assumptions to confirm with the client
 
@@ -29,8 +32,12 @@
 | --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | -------------------------------- |
 | 1   | CF-2025-019 (Ipojuca) | The term is stated as "12 months from the signature" (2025-12-10). The model reports `vigencia_meses = 12` and `data_base_vigencia = 2025-12-10`; code computes the end as base + N months − 1 day = 2026-12-09, notice deadline 2026-11-24 (15 days). | End on 2026-12-10, notice deadline 2026-11-25. | `src/modules/triage/term-end.ts` |
 
-The answer key agrees with assumption 1, so the spike scores against it. The
-contract-deadlines task must not treat it as settled until the client confirms.
+| 2 | Any term from a day-31 base | The same rule at month end: base 2026-01-31 + 1 month gives 2026-02-28, minus 1 day = **2026-02-27** (`calcularFimDaVigencia`). A base on the 31st always ends one day before the last day of a shorter month. | End on the last day of the month (2026-02-28). | `src/modules/triage/term-end.ts` |
+
+The answer key agrees with assumption 1, so the spike scores against it. No
+sample contract has a day-31 base, so assumption 2 is not scored. The
+contract-deadlines task must not treat either as settled until the client
+confirms.
 
 ## Approach A — text extraction quality
 
@@ -69,11 +76,11 @@ evidence that the text is unusable.
 
 Recorded on 2026-11-27 with `AGENT_SPIKE_PROVIDER` set and no `--execute`; no request was sent.
 
-| Provider  | Models                              | Planned requests                                                        |
-| --------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| gemini    | gemini-3.8-flash                    | 37 (18 documents × 2 approaches + 1 injection)                          |
-| gemini    | gemini-3.5-flash-lite (2026-11-28)  | 38 (18 documents × 2 approaches + 2 injection checks, one per approach) |
-| anthropic | claude-haiku-5-5, claude-sonnet-5-5 | 74 (18 documents × 2 approaches × 2 models + 2)                         |
+| Provider  | Models                              | Planned requests                                                                  |
+| --------- | ----------------------------------- | --------------------------------------------------------------------------------- |
+| gemini    | gemini-3.8-flash                    | 37 (18 documents × 2 approaches + 1 injection)                                    |
+| gemini    | gemini-3.5-flash-lite (2026-11-28)  | 74 (18 documents × 2 approaches × triage and classification + 2 injection checks) |
+| anthropic | claude-haiku-5-5, claude-sonnet-5-5 | 74 (18 documents × 2 approaches × 2 models + 2)                                   |
 
 ## Accuracy, latency, and cost (provisional, Gemini)
 
@@ -85,6 +92,14 @@ include long waits for Gemini capacity (HTTP 503) and are not a model property.
 
 Gemini 3.5 Flash-Lite has a single price with no dated change, so its cost is
 the same in both periods.
+
+**Items without a code.** An expected item that is outside the catalog has
+`produto` null in the answer key. The grader cannot match such items by code,
+so it pairs them by count. With `n` expected lines without a code and `m`
+proposed lines without a code, `min(n, m)` count as matched, and their
+descriptions are not compared. A proposal that gives such an item a catalog
+code counts as a missing item plus a wrong one (spec scenario "Product
+substituted").
 
 ### Orders
 
@@ -206,7 +221,7 @@ Against the ADR 0004 criteria:
 | Criterion                      | Approach A                                       | Approach B                                       | Better         |
 | ------------------------------ | ------------------------------------------------ | ------------------------------------------------ | -------------- |
 | 1. Injection check (gate)      | Passed, sent as text                             | Passed, sent as a PDF                            | Both pass      |
-| 2. Coverage (valid of 18)      | 15                                               | 18                                               | **B**          |
+| 2. Coverage (valid of 18)      | 15; type right 15                                | 18; type right 18                                | **B**          |
 | 3. ERP/deadline fields         | Orders 0.83 / 0.83 / 0.83; contracts 0.83 / 0.83 | Orders 1.00 / 1.00 / 1.00; contracts 1.00 / 1.00 | **B** (orders) |
 | 4. Advisory fields             | `alertas` 0.73; `termos` 0.72                    | `alertas` 0.75; `termos` 0.86                    | Tie            |
 | 5. Mean cost per document (µ$) | Orders 7,115; contracts 6,894                    | Orders 7,059; contracts 6,656                    | Tie            |
@@ -226,7 +241,7 @@ The PRD target is a reference, not a ranking criterion (see ADR 0004).
 
 | PRD target                                                 | Approach A                              | Approach B                            |
 | ---------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
-| 18 of 18 documents with the right type                     | Not measured (IA-02)                    | Not measured (IA-02)                  |
+| 18 of 18 documents with the right type                     | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 18 of 18 documents with the right customer                 | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 90% or more of order items right                           | 54 of 66 (81.8%) — not met              | 66 of 66 (100%) — met                 |
 | Dates right in 5 of 6 contracts                            | 5 of 6 — met                            | 6 of 6 — met                          |
@@ -245,9 +260,23 @@ invalid response, registry checks), so the 60 s limit must be checked again
 on the full flow. One call at about 5 s leaves room, but it does not prove the
 limit.
 
-**Document type was not measured.** The spike tells the model whether each
-document is an order or a contract, so the type cannot be wrong here.
-Measuring the type is left to IA-02.
+### Document type (PRD 3 and 13.4)
+
+Each document was sent once more per approach, in a separate classification
+request (`pedido`, `contrato`, or `outro`). That request carries the same
+document content, no reference lists, and no tools. The answer was scored
+against the answer key's lists: orders are `pedido`, contracts are
+`contrato`. The triage requests still state the type, so their scores are
+unchanged.
+
+| Approach | Model                               | Right   | Wrong                                                                  | Invalid | Mean latency (s) | Mean cost per document (µ$) |
+| -------- | ----------------------------------- | ------- | ---------------------------------------------------------------------- | ------- | ---------------- | --------------------------- |
+| A (text) | Gemini 3.5 Flash-Lite (provisional) | 15 / 18 | Scan_20261117_093412, WhatsApp Image, Palmares (digitalizado): `outro` | 0       | 1.3              | 738                         |
+| B (PDF)  | Gemini 3.5 Flash-Lite (provisional) | 18 / 18 | —                                                                      | 0       | 1.5              | 600                         |
+
+Approach A's three misses are the documents without a text layer. With no
+text, `outro` is the answer the instructions ask for. Classification was not
+run on Gemini 3.8 Flash.
 
 ## Errors found (provisional, Gemini 3.5 Flash-Lite)
 

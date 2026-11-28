@@ -32,7 +32,11 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     allows), the reference lists, and the document as a
     delimited data block whose closing delimiter is neutralized, or as a PDF.
     Document instructions are reported as `INSTRUCAO_NO_DOCUMENTO`, never
-    followed (RN-10).
+    followed (RN-10). `classificationInstructions`, `classificationPrompt`,
+    and `buildClassificationRequest` ask only for the document type, with
+    the same document content and no reference lists.
+  - `triage.schemas.ts` also has `classificacaoSchema`
+    (`pedido` | `contrato` | `outro`).
 - **Configuration:** optional server-only `ANTHROPIC_API_KEY` and
   `GEMINI_API_KEY` in `src/shared/config/env.ts`, both redacted by the logger,
   and commented in `.env.example` with `AGENT_SPIKE_PROVIDER`.
@@ -42,8 +46,11 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - `answer-key.ts`, `grader.ts`: answer-key loading and per-field scoring.
   - `pricing.ts`: checked prices with validity periods; cost in integer
     microdollars, rounded per request.
-  - `providers/`: one `TriageProvider` interface with Anthropic and Gemini
-    adapters, selected by `AGENT_SPIKE_PROVIDER`.
+  - `providers/`: one `TriageProvider` interface (`triage` and
+    `classify`) with Anthropic and Gemini adapters, selected by
+    `AGENT_SPIKE_PROVIDER`.
+  - `synthetic-pdf.ts`: a minimal one-page PDF for the injection check on
+    the PDF path.
   - `spike-runner.ts`, `run.ts`: dry run by default.
     - On 429 and 503 it waits and resends the same request, with longer waits
       on 503.
@@ -54,6 +61,8 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     - `--models` replaces the provider's default models, and an unpriced
       model stops the run before sending.
     - `--rpm` spaces attempts to stay within a per-minute limit.
+    - One injection check per approach, and one classification per document
+      and approach, scored against the answer key's lists.
 - **Dev dependencies:** `@anthropic-ai/sdk@1.12.0`, `@google/genai@3.6.1`,
   `unpdf@1.9.1` (exact versions).
 - **Documentation:** `docs/agent/spike-resultados.md` (results, provisional)
@@ -64,8 +73,9 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - The server behaves as before. The model keys are optional, never logged,
   and an empty value fails startup.
 - `run.ts` without `--execute` builds every request and reports the planned
-  count per provider, approach, and model. It sends nothing: 38 for Gemini, 76
-  for Anthropic (one injection check per approach and model).
+  count per provider, approach, and model. It sends nothing: 74 for Gemini, 148
+  for Anthropic (triage and classification per document and approach, plus
+  one injection check per approach and model).
 - `run.ts --execute` stops before sending if `AGENT_SPIKE_PROVIDER` or that
   provider's key is missing, and names the missing variable.
 - During execution:
@@ -79,11 +89,12 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - any other error stops the run at once.
 - A resumed run sends only the documents without a saved result for the same
   provider, model, approach, and effort.
-- Spike results on 2026-11-28 (provisional, Gemini 3.5 Flash-Lite, all 38
+- Spike results on 2026-11-28 (provisional, Gemini 3.5 Flash-Lite, all 74
   requests):
-  - approach A: 15 of 18 valid; the 3 documents without a text layer failed;
-  - approach B: 18 of 18 valid, with every customer, item, quantity, and date
-    right;
+  - approach A: 15 of 18 valid and 15 of 18 types right; the 3 documents
+    without a text layer failed;
+  - approach B: 18 of 18 valid and 18 of 18 types right, with every customer,
+    item, quantity, and date right;
   - injection check passed in both approaches (text and PDF);
   - ADR 0004 recommends approach B, provisionally;
   - the partial Gemini 3.8 Flash run (22 of 37) is kept as extra data;
@@ -103,10 +114,10 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 
 ## Validations executed
 
-- `pnpm verify` (2026-11-28): 30 test files and 338 tests passed, typecheck
+- `pnpm verify` (2026-11-28): 30 test files and 350 tests passed, typecheck
   and lint clean, `openspec validate --all --strict` 5/5 passed, OpenAPI and
   skills checks passed.
-- `pnpm test:coverage` (2026-11-28): 338 tests passed. `vitest.config.ts`
+- `pnpm test:coverage` (2026-11-28): 350 tests passed. `vitest.config.ts`
   measures coverage for `src/shared` only, which is at 99.45% statements,
   93.81% branches, 100% functions, and 100% lines. The code in
   `src/modules/triage` and `scripts/agent-spike` has tests, but it is outside
@@ -115,8 +126,11 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - `pnpm format:check` (2026-11-28): passed.
 - Red, Green, and Refactor evidence per cycle is recorded in
   `openspec/changes/evaluate-document-reading-for-triage/tasks.md`.
-- `pnpm test:integration` and `pnpm test:container`: not applicable. No
-  database, migration, or runtime delivery change.
+- `pnpm test:container` (2026-11-28): passed. The production image and the
+  migration image built, the 1 migration was applied, and the output was
+  "Production container smoke test passed." The image includes
+  `src/modules/triage`, which is not wired to any route.
+- `pnpm test:integration`: not applicable. No database or migration change.
 
 ## Related artifacts
 
@@ -152,7 +166,8 @@ progress file.
 - Gemini free tier: 20 requests per day for `gemini-3.8-flash`, with frequent
   503 bursts, so its run stopped at 22 of 37. The requester moved the full run
   to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute), which ran
-  all 38 (the 37 planned, then the PDF injection check) in about 3 minutes.
+  all 74 (the 37 planned, then the PDF injection check, then 36
+  classifications) in a few minutes.
   Costs are computed at the paid-tier price, so
   nothing was billed.
 - Gemini 3.8 Flash prices double on 2027-01-01; Gemini 3.5 Flash-Lite has a
@@ -165,9 +180,20 @@ progress file.
   earlier have none and were not re-sent, so their lost points can be traced
   to a field group but not to the exact term.
 - The term-end rule (− 1 day, CF-2025-019) is an assumption to confirm with the
-  client.
+  client. At month end it gives 2026-01-31 + 1 month = 2026-02-27.
+- Prices are not measured, because the answer key has none. Reading the price
+  printed in the PDF is US-025 (Could).
+- Items outside the catalog (`produto` null) are paired by line count, not by
+  description (see `spike-resultados.md`).
 - Keep this change active until the Claude run confirms ADR 0004 and the
   Claude model is chosen (PRD 9.1).
-- Findings for IA-02: normalize the payment term in code, tune the alerts,
-  extend the injection check to scans and images, and measure the document
-  type.
+- Findings for IA-02:
+  - normalize the payment term in code;
+  - tune the alerts;
+  - extend the injection check to scans and images;
+  - implement the read-only tools listed in ADR 0004;
+  - move `@anthropic-ai/sdk` from `devDependencies` to `dependencies` when
+    triage is wired to a route;
+  - change rule 1 of the instructions ("you have no tools") when the agent
+    gets tools;
+  - measure latency and cost on the full flow.
