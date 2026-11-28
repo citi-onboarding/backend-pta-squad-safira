@@ -105,8 +105,11 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - `pnpm verify` (2026-11-28): 30 test files and 338 tests passed, typecheck
   and lint clean, `openspec validate --all --strict` 5/5 passed, OpenAPI and
   skills checks passed.
-- `pnpm test:coverage` (2026-11-28): 338 tests passed; all files 99.45%
-  statements, 93.81% branches, 100% functions, 100% lines.
+- `pnpm test:coverage` (2026-11-28): 338 tests passed. `vitest.config.ts`
+  measures coverage for `src/shared` only, which is at 99.45% statements,
+  93.81% branches, 100% functions, and 100% lines. The code in
+  `src/modules/triage` and `scripts/agent-spike` has tests, but it is outside
+  the project's coverage scope.
 - `pnpm build` (2026-11-28): passed.
 - `pnpm format:check` (2026-11-28): passed.
 - Red, Green, and Refactor evidence per cycle is recorded in
@@ -148,7 +151,8 @@ progress file.
 - Gemini free tier: 20 requests per day for `gemini-3.8-flash`, with frequent
   503 bursts, so its run stopped at 22 of 37. The requester moved the full run
   to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute), which ran
-  all 37 in about 3 minutes. Costs are computed at the paid-tier price, so
+  all 38 (the 37 planned, then the PDF injection check) in about 3 minutes.
+  Costs are computed at the paid-tier price, so
   nothing was billed.
 - Gemini 3.8 Flash prices double on 2027-01-01; Gemini 3.5 Flash-Lite has a
   single price. The cost depends on the run date, and

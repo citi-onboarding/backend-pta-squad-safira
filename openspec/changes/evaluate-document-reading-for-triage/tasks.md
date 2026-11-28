@@ -38,7 +38,7 @@
 
 ## 6. Consolidation
 
-- [x] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`. 2026-11-28: all passed; coverage 99.45% statements, 93.81% branches, 100% functions and lines.
+- [x] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`. 2026-11-28: all passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.45% statements, 93.81% branches, 100% functions and lines. `src/modules/triage` and `scripts/agent-spike` have tests but are outside the project's coverage scope.
 - [x] 6.2 Run `pnpm spec:validate` (strict) and typecheck.
 - [x] 6.3 Write `docs/changes/evaluate-document-reading-for-triage.md` from the template; keep the change active until the API run completes the ADR.
 
