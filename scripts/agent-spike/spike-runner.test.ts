@@ -95,6 +95,8 @@ function deps(
 }
 
 const rateLimit = () => Object.assign(new Error("quota"), { status: 429 });
+const unavailable = () =>
+  Object.assign(new Error("high demand"), { status: 503 });
 
 function savedEntries(dependencies: ReturnType<typeof deps>): ProgressEntry[] {
   return dependencies.saveProgress.mock.calls.map(
@@ -391,6 +393,40 @@ describe("rate limits and resumption", () => {
       dependencies.sleep.mock.calls.map((call) => call[0] as number),
     ).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
     expect(savedEntries(dependencies)).toHaveLength(1);
+  });
+
+  it("waits longer after an unavailable answer and resends the same request", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementationOnce(() => Promise.reject(unavailable()));
+    const dependencies = deps(provider);
+
+    const report = await runSpike(gemini(), {
+      ...dependencies,
+      loadDocuments: oneDocument,
+    });
+
+    expect(provider.triage).toHaveBeenCalledTimes(2);
+    expect(provider.triage.mock.calls[1]).toEqual(
+      provider.triage.mock.calls[0],
+    );
+    expect(dependencies.sleep).toHaveBeenCalledWith(60_000);
+    expect(report.results).toHaveLength(1);
+    expect(report.sent).toBe(1);
+  });
+
+  it("stops naming the unavailability after the last attempt", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementation(() => Promise.reject(unavailable()));
+    const dependencies = deps(provider);
+
+    await expect(
+      runSpike(gemini(), { ...dependencies, loadDocuments: oneDocument }),
+    ).rejects.toThrow(/unavailable/i);
+    expect(provider.triage).toHaveBeenCalledTimes(8);
+    expect(
+      dependencies.sleep.mock.calls.map((call) => call[0] as number),
+    ).toEqual([60_000, 120_000, 240_000, 300_000, 300_000, 300_000, 300_000]);
+    expect(savedEntries(dependencies)).toHaveLength(0);
   });
 
   it("stops at once on a failure that is not a rate limit", async () => {

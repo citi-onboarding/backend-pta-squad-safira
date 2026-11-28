@@ -298,11 +298,16 @@ The Gemini SDK does not retry unless `retryOptions` is set, and a free-tier key
 can hit per-minute or daily limits. The runner, not the SDK, owns this so the
 behavior is the same for both providers and testable:
 
-- `isRateLimited(error)` in `triage-provider.ts` recognizes HTTP 429 from either
-  SDK (both errors carry a numeric `status`).
-- On a rate limit the runner waits `min(60 s, 5 s × 2^attempt)` through an
-  injected `sleep` and resends the same request, up to 8 attempts; then it
-  stops with an error naming the rate limit. Any other error stops at once.
+- `isRateLimited(error)` and `isUnavailable(error)` in `triage-provider.ts`
+  recognize HTTP 429 and HTTP 503 from either SDK (both errors carry a numeric
+  `status`).
+- On a rate limit the runner waits `min(60 s, 5 s × 2^attempt)`; on an
+  unavailable answer it waits `min(300 s, 60 s × 2^attempt)`, because during
+  the first Gemini run 503s ("high demand") came in bursts and each resend may
+  count against the daily request quota. Waits go through an injected `sleep`
+  and the same request is resent, up to 8 attempts in total per request; then
+  the run stops with an error naming the last cause. Any other error stops at
+  once.
 - Latency is measured on the attempt that succeeded, so waiting for a quota
   does not count as model latency.
 - Each processed job (document result or injection check) is appended as one

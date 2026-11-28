@@ -23,6 +23,7 @@ import type { ContractScore, OrderScore } from "./grader.js";
 import { costOf } from "./pricing.js";
 import {
   isRateLimited,
+  isUnavailable,
   PROVIDER_NAMES,
   PROVIDERS,
 } from "./providers/triage-provider.js";
@@ -77,8 +78,31 @@ export type ProgressEntry =
   | { key: string; injectionCheck: InjectionCheck };
 
 const MAX_ATTEMPTS = 8;
-const FIRST_WAIT_MS = 5_000;
-const MAX_WAIT_MS = 60_000;
+
+interface RetryCause {
+  name: string;
+  firstWaitMs: number;
+  maxWaitMs: number;
+}
+
+// Unavailable answers wait longer: they came in bursts during the first run,
+// and each resend may count against the daily request quota.
+const RATE_LIMIT: RetryCause = {
+  name: "Rate limit",
+  firstWaitMs: 5_000,
+  maxWaitMs: 60_000,
+};
+const UNAVAILABLE: RetryCause = {
+  name: "Service unavailable",
+  firstWaitMs: 60_000,
+  maxWaitMs: 300_000,
+};
+
+function retryCause(error: unknown): RetryCause | null {
+  if (isRateLimited(error)) return RATE_LIMIT;
+  if (isUnavailable(error)) return UNAVAILABLE;
+  return null;
+}
 
 export interface DocumentResult {
   arquivo: string;
@@ -266,8 +290,9 @@ function jobKey(job: Job, effort: Effort): string {
 }
 
 /**
- * Sends one request, waiting and resending on a rate limit. Latency is that
- * of the attempt that succeeded, so waiting for quota is not model latency.
+ * Sends one request, waiting and resending on a rate limit or an unavailable
+ * answer. Latency is that of the attempt that succeeded, so waiting for quota
+ * or capacity is not model latency.
  */
 async function sendWithRetry(
   deps: SpikeDeps,
@@ -279,15 +304,19 @@ async function sendWithRetry(
       const response = await send();
       return { response, latencyMs: deps.now() - started };
     } catch (error) {
-      if (!isRateLimited(error)) throw error;
+      const cause = retryCause(error);
+      if (!cause) throw error;
       if (attempt + 1 >= MAX_ATTEMPTS) {
         throw new Error(
-          `Rate limit persisted after ${String(MAX_ATTEMPTS)} attempts; processed results are saved.`,
+          `${cause.name} persisted after ${String(MAX_ATTEMPTS)} attempts; processed results are saved.`,
           { cause: error },
         );
       }
-      const waitMs = Math.min(MAX_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
-      deps.log(`Rate limited; waiting ${String(waitMs / 1000)} s.`);
+      const waitMs = Math.min(
+        cause.maxWaitMs,
+        cause.firstWaitMs * 2 ** attempt,
+      );
+      deps.log(`${cause.name}; waiting ${String(waitMs / 1000)} s.`);
       await deps.sleep(waitMs);
     }
   }

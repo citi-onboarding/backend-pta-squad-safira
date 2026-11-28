@@ -106,3 +106,11 @@
 - [ ] 16.3 Fill `docs/agent/spike-resultados.md` with per-field and per-document scores, errors found, the injection check, and mean cost per document in both price periods, labeled provisional.
 - [ ] 16.4 Write `docs/adr/0003-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
 - [ ] 16.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.
+
+## 17. Service unavailable (HTTP 503)
+
+- [x] 17.1 SDD: requester asks 503 to be handled like 429 with longer waits; update the `Rate limits and resumption` requirement and the design.
+- [x] 17.2 Red: developer writes failing tests for 503 detection, the longer wait and resend, and persistent unavailability; record the failing output.
+- [x] 17.3 Green: implement `isUnavailable` and the per-cause waits in the runner; record the passing output.
+- [x] 17.4 Refactor: simplify without changing behavior and re-run the tests.
+- [ ] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.

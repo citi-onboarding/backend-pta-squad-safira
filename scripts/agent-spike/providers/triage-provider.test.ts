@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { isRateLimited, parseProvider, PROVIDERS } from "./triage-provider.js";
+import {
+  isRateLimited,
+  isUnavailable,
+  parseProvider,
+  PROVIDERS,
+} from "./triage-provider.js";
 
 describe("parseProvider", () => {
   it("accepts gemini and anthropic", () => {
@@ -50,5 +55,21 @@ describe("isRateLimited", () => {
     expect(isRateLimited(new Error("plain"))).toBe(false);
     expect(isRateLimited(null)).toBe(false);
     expect(isRateLimited("429")).toBe(false);
+  });
+});
+
+describe("isUnavailable", () => {
+  it("recognizes an HTTP 503 error from either SDK", () => {
+    expect(
+      isUnavailable(Object.assign(new Error("high demand"), { status: 503 })),
+    ).toBe(true);
+  });
+
+  it("rejects a rate limit, other errors, and other values", () => {
+    expect(
+      isUnavailable(Object.assign(new Error("quota"), { status: 429 })),
+    ).toBe(false);
+    expect(isUnavailable(new Error("plain"))).toBe(false);
+    expect(isUnavailable(undefined)).toBe(false);
   });
 });

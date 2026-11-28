@@ -226,9 +226,11 @@ any.
 ### Requirement: Rate limits and resumption
 
 An execution SHALL save each document's result as soon as it is processed. When
-the provider answers a request with a rate limit (HTTP 429), the run SHALL wait
-with increasing delays and send the same request again, up to a fixed number of
-attempts, and then continue with the remaining documents. A run started again
+the provider answers a request with a rate limit (HTTP 429) or as temporarily
+unavailable (HTTP 503), the run SHALL wait with increasing delays and send the
+same request again, up to a fixed number of attempts, and then continue with
+the remaining documents. Waits after an unavailable answer SHALL be longer than
+waits after a rate limit, so a busy service does not use up the request quota. A run started again
 for the same provider, model, approach, and effort SHALL NOT send a document
 that already has a saved result, and SHALL report the saved result with the
 new ones.
@@ -243,9 +245,19 @@ new ones.
 - **WHEN** the provider keeps answering with a rate limit after the last attempt
 - **THEN** the run stops with an error naming the rate limit, and the results already processed stay saved
 
+#### Scenario: Service unavailable
+
+- **WHEN** the provider answers a request as temporarily unavailable and then succeeds
+- **THEN** the run waits longer than it would after a rate limit, sends the same request again, records one result for that document, and continues
+
+#### Scenario: Unavailability persists
+
+- **WHEN** the provider keeps answering as unavailable after the last attempt
+- **THEN** the run stops with an error naming the unavailability, and the results already processed stay saved
+
 #### Scenario: Other failure
 
-- **WHEN** a request fails with an error that is not a rate limit
+- **WHEN** a request fails with an error that is neither a rate limit nor an unavailability
 - **THEN** the run stops without waiting or retrying, and the results already processed stay saved
 
 #### Scenario: Resumed run

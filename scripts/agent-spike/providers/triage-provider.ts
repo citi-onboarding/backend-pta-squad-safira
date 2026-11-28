@@ -52,12 +52,22 @@ export function parseProvider(
   return provider;
 }
 
-/** True when an SDK error is an HTTP 429 rate limit. */
-export function isRateLimited(error: unknown): boolean {
+/** True when an SDK error carries the given HTTP status. */
+function hasStatus(error: unknown, status: number): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
     "status" in error &&
-    error.status === 429
+    error.status === status
   );
+}
+
+/** True when an SDK error is an HTTP 429 rate limit. */
+export function isRateLimited(error: unknown): boolean {
+  return hasStatus(error, 429);
+}
+
+/** True when an SDK error is an HTTP 503 (service temporarily unavailable). */
+export function isUnavailable(error: unknown): boolean {
+  return hasStatus(error, 503);
 }
