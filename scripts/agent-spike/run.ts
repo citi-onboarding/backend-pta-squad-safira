@@ -23,7 +23,8 @@ import {
 } from "./providers/triage-provider.js";
 import type { ProviderName } from "./providers/triage-provider.js";
 import { parseRunArgs, runSpike } from "./spike-runner.js";
-import type { ProgressEntry, SpikeDocument } from "./spike-runner.js";
+import { parseProgress } from "./progress.js";
+import type { SpikeDocument } from "./spike-runner.js";
 
 const referenciaSchema = z.object({
   clientes: z.array(
@@ -129,10 +130,10 @@ const report = await runSpike(
     // after a rate limit never resends a processed document.
     loadProgress: async () => {
       const text = await readTextOrNull(progressPath);
-      return (text ?? "")
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .map((line) => JSON.parse(line) as ProgressEntry);
+      // Validated line by line (Zod); only an incomplete last line is skipped.
+      return parseProgress(text ?? "", (line) => {
+        console.log(line);
+      });
     },
     saveProgress: async (entry) => {
       await appendFile(

@@ -58,6 +58,9 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
       end of the run.
     - Each result is saved as soon as it arrives, with the model's proposal,
       and a resumed run skips saved documents.
+    - `progress.ts` validates each saved line with Zod before resuming. Only
+      an incomplete last line (an interrupted write) is skipped, with a
+      warning; any other invalid line stops the run naming it.
     - `--models` replaces the provider's default models, and an unpriced
       model stops the run before sending.
     - `--rpm` spaces attempts to stay within a per-minute limit.
@@ -114,10 +117,10 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 
 ## Validations executed
 
-- `pnpm verify` (2026-11-28): 30 test files and 350 tests passed, typecheck
+- `pnpm verify` (2026-11-28): 31 test files and 355 tests passed, typecheck
   and lint clean, `openspec validate --all --strict` 5/5 passed, OpenAPI and
   skills checks passed.
-- `pnpm test:coverage` (2026-11-28): 350 tests passed. `vitest.config.ts`
+- `pnpm test:coverage` (2026-11-28): 355 tests passed. `vitest.config.ts`
   measures coverage for `src/shared` only, which is at 99.45% statements,
   93.81% branches, 100% functions, and 100% lines. The code in
   `src/modules/triage` and `scripts/agent-spike` has tests, but it is outside

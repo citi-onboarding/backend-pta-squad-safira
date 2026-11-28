@@ -84,7 +84,14 @@ export interface SpikeDeps {
  */
 export type ProgressEntry =
   | { key: string; result: DocumentResult; proposta?: unknown }
-  | { key: string; injectionCheck: InjectionCheck; proposta?: unknown }
+  | {
+      key: string;
+      // Checks saved before 2026-11-28 have no approach; the key has it.
+      injectionCheck: Omit<InjectionCheck, "approach"> & {
+        approach?: Approach | undefined;
+      };
+      proposta?: unknown;
+    }
   | { key: string; classification: ClassificationResult; proposta?: unknown };
 
 const MAX_ATTEMPTS = 8;

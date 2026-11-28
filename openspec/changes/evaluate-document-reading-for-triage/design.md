@@ -367,6 +367,14 @@ behavior is the same for both providers and testable:
   check). A new run skips keys already saved and reports their saved results
   with the new ones; `sent` counts only new requests and `resumed` the reused
   ones. Saved costs keep the price of the day they were computed.
+- The progress file is external data, so `parseProgress`
+  (`scripts/agent-spike/progress.ts`) validates each line with
+  `progressEntrySchema` (Zod) before use, as AGENTS.md asks. A write
+  interrupted midway leaves an incomplete last line; that one line is skipped
+  with a warning, so the resume does not break, and its job is sent again.
+  An invalid line anywhere else, or a complete line of the wrong shape, stops
+  the run naming its line number. Injection checks saved before 2026-11-28
+  have no `approach`, so the schema accepts it as optional.
 - From 2026-11-28 each new entry also carries `proposta`: the model's
   `parsed_output` as returned (null when there is none). It lets a lost point
   be traced to the exact field. It lives only in the progress file, outside

@@ -155,3 +155,10 @@
 - [x] 22.3 Green: implement them; record the passing output.
 - [x] 22.4 Refactor: simplify without changing behavior and re-run the tests.
 - [x] 22.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the 36 classifications are new) and fill the "right type" rows in ADR 0004 and `docs/agent/spike-resultados.md`. 2026-11-28: 36 sent, 0 errors; A 15/18, B 18/18.
+
+## 23. Validate the saved progress
+
+- [x] 23.1 SDD: requester asks the progress file to be validated with Zod (AGENTS.md), skipping only an incomplete last line with a warning; add the scenarios and the design.
+- [x] 23.2 Red: developer writes failing tests for `parseProgress` (each entry kind, older checks without approach, blank lines, incomplete last line skipped with a warning, invalid line in the middle, complete line of the wrong shape); record the failing output.
+- [x] 23.3 Green: implement `progressEntrySchema` and `parseProgress`, and use them in `run.ts`; record the passing output.
+- [x] 23.4 Refactor: simplify without changing behavior and re-run the tests.

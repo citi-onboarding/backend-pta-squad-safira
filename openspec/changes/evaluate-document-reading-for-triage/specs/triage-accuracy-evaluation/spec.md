@@ -368,6 +368,21 @@ new ones.
 - **WHEN** a saved progress entry was written before proposals were saved and has none
 - **THEN** it is resumed as before and is not sent again
 
+#### Scenario: Saved progress validated
+
+- **WHEN** a run loads the saved progress
+- **THEN** every line is parsed as JSON and validated by a Zod schema of a progress entry before use
+
+#### Scenario: Incomplete last line
+
+- **WHEN** the last line of the saved progress is not complete JSON, as left by a run interrupted while writing
+- **THEN** that line is skipped with a warning naming it, the earlier entries are resumed, and its job is sent again
+
+#### Scenario: Invalid line
+
+- **WHEN** a line before the last is not valid JSON, or any line is complete JSON that does not match a progress entry
+- **THEN** the run stops before sending, naming the line number
+
 #### Scenario: Different effort
 
 - **WHEN** a saved result exists only for another effort
