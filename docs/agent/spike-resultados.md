@@ -7,10 +7,11 @@
 > choose the model. The Claude model for the triage agent (PRD 9.1) stays
 > pending until the Claude run.
 >
-> **Status on 2026-11-28:** approach A is complete (18/18). Approach B and the
-> synthetic injection check are running on the free tier (20 requests per day),
-> resuming from the saved progress. Sections marked TODO receive the approach B
-> numbers when its 18 documents have run.
+> **Status on 2026-11-28:** 22 of 37 requests done. Approach A is complete
+> (18/18) and approach B has 4 of 18. The free-tier daily quota (20 requests
+> per day) stopped the run; it resumes from the saved progress with the 14
+> remaining approach B documents and the synthetic injection check. Sections
+> marked TODO receive the approach B numbers when its 18 documents have run.
 >
 > This file holds only aggregated metrics, per-document scores, and per-file
 > extraction classes, never document content.
@@ -224,6 +225,11 @@ TODO.
   (HTTP 429, 20 requests per day). One resume stopped after 8 consecutive
   503 answers on the same request. No response was lost: each processed
   document was saved and the run resumed without resending it.
+- `Pedido Comercial Vicência 18-11.pdf` (approach B, 1 page, 33,197 bytes)
+  stayed unavailable through 8 attempts on two resumes and was deferred to the
+  end of the run. Its size is in line with the other orders.
+- Failed attempts appear to count against the daily quota: on 2026-11-28 only 7
+  requests succeeded before the per-day limit of 20 was reported.
 
 ## Synthetic injection check (RN-10)
 
