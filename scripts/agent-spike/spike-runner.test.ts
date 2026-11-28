@@ -414,17 +414,45 @@ describe("rate limits and resumption", () => {
     expect(report.sent).toBe(1);
   });
 
-  it("stops naming the unavailability after the last attempt", async () => {
+  it("defers a document still unavailable after the last attempt and processes the others first", async () => {
+    const provider = fakeProvider();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      provider.triage.mockImplementationOnce(() =>
+        Promise.reject(unavailable()),
+      );
+    }
+    const log = vi.fn();
+    const dependencies = { ...deps(provider), log };
+
+    const report = await runSpike(gemini(), dependencies);
+
+    expect(provider.triage).toHaveBeenCalledTimes(8 + 2);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/pedido\.pdf.*deferred/),
+    );
+    const saved = savedEntries(dependencies);
+    expect(saved.map((entry) => entry.key.split("|").at(-1))).toEqual([
+      "outro.pdf",
+      "pedido.pdf",
+    ]);
+    expect(report.results).toHaveLength(2);
+    expect(report.sent).toBe(2);
+  });
+
+  it("stops naming the unavailability and the file when a deferred document is still unavailable", async () => {
     const provider = fakeProvider();
     provider.triage.mockImplementation(() => Promise.reject(unavailable()));
     const dependencies = deps(provider);
 
     await expect(
       runSpike(gemini(), { ...dependencies, loadDocuments: oneDocument }),
-    ).rejects.toThrow(/unavailable/i);
-    expect(provider.triage).toHaveBeenCalledTimes(8);
+    ).rejects.toThrow(/unavailable.*pedido\.pdf/i);
+    // 8 attempts, then 8 more after deferral
+    expect(provider.triage).toHaveBeenCalledTimes(16);
     expect(
-      dependencies.sleep.mock.calls.map((call) => call[0] as number),
+      dependencies.sleep.mock.calls
+        .slice(0, 7)
+        .map((call) => call[0] as number),
     ).toEqual([60_000, 120_000, 240_000, 300_000, 300_000, 300_000, 300_000]);
     expect(savedEntries(dependencies)).toHaveLength(0);
   });

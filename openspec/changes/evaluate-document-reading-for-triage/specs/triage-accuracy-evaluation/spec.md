@@ -230,7 +230,9 @@ the provider answers a request with a rate limit (HTTP 429) or as temporarily
 unavailable (HTTP 503), the run SHALL wait with increasing delays and send the
 same request again, up to a fixed number of attempts, and then continue with
 the remaining documents. Waits after an unavailable answer SHALL be longer than
-waits after a rate limit, so a busy service does not use up the request quota. A run started again
+waits after a rate limit, so a busy service does not use up the request quota.
+A document still unavailable after the last attempt SHALL be deferred once to
+the end of the run, so the remaining documents are processed first. A run started again
 for the same provider, model, approach, and effort SHALL NOT send a document
 that already has a saved result, and SHALL report the saved result with the
 new ones.
@@ -250,10 +252,15 @@ new ones.
 - **WHEN** the provider answers a request as temporarily unavailable and then succeeds
 - **THEN** the run waits longer than it would after a rate limit, sends the same request again, records one result for that document, and continues
 
-#### Scenario: Unavailability persists
+#### Scenario: Unavailability persists on one document
 
-- **WHEN** the provider keeps answering as unavailable after the last attempt
-- **THEN** the run stops with an error naming the unavailability, and the results already processed stay saved
+- **WHEN** the provider keeps answering a document as unavailable after the last attempt
+- **THEN** the run logs the file as deferred, processes the remaining documents, and then sends that document again with a fresh set of attempts
+
+#### Scenario: Unavailability persists after deferral
+
+- **WHEN** a deferred document is still unavailable after its last attempt
+- **THEN** the run stops with an error naming the unavailability and the file, and the results already processed stay saved
 
 #### Scenario: Other failure
 

@@ -289,6 +289,19 @@ function jobKey(job: Job, effort: Effort): string {
   return [job.provider, job.model, job.approach, effort, file].join("|");
 }
 
+/** Thrown when a request still fails with a retryable cause after the last attempt. */
+class RetriesExhaustedError extends Error {
+  constructor(
+    readonly retryable: RetryCause,
+    cause: unknown,
+  ) {
+    super(
+      `${retryable.name} persisted after ${String(MAX_ATTEMPTS)} attempts; processed results are saved.`,
+      { cause },
+    );
+  }
+}
+
 /**
  * Sends one request, waiting and resending on a rate limit or an unavailable
  * answer. Latency is that of the attempt that succeeded, so waiting for quota
@@ -307,10 +320,7 @@ async function sendWithRetry(
       const cause = retryCause(error);
       if (!cause) throw error;
       if (attempt + 1 >= MAX_ATTEMPTS) {
-        throw new Error(
-          `${cause.name} persisted after ${String(MAX_ATTEMPTS)} attempts; processed results are saved.`,
-          { cause: error },
-        );
+        throw new RetriesExhaustedError(cause, error);
       }
       const waitMs = Math.min(
         cause.maxWaitMs,
@@ -377,7 +387,10 @@ export async function runSpike(
   let sent = 0;
   let resumed = 0;
 
-  for (const job of planJobs(provider, options, documents)) {
+  const queue = planJobs(provider, options, documents);
+  const deferred = new Set<Job>();
+  // A deferred job is pushed to the end; for-of also visits jobs added during the loop.
+  for (const job of queue) {
     const key = jobKey(job, options.effort);
     const previous = saved.get(key);
     if (previous) {
@@ -388,15 +401,36 @@ export async function runSpike(
     }
 
     const tipo: TipoDeDocumento = job.document?.tipo ?? "pedido";
-    const { response, latencyMs } = await sendWithRetry(deps, () =>
-      client.triage({
-        tipo,
-        modelo: job.model,
-        effort: options.effort,
-        documento: documentFor(job),
-        referencia,
-      }),
-    );
+    const file = job.document?.arquivo ?? "synthetic-injection";
+    let sentRequest: { response: ProviderResponse; latencyMs: number };
+    try {
+      sentRequest = await sendWithRetry(deps, () =>
+        client.triage({
+          tipo,
+          modelo: job.model,
+          effort: options.effort,
+          documento: documentFor(job),
+          referencia,
+        }),
+      );
+    } catch (error) {
+      if (
+        !(error instanceof RetriesExhaustedError) ||
+        error.retryable !== UNAVAILABLE
+      ) {
+        throw error;
+      }
+      if (deferred.has(job)) {
+        throw new Error(`${error.message} File: ${file}.`, { cause: error });
+      }
+      deferred.add(job);
+      queue.push(job);
+      deps.log(
+        `${error.retryable.name} on ${file}; deferred to the end of the run.`,
+      );
+      continue;
+    }
+    const { response, latencyMs } = sentRequest;
     sent += 1;
     const valid = isValid(tipo, response);
 

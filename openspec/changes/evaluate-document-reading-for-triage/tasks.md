@@ -115,3 +115,11 @@
 - [x] 17.4 Refactor: simplify without changing behavior and re-run the tests.
 - [ ] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.
 - [x] 17.6 Complete ADR 0003 (context, options, decision criteria, consequences) and the final structure of `docs/agent/spike-resultados.md`, with TODO where the approach B numbers and the recommendation go; approach A numbers filled (18/18).
+
+## 18. Defer a document that stays unavailable
+
+- [x] 18.1 SDD: requester asks to skip a document that keeps failing on 503 and process it last (`Pedido Comercial Vicência 18-11.pdf`, approach B, 33,197 bytes); update the `Rate limits and resumption` requirement and the design.
+- [x] 18.2 Red: developer writes failing tests for deferring a document still unavailable after the last attempt and for stopping when it is still unavailable after deferral; record the failing output.
+- [x] 18.3 Green: implement the deferral in the runner; record the passing output.
+- [x] 18.4 Refactor: simplify without changing behavior and re-run the tests.
+- [ ] 18.5 Resume the Gemini run.

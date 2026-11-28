@@ -305,9 +305,14 @@ behavior is the same for both providers and testable:
   unavailable answer it waits `min(300 s, 60 s × 2^attempt)`, because during
   the first Gemini run 503s ("high demand") came in bursts and each resend may
   count against the daily request quota. Waits go through an injected `sleep`
-  and the same request is resent, up to 8 attempts in total per request; then
-  the run stops with an error naming the last cause. Any other error stops at
-  once.
+  and the same request is resent, up to 8 attempts in total per request. When
+  the last cause is a rate limit, the run then stops with an error naming it,
+  since more requests would only spend the quota. When it is unavailability,
+  the job is logged by file and moved once to the end of the queue with a fresh
+  set of attempts: one busy document (on 2026-11-28,
+  `Pedido Comercial Vicência 18-11.pdf`, approach B, 33,197 bytes) must not
+  block the others. If it is still unavailable at the end, the run stops naming
+  the cause and the file. Any other error stops at once.
 - Latency is measured on the attempt that succeeded, so waiting for a quota
   does not count as model latency.
 - Each processed job (document result or injection check) is appended as one
