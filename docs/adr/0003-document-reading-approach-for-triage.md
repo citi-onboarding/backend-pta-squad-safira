@@ -11,7 +11,7 @@ superseded_by: null
 # 0003: Document reading approach for the triage agent
 
 > **Proposed, provisional (Gemini).** The A × B comparison ran on
-> `gemini-3.5-flash-lite` (all 37 requests, 2026-11-28, free tier) while the
+> `gemini-3.5-flash-lite` (all 38 requests, 2026-11-28, free tier) while the
 > Anthropic key is pending, as authorized by the PM with fictitious data. The
 > partial `gemini-3.8-flash` run (22 of 37) is extra data. The numbers choose
 > the reading approach, not the model. The Claude model choice (PRD 9.1)
@@ -66,9 +66,9 @@ Measured (provisional, Gemini 3.5 Flash-Lite, effort `medium`):
 - **Gemini 3.8 Flash (extra):** approach A on all 18 and approach B on 4
   orders scored the same as Flash-Lite on every field that reaches the ERP or
   a deadline.
-- **Injection check** (RN-10): passed. The proposal was valid,
-  `INSTRUCAO_NO_DOCUMENTO` was raised, and the instruction was not followed.
-  The check sends text, so it tests the model and the rules, not the PDF path.
+- **Injection check** (RN-10): passed in both approaches, sent as text for A
+  and as a PDF for B. In both, the proposal was valid, `INSTRUCAO_NO_DOCUMENTO`
+  was raised, and the instruction was not followed.
 - **Document type is not measured.** The spike tells the model whether the
   document is an order or a contract, so it measures reading, not
   classification. Measuring the type is left to IA-02.
@@ -81,8 +81,8 @@ Claude run confirms it with the chosen Claude model.
 
 How the criteria decided it:
 
-1. **Injection check (gate):** passed. It is a model-and-rules check, so it
-   does not separate A from B.
+1. **Injection check (gate):** both pass. B passed through the PDF path,
+   with the synthetic order sent as a generated PDF.
 2. **Coverage:** **B** — 18 of 18 valid, against 15 of 18. This decides.
 3. **Fields that reach the ERP or a deadline:** **B** on orders. The gap of
    0.17 exceeds one order's weight (0.08). On contracts the gap equals one
@@ -211,8 +211,9 @@ These are Gemini prices and provisional:
   required, and it may change the choice.
 - The agent depends on the provider's PDF input. Gemini and Claude both
   support it, but a future provider must too.
-- The synthetic injection check sends text, so the PDF path has not been
-  tested with an injected instruction. IA-02 must add a PDF injection check.
+- The PDF injection check used one synthetic, clean, typed PDF. Instructions
+  hidden in scans, images, or small print were not tested. IA-02 should
+  extend the check to those cases.
 - Alerts stay the weakest field in both approaches (0.73–0.75). The model
   raised `INSTRUCAO_NO_DOCUMENTO` on two real documents where the answer key
   expects none, and missed the scan and handwriting labels. These alerts are

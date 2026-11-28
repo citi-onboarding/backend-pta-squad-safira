@@ -63,8 +63,8 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - The server behaves as before. The model keys are optional, never logged,
   and an empty value fails startup.
 - `run.ts` without `--execute` builds every request and reports the planned
-  count per provider, approach, and model. It sends nothing: 37 for Gemini, 74
-  for Anthropic.
+  count per provider, approach, and model. It sends nothing: 38 for Gemini, 76
+  for Anthropic (one injection check per approach and model).
 - `run.ts --execute` stops before sending if `AGENT_SPIKE_PROVIDER` or that
   provider's key is missing, and names the missing variable.
 - During execution:
@@ -78,12 +78,12 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - any other error stops the run at once.
 - A resumed run sends only the documents without a saved result for the same
   provider, model, approach, and effort.
-- Spike results on 2026-11-28 (provisional, Gemini 3.5 Flash-Lite, all 37
+- Spike results on 2026-11-28 (provisional, Gemini 3.5 Flash-Lite, all 38
   requests):
   - approach A: 15 of 18 valid; the 3 documents without a text layer failed;
   - approach B: 18 of 18 valid, with every customer, item, quantity, and date
     right;
-  - injection check passed;
+  - injection check passed in both approaches (text and PDF);
   - ADR 0003 recommends approach B, provisionally;
   - the partial Gemini 3.8 Flash run (22 of 37) is kept as extra data;
   - the Claude model choice is pending.
@@ -102,10 +102,10 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 
 ## Validations executed
 
-- `pnpm verify` (2026-11-28): 29 test files and 331 tests passed, typecheck
+- `pnpm verify` (2026-11-28): 30 test files and 338 tests passed, typecheck
   and lint clean, `openspec validate --all --strict` 5/5 passed, OpenAPI and
   skills checks passed.
-- `pnpm test:coverage` (2026-11-28): 331 tests passed; all files 99.45%
+- `pnpm test:coverage` (2026-11-28): 338 tests passed; all files 99.45%
   statements, 93.81% branches, 100% functions, 100% lines.
 - `pnpm build` (2026-11-28): passed.
 - `pnpm format:check` (2026-11-28): passed.
@@ -164,4 +164,5 @@ progress file.
 - Keep this change active until the Claude run confirms ADR 0003 and the
   Claude model is chosen (PRD 9.1).
 - Findings for IA-02: normalize the payment term in code, tune the alerts,
-  add a PDF injection check, and measure the document type.
+  extend the injection check to scans and images, and measure the document
+  type.

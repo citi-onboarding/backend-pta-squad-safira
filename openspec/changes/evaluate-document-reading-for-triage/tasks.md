@@ -146,4 +146,4 @@
 - [x] 21.2 Red: developer writes failing tests for the synthetic PDF (valid PDF, text extracted back, escaping, non-ASCII rejected), one check per approach, the PDF check sent as a PDF, and the approach on each check; record the failing output.
 - [x] 21.3 Green: implement `synthetic-pdf.ts` and the per-approach checks; record the passing output.
 - [x] 21.4 Refactor: simplify without changing behavior and re-run the tests.
-- [ ] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0003; keep the recommendation of approach B only if it passes.
+- [x] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0003; keep the recommendation of approach B only if it passes.
