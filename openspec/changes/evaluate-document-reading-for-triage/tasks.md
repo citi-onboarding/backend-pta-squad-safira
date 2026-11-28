@@ -34,7 +34,7 @@
 
 - [x] 5.1 Run approach A extraction on the 18 PDFs and record each class in `docs/agent/spike-resultados.md`.
 - [x] 5.2 Run `run.ts` in dry-run mode and record the planned request count.
-- [x] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0003-document-reading-approach-for-triage.md` with empty model tables.
+- [x] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0004-document-reading-approach-for-triage.md` with empty model tables.
 
 ## 6. Consolidation
 
@@ -75,7 +75,7 @@
 ## 11. Consolidation — Gemini provider
 
 - [x] 11.1 Run `run.ts` in dry-run mode for each provider and record the planned request counts (no API call).
-- [x] 11.2 Label Gemini results as provisional in `docs/agent/spike-resultados.md`; keep the Claude model choice (PRD 9.1) pending. ADR 0003 is drafted by task 5.3 with the same label.
+- [x] 11.2 Label Gemini results as provisional in `docs/agent/spike-resultados.md`; keep the Claude model choice (PRD 9.1) pending. ADR 0004 is drafted by task 5.3 with the same label.
 - [x] 11.3 Run `pnpm verify` and `pnpm spec:validate` (strict) and typecheck.
 
 ## 12. SDD — rate limits and resumption
@@ -104,7 +104,7 @@
 - [x] 16.1 Run approach A extraction on the 18 PDFs (closes 5.1).
 - [x] 16.2 Run the spike with `AGENT_SPIKE_PROVIDER=gemini --execute`. `gemini-3.8-flash` stopped at 22 of 37 (free-tier daily quota); completed on `gemini-3.5-flash-lite` by 20.5.
 - [x] 16.3 Fill `docs/agent/spike-resultados.md` with per-field and per-document scores, errors found, the injection check, and mean cost per document in both price periods, labeled provisional.
-- [x] 16.4 Write `docs/adr/0003-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
+- [x] 16.4 Write `docs/adr/0004-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
 - [x] 16.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.
 
 ## 17. Service unavailable (HTTP 503)
@@ -113,8 +113,8 @@
 - [x] 17.2 Red: developer writes failing tests for 503 detection, the longer wait and resend, and persistent unavailability; record the failing output.
 - [x] 17.3 Green: implement `isUnavailable` and the per-cause waits in the runner; record the passing output.
 - [x] 17.4 Refactor: simplify without changing behavior and re-run the tests.
-- [x] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.
-- [x] 17.6 Complete ADR 0003 (context, options, decision criteria, consequences) and the final structure of `docs/agent/spike-resultados.md`, with TODO where the approach B numbers and the recommendation go; approach A numbers filled (18/18).
+- [x] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0004 with what ran.
+- [x] 17.6 Complete ADR 0004 (context, options, decision criteria, consequences) and the final structure of `docs/agent/spike-resultados.md`, with TODO where the approach B numbers and the recommendation go; approach A numbers filled (18/18).
 
 ## 18. Defer a document that stays unavailable
 
@@ -138,12 +138,12 @@
 - [x] 20.3 Green: implement them; record the passing output.
 - [x] 20.4 Refactor: simplify without changing behavior and re-run the tests.
 - [x] 20.5 Run the spike with `--models gemini-3.5-flash-lite --rpm 15 --execute`. 2026-11-28: 37 sent, 0 errors.
-- [x] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0003 (provisional recommendation with the PRD target and monthly cost).
+- [x] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0004 (provisional recommendation with the PRD target and monthly cost).
 
 ## 21. Injection check through the PDF path
 
-- [x] 21.1 SDD: requester asks the gate (ADR 0003 criterion 1) to be checked for approach B too, with the synthetic order as a PDF; add the `Synthetic injection check` requirement and update the design.
+- [x] 21.1 SDD: requester asks the gate (ADR 0004 criterion 1) to be checked for approach B too, with the synthetic order as a PDF; add the `Synthetic injection check` requirement and update the design.
 - [x] 21.2 Red: developer writes failing tests for the synthetic PDF (valid PDF, text extracted back, escaping, non-ASCII rejected), one check per approach, the PDF check sent as a PDF, and the approach on each check; record the failing output.
 - [x] 21.3 Green: implement `synthetic-pdf.ts` and the per-approach checks; record the passing output.
 - [x] 21.4 Refactor: simplify without changing behavior and re-run the tests.
-- [x] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0003; keep the recommendation of approach B only if it passes.
+- [x] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0004; keep the recommendation of approach B only if it passes.

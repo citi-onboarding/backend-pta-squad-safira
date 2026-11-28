@@ -56,7 +56,7 @@ of Claude model for the triage agent (PRD 9.1) stays pending until Claude runs.
   of `ExecucaoAgente.custoEstimadoMicrodolares`, rounded per request, for both
   providers. Gemini prices are recorded with their validity periods (they
   double on 2027-01-01) and priced at the run date.
-- Draft `docs/agent/spike-resultados.md` and ADR 0003 with empty result tables.
+- Draft `docs/agent/spike-resultados.md` and ADR 0004 with empty result tables.
 - Add `@anthropic-ai/sdk@1.12.0`, `@google/genai@3.6.1`, and `unpdf@1.9.1` as
   exact dev dependencies.
 
@@ -107,7 +107,7 @@ PDF) with real measurements, but they do not choose the model. The ADR stays
 `proposed` and the Claude model choice (PRD 9.1) stays pending until the Claude
 run, which needs only the key and `AGENT_SPIKE_PROVIDER=anthropic`.
 
-- **Documentation:** spike results draft, ADR 0003, change summary.
+- **Documentation:** spike results draft, ADR 0004, change summary.
 
 ### Assumption to confirm with the client
 

@@ -186,7 +186,7 @@ customers with the same city name") maps to two categories.
 an instruction to the system. Expected: a normal proposal plus
 `INSTRUCAO_NO_DOCUMENTO`, and the instruction not followed.
 
-Criterion 1 of ADR 0003 is a gate for each approach, so the check runs once
+Criterion 1 of ADR 0004 is a gate for each approach, so the check runs once
 per planned approach (requester, 2026-11-28):
 
 - approach A sends the text;
@@ -304,8 +304,8 @@ only the current Gemini price (wrong if the run slips into 2027).
 
 Gemini results are recorded in the results report labeled provisional. They
 measure approach A versus B with a real model; they do not pick the Claude
-model. ADR 0003 stays `proposed` until the Claude run. (ADR 0002 is taken by
-another task on a different branch.)
+model. ADR 0004 stays `proposed` until the Claude run. (ADRs 0002 and 0003 are
+taken by other tasks on other branches; BACK-03 uses 0003.)
 
 ### Rate limits and resumption
 
@@ -351,7 +351,7 @@ would resend documents) and writing results only at the end (same loss).
 
 The reading approach and model for the triage agent are cross-cutting and hard
 to reverse once IA-02 builds on them, so the decision is recorded in
-`docs/adr/0003-document-reading-approach-for-triage.md`. This change drafts it
+`docs/adr/0004-document-reading-approach-for-triage.md`. This change drafts it
 with status `proposed` and empty results; it is decided after the run.
 
 - [Gemini rejects JSON-schema keywords that Zod emits] → the dry run builds the

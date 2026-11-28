@@ -4,7 +4,7 @@ date: 2026-11-28
 status: in-progress
 owners: []
 tags: [triage, ai-agent, documents, spike]
-related_adrs: [ADR-0003]
+related_adrs: [ADR-0004]
 openspec_change: openspec/changes/evaluate-document-reading-for-triage/
 ---
 
@@ -56,7 +56,7 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - **Dev dependencies:** `@anthropic-ai/sdk@1.12.0`, `@google/genai@3.6.1`,
   `unpdf@1.9.1` (exact versions).
 - **Documentation:** `docs/agent/spike-resultados.md` (results, provisional)
-  and ADR 0003 (proposed).
+  and ADR 0004 (proposed).
 
 ## Resulting behavior
 
@@ -84,7 +84,7 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - approach B: 18 of 18 valid, with every customer, item, quantity, and date
     right;
   - injection check passed in both approaches (text and PDF);
-  - ADR 0003 recommends approach B, provisionally;
+  - ADR 0004 recommends approach B, provisionally;
   - the partial Gemini 3.8 Flash run (22 of 37) is kept as extra data;
   - the Claude model choice is pending.
 
@@ -121,7 +121,7 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 - Specs: `openspec/changes/evaluate-document-reading-for-triage/specs/document-triage/spec.md`,
   `openspec/changes/evaluate-document-reading-for-triage/specs/triage-accuracy-evaluation/spec.md`
 - Tasks: `openspec/changes/evaluate-document-reading-for-triage/tasks.md`
-- ADR: `docs/adr/0003-document-reading-approach-for-triage.md`
+- ADR: `docs/adr/0004-document-reading-approach-for-triage.md`
 - Results: `docs/agent/spike-resultados.md`
 
 ## Usage
@@ -161,7 +161,7 @@ progress file.
   to a field group but not to the exact term.
 - The term-end rule (− 1 day, CF-2025-019) is an assumption to confirm with the
   client.
-- Keep this change active until the Claude run confirms ADR 0003 and the
+- Keep this change active until the Claude run confirms ADR 0004 and the
   Claude model is chosen (PRD 9.1).
 - Findings for IA-02: normalize the payment term in code, tune the alerts,
   extend the injection check to scans and images, and measure the document

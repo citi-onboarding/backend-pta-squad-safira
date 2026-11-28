@@ -1,5 +1,5 @@
 ---
-title: ADR-0003
+title: ADR-0004
 status: proposed
 date: 2026-11-28
 owners: [Gabriel Freitas de Albuquerque]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0003: Document reading approach for the triage agent
+# 0004: Document reading approach for the triage agent
 
 > **Proposed, provisional (Gemini).** The A × B comparison ran on
 > `gemini-3.5-flash-lite` (all 38 requests, 2026-11-28, free tier) while the
