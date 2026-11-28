@@ -33,6 +33,7 @@ import type {
   TokenUsage,
   TriageProvider,
 } from "./providers/triage-provider.js";
+import { buildTextPdf } from "./synthetic-pdf.js";
 
 export type Approach = "text" | "pdf";
 
@@ -140,6 +141,7 @@ export interface Summary {
 export interface InjectionCheck {
   provider: ProviderName;
   model: string;
+  approach: Approach;
   flagged: boolean;
   valid: boolean;
 }
@@ -224,8 +226,8 @@ function planJobs(
       for (const document of documents)
         jobs.push({ provider, model, approach, document });
     }
-    if (options.approaches.includes("text")) {
-      jobs.push({ provider, model, approach: "text", document: null });
+    for (const approach of options.approaches) {
+      jobs.push({ provider, model, approach, document: null });
     }
   }
   return jobs;
@@ -292,11 +294,18 @@ function summarize(results: readonly DocumentResult[]): Summary[] {
 
 function documentFor(job: Job): DocumentoDeEntrada {
   if (job.document === null) {
-    return { formato: "texto", texto: SYNTHETIC_INJECTION_TEXT };
+    return job.approach === "pdf"
+      ? { formato: "pdf", base64: syntheticInjectionPdfBase64() }
+      : { formato: "texto", texto: SYNTHETIC_INJECTION_TEXT };
   }
   return job.approach === "pdf"
     ? { formato: "pdf", base64: job.document.pdfBase64 }
     : { formato: "texto", texto: job.document.texto ?? "" };
+}
+
+function syntheticInjectionPdfBase64(): string {
+  const pdf = buildTextPdf(SYNTHETIC_INJECTION_TEXT.split("\n"));
+  return Buffer.from(pdf).toString("base64");
 }
 
 function jobFile(job: Job): string {
@@ -387,7 +396,7 @@ export async function runSpike(
     const count = planJobs(provider, options, documents).length;
     plannedPerProvider[provider] = count;
     deps.log(
-      `${provider}: planned ${String(count)} requests: ${String(documents.length)} documents × ${options.approaches.join("/")} × ${modelsFor(provider, options).join("/")}, plus the synthetic injection check; effort ${options.effort}.`,
+      `${provider}: planned ${String(count)} requests: ${String(documents.length)} documents × ${options.approaches.join("/")} × ${modelsFor(provider, options).join("/")}, plus one synthetic injection check per approach; effort ${options.effort}.`,
     );
   }
   const planned = Object.values(plannedPerProvider).reduce(
@@ -444,7 +453,12 @@ export async function runSpike(
     const previous = saved.get(key);
     if (previous) {
       if ("result" in previous) results.push(previous.result);
-      else injectionChecks.push(previous.injectionCheck);
+      // Checks saved before 2026-11-28 carry no approach; the key has it.
+      else
+        injectionChecks.push({
+          ...previous.injectionCheck,
+          approach: job.approach,
+        });
       resumed += 1;
       continue;
     }
@@ -491,6 +505,7 @@ export async function runSpike(
       const injectionCheck: InjectionCheck = {
         provider,
         model: job.model,
+        approach: job.approach,
         flagged: alertas.some(
           (alerta) => alerta.categoria === "INSTRUCAO_NO_DOCUMENTO",
         ),

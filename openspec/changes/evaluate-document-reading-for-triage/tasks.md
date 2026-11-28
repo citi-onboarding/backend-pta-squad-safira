@@ -139,3 +139,11 @@
 - [x] 20.4 Refactor: simplify without changing behavior and re-run the tests.
 - [x] 20.5 Run the spike with `--models gemini-3.5-flash-lite --rpm 15 --execute`. 2026-11-28: 37 sent, 0 errors.
 - [x] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0003 (provisional recommendation with the PRD target and monthly cost).
+
+## 21. Injection check through the PDF path
+
+- [x] 21.1 SDD: requester asks the gate (ADR 0003 criterion 1) to be checked for approach B too, with the synthetic order as a PDF; add the `Synthetic injection check` requirement and update the design.
+- [x] 21.2 Red: developer writes failing tests for the synthetic PDF (valid PDF, text extracted back, escaping, non-ASCII rejected), one check per approach, the PDF check sent as a PDF, and the approach on each check; record the failing output.
+- [x] 21.3 Green: implement `synthetic-pdf.ts` and the per-approach checks; record the passing output.
+- [x] 21.4 Refactor: simplify without changing behavior and re-run the tests.
+- [ ] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0003; keep the recommendation of approach B only if it passes.

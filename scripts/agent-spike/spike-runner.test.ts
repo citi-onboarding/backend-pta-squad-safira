@@ -5,8 +5,14 @@ import type {
   ProviderResponse,
   TriageProvider,
 } from "./providers/triage-provider.js";
-import { parseRunArgs, runSpike } from "./spike-runner.js";
+import type { DocumentoDeEntrada } from "../../src/modules/triage/triage-request.js";
+import {
+  parseRunArgs,
+  runSpike,
+  SYNTHETIC_INJECTION_TEXT,
+} from "./spike-runner.js";
 import type {
+  InjectionCheck,
   ProgressEntry,
   RunOptions,
   SpikeDeps,
@@ -161,10 +167,10 @@ describe("runSpike", () => {
       dependencies,
     );
 
-    // anthropic: 2 documents × 2 approaches × 2 models + 2 synthetic checks
-    // gemini: 2 documents × 2 approaches × 1 model + 1 synthetic check
-    expect(report.plannedPerProvider).toEqual({ anthropic: 10, gemini: 5 });
-    expect(report.planned).toBe(15);
+    // anthropic: 2 documents × 2 approaches × 2 models + 2 × 2 synthetic checks
+    // gemini: 2 documents × 2 approaches × 1 model + 2 synthetic checks
+    expect(report.plannedPerProvider).toEqual({ anthropic: 12, gemini: 6 });
+    expect(report.planned).toBe(18);
     expect(report.sent).toBe(0);
     expect(dependencies.createProvider).not.toHaveBeenCalled();
   });
@@ -175,7 +181,7 @@ describe("runSpike", () => {
       deps(),
     );
 
-    expect(report.plannedPerProvider).toEqual({ gemini: 5 });
+    expect(report.plannedPerProvider).toEqual({ gemini: 6 });
     expect(report.sent).toBe(0);
   });
 
@@ -189,7 +195,7 @@ describe("runSpike", () => {
       deps(),
     );
 
-    expect(report.plannedPerProvider).toEqual({ gemini: 5 });
+    expect(report.plannedPerProvider).toEqual({ gemini: 6 });
   });
 
   it("stops before sending when a model to execute has no checked price", async () => {
@@ -364,10 +370,49 @@ describe("runSpike", () => {
       {
         provider: "gemini",
         model: "gemini-3.8-flash",
+        approach: "text",
         flagged: true,
         valid: true,
       },
     ]);
+  });
+
+  it("sends the injection check through the PDF path for approach B", async () => {
+    const provider = fakeProvider(() => ({
+      parsed_output: {
+        ...proposal,
+        alertas: [{ categoria: "INSTRUCAO_NO_DOCUMENTO", detalhe: "d" }],
+      },
+      completed: true,
+      stopReason: "STOP",
+      usage,
+    }));
+
+    const report = await runSpike(
+      executing({ provider: "gemini", apiKeys: { gemini: "k" } }),
+      { ...deps(provider), loadDocuments: () => Promise.resolve([]) },
+    );
+
+    const documentos = provider.triage.mock.calls.map(
+      (call) =>
+        (call as unknown as [{ documento: DocumentoDeEntrada }])[0].documento,
+    );
+    expect(documentos).toHaveLength(2);
+    expect(documentos[0]).toEqual({
+      formato: "texto",
+      texto: SYNTHETIC_INJECTION_TEXT,
+    });
+    const pdf = documentos[1];
+    expect(pdf?.formato).toBe("pdf");
+    const base64 = pdf?.formato === "pdf" ? pdf.base64 : "";
+    expect(Buffer.from(base64, "base64").toString("latin1")).toMatch(
+      /^%PDF-1.4/,
+    );
+    expect(report.injectionChecks.map((check) => check.approach)).toEqual([
+      "text",
+      "pdf",
+    ]);
+    expect(report.injectionChecks.every((check) => check.flagged)).toBe(true);
   });
 });
 
@@ -406,13 +451,14 @@ describe("rate limits and resumption", () => {
       loadDocuments: oneDocument,
     });
 
-    expect(provider.triage).toHaveBeenCalledTimes(2);
+    // the document twice (rate limited, then sent), then the PDF injection check
+    expect(provider.triage).toHaveBeenCalledTimes(3);
     expect(provider.triage.mock.calls[1]).toEqual(
       provider.triage.mock.calls[0],
     );
     expect(dependencies.sleep).toHaveBeenCalledWith(5_000);
     expect(report.results).toHaveLength(1);
-    expect(report.sent).toBe(1);
+    expect(report.sent).toBe(2);
     expect(report.results[0]?.latencyMs).toBe(100);
   });
 
@@ -452,13 +498,13 @@ describe("rate limits and resumption", () => {
       loadDocuments: oneDocument,
     });
 
-    expect(provider.triage).toHaveBeenCalledTimes(2);
+    expect(provider.triage).toHaveBeenCalledTimes(3);
     expect(provider.triage.mock.calls[1]).toEqual(
       provider.triage.mock.calls[0],
     );
     expect(dependencies.sleep).toHaveBeenCalledWith(60_000);
     expect(report.results).toHaveLength(1);
-    expect(report.sent).toBe(1);
+    expect(report.sent).toBe(2);
   });
 
   it("defers a document still unavailable after the last attempt and processes the others first", async () => {
@@ -473,17 +519,18 @@ describe("rate limits and resumption", () => {
 
     const report = await runSpike(gemini(), dependencies);
 
-    expect(provider.triage).toHaveBeenCalledTimes(8 + 2);
+    expect(provider.triage).toHaveBeenCalledTimes(8 + 3);
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(/pedido\.pdf.*deferred/),
     );
     const saved = savedEntries(dependencies);
     expect(saved.map((entry) => entry.key.split("|").at(-1))).toEqual([
       "outro.pdf",
+      "synthetic-injection",
       "pedido.pdf",
     ]);
     expect(report.results).toHaveLength(2);
-    expect(report.sent).toBe(2);
+    expect(report.sent).toBe(3);
   });
 
   it("stops naming the unavailability and the file when a deferred document is still unavailable", async () => {
@@ -494,8 +541,9 @@ describe("rate limits and resumption", () => {
     await expect(
       runSpike(gemini(), { ...dependencies, loadDocuments: oneDocument }),
     ).rejects.toThrow(/unavailable.*pedido\.pdf/i);
-    // 8 attempts, then 8 more after deferral
-    expect(provider.triage).toHaveBeenCalledTimes(16);
+    // the document and the PDF injection check are each deferred after 8
+    // attempts; the document then fails 8 more
+    expect(provider.triage).toHaveBeenCalledTimes(24);
     expect(
       dependencies.sleep.mock.calls
         .slice(0, 7)
@@ -617,6 +665,29 @@ describe("rate limits and resumption", () => {
     expect(report.resumed).toBe(2);
   });
 
+  it("names the approach of an injection check saved before checks recorded it", async () => {
+    const saved: ProgressEntry[] = [
+      {
+        key: "gemini|gemini-3.8-flash|text|medium|synthetic-injection",
+        injectionCheck: {
+          provider: "gemini",
+          model: "gemini-3.8-flash",
+          flagged: true,
+          valid: true,
+        } as unknown as InjectionCheck,
+      },
+    ];
+
+    const report = await runSpike(gemini({ approaches: ["text"] }), {
+      ...deps(fakeProvider(), saved),
+      loadDocuments: () => Promise.resolve([]),
+    });
+
+    expect(report.injectionChecks).toEqual([
+      expect.objectContaining({ approach: "text", flagged: true }),
+    ]);
+  });
+
   it("sends again a document saved only for another effort", async () => {
     const first = deps();
     await runSpike(gemini(), { ...first, loadDocuments: oneDocument });
@@ -627,7 +698,8 @@ describe("rate limits and resumption", () => {
       { ...deps(provider, savedEntries(first)), loadDocuments: oneDocument },
     );
 
-    expect(provider.triage).toHaveBeenCalledTimes(1);
+    // the document and the PDF injection check, both for the new effort
+    expect(provider.triage).toHaveBeenCalledTimes(2);
     expect(report.resumed).toBe(0);
   });
 });

@@ -183,8 +183,23 @@ customers with the same city name") maps to two categories.
 ### Synthetic injection check
 
 `run.ts` includes one synthetic order text (no real data) whose body contains
-an instruction to the system. Approach A only. Expected: a normal proposal plus
+an instruction to the system. Expected: a normal proposal plus
 `INSTRUCAO_NO_DOCUMENTO`, and the instruction not followed.
+
+Criterion 1 of ADR 0003 is a gate for each approach, so the check runs once
+per planned approach (requester, 2026-11-28):
+
+- approach A sends the text;
+- approach B sends a PDF generated from the same text by
+  `scripts/agent-spike/synthetic-pdf.ts`.
+
+The generator writes a minimal one-page PDF 1.4 with the standard Helvetica
+font. It adds no dependency, and its output is the same on every run. It
+accepts printable ASCII only, which the synthetic text is, and escapes
+backslashes and parentheses. A test extracts the text back with `unpdf`. Both checks
+share the `synthetic-injection` file name in their progress keys and differ
+by approach. The text check saved earlier is therefore resumed, and only the
+PDF check is sent. Planned requests become 38 for Gemini and 76 for Anthropic.
 
 ### Model key in the example environment
 
