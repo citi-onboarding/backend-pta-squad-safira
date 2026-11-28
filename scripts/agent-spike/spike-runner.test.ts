@@ -129,6 +129,24 @@ describe("parseRunArgs", () => {
     expect(() => parseRunArgs(["--batch"])).toThrow("--batch");
   });
 
+  it("reads the models and the requests-per-minute limit", () => {
+    expect(
+      parseRunArgs(["--models", "gemini-3.5-flash-lite", "--rpm", "15"]),
+    ).toMatchObject({
+      models: ["gemini-3.5-flash-lite"],
+      requestsPerMinute: 15,
+    });
+  });
+
+  it("rejects a requests-per-minute limit that is not a positive integer", () => {
+    expect(() => parseRunArgs(["--rpm", "0"])).toThrow(
+      "--rpm must be a positive integer: 0",
+    );
+    expect(() => parseRunArgs(["--rpm", "fast"])).toThrow(
+      "--rpm must be a positive integer: fast",
+    );
+  });
+
   it("rejects an unknown effort", () => {
     expect(() => parseRunArgs(["--effort", "extreme"])).toThrow("extreme");
   });
@@ -159,6 +177,35 @@ describe("runSpike", () => {
 
     expect(report.plannedPerProvider).toEqual({ gemini: 5 });
     expect(report.sent).toBe(0);
+  });
+
+  it("plans only the models chosen on the command line", async () => {
+    const report = await runSpike(
+      {
+        ...parseRunArgs(["--models", "gemini-3.5-flash-lite"]),
+        provider: "gemini",
+        apiKeys: {},
+      },
+      deps(),
+    );
+
+    expect(report.plannedPerProvider).toEqual({ gemini: 5 });
+  });
+
+  it("stops before sending when a model to execute has no checked price", async () => {
+    const provider = fakeProvider();
+
+    await expect(
+      runSpike(
+        executing({
+          provider: "gemini",
+          apiKeys: { gemini: "k" },
+          models: ["gemini-unpriced"],
+        }),
+        deps(provider),
+      ),
+    ).rejects.toThrow("gemini-unpriced");
+    expect(provider.triage).not.toHaveBeenCalled();
   });
 
   it("stops before sending when executing without a provider", async () => {
@@ -455,6 +502,28 @@ describe("rate limits and resumption", () => {
         .map((call) => call[0] as number),
     ).toEqual([60_000, 120_000, 240_000, 300_000, 300_000, 300_000, 300_000]);
     expect(savedEntries(dependencies)).toHaveLength(0);
+  });
+
+  it("spaces attempts, resends included, to stay within the requests-per-minute limit", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementationOnce(() => Promise.reject(rateLimit()));
+    let clock = 0;
+    const sleep = vi.fn((ms: number) => {
+      clock += ms;
+      return Promise.resolve();
+    });
+
+    await runSpike(gemini({ approaches: ["text"], requestsPerMinute: 15 }), {
+      ...deps(provider),
+      loadDocuments: oneDocument,
+      now: () => clock,
+      sleep,
+    });
+
+    // 429 on the first attempt: 5 s backoff already exceeds the 4 s spacing;
+    // then the document and the injection check are 4 s apart.
+    expect(provider.triage).toHaveBeenCalledTimes(3);
+    expect(sleep.mock.calls.map((call) => call[0])).toEqual([5_000, 4_000]);
   });
 
   it("stops at once on a failure that is not a rate limit", async () => {

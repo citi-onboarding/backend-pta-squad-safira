@@ -50,6 +50,13 @@ describe("costOf", () => {
     );
   });
 
+  it("prices Gemini 3.5 Flash-Lite at its checked price", () => {
+    // 10k × $0.30 + 1k × $2.50 per MTok
+    expect(
+      costOf("gemini-3.5-flash-lite", usage(10_000, 1_000), "2026-11-28"),
+    ).toBe(5_500);
+  });
+
   it("prices Gemini cached tokens at the cache-read price", () => {
     // 10k × 0.75 + 1k × 3.75 + 2k × 0.075
     expect(costOf("gemini-3.8-flash", usage(10_000, 1_000, 0, 2_000), ON)).toBe(

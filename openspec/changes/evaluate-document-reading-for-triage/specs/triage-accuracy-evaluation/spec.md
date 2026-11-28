@@ -153,6 +153,11 @@ or is truncated SHALL score `0` in every field and be counted separately.
 - **WHEN** a Gemini 3.8 Flash response used 10,000 input and 1,000 output tokens
 - **THEN** its cost is 11,250 microdollars on 2026-12-31 and 22,500 microdollars on 2027-01-01
 
+#### Scenario: Gemini 3.5 Flash-Lite price
+
+- **WHEN** a Gemini 3.5 Flash-Lite response used 10,000 input and 1,000 output tokens
+- **THEN** its cost is 5,500 microdollars
+
 #### Scenario: Gemini thinking and cached tokens
 
 - **WHEN** a Gemini response reports thinking tokens and cached prompt tokens
@@ -174,7 +179,10 @@ The run script SHALL run against the provider named by `AGENT_SPIKE_PROVIDER`,
 `gemini` or `anthropic`, each with its default models and its own key
 (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`). Every provider SHALL receive the same
 instructions, reference lists, and document for a given approach, and SHALL be
-given no tools. Results SHALL name the provider and model of every response.
+given no tools. Results SHALL name the provider and model of every response. A
+`--models` option SHALL replace the provider's default models with the listed
+ones; every model to execute MUST have a checked price on the run date before
+any request is sent.
 
 #### Scenario: Gemini selected
 
@@ -185,6 +193,16 @@ given no tools. Results SHALL name the provider and model of every response.
 
 - **WHEN** `AGENT_SPIKE_PROVIDER` is `anthropic`
 - **THEN** the run plans Claude Haiku 5.5 and Claude Sonnet 5.5 for both approaches
+
+#### Scenario: Models chosen on the command line
+
+- **WHEN** the run script is started with `--models gemini-3.5-flash-lite` and `AGENT_SPIKE_PROVIDER` is `gemini`
+- **THEN** it plans that model only, for both approaches and the injection check
+
+#### Scenario: Model without a checked price
+
+- **WHEN** the run script is executed with a model that has no checked price on the run date
+- **THEN** it stops before sending any request, naming the model
 
 #### Scenario: Unknown provider
 
@@ -233,7 +251,9 @@ same request again, up to a fixed number of attempts, and then continue with
 the remaining documents. Waits after an unavailable answer SHALL be longer than
 waits after a rate limit, so a busy service does not use up the request quota.
 A document still unavailable after the last attempt SHALL be deferred once to
-the end of the run, so the remaining documents are processed first. A run started again
+the end of the run, so the remaining documents are processed first. With a
+requests-per-minute option, the run SHALL space the start of consecutive
+attempts so it stays within that limit. A run started again
 for the same provider, model, approach, and effort SHALL NOT send a document
 that already has a saved result, and SHALL report the saved result with the
 new ones.
@@ -262,6 +282,11 @@ new ones.
 
 - **WHEN** a deferred document is still unavailable after its last attempt
 - **THEN** the run stops with an error naming the unavailability and the file, and the results already processed stay saved
+
+#### Scenario: Requests per minute
+
+- **WHEN** the run script is started with `--rpm 15`
+- **THEN** consecutive request attempts, including resends after a rate limit or an unavailable answer, start at least 4 seconds apart
 
 #### Scenario: Other failure
 

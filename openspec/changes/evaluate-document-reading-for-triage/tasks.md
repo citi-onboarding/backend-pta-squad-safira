@@ -130,3 +130,12 @@
 - [x] 19.2 Red: developer writes failing tests for the proposal in saved entries (result and injection check), its absence from the report, and resuming an entry without one; record the failing output.
 - [x] 19.3 Green: implement it in the runner; record the passing output.
 - [x] 19.4 Refactor: simplify without changing behavior and re-run the tests.
+
+## 20. Gemini 3.5 Flash-Lite run (provisional)
+
+- [x] 20.1 SDD: requester switches the full run to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute on the free tier); check its ID, capabilities, and price (2026-11-28); add `--models`, `--rpm`, and the price-before-sending check to the spec and design.
+- [x] 20.2 Red: developer writes failing tests for the Flash-Lite price, `--models` and `--rpm` parsing, planning the chosen model, stopping before sending for an unpriced model, and spacing attempts; record the failing output.
+- [x] 20.3 Green: implement them; record the passing output.
+- [x] 20.4 Refactor: simplify without changing behavior and re-run the tests.
+- [ ] 20.5 Run the spike with `--models gemini-3.5-flash-lite --rpm 15 --execute`.
+- [ ] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0003 (provisional recommendation with the PRD target and monthly cost).

@@ -48,6 +48,8 @@ export interface RunOptions {
   provider?: ProviderName | undefined;
   /** Overrides the provider's default models. */
   models?: string[] | undefined;
+  /** Free-tier requests-per-minute limit; attempts are spaced to stay within it. */
+  requestsPerMinute?: number | undefined;
   apiKeys: Partial<Record<ProviderName, string>>;
 }
 
@@ -181,6 +183,15 @@ export function parseRunArgs(
       options.effort = effort;
     } else if (flag === "--materials") {
       options.materialsDir = argv[(index += 1)] ?? "";
+    } else if (flag === "--models") {
+      options.models = (argv[(index += 1)] ?? "").split(",").filter(Boolean);
+    } else if (flag === "--rpm") {
+      const value = argv[(index += 1)] ?? "";
+      const rpm = Number(value);
+      if (!Number.isInteger(rpm) || rpm <= 0) {
+        throw new Error(`--rpm must be a positive integer: ${value}`);
+      }
+      options.requestsPerMinute = rpm;
     } else {
       throw new Error(`Unknown flag: ${flag ?? ""}`);
     }
@@ -293,6 +304,26 @@ function jobKey(job: Job, effort: Effort): string {
   return [job.provider, job.model, job.approach, effort, file].join("|");
 }
 
+/**
+ * Waits so consecutive attempts start at least 60 s / rpm apart. Without a
+ * limit it does nothing and reads no clock.
+ */
+function pacer(
+  deps: SpikeDeps,
+  requestsPerMinute: number | undefined,
+): () => Promise<void> {
+  if (!requestsPerMinute) return () => Promise.resolve();
+  const minIntervalMs = Math.ceil(60_000 / requestsPerMinute);
+  let lastStart: number | undefined;
+  return async () => {
+    if (lastStart !== undefined) {
+      const waitMs = lastStart + minIntervalMs - deps.now();
+      if (waitMs > 0) await deps.sleep(waitMs);
+    }
+    lastStart = deps.now();
+  };
+}
+
 /** Thrown when a request still fails with a retryable cause after the last attempt. */
 class RetriesExhaustedError extends Error {
   constructor(
@@ -313,9 +344,11 @@ class RetriesExhaustedError extends Error {
  */
 async function sendWithRetry(
   deps: SpikeDeps,
+  pace: () => Promise<void>,
   send: () => Promise<ProviderResponse>,
 ): Promise<{ response: ProviderResponse; latencyMs: number }> {
   for (let attempt = 0; ; attempt += 1) {
+    await pace();
     const started = deps.now();
     try {
       const response = await send();
@@ -380,9 +413,18 @@ export async function runSpike(
     );
   }
 
+  const runDate = deps.today();
+  // Fails naming the model before any request when a price is missing.
+  for (const model of modelsFor(provider, options)) {
+    costOf(
+      model,
+      { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
+      runDate,
+    );
+  }
   const referencia = await deps.loadReference();
   const client = deps.createProvider(provider, apiKey);
-  const runDate = deps.today();
+  const pace = pacer(deps, options.requestsPerMinute);
   const saved = new Map(
     (await deps.loadProgress()).map((entry) => [entry.key, entry]),
   );
@@ -408,7 +450,7 @@ export async function runSpike(
     const file = job.document?.arquivo ?? "synthetic-injection";
     let sentRequest: { response: ProviderResponse; latencyMs: number };
     try {
-      sentRequest = await sendWithRetry(deps, () =>
+      sentRequest = await sendWithRetry(deps, pace, () =>
         client.triage({
           tipo,
           modelo: job.model,

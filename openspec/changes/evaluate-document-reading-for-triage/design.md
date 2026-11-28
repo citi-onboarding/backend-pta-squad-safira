@@ -353,3 +353,28 @@ with status `proposed` and empty results; it is decided after the run.
 
 - Effort level for the final decision: measured at `medium`; a second run at
   another level is optional once the key arrives.
+
+## Gemini 3.5 Flash-Lite run (2026-11-28)
+
+The free tier allows 20 requests per day for `gemini-3.8-flash`, so its run
+needed two or more days. The requester switched the full run (37 requests, both
+approaches and the injection check) to `gemini-3.5-flash-lite`, whose free
+tier allows 500 requests per day and 15 per minute (requester's account limits
+page). A and B are compared on the same model; the partial
+`gemini-3.8-flash` results stay in the report as extra, separate data.
+
+- Model and price, checked on https://aistudio.google.com/docs/pricing and the
+  model page on 2026-11-28: stable ID `gemini-3.5-flash-lite`; PDF input,
+  structured output, and thinking supported; thinking levels minimal, low,
+  medium, high (default minimal; the spike sets `MEDIUM` for effort
+  `medium`); paid Standard $0.30 input, $2.50 output including thinking,
+  $0.03 cache read per million tokens, no long-prompt tier and no dated
+  change.
+- `--models a,b` replaces the provider's default models. Before sending, the
+  runner checks that every model has a checked price on the run date, so an
+  unpriced model fails before using quota.
+- `--rpm N` makes the runner wait so that consecutive attempts, retries
+  included, start at least `ceil(60 s / N)` apart (4 s for 15). The wait goes
+  through the injected `sleep` and clock.
+- Progress keys include the model, so both models share
+  `progresso-gemini-medium.jsonl` without collisions.

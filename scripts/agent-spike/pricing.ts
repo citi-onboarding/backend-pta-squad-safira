@@ -29,6 +29,7 @@ const CLAUDE_SOURCE =
 const CLAUDE_CHECKED_ON = "2026-11-25";
 const GEMINI_SOURCE = "https://aistudio.google.com/docs/pricing";
 const GEMINI_CHECKED_ON = "2026-11-27";
+const GEMINI_LITE_CHECKED_ON = "2026-11-28";
 
 export const PRICING: Record<string, ModelPricing> = {
   "claude-haiku-5-5": {
@@ -74,6 +75,17 @@ export const PRICING: Record<string, ModelPricing> = {
       {
         from: "2027-01-01",
         base: { input: 1.5, output: 7.5, cacheWrite: 0, cacheRead: 0.15 },
+      },
+    ],
+  },
+  // Paid tier, Standard; no long-prompt tier and no dated change listed.
+  "gemini-3.5-flash-lite": {
+    source: GEMINI_SOURCE,
+    checkedOn: GEMINI_LITE_CHECKED_ON,
+    periods: [
+      {
+        from: GEMINI_LITE_CHECKED_ON,
+        base: { input: 0.3, output: 2.5, cacheWrite: 0, cacheRead: 0.03 },
       },
     ],
   },
