@@ -245,8 +245,9 @@ stay read-only.
 
 PRD 9.2 leaves open whether the agent uses direct calls to the model API or an
 agent library. **Provisional recommendation: direct calls to the model with
-tools.** The spike already works this way, through the Messages API and
-`generateContent` with structured output, and it adds no dependency. The flow
+tools.** The spike already makes direct calls (without tools, see above),
+through the Messages API and `generateContent` with structured output, so
+this adds no dependency; IA-02 adds the tools to those calls. The flow
 is short: read, consult a few registry lookups, and propose. Direct calls keep
 every tool call, retry, and validation visible in our own code. IA-02 confirms
 or changes this.
