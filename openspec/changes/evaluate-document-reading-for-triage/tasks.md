@@ -33,8 +33,8 @@
 ## 5. Spike results without the API
 
 - [x] 5.1 Run approach A extraction on the 18 PDFs and record each class in `docs/agent/spike-resultados.md`.
-- [ ] 5.2 Run `run.ts` in dry-run mode and record the planned request count.
-- [ ] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0003-document-reading-approach-for-triage.md` with empty model tables.
+- [x] 5.2 Run `run.ts` in dry-run mode and record the planned request count.
+- [x] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0003-document-reading-approach-for-triage.md` with empty model tables.
 
 ## 6. Consolidation
 
