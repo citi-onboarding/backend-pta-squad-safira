@@ -37,7 +37,7 @@ The portal has no clients and no product catalog until it copies them from the D
 1. The incremental filter starts 5 minutes before the start time of the last `SUCESSO` run of the same type; `PARCIAL` and `FALHA` runs do not move it, and without a `SUCESSO` run the run is a full load (squad manager's decision). The largest `atualizadoNoErpEm` is not used, because a run stopped midway would skip items; the DATA-01 schema comment that suggested it is corrected, at the squad manager's request.
 2. No migration: the run records type, start, end, result, items read, and the error in `detalhe`; skipped items go in `relatorio`. Changed items and the complete report belong to BACK-04 (squad manager's decision).
 3. Missing items are detected only in a full load (the first run).
-4. `GET /sync/status` for any signed-in user; `POST /sync/clientes/:codigo` for administrators only.
+4. `GET /sync/status` for any signed-in user; `POST /sync/clientes/:codigo` for administrators only, for now. Opening it to salespeople for their own portfolio (prototype and US-003) is left to the task that builds the client page (design, "Routes").
 5. The branch is based on BACK-01 with `develop` merged in, because the routes need the BACK-01 authentication and the sync needs the BACK-02 ERP client.
 6. An on-demand client sync writes no `RegistroSincronizacao` row, so it never moves the incremental start; a client the ERP no longer has becomes inactive.
 7. `ultimaSincronizacaoOk` is the older of the last `SUCESSO` client and product runs (a `PARCIAL` run does not count); `ultimoResultado` is the worse of their latest results.
