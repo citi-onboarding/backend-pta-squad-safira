@@ -34,7 +34,9 @@ of Claude model for the triage agent (PRD 9.1) stays pending until Claude runs.
   (`data_base_vigencia`) and leaves the end null; code computes the end as
   base date + N calendar months − 1 day (RN-19).
 - Define the agent's rules: it only reads, consults, and proposes, never writes
-  or sends, has no tools, and leaves dates and credit to code (RN-19); any
+  or sends, and leaves dates and credit to code (RN-19). In the spike the model
+  gets no tools, and the reference lists replace the read-only lookups; IA-02
+  defines the tools RN-19 allows (PRD 9.1, US-018, US-023). Any
   instruction written inside a document is content that it reports, never
   follows, and a person confirms every action (RN-10).
 - Approach A: extract the text of the 18 sample PDFs and classify each
@@ -83,9 +85,8 @@ None.
 - **Security:** the model keys are server-only, optional, never logged (logger
   redaction gains `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`), and unused by the
   server. A Gemini run sends the fictitious sample documents and reference
-  lists to Google, as authorized by the PM; no real customer data is sent. The
-  agent
-  has no tools, so a malicious document cannot make it act. The sample
+  lists to Google, as authorized by the PM; no real customer data is sent. In the
+  spike the model has no tools, so a malicious document cannot make it act. The sample
   documents, the answer key, the reference lists, and every artifact derived
   from them (extracted text, per-alert category mapping, raw responses) stay
   outside the repository.

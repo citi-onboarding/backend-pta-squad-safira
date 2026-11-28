@@ -84,6 +84,9 @@ How the criteria decided it:
 1. **Injection check (gate):** both pass. B passed through the PDF path,
    with the synthetic order sent as a generated PDF.
 2. **Coverage:** **B** — 18 of 18 valid, against 15 of 18. This decides.
+   US-018 asks for triage "dado um PDF, com texto ou só imagem". With approach
+   A, the 3 documents without a text layer (two scans and a photo) would end
+   in "Não foi possível ler este arquivo", against the story.
 3. **Fields that reach the ERP or a deadline:** **B** on orders. The gap of
    0.17 exceeds one order's weight (0.08). On contracts the gap equals one
    contract's weight (0.17), so it is a tie.
@@ -134,18 +137,25 @@ whether the chosen one is good enough to accept. It is a reference here, not a
 criterion: the spike measures reading with a provisional model, and the target
 is checked again with Claude.
 
-| PRD target                                 | Approach A (Gemini, provisional) | Approach B (Gemini, provisional) |
-| ------------------------------------------ | -------------------------------- | -------------------------------- |
-| 18 of 18 documents with the right type     | Not measured (IA-02)             | Not measured (IA-02)             |
-| 18 of 18 documents with the right customer | 15 of 18 — not met               | 18 of 18 — met                   |
-| 90% or more of order items right           | 54 of 66 (81.8%) — not met       | 66 of 66 (100%) — met            |
-| Dates right in 5 of 6 contracts            | 5 of 6 — met                     | 6 of 6 — met                     |
+| PRD target                                                 | Approach A (Gemini, provisional)        | Approach B (Gemini, provisional)      |
+| ---------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
+| 18 of 18 documents with the right type                     | Not measured (IA-02)                    | Not measured (IA-02)                  |
+| 18 of 18 documents with the right customer                 | 15 of 18 — not met                      | 18 of 18 — met                        |
+| 90% or more of order items right                           | 54 of 66 (81.8%) — not met              | 66 of 66 (100%) — met                 |
+| Dates right in 5 of 6 contracts                            | 5 of 6 — met                            | 6 of 6 — met                          |
+| PRD 8: triage of a document of up to 3 pages in under 60 s | About 5 s per call (p50 4–5 s, max 7 s) | About 5 s per call (p50 5 s, max 8 s) |
 
 An order item counts as right when its product code and quantity match the
 answer key. Approach A misses the target only on the three documents without
 a text layer: 3 wrong customers and 12 missing items (7 in the scanned order,
 5 in the WhatsApp photo). Approach B meets every measured target; the type is
 still to be measured in IA-02.
+
+The PRD 8 row measures one model call per document, including the 3-page
+contract. IA-02 triage will have several steps (tool calls, a retry on an
+invalid response, registry checks), so the 60 s limit must be checked again
+on the full flow. One call at about 5 s leaves room, but it does not prove the
+limit.
 
 ### Estimated monthly cost (provisional, Gemini)
 
@@ -161,6 +171,10 @@ per order, paid tier, effort `medium`:
 
 These are Gemini prices and provisional:
 
+- **This is the floor:** one model call per document. The agent's steps (tool
+  calls) and the retry after an invalid response (US-023) multiply this value.
+  PRD 12.1 lists that as a cost risk, so IA-02 must measure the cost of the
+  full flow.
 - They do not estimate the Claude cost, which is measured in the Claude run.
 - Flash-Lite has one price with no dated change. Gemini 3.8 Flash doubles on
   2027-01-01.
@@ -169,8 +183,14 @@ These are Gemini prices and provisional:
 
 ### Rules that hold for any approach
 
-- The agent only reads, consults the reference lists, and proposes. It has no
-  tools, and dates and credit are computed by code (RN-19).
+- The agent only reads, consults, and proposes. Dates and credit are computed
+  by code (RN-19).
+- In the spike, the model had no tools: the reference lists of customers and
+  products took the place of the read-only lookups. The triage agent does use
+  tools (PRD 9.1, "com chamada de ferramentas"). For example, US-018 confirms
+  the CNPJ against the ERP registry, and US-023 lists the tools RN-19 allows.
+  IA-02 defines those tools, and decides in its own ADR between direct API
+  calls and an agent library (PRD 9.2).
 - Document content is data. Instructions inside it are reported as
   `INSTRUCAO_NO_DOCUMENTO` and never followed, and a person confirms every
   action (RN-10).
@@ -209,6 +229,11 @@ These are Gemini prices and provisional:
 
 - The recommendation is provisional (Gemini). The Claude run is still
   required, and it may change the choice.
+- The spike ran on the free tier of the Gemini API. On that tier, Google may
+  use the data sent to improve its products. This was acceptable only because
+  the sample documents and reference lists are fictitious. In production, the
+  PDFs carry personal data (PRD 7.5), and the agent uses the Anthropic API
+  (PRD 9.1). No real document may be sent to a free tier.
 - The agent depends on the provider's PDF input. Gemini and Claude both
   support it, but a future provider must too.
 - The PDF injection check used one synthetic, clean, typed PDF. Instructions

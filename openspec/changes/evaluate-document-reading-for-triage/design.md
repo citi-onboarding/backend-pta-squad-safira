@@ -158,6 +158,10 @@ customers with the same city name") maps to two categories.
   so the text cannot close the block; approach B sends the PDF as a base64
   `document` block followed by a short text block naming the document kind.
 - No `tools`, no `tool_choice`; output constrained by `output_config.format`.
+  This holds for the spike only: the reference lists take the place of
+  read-only lookups. IA-02 defines the tools RN-19 allows (PRD 9.1, US-018,
+  US-023) and decides between direct calls and an agent library in its own
+  ADR (PRD 9.2).
 - Citations are not used: they are incompatible with structured outputs.
 
 ### Run script safety and measurement

@@ -28,7 +28,8 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - `term-end.ts`: computes the end of a term stated as a duration, as base
     date + N months − 1 day (RN-19).
   - `triage-request.ts`: the shared prompt pieces. The agent gets role
-    instructions with no tools, the reference lists, and the document as a
+    instructions with no tools in the spike (IA-02 defines the tools RN-19
+    allows), the reference lists, and the document as a
     delimited data block whose closing delimiter is neutralized, or as a PDF.
     Document instructions are reported as `INSTRUCAO_NO_DOCUMENTO`, never
     followed (RN-10).
