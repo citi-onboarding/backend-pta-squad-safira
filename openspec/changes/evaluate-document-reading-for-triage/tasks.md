@@ -32,9 +32,9 @@
 
 ## 5. Spike results without the API
 
-- [ ] 5.1 Run approach A extraction on the 18 PDFs and record each class in `docs/agent/spike-resultados.md`.
+- [x] 5.1 Run approach A extraction on the 18 PDFs and record each class in `docs/agent/spike-resultados.md`.
 - [ ] 5.2 Run `run.ts` in dry-run mode and record the planned request count.
-- [ ] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0002-document-reading-approach-for-triage.md` with empty model tables.
+- [ ] 5.3 Draft `docs/agent/spike-resultados.md` and `docs/adr/0003-document-reading-approach-for-triage.md` with empty model tables.
 
 ## 6. Consolidation
 
@@ -75,5 +75,34 @@
 ## 11. Consolidation — Gemini provider
 
 - [x] 11.1 Run `run.ts` in dry-run mode for each provider and record the planned request counts (no API call).
-- [x] 11.2 Label Gemini results as provisional in `docs/agent/spike-resultados.md`; keep the Claude model choice (PRD 9.1) pending. ADR 0002 is drafted by task 5.3 with the same label.
+- [x] 11.2 Label Gemini results as provisional in `docs/agent/spike-resultados.md`; keep the Claude model choice (PRD 9.1) pending. ADR 0003 is drafted by task 5.3 with the same label.
 - [x] 11.3 Run `pnpm verify` and `pnpm spec:validate` (strict) and typecheck.
+
+## 12. SDD — rate limits and resumption
+
+- [x] 12.1 Requester asks the Gemini run to wait on 429 and never resend processed documents; chooses runner-level retry and resumption.
+- [x] 12.2 Add the `Rate limits and resumption` requirement and its design.
+- [x] 12.3 Run `pnpm spec:validate`.
+
+## 13. Red — rate limits and resumption
+
+- [x] 13.1 Developer writes failing tests for rate-limit detection, wait and resend, exhausted attempts, other failures, saving each result, resumed runs, and a different effort.
+- [x] 13.2 Run the narrow test files and record the failing output as Red evidence.
+
+## 14. Green — rate limits and resumption
+
+- [x] 14.1 Implement `isRateLimited`, the retry loop, and progress saving and loading in the runner; wire the progress file in `run.ts`.
+- [x] 14.3 Accept customers without UF in the reference lists (27 of 120 have `uf: null`; found on the first execution, before any request), with a test.
+- [x] 14.2 Run the narrow test files and record the passing output as Green evidence.
+
+## 15. Refactor — rate limits and resumption
+
+- [x] 15.1 Simplify without changing behavior and re-run the tests as Refactor evidence.
+
+## 16. Gemini run (provisional)
+
+- [x] 16.1 Run approach A extraction on the 18 PDFs (closes 5.1).
+- [ ] 16.2 Run the spike with `AGENT_SPIKE_PROVIDER=gemini --execute`.
+- [ ] 16.3 Fill `docs/agent/spike-resultados.md` with per-field and per-document scores, errors found, the injection check, and mean cost per document in both price periods, labeled provisional.
+- [ ] 16.4 Write `docs/adr/0003-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
+- [ ] 16.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.

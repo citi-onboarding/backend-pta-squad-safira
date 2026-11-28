@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTriageRequest } from "./triage-request.js";
-import type { TriageRequestInput } from "./triage-request.js";
+import type {
+  ReferenciaCliente,
+  TriageRequestInput,
+} from "./triage-request.js";
 
 const referencia = {
   clientes: [
@@ -101,6 +104,24 @@ describe("buildTriageRequest", () => {
       expect(systemText(request)).toContain("C0001");
       expect(systemText(request)).toContain("P00001");
       expect(last?.cache_control).toEqual({ type: "ephemeral" });
+    });
+
+    it("keeps a customer whose registry has no UF in the reference lists", () => {
+      const semUf: ReferenciaCliente = {
+        codigo: "C0002",
+        razao_social: "Cliente Sem UF Ltda",
+        cnpj: "00.000.000/0002-00",
+        cidade: "Recife",
+        uf: null,
+        situacao: "ATIVO",
+      };
+      const request = buildTriageRequest({
+        ...textInput("x"),
+        referencia: { ...referencia, clientes: [semUf] },
+      });
+
+      expect(systemText(request)).toContain('"codigo":"C0002"');
+      expect(systemText(request)).toContain('"uf":null');
     });
   });
 

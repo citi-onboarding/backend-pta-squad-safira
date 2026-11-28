@@ -6,7 +6,12 @@ import type {
   TriageProvider,
 } from "./providers/triage-provider.js";
 import { parseRunArgs, runSpike } from "./spike-runner.js";
-import type { RunOptions, SpikeDeps, SpikeDocument } from "./spike-runner.js";
+import type {
+  ProgressEntry,
+  RunOptions,
+  SpikeDeps,
+  SpikeDocument,
+} from "./spike-runner.js";
 
 const expected: ExpectedOrder = {
   arquivo: "pedido.pdf",
@@ -67,8 +72,13 @@ function fakeProvider(
   return { triage: vi.fn(() => Promise.resolve(answer())) };
 }
 
-function deps(provider: TriageProvider = fakeProvider()): SpikeDeps & {
+function deps(
+  provider: TriageProvider = fakeProvider(),
+  saved: ProgressEntry[] = [],
+): SpikeDeps & {
   createProvider: ReturnType<typeof vi.fn>;
+  sleep: ReturnType<typeof vi.fn>;
+  saveProgress: ReturnType<typeof vi.fn>;
 } {
   let clock = 0;
   return {
@@ -78,7 +88,18 @@ function deps(provider: TriageProvider = fakeProvider()): SpikeDeps & {
     now: () => (clock += 100),
     today: () => "2026-12-31",
     log: () => undefined,
+    sleep: vi.fn(() => Promise.resolve()),
+    loadProgress: () => Promise.resolve(saved),
+    saveProgress: vi.fn(() => Promise.resolve()),
   };
+}
+
+const rateLimit = () => Object.assign(new Error("quota"), { status: 429 });
+
+function savedEntries(dependencies: ReturnType<typeof deps>): ProgressEntry[] {
+  return dependencies.saveProgress.mock.calls.map(
+    (call) => call[0] as ProgressEntry,
+  );
 }
 
 function executing(overrides: Partial<RunOptions>): RunOptions {
@@ -298,5 +319,126 @@ describe("runSpike", () => {
         valid: true,
       },
     ]);
+  });
+});
+
+describe("rate limits and resumption", () => {
+  const gemini = (overrides: Partial<RunOptions> = {}) =>
+    executing({
+      provider: "gemini",
+      apiKeys: { gemini: "k" },
+      approaches: ["pdf"],
+      ...overrides,
+    });
+
+  it("saves each processed job as soon as it is processed", async () => {
+    const dependencies = deps();
+
+    await runSpike(gemini({ approaches: ["text"] }), {
+      ...dependencies,
+      loadDocuments: oneDocument,
+    });
+
+    const saved = savedEntries(dependencies);
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({ result: { arquivo: "pedido.pdf" } });
+    expect(saved[1]).toMatchObject({
+      injectionCheck: { model: "gemini-3.8-flash" },
+    });
+  });
+
+  it("waits and resends the same request after a rate limit", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementationOnce(() => Promise.reject(rateLimit()));
+    const dependencies = deps(provider);
+
+    const report = await runSpike(gemini(), {
+      ...dependencies,
+      loadDocuments: oneDocument,
+    });
+
+    expect(provider.triage).toHaveBeenCalledTimes(2);
+    expect(provider.triage.mock.calls[1]).toEqual(
+      provider.triage.mock.calls[0],
+    );
+    expect(dependencies.sleep).toHaveBeenCalledWith(5_000);
+    expect(report.results).toHaveLength(1);
+    expect(report.sent).toBe(1);
+    expect(report.results[0]?.latencyMs).toBe(100);
+  });
+
+  it("stops naming the rate limit after the last attempt and keeps what was processed", async () => {
+    const provider = fakeProvider();
+    provider.triage
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          parsed_output: proposal,
+          completed: true,
+          stopReason: "STOP",
+          usage,
+        }),
+      )
+      .mockImplementation(() => Promise.reject(rateLimit()));
+    const dependencies = deps(provider);
+
+    await expect(runSpike(gemini(), dependencies)).rejects.toThrow(
+      /rate limit/i,
+    );
+
+    // 1 success + 8 attempts on the second document
+    expect(provider.triage).toHaveBeenCalledTimes(9);
+    expect(
+      dependencies.sleep.mock.calls.map((call) => call[0] as number),
+    ).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
+    expect(savedEntries(dependencies)).toHaveLength(1);
+  });
+
+  it("stops at once on a failure that is not a rate limit", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error("server down"), { status: 500 })),
+    );
+    const dependencies = deps(provider);
+
+    await expect(runSpike(gemini(), dependencies)).rejects.toThrow(
+      "server down",
+    );
+    expect(provider.triage).toHaveBeenCalledTimes(1);
+    expect(dependencies.sleep).not.toHaveBeenCalled();
+  });
+
+  it("does not resend a document already saved and reports its saved result", async () => {
+    const first = deps();
+    await runSpike(gemini({ approaches: ["text"] }), {
+      ...first,
+      loadDocuments: oneDocument,
+    });
+
+    const provider = fakeProvider();
+    const report = await runSpike(gemini({ approaches: ["text"] }), {
+      ...deps(provider, savedEntries(first)),
+      loadDocuments: oneDocument,
+    });
+
+    expect(provider.triage).not.toHaveBeenCalled();
+    expect(report.sent).toBe(0);
+    expect(report.resumed).toBe(2);
+    expect(report.results).toHaveLength(1);
+    expect(report.injectionChecks).toHaveLength(1);
+    expect(report.summaries[0]).toMatchObject({ documents: 1 });
+  });
+
+  it("sends again a document saved only for another effort", async () => {
+    const first = deps();
+    await runSpike(gemini(), { ...first, loadDocuments: oneDocument });
+
+    const provider = fakeProvider();
+    const report = await runSpike(
+      { ...gemini(), effort: "high" },
+      { ...deps(provider, savedEntries(first)), loadDocuments: oneDocument },
+    );
+
+    expect(provider.triage).toHaveBeenCalledTimes(1);
+    expect(report.resumed).toBe(0);
   });
 });

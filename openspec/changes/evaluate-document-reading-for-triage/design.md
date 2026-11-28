@@ -289,13 +289,38 @@ only the current Gemini price (wrong if the run slips into 2027).
 
 Gemini results are recorded in the results report labeled provisional. They
 measure approach A versus B with a real model; they do not pick the Claude
-model. ADR 0002 stays `proposed` until the Claude run.
+model. ADR 0003 stays `proposed` until the Claude run. (ADR 0002 is taken by
+another task on a different branch.)
+
+### Rate limits and resumption
+
+The Gemini SDK does not retry unless `retryOptions` is set, and a free-tier key
+can hit per-minute or daily limits. The runner, not the SDK, owns this so the
+behavior is the same for both providers and testable:
+
+- `isRateLimited(error)` in `triage-provider.ts` recognizes HTTP 429 from either
+  SDK (both errors carry a numeric `status`).
+- On a rate limit the runner waits `min(60 s, 5 s × 2^attempt)` through an
+  injected `sleep` and resends the same request, up to 8 attempts; then it
+  stops with an error naming the rate limit. Any other error stops at once.
+- Latency is measured on the attempt that succeeded, so waiting for a quota
+  does not count as model latency.
+- Each processed job (document result or injection check) is appended as one
+  JSON line to `materiais-distrilux/spike/progresso-<provider>-<effort>.jsonl`,
+  outside the repository, through injected `loadProgress`/`saveProgress`. A
+  job's key is provider, model, approach, effort, and file (or the synthetic
+  check). A new run skips keys already saved and reports their saved results
+  with the new ones; `sent` counts only new requests and `resumed` the reused
+  ones. Saved costs keep the price of the day they were computed.
+
+Rejected: only the SDK retry (an exhausted retry would lose the run and a rerun
+would resend documents) and writing results only at the end (same loss).
 
 ## ADR
 
 The reading approach and model for the triage agent are cross-cutting and hard
 to reverse once IA-02 builds on them, so the decision is recorded in
-`docs/adr/0002-document-reading-approach-for-triage.md`. This change drafts it
+`docs/adr/0003-document-reading-approach-for-triage.md`. This change drafts it
 with status `proposed` and empty results; it is decided after the run.
 
 - [Gemini rejects JSON-schema keywords that Zod emits] → the dry run builds the

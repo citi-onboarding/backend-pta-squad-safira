@@ -5,7 +5,8 @@
 // Usage: pnpm exec tsx scripts/agent-spike/run.ts [--execute] [--effort medium] [--materials <dir>]
 import "dotenv/config";
 
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -22,7 +23,7 @@ import {
 } from "./providers/triage-provider.js";
 import type { ProviderName } from "./providers/triage-provider.js";
 import { parseRunArgs, runSpike } from "./spike-runner.js";
-import type { SpikeDocument } from "./spike-runner.js";
+import type { ProgressEntry, SpikeDocument } from "./spike-runner.js";
 
 const referenciaSchema = z.object({
   clientes: z.array(
@@ -31,7 +32,7 @@ const referenciaSchema = z.object({
       razao_social: z.string(),
       cnpj: z.string(),
       cidade: z.string(),
-      uf: z.string(),
+      uf: z.string().nullable(),
       situacao: z.enum(["ATIVO", "BLOQUEADO", "INATIVO"]),
     }),
   ),
@@ -52,6 +53,10 @@ for (const name of PROVIDER_NAMES) {
   if (value) apiKeys[name] = value;
 }
 const dir = options.materialsDir;
+const progressPath = join(
+  "spike",
+  `progresso-${provider ?? "none"}-${options.effort}.jsonl`,
+);
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(join(dir, path), "utf8"));
@@ -117,13 +122,35 @@ const report = await runSpike(
     },
     now: () => performance.now(),
     today: () => new Date().toISOString().slice(0, 10),
+    sleep: async (ms) => {
+      await sleep(ms);
+    },
+    // One JSON line per processed job, outside the repository, so a rerun
+    // after a rate limit never resends a processed document.
+    loadProgress: async () => {
+      const text = await readTextOrNull(progressPath);
+      return (text ?? "")
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .map((line) => JSON.parse(line) as ProgressEntry);
+    },
+    saveProgress: async (entry) => {
+      await appendFile(
+        join(dir, progressPath),
+        `${JSON.stringify(entry)}\n`,
+        "utf8",
+      );
+    },
     log: (line) => {
       console.log(line);
     },
   },
 );
 
-if (report.sent > 0) {
+if (report.sent + report.resumed > 0) {
+  console.log(
+    `Sent ${String(report.sent)} requests; reused ${String(report.resumed)} saved results.`,
+  );
   const file = join(
     dir,
     "spike",

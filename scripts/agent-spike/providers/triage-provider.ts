@@ -51,3 +51,13 @@ export function parseProvider(
   }
   return provider;
 }
+
+/** True when an SDK error is an HTTP 429 rate limit. */
+export function isRateLimited(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 429
+  );
+}

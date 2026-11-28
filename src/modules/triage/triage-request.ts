@@ -17,7 +17,8 @@ export interface ReferenciaCliente {
   razao_social: string;
   cnpj: string;
   cidade: string;
-  uf: string;
+  // Some registry entries have no UF; the reference list keeps them as null.
+  uf: string | null;
   situacao: "ATIVO" | "BLOQUEADO" | "INATIVO";
 }
 

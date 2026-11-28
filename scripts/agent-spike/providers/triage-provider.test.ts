@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseProvider, PROVIDERS } from "./triage-provider.js";
+import { isRateLimited, parseProvider, PROVIDERS } from "./triage-provider.js";
 
 describe("parseProvider", () => {
   it("accepts gemini and anthropic", () => {
@@ -33,5 +33,22 @@ describe("PROVIDERS", () => {
       keyVariable: "ANTHROPIC_API_KEY",
       defaultModels: ["claude-haiku-5-5", "claude-sonnet-5-5"],
     });
+  });
+});
+
+describe("isRateLimited", () => {
+  it("recognizes an HTTP 429 error from either SDK", () => {
+    expect(
+      isRateLimited(Object.assign(new Error("quota"), { status: 429 })),
+    ).toBe(true);
+  });
+
+  it("rejects other errors and values", () => {
+    expect(
+      isRateLimited(Object.assign(new Error("down"), { status: 500 })),
+    ).toBe(false);
+    expect(isRateLimited(new Error("plain"))).toBe(false);
+    expect(isRateLimited(null)).toBe(false);
+    expect(isRateLimited("429")).toBe(false);
   });
 });

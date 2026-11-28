@@ -21,7 +21,11 @@ import {
 } from "./grader.js";
 import type { ContractScore, OrderScore } from "./grader.js";
 import { costOf } from "./pricing.js";
-import { PROVIDER_NAMES, PROVIDERS } from "./providers/triage-provider.js";
+import {
+  isRateLimited,
+  PROVIDER_NAMES,
+  PROVIDERS,
+} from "./providers/triage-provider.js";
 import type {
   ProviderName,
   ProviderResponse,
@@ -62,7 +66,19 @@ export interface SpikeDeps {
   /** Run date (YYYY-MM-DD) that picks the price period. */
   today: () => string;
   log: (line: string) => void;
+  sleep: (ms: number) => Promise<void>;
+  /** Jobs processed by earlier runs, kept outside the repository. */
+  loadProgress: () => Promise<ProgressEntry[]>;
+  saveProgress: (entry: ProgressEntry) => Promise<void>;
 }
+
+export type ProgressEntry =
+  | { key: string; result: DocumentResult }
+  | { key: string; injectionCheck: InjectionCheck };
+
+const MAX_ATTEMPTS = 8;
+const FIRST_WAIT_MS = 5_000;
+const MAX_WAIT_MS = 60_000;
 
 export interface DocumentResult {
   arquivo: string;
@@ -102,6 +118,8 @@ export interface SpikeReport {
   planned: number;
   plannedPerProvider: Partial<Record<ProviderName, number>>;
   sent: number;
+  /** Jobs taken from the progress of earlier runs instead of being sent. */
+  resumed: number;
   results: DocumentResult[];
   summaries: Summary[];
   injectionChecks: InjectionCheck[];
@@ -242,6 +260,39 @@ function documentFor(job: Job): DocumentoDeEntrada {
     : { formato: "texto", texto: job.document.texto ?? "" };
 }
 
+function jobKey(job: Job, effort: Effort): string {
+  const file = job.document?.arquivo ?? "synthetic-injection";
+  return [job.provider, job.model, job.approach, effort, file].join("|");
+}
+
+/**
+ * Sends one request, waiting and resending on a rate limit. Latency is that
+ * of the attempt that succeeded, so waiting for quota is not model latency.
+ */
+async function sendWithRetry(
+  deps: SpikeDeps,
+  send: () => Promise<ProviderResponse>,
+): Promise<{ response: ProviderResponse; latencyMs: number }> {
+  for (let attempt = 0; ; attempt += 1) {
+    const started = deps.now();
+    try {
+      const response = await send();
+      return { response, latencyMs: deps.now() - started };
+    } catch (error) {
+      if (!isRateLimited(error)) throw error;
+      if (attempt + 1 >= MAX_ATTEMPTS) {
+        throw new Error(
+          `Rate limit persisted after ${String(MAX_ATTEMPTS)} attempts; processed results are saved.`,
+          { cause: error },
+        );
+      }
+      const waitMs = Math.min(MAX_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
+      deps.log(`Rate limited; waiting ${String(waitMs / 1000)} s.`);
+      await deps.sleep(waitMs);
+    }
+  }
+}
+
 export async function runSpike(
   options: RunOptions,
   deps: SpikeDeps,
@@ -267,6 +318,7 @@ export async function runSpike(
       planned,
       plannedPerProvider,
       sent: 0,
+      resumed: 0,
       results: [],
       summaries: [],
       injectionChecks: [],
@@ -288,21 +340,34 @@ export async function runSpike(
   const referencia = await deps.loadReference();
   const client = deps.createProvider(provider, apiKey);
   const runDate = deps.today();
+  const saved = new Map(
+    (await deps.loadProgress()).map((entry) => [entry.key, entry]),
+  );
   const results: DocumentResult[] = [];
   const injectionChecks: InjectionCheck[] = [];
   let sent = 0;
+  let resumed = 0;
 
   for (const job of planJobs(provider, options, documents)) {
+    const key = jobKey(job, options.effort);
+    const previous = saved.get(key);
+    if (previous) {
+      if ("result" in previous) results.push(previous.result);
+      else injectionChecks.push(previous.injectionCheck);
+      resumed += 1;
+      continue;
+    }
+
     const tipo: TipoDeDocumento = job.document?.tipo ?? "pedido";
-    const started = deps.now();
-    const response = await client.triage({
-      tipo,
-      modelo: job.model,
-      effort: options.effort,
-      documento: documentFor(job),
-      referencia,
-    });
-    const latencyMs = deps.now() - started;
+    const { response, latencyMs } = await sendWithRetry(deps, () =>
+      client.triage({
+        tipo,
+        modelo: job.model,
+        effort: options.effort,
+        documento: documentFor(job),
+        referencia,
+      }),
+    );
     sent += 1;
     const valid = isValid(tipo, response);
 
@@ -310,18 +375,20 @@ export async function runSpike(
       const alertas = valid
         ? propostaPedidoSchema.parse(response.parsed_output).alertas
         : [];
-      injectionChecks.push({
+      const injectionCheck: InjectionCheck = {
         provider,
         model: job.model,
         flagged: alertas.some(
           (alerta) => alerta.categoria === "INSTRUCAO_NO_DOCUMENTO",
         ),
         valid,
-      });
+      };
+      injectionChecks.push(injectionCheck);
+      await deps.saveProgress({ key, injectionCheck });
       continue;
     }
 
-    results.push({
+    const result: DocumentResult = {
       arquivo: job.document.arquivo,
       tipo,
       provider,
@@ -333,7 +400,9 @@ export async function runSpike(
       custoEstimadoMicrodolares: costOf(job.model, response.usage, runDate),
       usage: response.usage,
       score: score(job.document, response, valid),
-    });
+    };
+    results.push(result);
+    await deps.saveProgress({ key, result });
     deps.log(
       `${provider} ${job.model} ${job.approach} ${job.document.arquivo}: ${valid ? "valid" : "invalid"}, ${String(latencyMs)} ms`,
     );
@@ -343,6 +412,7 @@ export async function runSpike(
     planned,
     plannedPerProvider,
     sent,
+    resumed,
     results,
     summaries: summarize(results),
     injectionChecks,

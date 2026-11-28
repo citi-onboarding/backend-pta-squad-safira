@@ -12,7 +12,7 @@
 > (PRD 9.1) stays pending until the Claude run.
 
 - Change: `openspec/changes/evaluate-document-reading-for-triage/`
-- Decision record: `docs/adr/0002-document-reading-approach-for-triage.md` (to be drafted)
+- Decision record: `docs/adr/0003-document-reading-approach-for-triage.md` (to be drafted)
 - Sample: 12 orders and 6 contracts, scored against the reviewed answer key
 - Prices checked on 2026-11-25 (Claude) and 2026-11-27 (Gemini 3.8 Flash, which
   doubles on 2027-01-01); see `scripts/agent-spike/pricing.ts`. Cost is in

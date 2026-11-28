@@ -222,3 +222,38 @@ any.
 
 - **WHEN** the run script is started with the execution flag and no key for the selected provider
 - **THEN** it stops before sending any request, naming the missing variable
+
+### Requirement: Rate limits and resumption
+
+An execution SHALL save each document's result as soon as it is processed. When
+the provider answers a request with a rate limit (HTTP 429), the run SHALL wait
+with increasing delays and send the same request again, up to a fixed number of
+attempts, and then continue with the remaining documents. A run started again
+for the same provider, model, approach, and effort SHALL NOT send a document
+that already has a saved result, and SHALL report the saved result with the
+new ones.
+
+#### Scenario: Rate limited
+
+- **WHEN** the provider answers a request with a rate limit and then succeeds
+- **THEN** the run waits, sends the same request again, records one result for that document, and continues
+
+#### Scenario: Rate limit persists
+
+- **WHEN** the provider keeps answering with a rate limit after the last attempt
+- **THEN** the run stops with an error naming the rate limit, and the results already processed stay saved
+
+#### Scenario: Other failure
+
+- **WHEN** a request fails with an error that is not a rate limit
+- **THEN** the run stops without waiting or retrying, and the results already processed stay saved
+
+#### Scenario: Resumed run
+
+- **WHEN** a run is started again and a document already has a saved result for the same provider, model, approach, and effort
+- **THEN** that document is not sent again and its saved result is included in the report
+
+#### Scenario: Different effort
+
+- **WHEN** a saved result exists only for another effort
+- **THEN** the document is sent again
