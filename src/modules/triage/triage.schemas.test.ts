@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   categoriasDeAlertaDoModelo,
   categoriasDeAlertaDoCadastro,
+  classificacaoSchema,
   propostaContratoSchema,
   propostaPedidoSchema,
 } from "./triage.schemas.js";
@@ -213,5 +214,20 @@ describe("alert categories", () => {
     expect(categoriasDeAlertaDoCadastro.filter((c) => modelo.has(c))).toEqual(
       [],
     );
+  });
+});
+
+describe("classificacaoSchema", () => {
+  it("accepts pedido, contrato, and outro and rejects any other type or field", () => {
+    for (const tipo of ["pedido", "contrato", "outro"]) {
+      expect(classificacaoSchema.parse({ tipo })).toEqual({ tipo });
+    }
+    expect(classificacaoSchema.safeParse({ tipo: "nota fiscal" }).success).toBe(
+      false,
+    );
+    expect(
+      classificacaoSchema.safeParse({ tipo: "pedido", cliente: "C0001" })
+        .success,
+    ).toBe(false);
   });
 });

@@ -205,6 +205,32 @@ share the `synthetic-injection` file name in their progress keys and differ
 by approach. The text check saved earlier is therefore resumed, and only the
 PDF check is sent. Planned requests become 38 for Gemini and 76 for Anthropic.
 
+### Document type classification (2026-11-28)
+
+The task asks the script to make the model state each document's type, and
+PRD 3 and 13.4 measure "18 of 18 with the right type". Until now the spike
+told the model the type. Classification is a separate request, so the triage
+scores keep meaning the same:
+
+- `classificacaoSchema` (`src/modules/triage/triage.schemas.ts`):
+  `{ tipo: "pedido" | "contrato" | "outro" }`.
+- `classificationInstructions()` and `classificationPrompt(documento)` in
+  `triage-request.ts` reuse the data block and its neutralization. The
+  request has no reference lists, because they do not help tell the type and
+  would add about 9,000 tokens per call. It also has no tools.
+  `buildClassificationRequest` (Anthropic) and
+  `buildGeminiClassificationRequest` build it, and `TriageProvider` gains
+  `classify(input)`. Each adapter maps the response as it does for triage.
+- The runner plans one classification per document and approach, after the
+  triage jobs and the injection checks. Its progress key uses
+  `classificacao:<file>` in place of the file, so it never collides with the
+  triage result.
+- Scoring: right when the answer equals the answer key's list (orders or
+  contracts). `outro`, a wrong type, or an invalid answer is wrong.
+- Planned requests become 74 per Gemini model and 148 for Anthropic. Saved
+  triage results and injection checks are resumed, so the Flash-Lite run sends
+  only the 36 classifications.
+
 ### Model key in the example environment
 
 `.env.example` lists `ANTHROPIC_API_KEY` commented out, with no value. The README

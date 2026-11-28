@@ -147,3 +147,11 @@
 - [x] 21.3 Green: implement `synthetic-pdf.ts` and the per-approach checks; record the passing output.
 - [x] 21.4 Refactor: simplify without changing behavior and re-run the tests.
 - [x] 21.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the PDF check is new) and record the result in `docs/agent/spike-resultados.md` and ADR 0004; keep the recommendation of approach B only if it passes.
+
+## 22. Document type classification
+
+- [x] 22.1 SDD: requester asks the script to make the model state the document type (task IA-01, PRD 3 and 13.4); add the `Document type classification request` and `Document type scoring` requirements and the design.
+- [x] 22.2 Red: developer writes failing tests for the classification schema, instructions, and request (both providers), the `classify` adapters, and planning, scoring, saving, and resuming classifications; record the failing output.
+- [x] 22.3 Green: implement them; record the passing output.
+- [x] 22.4 Refactor: simplify without changing behavior and re-run the tests.
+- [ ] 22.5 Run `--models gemini-3.5-flash-lite --rpm 15 --execute` (only the 36 classifications are new) and fill the "right type" rows in ADR 0004 and `docs/agent/spike-resultados.md`.

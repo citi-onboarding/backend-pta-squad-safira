@@ -172,4 +172,10 @@ if (report.sent + report.resumed > 0) {
     })),
   );
   console.table(report.injectionChecks);
+  console.table(
+    report.classificationSummaries.map((summary) => ({
+      ...summary,
+      latencyMs: Math.round(summary.latencyMs),
+    })),
+  );
 }

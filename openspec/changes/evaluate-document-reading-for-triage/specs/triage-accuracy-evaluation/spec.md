@@ -197,7 +197,7 @@ any request is sent.
 #### Scenario: Models chosen on the command line
 
 - **WHEN** the run script is started with `--models gemini-3.5-flash-lite` and `AGENT_SPIKE_PROVIDER` is `gemini`
-- **THEN** it plans that model only, for both approaches and both injection checks
+- **THEN** it plans that model only, for both approaches, both injection checks, and the classifications
 
 #### Scenario: Model without a checked price
 
@@ -218,6 +218,41 @@ any request is sent.
 
 - **WHEN** a response does not satisfy the proposal contract
 - **THEN** the document scores `0` in every field and is counted as invalid
+
+### Requirement: Document type scoring
+
+For every document, model, and approach, the run SHALL send one classification
+request (see `document-triage`) and score it against the answer key's lists:
+a document listed among the orders is a `pedido`, one listed among the
+contracts is a `contrato`. A classification counts as right only when it
+matches; `outro`, a wrong type, or an invalid answer counts as wrong. The
+report SHALL give, per provider, model, and approach, the number of documents
+classified right out of those run, the invalid answers, latency, and cost.
+
+#### Scenario: Right type
+
+- **WHEN** an order is classified as `pedido`
+- **THEN** it counts as right
+
+#### Scenario: Wrong type or other
+
+- **WHEN** a contract is classified as `pedido` or `outro`
+- **THEN** it counts as wrong
+
+#### Scenario: Invalid classification
+
+- **WHEN** a classification response does not satisfy its schema, is refused, or is truncated
+- **THEN** it counts as wrong and as invalid
+
+#### Scenario: Planned per document and approach
+
+- **WHEN** a run plans 18 documents and approaches A and B for one model
+- **THEN** it plans 36 classification requests besides the triage requests and the injection checks
+
+#### Scenario: Classification saved and resumed
+
+- **WHEN** a run is started again after classifications were saved
+- **THEN** saved classifications are not sent again, and their keys do not collide with the triage results of the same documents
 
 ### Requirement: Synthetic injection check
 

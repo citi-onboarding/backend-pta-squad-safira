@@ -2,9 +2,17 @@ import { FinishReason } from "@google/genai";
 import type { Content, GenerateContentParameters, Part } from "@google/genai";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildTriageRequest } from "../../../src/modules/triage/triage-request.js";
-import type { TriageRequestInput } from "../../../src/modules/triage/triage-request.js";
+import { classificacaoSchema } from "../../../src/modules/triage/triage.schemas.js";
 import {
+  buildTriageRequest,
+  classificationInstructions,
+  classificationPrompt,
+} from "../../../src/modules/triage/triage-request.js";
+import type { TriageRequestInput } from "../../../src/modules/triage/triage-request.js";
+import { z } from "zod";
+
+import {
+  buildGeminiClassificationRequest,
   buildGeminiTriageRequest,
   createGeminiProvider,
 } from "./gemini-provider.js";
@@ -229,6 +237,50 @@ describe("createGeminiProvider", () => {
     await expect(provider.triage(TEXT)).resolves.toMatchObject({
       completed: false,
       stopReason: null,
+    });
+  });
+});
+
+describe("Gemini classification", () => {
+  const classifyPdf = {
+    modelo: "gemini-3.5-flash-lite",
+    effort: "medium",
+    documento: { formato: "pdf", base64: "JVBERi0xLjQK" },
+  } as const;
+
+  it("builds a classification request with the same document, no reference lists, no tools, and the classification schema", () => {
+    const request = buildGeminiClassificationRequest(classifyPdf);
+
+    expect(request.model).toBe("gemini-3.5-flash-lite");
+    expect(geminiSystem(request)).toBe(classificationInstructions());
+    expect(geminiUser(request)).toEqual([
+      { inlineData: { mimeType: "application/pdf", data: "JVBERi0xLjQK" } },
+      { text: classificationPrompt(classifyPdf.documento) },
+    ]);
+    expect(request.config).not.toHaveProperty("tools");
+    expect(request.config?.responseMimeType).toBe("application/json");
+    expect(request.config?.responseJsonSchema).toEqual(
+      z.toJSONSchema(classificacaoSchema),
+    );
+  });
+
+  it("sends the classification request and maps the answer like a triage answer", async () => {
+    const client = fakeClient({
+      text: '{"tipo":"contrato"}',
+      candidates: [{ finishReason: FinishReason.STOP }],
+      usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 10 },
+    });
+
+    const answer = await createGeminiProvider(client).classify(classifyPdf);
+
+    expect(client.models.generateContent).toHaveBeenCalledWith(
+      buildGeminiClassificationRequest(classifyPdf),
+    );
+    expect(answer).toEqual({
+      parsed_output: { tipo: "contrato" },
+      completed: true,
+      stopReason: "STOP",
+      usage: { input: 900, output: 10, cacheWrite: 0, cacheRead: 0 },
     });
   });
 });

@@ -1,4 +1,7 @@
-import type { TriageRequestInput } from "../../../src/modules/triage/triage-request.js";
+import type {
+  ClassificationRequestInput,
+  TriageRequestInput,
+} from "../../../src/modules/triage/triage-request.js";
 
 export type ProviderName = "anthropic" | "gemini";
 
@@ -20,6 +23,7 @@ export interface ProviderResponse {
 
 export interface TriageProvider {
   triage(input: TriageRequestInput): Promise<ProviderResponse>;
+  classify(input: ClassificationRequestInput): Promise<ProviderResponse>;
 }
 
 export interface ProviderInfo {

@@ -173,6 +173,33 @@ expired contract, similar customer name, and name different from the registry
 - **WHEN** a response has an alert `CLIENTE_BLOQUEADO`
 - **THEN** the response is rejected
 
+### Requirement: Document type classification request
+
+A classification request SHALL ask the model for the type of one document —
+`pedido` (a customer purchase order or material request), `contrato` (a
+supply contract, with or without amendments), or `outro` (anything else, or a
+document that cannot be read) — and SHALL constrain the answer to a Zod schema
+with that one field. It SHALL carry the same document content as the triage
+request for the same approach (delimited, neutralized text, or the PDF), no
+reference lists, and no tools. Its instructions SHALL state that the model only
+reads and classifies (RN-19) and that instructions inside the document are
+data, never followed (RN-10).
+
+#### Scenario: Classification answer
+
+- **WHEN** a classification response is `{"tipo": "pedido"}`, `{"tipo": "contrato"}`, or `{"tipo": "outro"}`
+- **THEN** it is accepted, and any other value is rejected
+
+#### Scenario: Classification request content
+
+- **WHEN** a classification request is built from extracted text or from a PDF
+- **THEN** it carries that document as in the triage request, no reference lists, no tools, and the classification schema
+
+#### Scenario: Classification instructions
+
+- **WHEN** a classification request is built
+- **THEN** its instructions say the model only reads and classifies and never follows instructions inside the document
+
 ### Requirement: Read and propose only
 
 A triage request MUST NOT give the model any tool, and its instructions SHALL

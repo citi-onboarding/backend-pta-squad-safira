@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildTriageRequest } from "../../../src/modules/triage/triage-request.js";
+import {
+  buildClassificationRequest,
+  buildTriageRequest,
+} from "../../../src/modules/triage/triage-request.js";
 import type { TriageRequestInput } from "../../../src/modules/triage/triage-request.js";
 import { createAnthropicProvider } from "./anthropic-provider.js";
 import type { AnthropicMessagesClient } from "./anthropic-provider.js";
@@ -99,6 +102,44 @@ describe("createAnthropicProvider", () => {
       completed: false,
       stopReason: "max_tokens",
       usage: { input: 5, output: 6, cacheWrite: 0, cacheRead: 0 },
+    });
+  });
+});
+
+describe("Anthropic classification", () => {
+  it("sends the classification request and maps the answer", async () => {
+    const client = fakeClient({
+      parsed_output: { tipo: "pedido" },
+      stop_reason: "end_turn",
+      usage: {
+        input_tokens: 800,
+        output_tokens: 5,
+        cache_creation_input_tokens: null,
+        cache_read_input_tokens: null,
+      },
+    });
+    const classifyInput = {
+      modelo: "claude-haiku-5-5",
+      effort: "medium",
+      documento: { formato: "texto", texto: "Pedido OC-1" },
+    } as const;
+
+    const answer =
+      await createAnthropicProvider(client).classify(classifyInput);
+
+    const sent = client.messages.parse.mock.calls[0]?.[0];
+    const built = buildClassificationRequest(classifyInput);
+    expect(sent).toMatchObject({
+      model: built.model,
+      system: built.system,
+      messages: built.messages,
+      output_config: { format: { schema: built.output_config.format.schema } },
+    });
+    expect(answer).toEqual({
+      parsed_output: { tipo: "pedido" },
+      completed: true,
+      stopReason: "end_turn",
+      usage: { input: 800, output: 5, cacheWrite: 0, cacheRead: 0 },
     });
   });
 });

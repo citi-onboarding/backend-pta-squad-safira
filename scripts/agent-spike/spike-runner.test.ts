@@ -75,7 +75,18 @@ function fakeProvider(
     usage,
   }),
 ) {
-  return { triage: vi.fn(() => Promise.resolve(answer())) };
+  return {
+    triage: vi.fn(() => Promise.resolve(answer())),
+    classify: vi.fn(
+      (_input: { documento: DocumentoDeEntrada }): Promise<ProviderResponse> =>
+        Promise.resolve({
+          parsed_output: { tipo: "pedido" },
+          completed: true,
+          stopReason: "STOP",
+          usage,
+        }),
+    ),
+  };
 }
 
 function deps(
@@ -167,10 +178,10 @@ describe("runSpike", () => {
       dependencies,
     );
 
-    // anthropic: 2 documents × 2 approaches × 2 models + 2 × 2 synthetic checks
-    // gemini: 2 documents × 2 approaches × 1 model + 2 synthetic checks
-    expect(report.plannedPerProvider).toEqual({ anthropic: 12, gemini: 6 });
-    expect(report.planned).toBe(18);
+    // per model: 2 documents × 2 approaches × (triage + classification)
+    // + 2 synthetic checks; anthropic has 2 models, gemini 1
+    expect(report.plannedPerProvider).toEqual({ anthropic: 20, gemini: 10 });
+    expect(report.planned).toBe(30);
     expect(report.sent).toBe(0);
     expect(dependencies.createProvider).not.toHaveBeenCalled();
   });
@@ -181,7 +192,7 @@ describe("runSpike", () => {
       deps(),
     );
 
-    expect(report.plannedPerProvider).toEqual({ gemini: 6 });
+    expect(report.plannedPerProvider).toEqual({ gemini: 10 });
     expect(report.sent).toBe(0);
   });
 
@@ -195,7 +206,7 @@ describe("runSpike", () => {
       deps(),
     );
 
-    expect(report.plannedPerProvider).toEqual({ gemini: 6 });
+    expect(report.plannedPerProvider).toEqual({ gemini: 10 });
   });
 
   it("stops before sending when a model to execute has no checked price", async () => {
@@ -287,7 +298,7 @@ describe("runSpike", () => {
       { ...deps(), loadDocuments: oneDocument },
     );
 
-    expect(report.sent).toBe(2);
+    expect(report.sent).toBe(3);
     expect(report.summaries[0]).toMatchObject({
       provider: "anthropic",
       model: "claude-sonnet-5-5",
@@ -416,6 +427,125 @@ describe("runSpike", () => {
   });
 });
 
+describe("document type classification", () => {
+  const both = executing({ provider: "gemini", apiKeys: { gemini: "k" } });
+
+  it("classifies each document per approach with the triage content and scores it against the answer key", async () => {
+    const provider = fakeProvider();
+    provider.classify.mockImplementation((input) =>
+      Promise.resolve({
+        parsed_output: {
+          tipo:
+            input.documento.formato === "texto" && input.documento.texto === ""
+              ? "outro"
+              : "pedido",
+        },
+        completed: true,
+        stopReason: "STOP",
+        usage,
+      }),
+    );
+
+    const report = await runSpike(both, deps(provider));
+
+    const classified = provider.classify.mock.calls.map(
+      (call) => call[0].documento,
+    );
+    expect(classified).toEqual([
+      { formato: "texto", texto: "Pedido OC-1\nCabo 10" },
+      { formato: "texto", texto: "" },
+      { formato: "pdf", base64: "JVBERi0xLjQK" },
+      { formato: "pdf", base64: "JVBERi0xLjQK" },
+    ]);
+    expect(report.classifications).toEqual([
+      expect.objectContaining({
+        arquivo: "pedido.pdf",
+        approach: "text",
+        esperado: "pedido",
+        proposto: "pedido",
+        correct: true,
+        valid: true,
+      }),
+      expect.objectContaining({
+        arquivo: "outro.pdf",
+        approach: "text",
+        proposto: "outro",
+        correct: false,
+        valid: true,
+      }),
+      expect.objectContaining({ approach: "pdf", correct: true }),
+      expect.objectContaining({ approach: "pdf", correct: true }),
+    ]);
+    expect(report.classificationSummaries).toEqual([
+      expect.objectContaining({
+        provider: "gemini",
+        model: "gemini-3.8-flash",
+        approach: "text",
+        documents: 2,
+        correct: 1,
+        invalid: 0,
+      }),
+      expect.objectContaining({
+        approach: "pdf",
+        documents: 2,
+        correct: 2,
+        invalid: 0,
+      }),
+    ]);
+  });
+
+  it("counts an invalid classification as wrong and invalid", async () => {
+    const provider = fakeProvider();
+    provider.classify.mockImplementation(() =>
+      Promise.resolve({
+        parsed_output: { tipo: "nota fiscal" },
+        completed: true,
+        stopReason: "STOP",
+        usage,
+      }),
+    );
+
+    const report = await runSpike(
+      executing({
+        provider: "gemini",
+        apiKeys: { gemini: "k" },
+        approaches: ["pdf"],
+      }),
+      { ...deps(provider), loadDocuments: oneDocument },
+    );
+
+    expect(report.classifications).toEqual([
+      expect.objectContaining({ proposto: null, correct: false, valid: false }),
+    ]);
+    expect(report.classificationSummaries[0]).toMatchObject({
+      correct: 0,
+      invalid: 1,
+    });
+  });
+
+  it("saves classifications under their own keys and does not send them again", async () => {
+    const first = deps();
+    await runSpike(
+      { ...both, approaches: ["text"] },
+      { ...first, loadDocuments: oneDocument },
+    );
+    const keys = savedEntries(first).map((entry) => entry.key);
+    expect(keys).toContain("gemini|gemini-3.8-flash|text|medium|pedido.pdf");
+    expect(keys).toContain(
+      "gemini|gemini-3.8-flash|text|medium|classificacao:pedido.pdf",
+    );
+
+    const provider = fakeProvider();
+    const report = await runSpike(
+      { ...both, approaches: ["text"] },
+      { ...deps(provider, savedEntries(first)), loadDocuments: oneDocument },
+    );
+
+    expect(provider.classify).not.toHaveBeenCalled();
+    expect(report.classifications).toHaveLength(1);
+  });
+});
+
 describe("rate limits and resumption", () => {
   const gemini = (overrides: Partial<RunOptions> = {}) =>
     executing({
@@ -434,7 +564,7 @@ describe("rate limits and resumption", () => {
     });
 
     const saved = savedEntries(dependencies);
-    expect(saved).toHaveLength(2);
+    expect(saved).toHaveLength(3);
     expect(saved[0]).toMatchObject({ result: { arquivo: "pedido.pdf" } });
     expect(saved[1]).toMatchObject({
       injectionCheck: { model: "gemini-3.8-flash" },
@@ -458,7 +588,7 @@ describe("rate limits and resumption", () => {
     );
     expect(dependencies.sleep).toHaveBeenCalledWith(5_000);
     expect(report.results).toHaveLength(1);
-    expect(report.sent).toBe(2);
+    expect(report.sent).toBe(3);
     expect(report.results[0]?.latencyMs).toBe(100);
   });
 
@@ -504,7 +634,7 @@ describe("rate limits and resumption", () => {
     );
     expect(dependencies.sleep).toHaveBeenCalledWith(60_000);
     expect(report.results).toHaveLength(1);
-    expect(report.sent).toBe(2);
+    expect(report.sent).toBe(3);
   });
 
   it("defers a document still unavailable after the last attempt and processes the others first", async () => {
@@ -527,10 +657,12 @@ describe("rate limits and resumption", () => {
     expect(saved.map((entry) => entry.key.split("|").at(-1))).toEqual([
       "outro.pdf",
       "synthetic-injection",
+      "classificacao:pedido.pdf",
+      "classificacao:outro.pdf",
       "pedido.pdf",
     ]);
     expect(report.results).toHaveLength(2);
-    expect(report.sent).toBe(3);
+    expect(report.sent).toBe(5);
   });
 
   it("stops naming the unavailability and the file when a deferred document is still unavailable", async () => {
@@ -544,12 +676,13 @@ describe("rate limits and resumption", () => {
     // the document and the PDF injection check are each deferred after 8
     // attempts; the document then fails 8 more
     expect(provider.triage).toHaveBeenCalledTimes(24);
+    expect(provider.classify).toHaveBeenCalledTimes(1);
     expect(
       dependencies.sleep.mock.calls
         .slice(0, 7)
         .map((call) => call[0] as number),
     ).toEqual([60_000, 120_000, 240_000, 300_000, 300_000, 300_000, 300_000]);
-    expect(savedEntries(dependencies)).toHaveLength(0);
+    expect(savedEntries(dependencies)).toHaveLength(1);
   });
 
   it("spaces attempts, resends included, to stay within the requests-per-minute limit", async () => {
@@ -571,7 +704,9 @@ describe("rate limits and resumption", () => {
     // 429 on the first attempt: 5 s backoff already exceeds the 4 s spacing;
     // then the document and the injection check are 4 s apart.
     expect(provider.triage).toHaveBeenCalledTimes(3);
-    expect(sleep.mock.calls.map((call) => call[0])).toEqual([5_000, 4_000]);
+    expect(sleep.mock.calls.map((call) => call[0])).toEqual([
+      5_000, 4_000, 4_000,
+    ]);
   });
 
   it("stops at once on a failure that is not a rate limit", async () => {
@@ -602,8 +737,9 @@ describe("rate limits and resumption", () => {
     });
 
     expect(provider.triage).not.toHaveBeenCalled();
+    expect(provider.classify).not.toHaveBeenCalled();
     expect(report.sent).toBe(0);
-    expect(report.resumed).toBe(2);
+    expect(report.resumed).toBe(3);
     expect(report.results).toHaveLength(1);
     expect(report.injectionChecks).toHaveLength(1);
     expect(report.summaries[0]).toMatchObject({ documents: 1 });
@@ -619,7 +755,7 @@ describe("rate limits and resumption", () => {
     });
 
     const saved = savedEntries(dependencies);
-    expect(saved).toHaveLength(2);
+    expect(saved).toHaveLength(3);
     expect(saved[0]).toMatchObject({ proposta: proposal });
     expect(saved[1]).toMatchObject({ proposta: proposal });
     expect(JSON.stringify(report)).not.toContain("descricao_no_documento");
@@ -662,7 +798,7 @@ describe("rate limits and resumption", () => {
     });
 
     expect(provider.triage).not.toHaveBeenCalled();
-    expect(report.resumed).toBe(2);
+    expect(report.resumed).toBe(3);
   });
 
   it("names the approach of an injection check saved before checks recorded it", async () => {

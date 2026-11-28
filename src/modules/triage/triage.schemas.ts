@@ -86,5 +86,14 @@ export const propostaContratoSchema = z
     },
   );
 
+export const tiposClassificados = ["pedido", "contrato", "outro"] as const;
+
+/** The document type the model states before any triage (PRD 3, 13.4). */
+export const classificacaoSchema = z.strictObject({
+  tipo: z.enum(tiposClassificados),
+});
+
+export type Classificacao = z.infer<typeof classificacaoSchema>;
+
 export type PropostaPedido = z.infer<typeof propostaPedidoSchema>;
 export type PropostaContrato = z.infer<typeof propostaContratoSchema>;

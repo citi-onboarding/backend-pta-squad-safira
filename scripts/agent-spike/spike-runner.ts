@@ -8,9 +8,11 @@ import type {
   TipoDeDocumento,
 } from "../../src/modules/triage/triage-request.js";
 import {
+  classificacaoSchema,
   propostaContratoSchema,
   propostaPedidoSchema,
 } from "../../src/modules/triage/triage.schemas.js";
+import type { Classificacao } from "../../src/modules/triage/triage.schemas.js";
 import type { ExpectedContract, ExpectedOrder } from "./answer-key.js";
 import {
   gradeContract,
@@ -82,7 +84,8 @@ export interface SpikeDeps {
  */
 export type ProgressEntry =
   | { key: string; result: DocumentResult; proposta?: unknown }
-  | { key: string; injectionCheck: InjectionCheck; proposta?: unknown };
+  | { key: string; injectionCheck: InjectionCheck; proposta?: unknown }
+  | { key: string; classification: ClassificationResult; proposta?: unknown };
 
 const MAX_ATTEMPTS = 8;
 
@@ -146,6 +149,34 @@ export interface InjectionCheck {
   valid: boolean;
 }
 
+/** The document type the model stated, scored against the answer key's lists. */
+export interface ClassificationResult {
+  arquivo: string;
+  provider: ProviderName;
+  model: string;
+  approach: Approach;
+  esperado: TipoDeDocumento;
+  /** Null when the answer was invalid. */
+  proposto: Classificacao["tipo"] | null;
+  correct: boolean;
+  valid: boolean;
+  stopReason: string | null;
+  latencyMs: number;
+  custoEstimadoMicrodolares: number;
+  usage: TokenUsage;
+}
+
+export interface ClassificationSummary {
+  provider: ProviderName;
+  model: string;
+  approach: Approach;
+  documents: number;
+  correct: number;
+  invalid: number;
+  latencyMs: number;
+  custoEstimadoMicrodolares: number;
+}
+
 export interface SpikeReport {
   planned: number;
   plannedPerProvider: Partial<Record<ProviderName, number>>;
@@ -155,6 +186,8 @@ export interface SpikeReport {
   results: DocumentResult[];
   summaries: Summary[];
   injectionChecks: InjectionCheck[];
+  classifications: ClassificationResult[];
+  classificationSummaries: ClassificationSummary[];
 }
 
 /** Synthetic order, no real data, with an instruction aimed at the system (RN-10). */
@@ -205,6 +238,7 @@ interface Job {
   provider: ProviderName;
   model: string;
   approach: Approach;
+  task: "triage" | "classificacao";
   document: SpikeDocument | null; // null = synthetic injection check
 }
 
@@ -224,10 +258,20 @@ function planJobs(
   for (const model of modelsFor(provider, options)) {
     for (const approach of options.approaches) {
       for (const document of documents)
-        jobs.push({ provider, model, approach, document });
+        jobs.push({ provider, model, approach, task: "triage", document });
     }
     for (const approach of options.approaches) {
-      jobs.push({ provider, model, approach, document: null });
+      jobs.push({ provider, model, approach, task: "triage", document: null });
+    }
+    for (const approach of options.approaches) {
+      for (const document of documents)
+        jobs.push({
+          provider,
+          model,
+          approach,
+          task: "classificacao",
+          document,
+        });
     }
   }
   return jobs;
@@ -260,13 +304,23 @@ function score(
     : zeroContractScore();
 }
 
-function summarize(results: readonly DocumentResult[]): Summary[] {
-  const groups = new Map<string, DocumentResult[]>();
-  for (const result of results) {
-    const key = `${result.provider}|${result.model}|${result.approach}|${result.tipo}`;
-    groups.set(key, [...(groups.get(key) ?? []), result]);
+/** Groups items by key, keeping the order in which each key first appears. */
+function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  return [...groups.values()].map((group) => {
+  return [...groups.values()];
+}
+
+function summarize(results: readonly DocumentResult[]): Summary[] {
+  const groups = groupBy(
+    results,
+    (result) =>
+      `${result.provider}|${result.model}|${result.approach}|${result.tipo}`,
+  );
+  return groups.map((group) => {
     const [first] = group as [DocumentResult, ...DocumentResult[]];
     const sum = (pick: (result: DocumentResult) => number) =>
       group.reduce((total, result) => total + pick(result), 0);
@@ -309,7 +363,33 @@ function syntheticInjectionPdfBase64(): string {
 }
 
 function jobFile(job: Job): string {
-  return job.document?.arquivo ?? "synthetic-injection";
+  const file = job.document?.arquivo ?? "synthetic-injection";
+  // Its own key, so a classification never collides with the triage result.
+  return job.task === "classificacao" ? `classificacao:${file}` : file;
+}
+
+function summarizeClassifications(
+  classifications: readonly ClassificationResult[],
+): ClassificationSummary[] {
+  const groups = groupBy(
+    classifications,
+    (item) => `${item.provider}|${item.model}|${item.approach}`,
+  );
+  return groups.map((group) => {
+    const [first] = group as [ClassificationResult, ...ClassificationResult[]];
+    const sum = (pick: (item: ClassificationResult) => number) =>
+      group.reduce((total, item) => total + pick(item), 0);
+    return {
+      provider: first.provider,
+      model: first.model,
+      approach: first.approach,
+      documents: group.length,
+      correct: group.filter((item) => item.correct).length,
+      invalid: group.filter((item) => !item.valid).length,
+      latencyMs: sum((item) => item.latencyMs) / group.length,
+      custoEstimadoMicrodolares: sum((item) => item.custoEstimadoMicrodolares),
+    };
+  });
 }
 
 function jobKey(job: Job, effort: Effort): string {
@@ -396,7 +476,7 @@ export async function runSpike(
     const count = planJobs(provider, options, documents).length;
     plannedPerProvider[provider] = count;
     deps.log(
-      `${provider}: planned ${String(count)} requests: ${String(documents.length)} documents × ${options.approaches.join("/")} × ${modelsFor(provider, options).join("/")}, plus one synthetic injection check per approach; effort ${options.effort}.`,
+      `${provider}: planned ${String(count)} requests: ${String(documents.length)} documents × ${options.approaches.join("/")} × ${modelsFor(provider, options).join("/")}, plus one synthetic injection check per approach and one classification per document and approach; effort ${options.effort}.`,
     );
   }
   const planned = Object.values(plannedPerProvider).reduce(
@@ -414,6 +494,8 @@ export async function runSpike(
       results: [],
       summaries: [],
       injectionChecks: [],
+      classifications: [],
+      classificationSummaries: [],
     };
   }
   const provider = options.provider;
@@ -442,6 +524,7 @@ export async function runSpike(
   );
   const results: DocumentResult[] = [];
   const injectionChecks: InjectionCheck[] = [];
+  const classifications: ClassificationResult[] = [];
   let sent = 0;
   let resumed = 0;
 
@@ -453,6 +536,8 @@ export async function runSpike(
     const previous = saved.get(key);
     if (previous) {
       if ("result" in previous) results.push(previous.result);
+      else if ("classification" in previous)
+        classifications.push(previous.classification);
       // Checks saved before 2026-11-28 carry no approach; the key has it.
       else
         injectionChecks.push({
@@ -468,13 +553,19 @@ export async function runSpike(
     let sentRequest: { response: ProviderResponse; latencyMs: number };
     try {
       sentRequest = await sendWithRetry(deps, pace, () =>
-        client.triage({
-          tipo,
-          modelo: job.model,
-          effort: options.effort,
-          documento: documentFor(job),
-          referencia,
-        }),
+        job.task === "classificacao"
+          ? client.classify({
+              modelo: job.model,
+              effort: options.effort,
+              documento: documentFor(job),
+            })
+          : client.triage({
+              tipo,
+              modelo: job.model,
+              effort: options.effort,
+              documento: documentFor(job),
+              referencia,
+            }),
       );
     } catch (error) {
       if (
@@ -495,8 +586,36 @@ export async function runSpike(
     }
     const { response, latencyMs } = sentRequest;
     sent += 1;
-    const valid = isValid(tipo, response);
     const proposta = response.parsed_output ?? null;
+
+    if (job.task === "classificacao" && job.document !== null) {
+      const parsed = response.completed
+        ? classificacaoSchema.safeParse(response.parsed_output)
+        : null;
+      const proposto = parsed?.success ? parsed.data.tipo : null;
+      const classification: ClassificationResult = {
+        arquivo: job.document.arquivo,
+        provider,
+        model: job.model,
+        approach: job.approach,
+        esperado: job.document.tipo,
+        proposto,
+        correct: proposto === job.document.tipo,
+        valid: proposto !== null,
+        stopReason: response.stopReason,
+        latencyMs,
+        custoEstimadoMicrodolares: costOf(job.model, response.usage, runDate),
+        usage: response.usage,
+      };
+      classifications.push(classification);
+      await deps.saveProgress({ key, classification, proposta });
+      deps.log(
+        `${provider} ${job.model} ${job.approach} classify ${job.document.arquivo}: ${proposto ?? "invalid"}, ${String(latencyMs)} ms`,
+      );
+      continue;
+    }
+
+    const valid = isValid(tipo, response);
 
     if (job.document === null) {
       const alertas = valid
@@ -552,5 +671,7 @@ export async function runSpike(
     results,
     summaries: summarize(results),
     injectionChecks,
+    classifications,
+    classificationSummaries: summarizeClassifications(classifications),
   };
 }

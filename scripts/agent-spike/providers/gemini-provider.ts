@@ -6,7 +6,10 @@ import type {
 } from "@google/genai";
 import { z } from "zod";
 
+import { classificacaoSchema } from "../../../src/modules/triage/triage.schemas.js";
 import {
+  classificationInstructions,
+  classificationPrompt,
   documentPrompt,
   MAX_TOKENS,
   proposalSchema,
@@ -14,10 +17,12 @@ import {
   triageInstructions,
 } from "../../../src/modules/triage/triage-request.js";
 import type {
+  ClassificationRequestInput,
+  DocumentoDeEntrada,
   Effort,
   TriageRequestInput,
 } from "../../../src/modules/triage/triage-request.js";
-import type { TriageProvider } from "./triage-provider.js";
+import type { ProviderResponse, TriageProvider } from "./triage-provider.js";
 
 /** The part of the `@google/genai` client the spike uses. */
 export interface GeminiModelsClient {
@@ -48,14 +53,49 @@ const THINKING_LEVELS: Record<Effort, ThinkingLevel> = {
 export function buildGeminiTriageRequest(
   input: TriageRequestInput,
 ): GenerateContentParameters {
-  const prompt: Part = { text: documentPrompt(input.tipo, input.documento) };
+  return geminiRequest({
+    modelo: input.modelo,
+    effort: input.effort,
+    documento: input.documento,
+    system: [triageInstructions(input.tipo), referenceBlock(input.referencia)],
+    prompt: documentPrompt(input.tipo, input.documento),
+    schema: proposalSchema(input.tipo),
+  });
+}
+
+/**
+ * Builds a request that asks only for the document type: the same document
+ * content, no reference lists, no tools, and the classification schema.
+ */
+export function buildGeminiClassificationRequest(
+  input: ClassificationRequestInput,
+): GenerateContentParameters {
+  return geminiRequest({
+    modelo: input.modelo,
+    effort: input.effort,
+    documento: input.documento,
+    system: [classificationInstructions()],
+    prompt: classificationPrompt(input.documento),
+    schema: classificacaoSchema,
+  });
+}
+
+function geminiRequest(request: {
+  modelo: string;
+  effort: Effort;
+  documento: DocumentoDeEntrada;
+  system: string[];
+  prompt: string;
+  schema: z.ZodType;
+}): GenerateContentParameters {
+  const prompt: Part = { text: request.prompt };
   const user: Part[] =
-    input.documento.formato === "pdf"
+    request.documento.formato === "pdf"
       ? [
           {
             inlineData: {
               mimeType: "application/pdf",
-              data: input.documento.base64,
+              data: request.documento.base64,
             },
           },
           prompt,
@@ -63,19 +103,16 @@ export function buildGeminiTriageRequest(
       : [prompt];
 
   return {
-    model: input.modelo,
+    model: request.modelo,
     contents: [{ role: "user", parts: user }],
     config: {
       systemInstruction: {
-        parts: [
-          { text: triageInstructions(input.tipo) },
-          { text: referenceBlock(input.referencia) },
-        ],
+        parts: request.system.map((text) => ({ text })),
       },
       maxOutputTokens: MAX_TOKENS,
       responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(proposalSchema(input.tipo)),
-      thinkingConfig: { thinkingLevel: THINKING_LEVELS[input.effort] },
+      responseJsonSchema: z.toJSONSchema(request.schema),
+      thinkingConfig: { thinkingLevel: THINKING_LEVELS[request.effort] },
     },
   };
 }
@@ -92,29 +129,31 @@ function parseJson(text: string | undefined): unknown {
 export function createGeminiProvider(
   client: GeminiModelsClient,
 ): TriageProvider {
+  async function send(
+    params: GenerateContentParameters,
+  ): Promise<ProviderResponse> {
+    const response = await client.models.generateContent(params);
+    const finishReason = response.candidates?.[0]?.finishReason ?? null;
+    const metadata = response.usageMetadata;
+    const cacheRead = metadata?.cachedContentTokenCount ?? 0;
+    return {
+      parsed_output: parseJson(response.text),
+      completed: finishReason === FinishReason.STOP,
+      stopReason: finishReason,
+      usage: {
+        // Cached tokens are part of the prompt count but bill at the cache price.
+        input: (metadata?.promptTokenCount ?? 0) - cacheRead,
+        // Thinking tokens bill as output.
+        output:
+          (metadata?.candidatesTokenCount ?? 0) +
+          (metadata?.thoughtsTokenCount ?? 0),
+        cacheWrite: 0,
+        cacheRead,
+      },
+    };
+  }
   return {
-    async triage(input) {
-      const response = await client.models.generateContent(
-        buildGeminiTriageRequest(input),
-      );
-      const finishReason = response.candidates?.[0]?.finishReason ?? null;
-      const metadata = response.usageMetadata;
-      const cacheRead = metadata?.cachedContentTokenCount ?? 0;
-      return {
-        parsed_output: parseJson(response.text),
-        completed: finishReason === FinishReason.STOP,
-        stopReason: finishReason,
-        usage: {
-          // Cached tokens are part of the prompt count but bill at the cache price.
-          input: (metadata?.promptTokenCount ?? 0) - cacheRead,
-          // Thinking tokens bill as output.
-          output:
-            (metadata?.candidatesTokenCount ?? 0) +
-            (metadata?.thoughtsTokenCount ?? 0),
-          cacheWrite: 0,
-          cacheRead,
-        },
-      };
-    },
+    triage: (input) => send(buildGeminiTriageRequest(input)),
+    classify: (input) => send(buildGeminiClassificationRequest(input)),
   };
 }
