@@ -230,9 +230,10 @@ Provisional recommendation: TODO (recorded in ADR 0003).
   alert points (0.50, 0, 0.67, 0.50) while customer, items, and quantities were
   all correct.
 - **Contract terms** (`termos`) were 0.83 on four of the five readable
-  contracts: one of the six scored terms was wrong or missing on each. The
-  runner saves scores, not proposals, so which term cannot be told without a
-  re-run. Dates and customer were correct on all five, including the term
+  contracts: one of the six scored terms was wrong or missing on each. These
+  results were saved before the runner kept proposals, so which term cannot be
+  told without a re-run. Approach B results from 2026-11-29 on keep the
+  proposal in the progress file, outside the repository. Dates and customer were correct on all five, including the term
   stated as a duration (CF-2025-019).
 
 ### Approach B

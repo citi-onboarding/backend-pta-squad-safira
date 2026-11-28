@@ -138,8 +138,10 @@ progress file.
   `pricing.ts` rejects a date with no checked price.
 - The `scrambled` class for contracts likely reflects the term matcher, not
   unusable text. See the caveat in `spike-resultados.md`.
-- The runner saves scores, not proposals. A lost point can be traced to a
-  field group but not to the exact term.
+- Progress entries carry the model's proposal (`proposta`) from 2026-11-28
+  on, only in the progress file outside the repository. The 22 entries saved
+  earlier have none and were not re-sent, so their lost points can be traced
+  to a field group but not to the exact term.
 - The term-end rule (− 1 day, CF-2025-019) is an assumption to confirm with the
   client.
 - Keep this change active until approach B, the injection check, and the

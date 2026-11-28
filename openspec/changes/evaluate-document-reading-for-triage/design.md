@@ -322,6 +322,12 @@ behavior is the same for both providers and testable:
   check). A new run skips keys already saved and reports their saved results
   with the new ones; `sent` counts only new requests and `resumed` the reused
   ones. Saved costs keep the price of the day they were computed.
+- From 2026-11-28 each new entry also carries `proposta`: the model's
+  `parsed_output` as returned (null when there is none). It lets a lost point
+  be traced to the exact field. It lives only in the progress file, outside
+  the repository: the report, the console table, and the log keep scores and
+  metrics only. The 22 entries saved before then have no `proposta` and are
+  not re-sent (requester's choice, to keep the daily quota for approach B).
 
 Rejected: only the SDK retry (an exhausted retry would lose the run and a rerun
 would resend documents) and writing results only at the end (same loss).

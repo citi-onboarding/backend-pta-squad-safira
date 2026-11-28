@@ -225,7 +225,8 @@ any.
 
 ### Requirement: Rate limits and resumption
 
-An execution SHALL save each document's result as soon as it is processed. When
+An execution SHALL save each document's result, with the model's proposal, as
+soon as it is processed. When
 the provider answers a request with a rate limit (HTTP 429) or as temporarily
 unavailable (HTTP 503), the run SHALL wait with increasing delays and send the
 same request again, up to a fixed number of attempts, and then continue with
@@ -271,6 +272,16 @@ new ones.
 
 - **WHEN** a run is started again and a document already has a saved result for the same provider, model, approach, and effort
 - **THEN** that document is not sent again and its saved result is included in the report
+
+#### Scenario: Proposal saved with the result
+
+- **WHEN** a document or the injection check is processed
+- **THEN** its saved progress entry, outside the repository, carries the model's output as returned (null when there is none), and neither the report nor the log includes it
+
+#### Scenario: Saved result without a proposal
+
+- **WHEN** a saved progress entry was written before proposals were saved and has none
+- **THEN** it is resumed as before and is not sent again
 
 #### Scenario: Different effort
 

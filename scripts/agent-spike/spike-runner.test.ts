@@ -492,6 +492,62 @@ describe("rate limits and resumption", () => {
     expect(report.summaries[0]).toMatchObject({ documents: 1 });
   });
 
+  it("saves the model's proposal with each processed job, but not in the report or the log", async () => {
+    const log = vi.fn();
+    const dependencies = { ...deps(), log };
+
+    const report = await runSpike(gemini({ approaches: ["text"] }), {
+      ...dependencies,
+      loadDocuments: oneDocument,
+    });
+
+    const saved = savedEntries(dependencies);
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({ proposta: proposal });
+    expect(saved[1]).toMatchObject({ proposta: proposal });
+    expect(JSON.stringify(report)).not.toContain("descricao_no_documento");
+    expect(JSON.stringify(log.mock.calls)).not.toContain(
+      "descricao_no_documento",
+    );
+  });
+
+  it("saves a null proposal when the model returned no output", async () => {
+    const dependencies = deps(
+      fakeProvider(() => ({
+        parsed_output: null,
+        completed: false,
+        stopReason: "MAX_TOKENS",
+        usage,
+      })),
+    );
+
+    await runSpike(gemini(), { ...dependencies, loadDocuments: oneDocument });
+
+    expect(savedEntries(dependencies)[0]).toHaveProperty("proposta", null);
+  });
+
+  it("resumes a saved entry that has no proposal without sending it again", async () => {
+    const first = deps();
+    await runSpike(gemini({ approaches: ["text"] }), {
+      ...first,
+      loadDocuments: oneDocument,
+    });
+    const withoutProposal = savedEntries(first).map((entry) => {
+      const copy = { ...entry };
+      delete copy.proposta;
+      return copy;
+    });
+
+    const provider = fakeProvider();
+    const report = await runSpike(gemini({ approaches: ["text"] }), {
+      ...deps(provider, withoutProposal),
+      loadDocuments: oneDocument,
+    });
+
+    expect(provider.triage).not.toHaveBeenCalled();
+    expect(report.resumed).toBe(2);
+  });
+
   it("sends again a document saved only for another effort", async () => {
     const first = deps();
     await runSpike(gemini(), { ...first, loadDocuments: oneDocument });

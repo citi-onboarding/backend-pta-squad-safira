@@ -123,3 +123,10 @@
 - [x] 18.3 Green: implement the deferral in the runner; record the passing output.
 - [x] 18.4 Refactor: simplify without changing behavior and re-run the tests.
 - [ ] 18.5 Resume the Gemini run.
+
+## 19. Save the proposal in the progress file
+
+- [x] 19.1 SDD: requester asks the runner to save each document's proposal in the progress file, outside the repository, before approach B continues; the 22 entries already saved stay without one (option 1); update the requirement and the design.
+- [x] 19.2 Red: developer writes failing tests for the proposal in saved entries (result and injection check), its absence from the report, and resuming an entry without one; record the failing output.
+- [x] 19.3 Green: implement it in the runner; record the passing output.
+- [x] 19.4 Refactor: simplify without changing behavior and re-run the tests.

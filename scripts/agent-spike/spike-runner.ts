@@ -73,9 +73,13 @@ export interface SpikeDeps {
   saveProgress: (entry: ProgressEntry) => Promise<void>;
 }
 
+/**
+ * `proposta` is the model output as returned, kept only in the progress file
+ * outside the repository. Entries saved before 2026-11-28 have none.
+ */
 export type ProgressEntry =
-  | { key: string; result: DocumentResult }
-  | { key: string; injectionCheck: InjectionCheck };
+  | { key: string; result: DocumentResult; proposta?: unknown }
+  | { key: string; injectionCheck: InjectionCheck; proposta?: unknown };
 
 const MAX_ATTEMPTS = 8;
 
@@ -447,7 +451,11 @@ export async function runSpike(
         valid,
       };
       injectionChecks.push(injectionCheck);
-      await deps.saveProgress({ key, injectionCheck });
+      await deps.saveProgress({
+        key,
+        injectionCheck,
+        proposta: response.parsed_output ?? null,
+      });
       continue;
     }
 
@@ -465,7 +473,11 @@ export async function runSpike(
       score: score(job.document, response, valid),
     };
     results.push(result);
-    await deps.saveProgress({ key, result });
+    await deps.saveProgress({
+      key,
+      result,
+      proposta: response.parsed_output ?? null,
+    });
     deps.log(
       `${provider} ${job.model} ${job.approach} ${job.document.arquivo}: ${valid ? "valid" : "invalid"}, ${String(latencyMs)} ms`,
     );

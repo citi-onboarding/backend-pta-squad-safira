@@ -176,9 +176,11 @@ only if:
   but small difference.
 - The free-tier run takes several days (20 requests per day, frequent 503s).
   Latency numbers are inflated and not usable for sizing.
-- The runner saves scores, not proposals, so a lost point can be located to a
-  field group (for example, one of the six contract terms) but not to the
-  exact term without re-running.
+- The 22 results saved before 2026-11-28 (all of approach A and the first 4
+  of approach B) have scores but no proposal. A lost point there can be
+  traced to a field group (for example, one of the six contract terms) but
+  not to the exact term. Later results also save the proposal, outside the
+  repository.
 
 ## Alternatives considered
 
