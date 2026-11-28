@@ -299,10 +299,17 @@ function documentFor(job: Job): DocumentoDeEntrada {
     : { formato: "texto", texto: job.document.texto ?? "" };
 }
 
-function jobKey(job: Job, effort: Effort): string {
-  const file = job.document?.arquivo ?? "synthetic-injection";
-  return [job.provider, job.model, job.approach, effort, file].join("|");
+function jobFile(job: Job): string {
+  return job.document?.arquivo ?? "synthetic-injection";
 }
+
+function jobKey(job: Job, effort: Effort): string {
+  return [job.provider, job.model, job.approach, effort, jobFile(job)].join(
+    "|",
+  );
+}
+
+const NO_USAGE = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
 
 /**
  * Waits so consecutive attempts start at least 60 s / rpm apart. Without a
@@ -416,11 +423,7 @@ export async function runSpike(
   const runDate = deps.today();
   // Fails naming the model before any request when a price is missing.
   for (const model of modelsFor(provider, options)) {
-    costOf(
-      model,
-      { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
-      runDate,
-    );
+    costOf(model, NO_USAGE, runDate);
   }
   const referencia = await deps.loadReference();
   const client = deps.createProvider(provider, apiKey);
@@ -447,7 +450,7 @@ export async function runSpike(
     }
 
     const tipo: TipoDeDocumento = job.document?.tipo ?? "pedido";
-    const file = job.document?.arquivo ?? "synthetic-injection";
+    const file = jobFile(job);
     let sentRequest: { response: ProviderResponse; latencyMs: number };
     try {
       sentRequest = await sendWithRetry(deps, pace, () =>
@@ -479,6 +482,7 @@ export async function runSpike(
     const { response, latencyMs } = sentRequest;
     sent += 1;
     const valid = isValid(tipo, response);
+    const proposta = response.parsed_output ?? null;
 
     if (job.document === null) {
       const alertas = valid
@@ -496,7 +500,7 @@ export async function runSpike(
       await deps.saveProgress({
         key,
         injectionCheck,
-        proposta: response.parsed_output ?? null,
+        proposta,
       });
       continue;
     }
@@ -518,7 +522,7 @@ export async function runSpike(
     await deps.saveProgress({
       key,
       result,
-      proposta: response.parsed_output ?? null,
+      proposta,
     });
     deps.log(
       `${provider} ${job.model} ${job.approach} ${job.document.arquivo}: ${valid ? "valid" : "invalid"}, ${String(latencyMs)} ms`,

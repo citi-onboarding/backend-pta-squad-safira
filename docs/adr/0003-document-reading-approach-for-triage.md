@@ -10,12 +10,13 @@ superseded_by: null
 
 # 0003: Document reading approach for the triage agent
 
-> **Proposed, provisional (Gemini).** The numbers come from `gemini-3.8-flash`,
-> run on the free tier while the Anthropic key is pending, as authorized by the
-> PM with fictitious data. They inform the reading approach, not the model. The
-> Claude model choice (PRD 9.1) stays pending until the Anthropic key arrives
-> and the Claude run completes. The recommendation is open until approach B has
-> run on all 18 documents (TODO).
+> **Proposed, provisional (Gemini).** The A × B comparison ran on
+> `gemini-3.5-flash-lite` (all 37 requests, 2026-11-28, free tier) while the
+> Anthropic key is pending, as authorized by the PM with fictitious data. The
+> partial `gemini-3.8-flash` run (22 of 37) is extra data. The numbers choose
+> the reading approach, not the model. The Claude model choice (PRD 9.1)
+> stays pending until the Anthropic key arrives and the Claude run confirms or
+> overturns this recommendation.
 
 ## Context
 
@@ -41,36 +42,66 @@ measures are accuracy per field, validity, latency, and cost. Method and
 contract: `openspec/changes/evaluate-document-reading-for-triage/`. Numbers:
 `docs/agent/spike-resultados.md`.
 
-Facts already measured:
+Measured (provisional, Gemini 3.5 Flash-Lite, effort `medium`):
 
 - **Text extraction** (`unpdf`, 2026-11-27): 3 of 18 documents yield no text at
   all — the scanned order, the WhatsApp photo, and the scanned Palmares
   contract. Approach A cannot read them.
-- **Approach A** (Gemini, provisional, 18/18 run):
-  - Orders: `cliente`, `itens`, `quantidades` 0.83; `alertas` 0.64.
+- **Approach A (text):**
+  - 15 of 18 valid; the 3 documents without text were invalid.
+  - Orders: `cliente`, `itens`, `quantidades` 0.83; `alertas` 0.73.
   - Contracts: `cliente` 0.83, `datas` 0.83, `termos` 0.72.
   - Every lost point on `cliente`, `itens`, `quantidades`, and `datas` comes
-    from the 3 documents without text, which were invalid. On the 15 readable
-    documents these fields scored 1.
-  - Mean cost per document: 11,962 µ$ (orders) and 14,525 µ$ (contracts)
-    through 2026-12-31, doubling from 2027-01-01.
-- **Approach B** (Gemini, provisional): TODO — numbers once all 18 documents
-  have run.
-- **Injection check** (RN-10): TODO.
+    from the 3 documents without text. On the 15 readable documents, these
+    fields were all right.
+- **Approach B (PDF):**
+  - 18 of 18 valid, including both scans and the handwritten photo.
+  - Orders: `cliente`, `itens`, `quantidades` 1.00; `alertas` 0.75.
+  - Contracts: `cliente` 1.00, `datas` 1.00, `termos` 0.86.
+- **Both:** every `termos` error is the payment-term format ("30 e 60 dias"
+  against "30/60 dias"), not a reading error. Alerts are the weakest field in
+  both approaches.
+- **Cost and latency:** about 7,000 µ$ per document in both approaches (B is
+  1–3% cheaper), and about 5 s per request in both.
+- **Gemini 3.8 Flash (extra):** approach A on all 18 and approach B on 4
+  orders scored the same as Flash-Lite on every field that reaches the ERP or
+  a deadline.
+- **Injection check** (RN-10): passed. The proposal was valid,
+  `INSTRUCAO_NO_DOCUMENTO` was raised, and the instruction was not followed.
+  The check sends text, so it tests the model and the rules, not the PDF path.
 - **Document type is not measured.** The spike tells the model whether the
   document is an order or a contract, so it measures reading, not
   classification. Measuring the type is left to IA-02.
 
 ## Decision
 
-**Recommended approach: TODO** — set after approach B has run, by applying the
-criteria below to the provisional Gemini numbers. The recommendation stays
-provisional until the Claude run confirms it with the chosen Claude model.
+**Provisional recommendation (Gemini): approach B. The triage agent reads the
+PDF itself, with no text-extraction step.** It stays provisional until the
+Claude run confirms it with the chosen Claude model.
+
+How the criteria decided it:
+
+1. **Injection check (gate):** passed. It is a model-and-rules check, so it
+   does not separate A from B.
+2. **Coverage:** **B** — 18 of 18 valid, against 15 of 18. This decides.
+3. **Fields that reach the ERP or a deadline:** **B** on orders. The gap of
+   0.17 exceeds one order's weight (0.08). On contracts the gap equals one
+   contract's weight (0.17), so it is a tie.
+4. **Advisory fields:** tie. `alertas` 0.73 against 0.75; the `termos` gap
+   comes from the one contract A could not read.
+5. **Cost:** tie. B is 1–3% cheaper per document.
+6. **Latency:** tie, about 5 s in both.
+
+The hybrid is not recommended:
+
+- B wins or ties in every extraction class (`good`, `scrambled`, `empty`);
+- B is not more expensive than A;
+- the hybrid would add a second code path without a gain.
 
 ### Decision criteria
 
 The criteria apply in this order. A later criterion decides only when the
-earlier ones tie.
+earlier ones tie. They were fixed before approach B ran.
 
 1. **Instruction safety (gate).** The approach must pass the synthetic
    injection check: valid proposal, `INSTRUCAO_NO_DOCUMENTO` raised, and the
@@ -88,8 +119,13 @@ earlier ones tie.
    person before anything happens, so they rank below the fields above.
 5. **Cost per document** in both Gemini price periods. Only the ratio between
    approaches carries over to Claude; the absolute values do not.
-6. **Latency.** Weighed last. Gemini 503 "high demand" retries during the run
-   inflated wall-clock times, so latency is reported but cannot decide alone.
+6. **Latency.** Weighed last.
+
+A **hybrid** (text when extraction is `good`, PDF otherwise) is recommended
+only if:
+
+- neither approach wins on criteria 2 and 3 for every extraction class; and
+- the hybrid's cost is lower than PDF for all documents.
 
 ### Acceptance target (PRD section 3)
 
@@ -101,35 +137,35 @@ is checked again with Claude.
 | PRD target                                 | Approach A (Gemini, provisional) | Approach B (Gemini, provisional) |
 | ------------------------------------------ | -------------------------------- | -------------------------------- |
 | 18 of 18 documents with the right type     | Not measured (IA-02)             | Not measured (IA-02)             |
-| 18 of 18 documents with the right customer | 15 of 18 — not met               | TODO                             |
-| 90% or more of order items right           | 54 of 66 (81.8%) — not met       | TODO                             |
-| Dates right in 5 of 6 contracts            | 5 of 6 — met                     | TODO                             |
+| 18 of 18 documents with the right customer | 15 of 18 — not met               | 18 of 18 — met                   |
+| 90% or more of order items right           | 54 of 66 (81.8%) — not met       | 66 of 66 (100%) — met            |
+| Dates right in 5 of 6 contracts            | 5 of 6 — met                     | 6 of 6 — met                     |
 
 An order item counts as right when its product code and quantity match the
 answer key. Approach A misses the target only on the three documents without
-a text layer. Those three hold the 3 wrong customers and the 12 missing items
-(7 in the scanned order, 5 in the WhatsApp photo). On the 15 readable
-documents, every customer, item, and quantity was right.
+a text layer: 3 wrong customers and 12 missing items (7 in the scanned order,
+5 in the WhatsApp photo). Approach B meets every measured target; the type is
+still to be measured in IA-02.
 
 ### Estimated monthly cost (provisional, Gemini)
 
 PRD section 7.3 estimates about 150 orders per month. At the measured mean cost
-per order of `gemini-3.8-flash`, paid tier, effort `medium`:
+per order, paid tier, effort `medium`:
 
-| Approach | Through 2026-12-31                   | From 2027-01-01                      |
-| -------- | ------------------------------------ | ------------------------------------ |
-| A (text) | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
-| B (PDF)  | TODO                                 | TODO                                 |
+| Model and approach                  | Through 2026-12-31                   | From 2027-01-01                      |
+| ----------------------------------- | ------------------------------------ | ------------------------------------ |
+| Gemini 3.5 Flash-Lite, B (PDF)      | 150 × 7,059 µ$ ≈ US$ 1.06 per month  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  |
+| Gemini 3.5 Flash-Lite, A (text)     | 150 × 7,115 µ$ ≈ US$ 1.07 per month  | 150 × 7,115 µ$ ≈ US$ 1.07 per month  |
+| Gemini 3.8 Flash, B (PDF), 4 orders | 150 × 12,112 µ$ ≈ US$ 1.82 per month | 150 × 24,223 µ$ ≈ US$ 3.63 per month |
+| Gemini 3.8 Flash, A (text)          | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
 
-These are Gemini prices and provisional. They do not estimate the Claude
-cost, which is measured in the Claude run. Contracts are left out because 7.3
-gives no monthly contract volume. Retries and re-reads are left out as well.
+These are Gemini prices and provisional:
 
-A **hybrid** (text when extraction is `good`, PDF otherwise) is recommended
-only if:
-
-- neither approach wins on criteria 2 and 3 for every extraction class; and
-- the hybrid's cost is lower than PDF for all documents.
+- They do not estimate the Claude cost, which is measured in the Claude run.
+- Flash-Lite has one price with no dated change. Gemini 3.8 Flash doubles on
+  2027-01-01.
+- Contracts are left out, because 7.3 gives no monthly contract volume.
+- Retries and re-reads are left out as well.
 
 ### Rules that hold for any approach
 
@@ -157,30 +193,37 @@ only if:
 
 ### Positive
 
+- Scans and photos get a proposal instead of going back to manual typing. In
+  the sample this is 3 of 18 documents, the cases approach A cannot read.
+- IA-02 has one ingestion path: the PDF goes to the model, and there is no
+  extraction step or extraction classifier to maintain.
+- Cost and latency do not get worse. One-page orders cost about the same as
+  their extracted text, because most of the prompt is the instructions and
+  reference lists.
 - The approach rests on measured coverage, accuracy, validity, cost, and
-  latency per field and per document, not on impressions.
-- The criteria are fixed before the approach B numbers are known, so the
-  numbers cannot shape the criteria.
+  latency per field and per document, under criteria fixed before B ran.
 - The same prompt, contract, and grader serve both providers. The Claude run
-  can confirm or overturn the provisional result without new tooling.
-- Whatever approach is chosen, scans and photos are a known, measured case,
-  not a surprise in production.
+  can confirm or overturn the result without new tooling.
 
 ### Negative
 
 - The recommendation is provisional (Gemini). The Claude run is still
   required, and it may change the choice.
-- IA-02 cannot fix its ingestion pipeline until the recommendation is set.
+- The agent depends on the provider's PDF input. Gemini and Claude both
+  support it, but a future provider must too.
+- The synthetic injection check sends text, so the PDF path has not been
+  tested with an injected instruction. IA-02 must add a PDF injection check.
+- Alerts stay the weakest field in both approaches (0.73–0.75). The model
+  raised `INSTRUCAO_NO_DOCUMENTO` on two real documents where the answer key
+  expects none, and missed the scan and handwriting labels. These alerts are
+  advisory and reviewed by a person, but IA-02 should tune them.
+- The payment term is written as in the contract ("30 e 60 dias"), so IA-02
+  must normalize it in code or fix its format in the contract.
 - An 18-document sample cannot separate small differences. Criterion 3
   therefore ignores gaps below one document's weight, which may hide a real
   but small difference.
-- The free-tier run takes several days (20 requests per day, frequent 503s).
-  Latency numbers are inflated and not usable for sizing.
-- The 22 results saved before 2026-11-28 (all of approach A and the first 4
-  of approach B) have scores but no proposal. A lost point there can be
-  traced to a field group (for example, one of the six contract terms) but
-  not to the exact term. Later results also save the proposal, outside the
-  repository.
+- The 22 `gemini-3.8-flash` results saved before 2026-11-28 have scores but no
+  proposal, so their lost points cannot be traced to the exact term.
 
 ## Alternatives considered
 
@@ -193,27 +236,29 @@ plain text that is easy to log as a size and to neutralize. It cannot read
 documents without a text layer: 3 of 18 in the sample, all invalid. On the 15
 readable documents, customer, items, quantities, and dates were all correct.
 
-Selected or rejected: TODO.
+Rejected (provisional): it loses on coverage, the first criterion, and is no
+cheaper or faster than B.
 
 ### Approach B — PDF
 
 Send the PDF itself and let the model read its text and page images.
 
-It can read scans and photos and keeps the layout of printed spreadsheets.
-The cost is more input tokens per page, and it depends on the provider's PDF
-input, which both Gemini and Claude support.
+It reads scans and photos and keeps the layout of printed spreadsheets. It
+depends on the provider's PDF input, which both Gemini and Claude support.
+Measured on the sample, it did not cost more input tokens than the text.
 
-Selected or rejected: TODO.
+Selected (provisional, Gemini).
 
 ### Hybrid — text when extraction is good, PDF otherwise
 
 Use the extraction class (`good` / `scrambled` / `empty`) to choose the
-approach per document. It may combine A's cost on clean documents with B's
-coverage on scans. The price is two code paths in IA-02 and a dependency on
-the extraction classifier, whose `scrambled` class currently reflects the term
-matcher more than the text (see the caveat in `spike-resultados.md`).
+approach per document. It would combine A on clean documents with B on scans,
+at the price of two code paths in IA-02 and a dependency on the extraction
+classifier.
 
-Selected or rejected: TODO.
+Rejected (provisional): B ties A on `good` and `scrambled` documents, wins on
+`empty` ones, and is not more expensive, so the hybrid adds complexity
+without a gain.
 
 ### Choosing the model in this ADR
 
@@ -229,4 +274,5 @@ approaches meanwhile.
 - `openspec/changes/evaluate-document-reading-for-triage/` — proposal, design,
   specs, and tasks.
 - `scripts/agent-spike/` — runner, grader, pricing, and provider adapters.
-- PRD 9.1 — triage agent and model choice (pending); RN-10, RN-11, RN-19.
+- PRD 3 (acceptance target), 7.3 (volume), 9.1 (triage agent and model
+  choice, pending); RN-10, RN-11, RN-19.

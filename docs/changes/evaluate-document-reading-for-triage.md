@@ -43,9 +43,16 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     microdollars, rounded per request.
   - `providers/`: one `TriageProvider` interface with Anthropic and Gemini
     adapters, selected by `AGENT_SPIKE_PROVIDER`.
-  - `spike-runner.ts`, `run.ts`: dry run by default. On 429 and 503 it waits
-    and resends the same request, with longer waits on 503. Each result is
-    saved as soon as it arrives, and a resumed run skips saved documents.
+  - `spike-runner.ts`, `run.ts`: dry run by default.
+    - On 429 and 503 it waits and resends the same request, with longer waits
+      on 503.
+    - A document still unavailable after 8 attempts is deferred once to the
+      end of the run.
+    - Each result is saved as soon as it arrives, with the model's proposal,
+      and a resumed run skips saved documents.
+    - `--models` replaces the provider's default models, and an unpriced
+      model stops the run before sending.
+    - `--rpm` spaces attempts to stay within a per-minute limit.
 - **Dev dependencies:** `@anthropic-ai/sdk@1.12.0`, `@google/genai@3.6.1`,
   `unpdf@1.9.1` (exact versions).
 - **Documentation:** `docs/agent/spike-resultados.md` (results, provisional)
@@ -66,17 +73,20 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     the repository;
   - a 429 waits 5 s, doubling up to 60 s; a 503 waits 60 s, doubling up to
     300 s;
-  - after 8 attempts the run stops and keeps what it saved;
+  - after 8 attempts a 429 stops the run and keeps what it saved, while a
+    document still answered 503 is deferred once to the end of the run;
   - any other error stops the run at once.
 - A resumed run sends only the documents without a saved result for the same
   provider, model, approach, and effort.
-- The spike's state on 2026-11-28 (provisional, Gemini):
-  - approach A has run on 18/18 documents; on the 15 with a text layer,
-    customer, items, quantities, and dates were all correct;
-  - approach B and the injection check are still running on the free tier
-    (TODO);
-  - the reading approach is not decided yet (TODO in ADR 0003), and the Claude
-    model choice is pending.
+- Spike results on 2026-11-28 (provisional, Gemini 3.5 Flash-Lite, all 37
+  requests):
+  - approach A: 15 of 18 valid; the 3 documents without a text layer failed;
+  - approach B: 18 of 18 valid, with every customer, item, quantity, and date
+    right;
+  - injection check passed;
+  - ADR 0003 recommends approach B, provisionally;
+  - the partial Gemini 3.8 Flash run (22 of 37) is kept as extra data;
+  - the Claude model choice is pending.
 
 ## Impact
 
@@ -92,14 +102,15 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 
 ## Validations executed
 
-- `pnpm verify` (2026-11-28): 321 unit tests passed, typecheck and lint clean,
-  `openspec validate --all --strict` 5/5 passed, OpenAPI and skills checks
-  passed.
+- `pnpm verify` (2026-11-28): 29 test files and 331 tests passed, typecheck
+  and lint clean, `openspec validate --all --strict` 5/5 passed, OpenAPI and
+  skills checks passed.
+- `pnpm test:coverage` (2026-11-28): 331 tests passed; all files 99.45%
+  statements, 93.81% branches, 100% functions, 100% lines.
+- `pnpm build` (2026-11-28): passed.
 - `pnpm format:check` (2026-11-28): passed.
 - Red, Green, and Refactor evidence per cycle is recorded in
   `openspec/changes/evaluate-document-reading-for-triage/tasks.md`.
-- TODO before archiving: `pnpm test:coverage` and `pnpm build` (tasks 6.1,
-  16.5).
 - `pnpm test:integration` and `pnpm test:container`: not applicable. No
   database, migration, or runtime delivery change.
 
@@ -124,6 +135,9 @@ pnpm exec tsx scripts/agent-spike/run.ts
 # Real run: needs AGENT_SPIKE_PROVIDER (gemini | anthropic) and that
 # provider's key in .env. Run it again to resume after a stop.
 pnpm exec tsx scripts/agent-spike/run.ts --execute
+
+# The A × B run of 2026-11-28 (Gemini free tier, 15 requests per minute):
+pnpm exec tsx scripts/agent-spike/run.ts --models gemini-3.5-flash-lite --rpm 15 --execute
 ```
 
 `--effort` selects the effort (default `medium`). Each effort has its own
@@ -132,9 +146,12 @@ progress file.
 ## Implementation notes
 
 - Gemini free tier: 20 requests per day for `gemini-3.8-flash`, with frequent
-  503 bursts, so 37 requests take more than one day. Costs are computed at the
-  paid-tier price; nothing was billed.
-- Gemini prices double on 2027-01-01. The cost depends on the run date, and
+  503 bursts, so its run stopped at 22 of 37. The requester moved the full run
+  to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute), which ran
+  all 37 in about 3 minutes. Costs are computed at the paid-tier price, so
+  nothing was billed.
+- Gemini 3.8 Flash prices double on 2027-01-01; Gemini 3.5 Flash-Lite has a
+  single price. The cost depends on the run date, and
   `pricing.ts` rejects a date with no checked price.
 - The `scrambled` class for contracts likely reflects the term matcher, not
   unusable text. See the caveat in `spike-resultados.md`.
@@ -144,5 +161,7 @@ progress file.
   to a field group but not to the exact term.
 - The term-end rule (− 1 day, CF-2025-019) is an assumption to confirm with the
   client.
-- Keep this change active until approach B, the injection check, and the
-  Claude run complete ADR 0003.
+- Keep this change active until the Claude run confirms ADR 0003 and the
+  Claude model is chosen (PRD 9.1).
+- Findings for IA-02: normalize the payment term in code, tune the alerts,
+  add a PDF injection check, and measure the document type.

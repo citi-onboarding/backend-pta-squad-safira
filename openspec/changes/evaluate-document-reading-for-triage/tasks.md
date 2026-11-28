@@ -27,8 +27,8 @@
 
 ## 4. Refactor
 
-- [ ] 4.1 Simplify without changing behavior.
-- [ ] 4.2 Re-run the tests and record the output as Refactor evidence.
+- [x] 4.1 Simplify without changing behavior. Done on 2026-11-28: `jobFile` and `NO_USAGE` remove duplication in the runner, and the proposal is computed once.
+- [x] 4.2 Re-run the tests and record the output as Refactor evidence. `npx vitest run scripts/agent-spike src/modules/triage` passed (159 tests); typecheck and lint clean.
 
 ## 5. Spike results without the API
 
@@ -38,8 +38,8 @@
 
 ## 6. Consolidation
 
-- [ ] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`.
-- [ ] 6.2 Run `pnpm spec:validate` (strict) and typecheck.
+- [x] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`. 2026-11-28: all passed; coverage 99.45% statements, 93.81% branches, 100% functions and lines.
+- [x] 6.2 Run `pnpm spec:validate` (strict) and typecheck.
 - [x] 6.3 Write `docs/changes/evaluate-document-reading-for-triage.md` from the template; keep the change active until the API run completes the ADR.
 
 ## 7. SDD — Gemini provider
@@ -102,10 +102,10 @@
 ## 16. Gemini run (provisional)
 
 - [x] 16.1 Run approach A extraction on the 18 PDFs (closes 5.1).
-- [ ] 16.2 Run the spike with `AGENT_SPIKE_PROVIDER=gemini --execute`.
-- [ ] 16.3 Fill `docs/agent/spike-resultados.md` with per-field and per-document scores, errors found, the injection check, and mean cost per document in both price periods, labeled provisional.
-- [ ] 16.4 Write `docs/adr/0003-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
-- [ ] 16.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.
+- [x] 16.2 Run the spike with `AGENT_SPIKE_PROVIDER=gemini --execute`. `gemini-3.8-flash` stopped at 22 of 37 (free-tier daily quota); completed on `gemini-3.5-flash-lite` by 20.5.
+- [x] 16.3 Fill `docs/agent/spike-resultados.md` with per-field and per-document scores, errors found, the injection check, and mean cost per document in both price periods, labeled provisional.
+- [x] 16.4 Write `docs/adr/0003-document-reading-approach-for-triage.md` (closes 5.3): recommended approach, Gemini numbers provisional, Claude model pending.
+- [x] 16.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.
 
 ## 17. Service unavailable (HTTP 503)
 
@@ -113,7 +113,7 @@
 - [x] 17.2 Red: developer writes failing tests for 503 detection, the longer wait and resend, and persistent unavailability; record the failing output.
 - [x] 17.3 Green: implement `isUnavailable` and the per-cause waits in the runner; record the passing output.
 - [x] 17.4 Refactor: simplify without changing behavior and re-run the tests.
-- [ ] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.
+- [x] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.
 - [x] 17.6 Complete ADR 0003 (context, options, decision criteria, consequences) and the final structure of `docs/agent/spike-resultados.md`, with TODO where the approach B numbers and the recommendation go; approach A numbers filled (18/18).
 
 ## 18. Defer a document that stays unavailable
@@ -122,7 +122,7 @@
 - [x] 18.2 Red: developer writes failing tests for deferring a document still unavailable after the last attempt and for stopping when it is still unavailable after deferral; record the failing output.
 - [x] 18.3 Green: implement the deferral in the runner; record the passing output.
 - [x] 18.4 Refactor: simplify without changing behavior and re-run the tests.
-- [ ] 18.5 Resume the Gemini run.
+- [x] 18.5 Resume the Gemini run.
 
 ## 19. Save the proposal in the progress file
 
@@ -137,5 +137,5 @@
 - [x] 20.2 Red: developer writes failing tests for the Flash-Lite price, `--models` and `--rpm` parsing, planning the chosen model, stopping before sending for an unpriced model, and spacing attempts; record the failing output.
 - [x] 20.3 Green: implement them; record the passing output.
 - [x] 20.4 Refactor: simplify without changing behavior and re-run the tests.
-- [ ] 20.5 Run the spike with `--models gemini-3.5-flash-lite --rpm 15 --execute`.
-- [ ] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0003 (provisional recommendation with the PRD target and monthly cost).
+- [x] 20.5 Run the spike with `--models gemini-3.5-flash-lite --rpm 15 --execute`. 2026-11-28: 37 sent, 0 errors.
+- [x] 20.6 Fill `docs/agent/spike-resultados.md` (numbers, injection check, errors from the saved proposals; `gemini-3.8-flash` kept as extra data) and ADR 0003 (provisional recommendation with the PRD target and monthly cost).
