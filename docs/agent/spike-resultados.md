@@ -194,6 +194,26 @@ Against the ADR 0003 criteria:
 | 5. Mean cost per document (µ$) | Orders 11,962 / 23,925; contracts 14,525 / 29,050 | TODO       | TODO   |
 | 6. Latency p50 (s)             | Orders 77; contracts 58                           | TODO       | TODO   |
 
+### Against the PRD acceptance target (section 3)
+
+The PRD target is a reference, not a ranking criterion (see ADR 0003).
+
+| PRD target                                 | Approach A                 | Approach B           |
+| ------------------------------------------ | -------------------------- | -------------------- |
+| 18 of 18 documents with the right type     | Not measured (IA-02)       | Not measured (IA-02) |
+| 18 of 18 documents with the right customer | 15 of 18 — not met         | TODO                 |
+| 90% or more of order items right           | 54 of 66 (81.8%) — not met | TODO                 |
+| Dates right in 5 of 6 contracts            | 5 of 6 — met               | TODO                 |
+
+An order item counts as right when its product code and quantity match the
+answer key (66 expected items in 12 orders). All of approach A's misses come
+from the three documents without a text layer: 3 customers and 12 items (7 in
+the scanned order, 5 in the WhatsApp photo).
+
+**Document type was not measured.** The spike tells the model whether each
+document is an order or a contract, so the type cannot be wrong here.
+Measuring the type is left to IA-02.
+
 Provisional recommendation: TODO (recorded in ADR 0003).
 
 ## Errors found (provisional, Gemini)

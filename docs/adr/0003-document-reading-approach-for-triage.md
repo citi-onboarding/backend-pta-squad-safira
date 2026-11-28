@@ -2,7 +2,7 @@
 title: ADR-0003
 status: proposed
 date: 2026-11-28
-owners: []
+owners: [Gabriel Freitas de Albuquerque]
 tags: [triage, ai-agent, documents]
 supersedes: null
 superseded_by: null
@@ -57,6 +57,9 @@ Facts already measured:
 - **Approach B** (Gemini, provisional): TODO — numbers once all 18 documents
   have run.
 - **Injection check** (RN-10): TODO.
+- **Document type is not measured.** The spike tells the model whether the
+  document is an order or a contract, so it measures reading, not
+  classification. Measuring the type is left to IA-02.
 
 ## Decision
 
@@ -88,6 +91,40 @@ earlier ones tie.
 6. **Latency.** Weighed last. Gemini 503 "high demand" retries during the run
    inflated wall-clock times, so latency is reported but cannot decide alone.
 
+### Acceptance target (PRD section 3)
+
+The criteria above rank the approaches. The PRD acceptance target says
+whether the chosen one is good enough to accept. It is a reference here, not a
+criterion: the spike measures reading with a provisional model, and the target
+is checked again with Claude.
+
+| PRD target                                 | Approach A (Gemini, provisional) | Approach B (Gemini, provisional) |
+| ------------------------------------------ | -------------------------------- | -------------------------------- |
+| 18 of 18 documents with the right type     | Not measured (IA-02)             | Not measured (IA-02)             |
+| 18 of 18 documents with the right customer | 15 of 18 — not met               | TODO                             |
+| 90% or more of order items right           | 54 of 66 (81.8%) — not met       | TODO                             |
+| Dates right in 5 of 6 contracts            | 5 of 6 — met                     | TODO                             |
+
+An order item counts as right when its product code and quantity match the
+answer key. Approach A misses the target only on the three documents without
+a text layer. Those three hold the 3 wrong customers and the 12 missing items
+(7 in the scanned order, 5 in the WhatsApp photo). On the 15 readable
+documents, every customer, item, and quantity was right.
+
+### Estimated monthly cost (provisional, Gemini)
+
+PRD section 7.3 estimates about 150 orders per month. At the measured mean cost
+per order of `gemini-3.8-flash`, paid tier, effort `medium`:
+
+| Approach | Through 2026-12-31                   | From 2027-01-01                      |
+| -------- | ------------------------------------ | ------------------------------------ |
+| A (text) | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
+| B (PDF)  | TODO                                 | TODO                                 |
+
+These are Gemini prices and provisional. They do not estimate the Claude
+cost, which is measured in the Claude run. Contracts are left out because 7.3
+gives no monthly contract volume. Retries and re-reads are left out as well.
+
 A **hybrid** (text when extraction is `good`, PDF otherwise) is recommended
 only if:
 
@@ -105,6 +142,16 @@ only if:
   invalid one is never used.
 - The notice deadline and a term stated as a duration are computed by code
   from what the model reports (RN-11, RN-19).
+- Unit conversion is done by code, not by the model (RN-19). Answer from the
+  kickoff:
+  - flexible cable is sold in 100 m rolls, corrugated conduit in 50 m rolls,
+    and LED strip in 5 m rolls;
+  - an order stated in meters is rounded up to whole rolls, and the customer
+    is always told about the rounding.
+
+  The model reports the quantity and unit as written in the document
+  (`unidade_no_documento`). The conversion and the notice to the customer
+  belong to IA-02.
 
 ## Consequences
 
