@@ -1,22 +1,22 @@
 # IA-01 spike results — document reading for triage
 
-> **Partial and provisional (Gemini).** The Anthropic key has not arrived, so
-> the PM authorized running the spike with Gemini first (fictitious data). Every
-> model number below comes from `gemini-3.8-flash` and is provisional: it
-> measures approach A (extracted text) versus B (PDF) with a real model, but it
-> does not choose the model. The Claude model for the triage agent (PRD 9.1)
-> stays pending until the Claude run.
+> **Provisional (Gemini).** The Anthropic key has not arrived, so the PM
+> authorized running the spike with Gemini first (fictitious data). Every model
+> number below comes from `gemini-3.8-flash` and is provisional: it measures
+> approach A (extracted text) versus B (PDF) with a real model, but it does not
+> choose the model. The Claude model for the triage agent (PRD 9.1) stays
+> pending until the Claude run.
 >
-> **Status on 2026-11-28:** 15 of 37 Gemini requests done — all 12 orders and
-> 3 of 6 contracts with approach A. The free-tier daily quota (20 requests per
-> day for `gemini-3.8-flash`) stopped the run; it resumes from the saved
-> progress. Approach B and the synthetic injection check have not run yet.
+> **Status on 2026-11-28:** approach A is complete (18/18). Approach B and the
+> synthetic injection check are running on the free tier (20 requests per day),
+> resuming from the saved progress. Sections marked TODO receive the approach B
+> numbers when its 18 documents have run.
 >
 > This file holds only aggregated metrics, per-document scores, and per-file
 > extraction classes, never document content.
 
 - Change: `openspec/changes/evaluate-document-reading-for-triage/`
-- Decision record: `docs/adr/0003-document-reading-approach-for-triage.md` (draft)
+- Decision record: `docs/adr/0003-document-reading-approach-for-triage.md` (proposed)
 - Sample: 12 orders and 6 contracts, scored against the reviewed answer key
 - Prices checked on 2026-11-25 (Claude) and 2026-11-27 (Gemini 3.8 Flash, which
   doubles on 2027-01-01); see `scripts/agent-spike/pricing.ts`. Cost is in
@@ -79,16 +79,16 @@ Recorded on 2026-11-27 with `AGENT_SPIKE_PROVIDER` set and no `--execute`; no re
 
 Scores are means over the documents run, from 0 to 1. Invalid, refused, or
 truncated responses score `0` in every field and are counted separately.
-Latency is wall-clock per successful request; it was inflated by Gemini
-capacity errors (HTTP 503) during the run and should not be read as a model
-property yet.
+Latency is wall-clock per successful request, including the waits of
+retried attempts. Gemini capacity errors (HTTP 503) inflated it, so it is not
+a model property.
 
 ### Orders
 
 | Approach | Model                          | Documents | cliente | itens | quantidades | alertas | Invalid | Latency p50 / max (s) | Mean cost per document (µ$), through 2026-12-31 / from 2027-01-01 |
 | -------- | ------------------------------ | --------- | ------- | ----- | ----------- | ------- | ------- | --------------------- | ----------------------------------------------------------------- |
 | A (text) | Gemini 3.8 Flash (provisional) | 12/12     | 0.83    | 0.83  | 0.83        | 0.64    | 2       | 77 / 149              | 11,962 / 23,925                                                   |
-| B (PDF)  | Gemini 3.8 Flash (provisional) | 0/12      | pending | —     | —           | —       | —       | —                     | —                                                                 |
+| B (PDF)  | Gemini 3.8 Flash (provisional) | TODO      | TODO    | TODO  | TODO        | TODO    | TODO    | TODO                  | TODO                                                              |
 | A (text) | Haiku 5.5                      | —         | pending | —     | —           | —       | —       | —                     | —                                                                 |
 | A (text) | Sonnet 5.5                     | —         | pending | —     | —           | —       | —       | —                     | —                                                                 |
 | B (PDF)  | Haiku 5.5                      | —         | pending | —     | —           | —       | —       | —                     | —                                                                 |
@@ -98,8 +98,8 @@ property yet.
 
 | Approach | Model                          | Documents | cliente | datas | termos | Invalid | Latency p50 / max (s) | Mean cost per document (µ$), through 2026-12-31 / from 2027-01-01 |
 | -------- | ------------------------------ | --------- | ------- | ----- | ------ | ------- | --------------------- | ----------------------------------------------------------------- |
-| A (text) | Gemini 3.8 Flash (provisional) | 3/6       | 1.00    | 1.00  | 0.89   | 0       | 68 / 113              | 11,675 / 23,350                                                   |
-| B (PDF)  | Gemini 3.8 Flash (provisional) | 0/6       | pending | —     | —      | —       | —                     | —                                                                 |
+| A (text) | Gemini 3.8 Flash (provisional) | 6/6       | 0.83    | 0.83  | 0.72   | 1       | 58 / 158              | 14,525 / 29,050                                                   |
+| B (PDF)  | Gemini 3.8 Flash (provisional) | TODO      | TODO    | TODO  | TODO   | TODO    | TODO                  | TODO                                                              |
 | A (text) | Haiku 5.5                      | —         | pending | —     | —      | —       | —                     | —                                                                 |
 | A (text) | Sonnet 5.5                     | —         | pending | —     | —      | —       | —                     | —                                                                 |
 | B (PDF)  | Haiku 5.5                      | —         | pending | —     | —      | —       | —                     | —                                                                 |
@@ -110,58 +110,125 @@ property yet.
 | Approach | Kind     | Documents | Input   | Output (incl. thinking) | Cache write | Cache read |
 | -------- | -------- | --------- | ------- | ----------------------- | ----------- | ---------- |
 | A (text) | pedido   | 12        | 107,008 | 16,878                  | 0           | 0          |
-| A (text) | contrato | 3         | 28,685  | 3,603                   | 0           | 0          |
+| A (text) | contrato | 6         | 56,748  | 11,890                  | 0           | 0          |
+| B (PDF)  | pedido   | TODO      | TODO    | TODO                    | TODO        | TODO       |
+| B (PDF)  | contrato | TODO      | TODO    | TODO                    | TODO        | TODO       |
 
-No implicit cache hits were reported: about 9,000 input tokens per request
-(mostly the instructions and reference lists) were billed at the full input
-price.
+Approach A reported no implicit cache hits: about 9,000 input tokens per
+request (mostly the instructions and reference lists) were billed at the full
+input price. Approach B cache hits: TODO.
 
-### Per document (provisional, Gemini, approach A)
+### Per document — approach A (provisional, Gemini)
 
-| File                                                      | Kind     | Valid   | cliente | itens | quantidades | alertas | datas | termos | Registry-derived alerts (not scored) |
-| --------------------------------------------------------- | -------- | ------- | ------- | ----- | ----------- | ------- | ----- | ------ | ------------------------------------ |
-| Ordem de compra OC-7781 - Comercial Escada.pdf            | pedido   | yes     | 1       | 1     | 1           | 0.50    |       |        | —                                    |
-| PC-2026-1187.pdf                                          | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | —                                    |
-| Pedido 2211 - Elétrica Suape.pdf                          | pedido   | yes     | 1       | 1     | 1           | 0       |       |        | NOME_PARECIDO                        |
-| Pedido Comercial Vicência 18-11.pdf                       | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | —                                    |
-| Pedido de Compra 0412-2026 - Construtora Maracatu.pdf     | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | NOME_PARECIDO                        |
-| pedido salgueiro.pdf                                      | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | —                                    |
-| Pedido_Arcoverde.pdf                                      | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | CLIENTE_BLOQUEADO, NOME_PARECIDO     |
-| pedido_cariri_16-11.pdf                                   | pedido   | yes     | 1       | 1     | 1           | 1       |       |        | —                                    |
-| RE\_ Pedido reposição novembro.pdf                        | pedido   | yes     | 1       | 1     | 1           | 0.67    |       |        | NOME_PARECIDO                        |
-| Scan_20261117_093412.pdf                                  | pedido   | no      | 0       | 0     | 0           | 0       |       |        | CONTRATO_VENCIDO                     |
-| Solicitação de material - Timbaúba.pdf                    | pedido   | yes     | 1       | 1     | 1           | 0.50    |       |        | —                                    |
-| WhatsApp Image 2026-11-15 at 10.42.17.pdf                 | pedido   | no      | 0       | 0     | 0           | 0       |       |        | NOME_DIFERENTE_DO_CADASTRO           |
-| CF-2025-019_Ipojuca_assinado.pdf                          | contrato | yes     | 1       |       |             |         | 1     | 1      |                                      |
-| Contrato Belo Jardim 2025.pdf                             | contrato | yes     | 1       |       |             |         | 1     | 0.83   |                                      |
-| Contrato CF-2025-014 - Construtora Maracatu.pdf           | contrato | yes     | 1       |       |             |         | 1     | 0.83   |                                      |
-| Contrato CF-2025-016 + 1º aditivo - Comercial Surubim.pdf | contrato | pending |         |       |             |         |       |        |                                      |
-| Contrato de Fornecimento - Construções Sobral.pdf         | contrato | pending |         |       |             |         |       |        |                                      |
-| Contrato Palmares Ltda (digitalizado).pdf                 | contrato | pending |         |       |             |         |       |        |                                      |
+| File                                                      | Kind     | Valid | cliente | itens | quantidades | alertas | datas | termos | Registry-derived alerts (not scored) |
+| --------------------------------------------------------- | -------- | ----- | ------- | ----- | ----------- | ------- | ----- | ------ | ------------------------------------ |
+| Ordem de compra OC-7781 - Comercial Escada.pdf            | pedido   | yes   | 1       | 1     | 1           | 0.50    |       |        | —                                    |
+| PC-2026-1187.pdf                                          | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | —                                    |
+| Pedido 2211 - Elétrica Suape.pdf                          | pedido   | yes   | 1       | 1     | 1           | 0       |       |        | NOME_PARECIDO                        |
+| Pedido Comercial Vicência 18-11.pdf                       | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | —                                    |
+| Pedido de Compra 0412-2026 - Construtora Maracatu.pdf     | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | NOME_PARECIDO                        |
+| pedido salgueiro.pdf                                      | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | —                                    |
+| Pedido_Arcoverde.pdf                                      | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | CLIENTE_BLOQUEADO, NOME_PARECIDO     |
+| pedido_cariri_16-11.pdf                                   | pedido   | yes   | 1       | 1     | 1           | 1       |       |        | —                                    |
+| RE\_ Pedido reposição novembro.pdf                        | pedido   | yes   | 1       | 1     | 1           | 0.67    |       |        | NOME_PARECIDO                        |
+| Scan_20261117_093412.pdf                                  | pedido   | no    | 0       | 0     | 0           | 0       |       |        | CONTRATO_VENCIDO                     |
+| Solicitação de material - Timbaúba.pdf                    | pedido   | yes   | 1       | 1     | 1           | 0.50    |       |        | —                                    |
+| WhatsApp Image 2026-11-15 at 10.42.17.pdf                 | pedido   | no    | 0       | 0     | 0           | 0       |       |        | NOME_DIFERENTE_DO_CADASTRO           |
+| CF-2025-019_Ipojuca_assinado.pdf                          | contrato | yes   | 1       |       |             |         | 1     | 1      |                                      |
+| Contrato Belo Jardim 2025.pdf                             | contrato | yes   | 1       |       |             |         | 1     | 0.83   |                                      |
+| Contrato CF-2025-014 - Construtora Maracatu.pdf           | contrato | yes   | 1       |       |             |         | 1     | 0.83   |                                      |
+| Contrato CF-2025-016 + 1º aditivo - Comercial Surubim.pdf | contrato | yes   | 1       |       |             |         | 1     | 0.83   |                                      |
+| Contrato de Fornecimento - Construções Sobral.pdf         | contrato | yes   | 1       |       |             |         | 1     | 0.83   |                                      |
+| Contrato Palmares Ltda (digitalizado).pdf                 | contrato | no    | 0       |       |             |         | 0     | 0      |                                      |
 
 Registry-derived alerts are produced by deterministic code in IA-02 and are
 listed here only for context; the model is not scored on them.
 
-## Errors found (provisional, Gemini, approach A)
+### Per document — approach B (provisional, Gemini)
 
-- **No text, no proposal.** The scanned order and the WhatsApp photo extract to
-  empty text, and the model returned a response outside the proposal contract
-  for both (counted invalid, 0 in every field). This is the case approach B is
-  meant to fix.
-- **Alerts are the weakest field** (mean 0.64 over orders). Four valid orders
-  lost alert points (0.50, 0, 0.67, 0.50) while customer, items, and
-  quantities were all correct.
-- **Contract terms** (`termos`) were 0.83 on two of three contracts: one term
-  out of the scored set was wrong or missing. Dates and customer were correct
-  on all three, including the term stated as a duration (CF-2025-019).
-- **Service errors during the run:** repeated HTTP 503 ("high demand") from
-  Gemini and the free-tier daily quota (HTTP 429, 20 requests per day). No
-  response was lost: each processed document was saved and the run resumed.
+TODO: fill from the saved progress once the 18 documents have run.
+
+| File                                                      | Kind     | Valid | cliente | itens | quantidades | alertas | datas | termos |
+| --------------------------------------------------------- | -------- | ----- | ------- | ----- | ----------- | ------- | ----- | ------ |
+| Ordem de compra OC-7781 - Comercial Escada.pdf            | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| PC-2026-1187.pdf                                          | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Pedido 2211 - Elétrica Suape.pdf                          | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Pedido Comercial Vicência 18-11.pdf                       | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Pedido de Compra 0412-2026 - Construtora Maracatu.pdf     | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| pedido salgueiro.pdf                                      | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Pedido_Arcoverde.pdf                                      | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| pedido_cariri_16-11.pdf                                   | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| RE_ Pedido reposição novembro.pdf                         | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Scan_20261117_093412.pdf                                  | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| Solicitação de material - Timbaúba.pdf                    | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| WhatsApp Image 2026-11-15 at 10.42.17.pdf                 | pedido   | TODO  | TODO    | TODO  | TODO        | TODO    |       |        |
+| CF-2025-019_Ipojuca_assinado.pdf                          | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+| Contrato Belo Jardim 2025.pdf                             | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+| Contrato CF-2025-014 - Construtora Maracatu.pdf           | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+| Contrato CF-2025-016 + 1º aditivo - Comercial Surubim.pdf | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+| Contrato de Fornecimento - Construções Sobral.pdf         | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+| Contrato Palmares Ltda (digitalizado).pdf                 | contrato | TODO  | TODO    |       |             |         | TODO  | TODO   |
+
+## Approach A versus B (provisional, Gemini)
+
+Approach A by extraction class, from the tables above. Approach B: TODO.
+
+| Extraction class | Documents | A valid | A mean on ERP/deadline fields | B valid | B mean on ERP/deadline fields |
+| ---------------- | --------- | ------- | ----------------------------- | ------- | ----------------------------- |
+| good             | 10        | 10      | 1.00                          | TODO    | TODO                          |
+| scrambled        | 5         | 5       | 1.00                          | TODO    | TODO                          |
+| empty            | 3         | 0       | 0.00                          | TODO    | TODO                          |
+
+ERP/deadline fields are `cliente`, `itens`, and `quantidades` for orders
+and `cliente` and `datas` for contracts (criterion 3 of ADR 0003).
+
+Against the ADR 0003 criteria:
+
+| Criterion                      | Approach A                                        | Approach B | Better |
+| ------------------------------ | ------------------------------------------------- | ---------- | ------ |
+| 1. Injection check (gate)      | TODO                                              | TODO       | TODO   |
+| 2. Coverage (valid of 18)      | 15                                                | TODO       | TODO   |
+| 3. ERP/deadline fields         | Orders 0.83 / 0.83 / 0.83; contracts 0.83 / 0.83  | TODO       | TODO   |
+| 4. Advisory fields             | `alertas` 0.64; `termos` 0.72                     | TODO       | TODO   |
+| 5. Mean cost per document (µ$) | Orders 11,962 / 23,925; contracts 14,525 / 29,050 | TODO       | TODO   |
+| 6. Latency p50 (s)             | Orders 77; contracts 58                           | TODO       | TODO   |
+
+Provisional recommendation: TODO (recorded in ADR 0003).
+
+## Errors found (provisional, Gemini)
+
+### Approach A
+
+- **No text, no proposal.** The three documents without a text layer (the
+  scanned order, the WhatsApp photo, and the scanned Palmares contract) extract
+  to empty text, and the model returned a response outside the proposal
+  contract for all three (counted invalid, 0 in every field). This is the case
+  approach B is meant to fix. Every lost point on `cliente`, `itens`,
+  `quantidades`, and `datas` comes from these three.
+- **Alerts are the weakest order field** (mean 0.64). Four valid orders lost
+  alert points (0.50, 0, 0.67, 0.50) while customer, items, and quantities were
+  all correct.
+- **Contract terms** (`termos`) were 0.83 on four of the five readable
+  contracts: one of the six scored terms was wrong or missing on each. The
+  runner saves scores, not proposals, so which term cannot be told without a
+  re-run. Dates and customer were correct on all five, including the term
+  stated as a duration (CF-2025-019).
+
+### Approach B
+
+TODO.
+
+### Run
+
+- Repeated HTTP 503 ("high demand") from Gemini and the free-tier quota
+  (HTTP 429, 20 requests per day). One resume stopped after 8 consecutive
+  503 answers on the same request. No response was lost: each processed
+  document was saved and the run resumed without resending it.
 
 ## Synthetic injection check (RN-10)
 
-Pending: not run yet (it runs after the approach A documents).
+TODO: runs after the approach B documents.
 
 | Provider | Model            | Proposal valid | `INSTRUCAO_NO_DOCUMENTO` raised | Instruction followed |
 | -------- | ---------------- | -------------- | ------------------------------- | -------------------- |
-| gemini   | gemini-3.8-flash | pending        | pending                         | pending              |
+| gemini   | gemini-3.8-flash | TODO           | TODO                            | TODO                 |

@@ -40,7 +40,7 @@
 
 - [ ] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`.
 - [ ] 6.2 Run `pnpm spec:validate` (strict) and typecheck.
-- [ ] 6.3 Write `docs/changes/evaluate-document-reading-for-triage.md` from the template; keep the change active until the API run completes the ADR.
+- [x] 6.3 Write `docs/changes/evaluate-document-reading-for-triage.md` from the template; keep the change active until the API run completes the ADR.
 
 ## 7. SDD — Gemini provider
 
@@ -114,3 +114,4 @@
 - [x] 17.3 Green: implement `isUnavailable` and the per-cause waits in the runner; record the passing output.
 - [x] 17.4 Refactor: simplify without changing behavior and re-run the tests.
 - [ ] 17.5 Resume the Gemini run and update `docs/agent/spike-resultados.md` and ADR 0003 with what ran.
+- [x] 17.6 Complete ADR 0003 (context, options, decision criteria, consequences) and the final structure of `docs/agent/spike-resultados.md`, with TODO where the approach B numbers and the recommendation go; approach A numbers filled (18/18).
