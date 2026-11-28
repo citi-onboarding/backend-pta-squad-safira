@@ -224,12 +224,13 @@ it is not more expensive than A.
 
 The PRD target is a reference, not a ranking criterion (see ADR 0004).
 
-| PRD target                                 | Approach A                 | Approach B            |
-| ------------------------------------------ | -------------------------- | --------------------- |
-| 18 of 18 documents with the right type     | Not measured (IA-02)       | Not measured (IA-02)  |
-| 18 of 18 documents with the right customer | 15 of 18 — not met         | 18 of 18 — met        |
-| 90% or more of order items right           | 54 of 66 (81.8%) — not met | 66 of 66 (100%) — met |
-| Dates right in 5 of 6 contracts            | 5 of 6 — met               | 6 of 6 — met          |
+| PRD target                                                 | Approach A                              | Approach B                            |
+| ---------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
+| 18 of 18 documents with the right type                     | Not measured (IA-02)                    | Not measured (IA-02)                  |
+| 18 of 18 documents with the right customer                 | 15 of 18 — not met                      | 18 of 18 — met                        |
+| 90% or more of order items right                           | 54 of 66 (81.8%) — not met              | 66 of 66 (100%) — met                 |
+| Dates right in 5 of 6 contracts                            | 5 of 6 — met                            | 6 of 6 — met                          |
+| PRD 8: triage of a document of up to 3 pages in under 60 s | About 5 s per call (p50 4–5 s, max 7 s) | About 5 s per call (p50 5 s, max 8 s) |
 
 An order item counts as right when its product code and quantity match the
 answer key (66 expected items in 12 orders). All of approach A's misses come
@@ -237,6 +238,12 @@ from the three documents without a text layer: 3 customers and 12 items (7 in
 the scanned order, 5 in the WhatsApp photo). Approach B read all three,
 including the handwritten order. Gemini 3.8 Flash approach A has the same
 numbers.
+
+The PRD 8 row measures one model call per document, including the 3-page
+contract. IA-02 triage will have several steps (tool calls, a retry on an
+invalid response, registry checks), so the 60 s limit must be checked again
+on the full flow. One call at about 5 s leaves room, but it does not prove the
+limit.
 
 **Document type was not measured.** The spike tells the model whether each
 document is an order or a contract, so the type cannot be wrong here.
