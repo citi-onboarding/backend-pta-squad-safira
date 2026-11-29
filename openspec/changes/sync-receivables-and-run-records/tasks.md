@@ -50,3 +50,7 @@
 
 - [x] Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm test:container`, and `pnpm build`, and `openspec validate sync-receivables-and-run-records --strict`.
 - [x] Write `docs/changes/sync-receivables-and-run-records.md` from the template and record the ADR evaluation.
+
+## Follow-up
+
+- [x] Add a test for a receivable failure midway through the full load (3 pages, `ErpIndisponivelError` on page 2): page 1 stays written, only the receivable run is `FALHA`, and the next run is still a full load. 2026-11-29: it passed on the existing behavior; `pnpm verify` 363 tests passed.

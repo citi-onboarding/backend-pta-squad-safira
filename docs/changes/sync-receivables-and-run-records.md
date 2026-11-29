@@ -62,12 +62,12 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 ## Validations executed
 
 - `pnpm format:check` (2026-11-28): passed.
-- `pnpm verify` (2026-11-28):
-  - 29 test files, 362 tests passed;
+- `pnpm verify` (2026-11-29):
+  - 29 test files, 363 tests passed;
   - typecheck and lint clean;
   - `openspec validate --all --strict` 7/7;
   - OpenAPI and skills checks passed.
-- `pnpm test:coverage` (2026-11-28): 362 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.57% statements, 94.48% branches, 100% functions, 100% lines.
+- `pnpm test:coverage` (2026-11-29): 363 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.57% statements, 94.48% branches, 100% functions, 100% lines.
 - `pnpm test:integration` (2026-11-28): 4 files, 29 tests passed with PostgreSQL.
 - `pnpm test:container` (2026-11-28): "Production container smoke test passed."
 - `pnpm build` (2026-11-28): passed.

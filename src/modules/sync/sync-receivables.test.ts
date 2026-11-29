@@ -286,6 +286,56 @@ describe("receivable synchronization", () => {
   });
 });
 
+describe("receivable failure midway through the full load", () => {
+  it("keeps the first page, fails only receivables, and repeats the full load next time", async () => {
+    const { service, repository, mock, at } = setup(
+      many(120, (index) => erpTitulo(index)),
+    );
+    const real = mock.listTitulos.getMockImplementation();
+    if (real === undefined)
+      throw new Error("simulated ERP without listTitulos");
+    let failed = false;
+    mock.listTitulos.mockImplementation((query, options) => {
+      if (query?.pagina === 2 && !failed) {
+        failed = true;
+        return Promise.reject(new ErpIndisponivelError());
+      }
+      return real(query, options);
+    });
+
+    await service.runOnce();
+
+    expect(repository.titulos.size).toBe(50);
+    expect(repository.titulos.has(stored(900_001))).toBe(true);
+    expect(repository.titulos.has(stored(900_050))).toBe(true);
+    expect(repository.titulos.has(stored(900_051))).toBe(false);
+    const titulos = runOf(repository, "SINCRONIZACAO_TITULOS");
+    expect(titulos?.resultado).toBe("FALHA");
+    expect(titulos?.detalhe).toMatch(/^ErpIndisponivelError/);
+    expect(runOf(repository, "SINCRONIZACAO_CLIENTES")?.resultado).toBe(
+      "SUCESSO",
+    );
+    expect(runOf(repository, "SINCRONIZACAO_PRODUTOS")?.resultado).toBe(
+      "SUCESSO",
+    );
+
+    mock.listTitulos.mockClear();
+    at(T11);
+    await service.runOnce();
+
+    expect(mock.listTitulos.mock.calls[0]?.[0]).toEqual({
+      pagina: 1,
+      tamanho: 50,
+    });
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")).toMatchObject({
+      resultado: "SUCESSO",
+      modo: "COMPLETA",
+      itensLidos: 120,
+    });
+    expect(repository.titulos.size).toBe(120);
+  });
+});
+
 describe("receivable that cannot be linked", () => {
   it("skips a receivable whose client is not in the portal and writes the others", async () => {
     const { service, repository } = setup([
