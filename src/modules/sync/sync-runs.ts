@@ -3,6 +3,7 @@ import type { ResultadoRegistro } from "../../shared/database/generated/enums.js
 import type {
   CyclePage,
   ModoCarga,
+  RunFailure,
   RunRecord,
   SyncRunItem,
   SyncType,
@@ -39,11 +40,19 @@ const reportSchema = z
     modo: z.enum(["COMPLETA", "INCREMENTAL"]).optional(),
     itensAlterados: z.number().optional(),
     segundosAguardandoLimite: z.number().optional(),
+    falha: z
+      .object({
+        tipo: z.string(),
+        causa: z.string().optional(),
+        erpStatus: z.number().optional(),
+      })
+      .optional(),
   })
   .nullable()
   .catch(null);
 
 type Report = NonNullable<z.infer<typeof reportSchema>>;
+type Failure = NonNullable<Report["falha"]>;
 
 function reportOf(row: RunRecord): Report {
   return reportSchema.parse(row.relatorio) ?? {};
@@ -86,50 +95,82 @@ function typeText(
   )}`;
 }
 
-/** An unavailable ERP, read from the cause the safe detail carries. */
-function unavailableCause(text: string): string {
-  const status = /ERP status (\d+)/.exec(text)?.[1];
-  if (status !== undefined) return `ERP fora do ar (${status})`;
-  if (text.includes("cause SEM_RESPOSTA"))
-    return "ERP fora do ar (sem resposta)";
-  if (text.includes("cause CHAVE_RECUSADA")) {
-    return "ERP recusou a chave de acesso";
+/** An unavailable ERP, by the cause its run recorded. */
+function unavailableCause(falha: Failure): string {
+  switch (falha.causa) {
+    case "INDISPONIVEL":
+      return falha.erpStatus === undefined
+        ? "ERP fora do ar"
+        : `ERP fora do ar (${String(falha.erpStatus)})`;
+    case "SEM_RESPOSTA":
+      return "ERP fora do ar (sem resposta)";
+    case "CHAVE_RECUSADA":
+      return "ERP recusou a chave de acesso";
+    case "RESPOSTA_INVALIDA":
+      return "resposta do ERP fora do formato esperado";
+    default:
+      return "ERP fora do ar";
   }
-  if (text.includes("cause RESPOSTA_INVALIDA")) {
-    return "resposta do ERP fora do formato esperado";
-  }
-  // A row recorded before the cause existed (BACK-03).
-  return "ERP fora do ar";
 }
 
-/** The failure cause, read from the safe detail's fixed prefixes. */
-function causeOf(detalhe: string | null): string {
-  const text = detalhe ?? "";
-  if (text.startsWith("ErpIndisponivelError")) return unavailableCause(text);
-  if (text.startsWith("ErpLimiteDeUsoError"))
-    return "limite de uso do ERP (429)";
-  if (text.startsWith("Full load incomplete")) return "carga incompleta";
-  if (text.startsWith("Run abandoned")) return "execução interrompida";
-  if (text.startsWith("Prisma")) return "erro ao gravar";
-  if (text.startsWith("ErpRecusouError")) {
-    const status = /ERP status (\d+)/.exec(text)?.[1];
-    return status === undefined
-      ? "ERP recusou a leitura"
-      : `ERP recusou a leitura (${status})`;
+function causeText(falha: Failure): string {
+  switch (falha.tipo) {
+    case "ERP_INDISPONIVEL":
+      return unavailableCause(falha);
+    case "ERP_LIMITE_DE_USO":
+      return "limite de uso do ERP (429)";
+    case "ERP_RECUSOU":
+      return falha.erpStatus === undefined
+        ? "ERP recusou a leitura"
+        : `ERP recusou a leitura (${String(falha.erpStatus)})`;
+    case "CARGA_INCOMPLETA":
+      return "carga incompleta";
+    case "ERRO_AO_GRAVAR":
+      return "erro ao gravar";
+    case "EXECUCAO_INTERROMPIDA":
+      return "execução interrompida";
+    default:
+      return "erro inesperado";
   }
-  return "erro inesperado";
 }
 
-function resultText(row: RunRecord): string {
+// A row recorded before the report had the cause (BACK-03) only has the
+// detail, which starts with the error name or a fixed sentence.
+const LEGACY_PREFIXES: [string, RunFailure["tipo"]][] = [
+  ["ErpIndisponivelError", "ERP_INDISPONIVEL"],
+  ["ErpLimiteDeUsoError", "ERP_LIMITE_DE_USO"],
+  ["ErpRecusouError", "ERP_RECUSOU"],
+  ["Full load incomplete", "CARGA_INCOMPLETA"],
+  ["Run abandoned", "EXECUCAO_INTERROMPIDA"],
+  ["Prisma", "ERRO_AO_GRAVAR"],
+];
+
+function failureOf(row: RunRecord): Failure {
+  const recorded = reportOf(row).falha;
+  if (recorded !== undefined) return recorded;
+  const detalhe = row.detalhe ?? "";
+  const legacy = LEGACY_PREFIXES.find(([prefix]) => detalhe.startsWith(prefix));
+  return { tipo: legacy?.[1] ?? "INESPERADO" };
+}
+
+const RESULT_PREFIX: Record<ResultadoRegistro, string> = {
+  SUCESSO: "",
+  PARCIAL: "Parcial · ",
+  EM_ANDAMENTO: "",
+  FALHA: "Falhou · ",
+};
+
+// The text after the result's prefix; runs with the same one are grouped.
+function runText(row: RunRecord): string {
   switch (row.resultado) {
     case "EM_ANDAMENTO":
       return "Em andamento";
     case "PARCIAL": {
       const skipped = reportOf(row).itensIgnorados?.length ?? 0;
-      return `Parcial · ${String(skipped)} item(ns) ignorado(s)`;
+      return `${String(skipped)} item(ns) ignorado(s)`;
     }
     case "FALHA":
-      return `Falhou · ${causeOf(row.detalhe)}`;
+      return causeText(failureOf(row));
     case "SUCESSO":
       return "OK";
   }
@@ -172,10 +213,20 @@ export function describeCycle(
         ? `Limite de uso atingido (429) · aguardou ${String(waited)} s e continuou`
         : "OK";
   } else {
-    resultadoTexto = resultText(worst);
-    if (rows.some((row) => row.resultado !== worst.resultado)) {
-      resultadoTexto += ` em ${TYPE_NAME[worst.tipo]}`;
+    const groups = new Map<string, string[]>();
+    for (const row of rows.filter((entry) => entry.resultado === resultado)) {
+      const text = runText(row);
+      groups.set(text, [...(groups.get(text) ?? []), TYPE_NAME[row.tipo]]);
     }
+    const nameTypes =
+      groups.size > 1 || rows.some((row) => row.resultado !== resultado);
+    resultadoTexto =
+      RESULT_PREFIX[resultado] +
+      [...groups]
+        .map(([text, types]) =>
+          nameTypes ? `${text} em ${listOf(types)}` : text,
+        )
+        .join("; ");
     if (waited > 0 && (resultado === "PARCIAL" || resultado === "FALHA")) {
       resultadoTexto += ` · aguardou ${String(waited)} s`;
     }

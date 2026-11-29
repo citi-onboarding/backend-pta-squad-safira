@@ -361,6 +361,7 @@ describe("run record", () => {
       itensAlterados: 120,
       esperouPorLimite: false,
       segundosAguardandoLimite: 0,
+      falha: null,
     });
   });
 });
@@ -480,6 +481,7 @@ function run(
     modo: "INCREMENTAL" as const,
     esperouPorLimite: false,
     segundosAguardandoLimite: 0,
+    falha: null,
   };
 }
 
@@ -870,7 +872,7 @@ describe("on-demand sync and a scheduled run that starts meanwhile", () => {
 });
 
 describe("status with a partial run", () => {
-  it("does not count a partial run as synchronized and reports it as the worse result", async () => {
+  it("counts a partial run as synchronized and reports it as the worse result", async () => {
     const { service, repository } = setup();
     repository.runs.push(
       run("SINCRONIZACAO_CLIENTES", "SUCESSO", "2026-11-27T10:05:00.000Z"),
@@ -880,7 +882,7 @@ describe("status with a partial run", () => {
     );
 
     await expect(service.status()).resolves.toMatchObject({
-      ultimaSincronizacaoOk: new Date("2026-11-27T10:05:00.000Z"),
+      ultimaSincronizacaoOk: new Date("2026-11-27T11:03:00.000Z"),
       ultimoResultado: "PARCIAL",
     });
   });

@@ -188,8 +188,14 @@ function recordOf(run: StoredRun): RunRecord {
             itensAlterados: run.itensAlterados,
             esperouPorLimite: run.esperouPorLimite,
             segundosAguardandoLimite: run.segundosAguardandoLimite,
+            ...(run.falha === null ? {} : { falha: run.falha }),
           },
   };
+}
+
+// Like the @db.Date columns: only the UTC calendar day is kept.
+function dayOf(date: Date): Date {
+  return new Date(date.toISOString().slice(0, 10));
 }
 
 // Mirrors the error Prisma throws when a unique column (such as CNPJ)
@@ -307,7 +313,14 @@ export class InMemorySyncRepository implements SyncRepository {
   }
 
   saveTitulos(rows: TituloData[]): Promise<void> {
-    for (const row of rows) this.titulos.set(keyOf(row), { ...row });
+    for (const row of rows) {
+      this.titulos.set(keyOf(row), {
+        ...row,
+        emissao: dayOf(row.emissao),
+        vencimento: dayOf(row.vencimento),
+        pagamento: row.pagamento === null ? null : dayOf(row.pagamento),
+      });
+    }
     this.savedPages.push({
       tipo: "SINCRONIZACAO_TITULOS",
       codes: rows.map((row) => `${row.numero} ${String(row.parcela)}`),
@@ -365,6 +378,27 @@ export class InMemorySyncRepository implements SyncRepository {
     return Promise.resolve(success?.iniciouEm ?? null);
   }
 
+  // A receivable run moves the start only when it and the client run of its
+  // cycle read every page.
+  lastReceivableStart(): Promise<Date | null> {
+    const complete = (run: StoredRun) =>
+      run.resultado === "SUCESSO" || run.resultado === "PARCIAL";
+    const moved = this.runs
+      .filter(
+        (run) =>
+          run.tipo === "SINCRONIZACAO_TITULOS" &&
+          complete(run) &&
+          this.runs.some(
+            (other) =>
+              other.tipo === "SINCRONIZACAO_CLIENTES" &&
+              other.iniciouEm.getTime() === run.iniciouEm.getTime() &&
+              complete(other),
+          ),
+      )
+      .at(-1);
+    return Promise.resolve(moved?.iniciouEm ?? null);
+  }
+
   startRun(now: Date): Promise<RunIds | null> {
     if (this.lockHeld) return Promise.resolve(null);
     const ids: RunIds = {
@@ -392,6 +426,7 @@ export class InMemorySyncRepository implements SyncRepository {
         itensAlterados: 0,
         esperouPorLimite: false,
         segundosAguardandoLimite: 0,
+        falha: null,
       });
     }
     return Promise.resolve(ids);
@@ -416,12 +451,14 @@ export class InMemorySyncRepository implements SyncRepository {
   statusSnapshot(): Promise<SyncStatusSnapshot> {
     const of = (tipo: SyncType) => {
       const ofType = this.runs.filter((run) => run.tipo === tipo);
-      const lastSuccess = ofType
-        .filter((run) => run.resultado === "SUCESSO")
+      const lastComplete = ofType
+        .filter(
+          (run) => run.resultado === "SUCESSO" || run.resultado === "PARCIAL",
+        )
         .at(-1);
       return {
         latestResult: ofType.at(-1)?.resultado ?? null,
-        lastSuccessEnd: lastSuccess?.terminouEm ?? null,
+        lastCompleteEnd: lastComplete?.terminouEm ?? null,
       };
     };
     return Promise.resolve({

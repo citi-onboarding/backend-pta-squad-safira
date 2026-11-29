@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ErpIndisponivelError } from "../../shared/erp/erp-client.service.js";
+import {
+  ErpIndisponivelError,
+  ErpLimiteDeUsoError,
+  ErpRecusouError,
+} from "../../shared/erp/erp-client.service.js";
 import type { SyncLogger, SyncType } from "./sync.service.js";
 import type { TituloData } from "./sync-titulos.service.js";
 import { SyncService } from "./sync.service.js";
@@ -10,6 +14,7 @@ import {
   erpTitulo,
   InMemorySyncRepository,
   many,
+  prismaError,
   simulatedErp,
 } from "./sync-test-doubles.js";
 
@@ -258,6 +263,7 @@ describe("receivable synchronization", () => {
     const run = runOf(repository, "SINCRONIZACAO_TITULOS");
     expect(run?.resultado).toBe("FALHA");
     expect(run?.detalhe).toMatch(/^Full load incomplete/);
+    expect(run?.falha).toEqual({ tipo: "CARGA_INCOMPLETA" });
   });
 
   it("records an ERP failure on receivables without affecting clients and products", async () => {
@@ -366,6 +372,147 @@ describe("safe detail of an unavailable ERP", () => {
 
     expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.detalhe).toBe(detalhe);
   });
+
+  it("keeps the ERP cause when the error has no HTTP status", async () => {
+    const { service, repository, mock } = setup();
+    const error = new ErpIndisponivelError(undefined, {
+      tipo: "CHAVE_RECUSADA",
+      erpStatus: 401,
+    });
+    Object.defineProperty(error, "status", { value: undefined });
+    mock.listTitulos.mockRejectedValueOnce(error);
+
+    await service.runOnce();
+
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.detalhe).toBe(
+      "ErpIndisponivelError (cause CHAVE_RECUSADA)",
+    );
+  });
+});
+
+describe("failure cause as fields", () => {
+  it.each([
+    [
+      new ErpIndisponivelError(undefined, {
+        tipo: "INDISPONIVEL",
+        erpStatus: 502,
+      }),
+      { tipo: "ERP_INDISPONIVEL", causa: "INDISPONIVEL", erpStatus: 502 },
+    ],
+    [
+      new ErpIndisponivelError(undefined, {
+        tipo: "CHAVE_RECUSADA",
+        erpStatus: 401,
+      }),
+      { tipo: "ERP_INDISPONIVEL", causa: "CHAVE_RECUSADA", erpStatus: 401 },
+    ],
+    [
+      new ErpIndisponivelError(undefined, { tipo: "SEM_RESPOSTA" }),
+      { tipo: "ERP_INDISPONIVEL", causa: "SEM_RESPOSTA" },
+    ],
+    [
+      new ErpIndisponivelError(undefined, { tipo: "RESPOSTA_INVALIDA" }),
+      { tipo: "ERP_INDISPONIVEL", causa: "RESPOSTA_INVALIDA" },
+    ],
+    [new ErpIndisponivelError(), { tipo: "ERP_INDISPONIVEL" }],
+    [new ErpLimiteDeUsoError(), { tipo: "ERP_LIMITE_DE_USO" }],
+    [
+      new ErpRecusouError(400, undefined),
+      { tipo: "ERP_RECUSOU", erpStatus: 400 },
+    ],
+    [prismaError("P2034"), { tipo: "ERRO_AO_GRAVAR" }],
+    [new TypeError("boom"), { tipo: "INESPERADO" }],
+  ])(
+    "records the cause of a failed run in its report (%#)",
+    async (error, falha) => {
+      const { service, repository, mock } = setup();
+      mock.listTitulos.mockRejectedValueOnce(error);
+
+      await service.runOnce();
+
+      expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.falha).toEqual(falha);
+      expect(runOf(repository, "SINCRONIZACAO_CLIENTES")?.falha).toBeNull();
+    },
+  );
+});
+
+describe("incremental start after a partial receivable run", () => {
+  it("does not repeat the full load when a receivable can never be linked", async () => {
+    const { service, repository, mock, at } = setup([
+      erpTitulo(1),
+      erpTitulo(2, { cliente: "C999" }),
+    ]);
+    await service.runOnce();
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.resultado).toBe(
+      "PARCIAL",
+    );
+    mock.listTitulos.mockClear();
+    at(T11);
+
+    await service.runOnce();
+
+    expect(mock.listTitulos.mock.calls[0]?.[0]).toEqual({
+      pagina: 1,
+      tamanho: 50,
+      atualizadoDesde: "2026-11-27T09:55:00.000Z",
+    });
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.modo).toBe(
+      "INCREMENTAL",
+    );
+  });
+
+  it("reads again a receivable skipped while the client run failed", async () => {
+    const { service, repository, mock, state, at } = setup();
+    await service.runOnce();
+    const novo = "2026-11-27T10:30:00.000Z";
+    state.clientes.push(erpCliente(4, { atualizadoEm: novo }));
+    state.titulos.push(erpTitulo(2, { cliente: "C004", atualizadoEm: novo }));
+    mock.listClientes.mockRejectedValueOnce(new ErpIndisponivelError());
+    at(T11);
+    await service.runOnce();
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.resultado).toBe(
+      "PARCIAL",
+    );
+    mock.listTitulos.mockClear();
+    at(T12);
+
+    await service.runOnce();
+
+    expect(mock.listTitulos.mock.calls[0]?.[0]).toMatchObject({
+      atualizadoDesde: "2026-11-27T09:55:00.000Z",
+    });
+    expect(repository.titulos.has(stored(900_002))).toBe(true);
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.resultado).toBe(
+      "SUCESSO",
+    );
+  });
+});
+
+describe("receivable dates", () => {
+  it("stores the calendar day the ERP wrote and does not rewrite it on the next run", async () => {
+    const { service, repository, at } = setup([
+      erpTitulo(1, {
+        emissao: "2026-03-01T00:00:00-03:00",
+        vencimento: "2026-03-15T22:00:00-03:00",
+        pagamento: "2026-03-14T23:30:00-03:00",
+        atualizadoEm: "2026-11-27T10:30:00.000Z",
+      }),
+    ]);
+    await service.runOnce();
+    at(T11);
+
+    await service.runOnce();
+
+    expect(repository.titulos.get(stored(900_001))).toMatchObject({
+      emissao: new Date("2026-03-01"),
+      vencimento: new Date("2026-03-15"),
+      pagamento: new Date("2026-03-14"),
+    });
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")).toMatchObject({
+      itensLidos: 1,
+      itensAlterados: 0,
+    });
+  });
 });
 
 describe("receivable that cannot be linked", () => {
@@ -471,6 +618,28 @@ describe("status over three types", () => {
     await expect(service.status()).resolves.toEqual({
       ultimaSincronizacaoOk: new Date("2026-11-27T10:03:00.000Z"),
       ultimoResultado: "SUCESSO",
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: new Date("2026-11-27T10:05:00.000Z"),
+        produtos: new Date("2026-11-27T10:03:00.000Z"),
+        titulos: new Date("2026-11-27T10:07:00.000Z"),
+      },
+    });
+  });
+
+  it("counts partial runs as synchronized and reports them", async () => {
+    const { service, repository } = setup([erpTitulo(1, { cliente: "C999" })]);
+    await service.runOnce();
+    const end = (tipo: SyncType, at: string) => {
+      const run = runOf(repository, tipo);
+      if (run) run.terminouEm = new Date(at);
+    };
+    end("SINCRONIZACAO_CLIENTES", "2026-11-27T10:05:00.000Z");
+    end("SINCRONIZACAO_PRODUTOS", "2026-11-27T10:03:00.000Z");
+    end("SINCRONIZACAO_TITULOS", "2026-11-27T10:07:00.000Z");
+
+    await expect(service.status()).resolves.toEqual({
+      ultimaSincronizacaoOk: new Date("2026-11-27T10:03:00.000Z"),
+      ultimoResultado: "PARCIAL",
       ultimaSincronizacaoOkPorTipo: {
         clientes: new Date("2026-11-27T10:05:00.000Z"),
         produtos: new Date("2026-11-27T10:03:00.000Z"),

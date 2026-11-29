@@ -1012,6 +1012,33 @@ describe("cause of an unavailable ERP", () => {
     expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
   });
 
+  it.each(["15/03/2026", "2026-03-15T22:00:00", "amanhã"])(
+    "reports an invalid answer when a receivable date is %s",
+    async (vencimento) => {
+      const { client, fetch } = setup();
+      fetch.mockResolvedValue(jsonResponse(page([{ ...titulo, vencimento }])));
+
+      const error = await failureOf(client.listTitulos());
+
+      expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+    },
+  );
+
+  it("accepts receivable dates as a day or a date-time with an offset", async () => {
+    const { client, fetch } = setup();
+    const withOffset = {
+      ...titulo,
+      emissao: "2026-03-01",
+      vencimento: "2026-03-15T22:00:00-03:00",
+      pagamento: "2026-03-14T23:30:00Z",
+    };
+    fetch.mockResolvedValue(jsonResponse(page([withOffset])));
+
+    await expect(client.listTitulos()).resolves.toMatchObject({
+      dados: [withOffset],
+    });
+  });
+
   it("keeps the same Problem Details at the portal's HTTP boundary", async () => {
     const answer = async (error: ErpIndisponivelError) => {
       const app = express();

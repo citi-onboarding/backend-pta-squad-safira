@@ -15,6 +15,7 @@ interface RowOptions {
   segundos?: number;
   ignorados?: number;
   detalhe?: string | null;
+  falha?: object;
 }
 
 function row(tipo: SyncType, options: RowOptions = {}): RunRecord {
@@ -37,6 +38,7 @@ function row(tipo: SyncType, options: RowOptions = {}): RunRecord {
       itensAlterados: options.itensAlterados ?? 0,
       esperouPorLimite: segundos > 0,
       segundosAguardandoLimite: segundos,
+      ...(options.falha === undefined ? {} : { falha: options.falha }),
     },
   };
 }
@@ -166,28 +168,59 @@ describe("cycle description", () => {
     });
   });
 
+  const erp = (erpStatus: number) => ({
+    tipo: "ERP_INDISPONIVEL",
+    causa: "INDISPONIVEL",
+    erpStatus,
+  });
+  const keyRefused = {
+    tipo: "ERP_INDISPONIVEL",
+    causa: "CHAVE_RECUSADA",
+    erpStatus: 401,
+  };
+
   it.each([
+    [erp(503), "Falhou · ERP fora do ar (503)"],
+    [erp(502), "Falhou · ERP fora do ar (502)"],
     [
-      "ErpIndisponivelError (status 503, ERP status 503)",
-      "Falhou · ERP fora do ar (503)",
-    ],
-    [
-      "ErpIndisponivelError (status 503, ERP status 502)",
-      "Falhou · ERP fora do ar (502)",
-    ],
-    [
-      "ErpIndisponivelError (status 503, cause SEM_RESPOSTA)",
+      { tipo: "ERP_INDISPONIVEL", causa: "SEM_RESPOSTA" },
       "Falhou · ERP fora do ar (sem resposta)",
     ],
+    [keyRefused, "Falhou · ERP recusou a chave de acesso"],
     [
-      "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)",
-      "Falhou · ERP recusou a chave de acesso",
-    ],
-    [
-      "ErpIndisponivelError (status 503, cause RESPOSTA_INVALIDA)",
+      { tipo: "ERP_INDISPONIVEL", causa: "RESPOSTA_INVALIDA" },
       "Falhou · resposta do ERP fora do formato esperado",
     ],
-    // A row recorded before the cause existed (BACK-03).
+    [{ tipo: "ERP_INDISPONIVEL" }, "Falhou · ERP fora do ar"],
+    [{ tipo: "ERP_LIMITE_DE_USO" }, "Falhou · limite de uso do ERP (429)"],
+    [{ tipo: "CARGA_INCOMPLETA" }, "Falhou · carga incompleta"],
+    [{ tipo: "EXECUCAO_INTERROMPIDA" }, "Falhou · execução interrompida"],
+    [{ tipo: "ERRO_AO_GRAVAR" }, "Falhou · erro ao gravar"],
+    [
+      { tipo: "ERP_RECUSOU", erpStatus: 400 },
+      "Falhou · ERP recusou a leitura (400)",
+    ],
+    [{ tipo: "ERP_RECUSOU" }, "Falhou · ERP recusou a leitura"],
+    [{ tipo: "INESPERADO" }, "Falhou · erro inesperado"],
+  ])("describes the failure %o from the report", (falha, texto) => {
+    const item = describeCycle(
+      [
+        clientes(),
+        produtos(),
+        // The detail no longer decides the text.
+        titulos({ resultado: "FALHA", falha, detalhe: "TypeError" }),
+      ],
+      allSucceededBefore,
+    );
+
+    expect(item).toMatchObject({
+      resultado: "FALHA",
+      resultadoTexto: `${texto} em títulos`,
+    });
+  });
+
+  // Rows recorded before the report had the cause (BACK-03).
+  it.each([
     ["ErpIndisponivelError (status 503)", "Falhou · ERP fora do ar"],
     ["ErpLimiteDeUsoError (status 503)", "Falhou · limite de uso do ERP (429)"],
     [
@@ -199,53 +232,90 @@ describe("cycle description", () => {
       "Falhou · execução interrompida",
     ],
     ["PrismaClientKnownRequestError P2034", "Falhou · erro ao gravar"],
-    [
-      "ErpRecusouError (status 422, ERP status 400)",
-      "Falhou · ERP recusou a leitura (400)",
-    ],
     ["ErpRecusouError (status 422)", "Falhou · ERP recusou a leitura"],
     ["TypeError", "Falhou · erro inesperado"],
-    ["Unknown failure.", "Falhou · erro inesperado"],
-  ])("describes the failure %s", (detalhe, texto) => {
-    const item = describeCycle(
-      [clientes(), produtos(), titulos({ resultado: "FALHA", detalhe })],
-      allSucceededBefore,
-    );
+    [null, "Falhou · erro inesperado"],
+  ])("describes a row without the cause by its detail %s", (detalhe, texto) => {
+    const legacy: RunRecord = {
+      ...titulos({ resultado: "FALHA", detalhe }),
+      relatorio: { itensIgnorados: [] },
+    };
 
-    expect(item).toMatchObject({
-      resultado: "FALHA",
-      resultadoTexto: `${texto} em títulos`,
-    });
+    expect(
+      describeCycle([clientes(), produtos(), legacy], allSucceededBefore)
+        .resultadoTexto,
+    ).toBe(`${texto} em títulos`);
   });
 
-  it("names no type when every run has the same result", () => {
-    const detalhe = "ErpIndisponivelError (status 503, ERP status 503)";
-
+  it("names no type when every run has the same result and text", () => {
     expect(
       describeCycle(
         [
-          clientes({ resultado: "FALHA", detalhe }),
-          produtos({ resultado: "FALHA", detalhe }),
-          titulos({ resultado: "FALHA", detalhe }),
+          clientes({ resultado: "FALHA", falha: erp(503) }),
+          produtos({ resultado: "FALHA", falha: erp(503) }),
+          titulos({ resultado: "FALHA", falha: erp(503) }),
         ],
         allSucceededBefore,
       ).resultadoTexto,
     ).toBe("Falhou · ERP fora do ar (503)");
   });
 
-  it("names the first type in cycle order on a tie for the worst result", () => {
-    const detalhe = "ErpIndisponivelError (status 503, ERP status 503)";
-
+  it("names every type with the worst result when they share the text", () => {
     expect(
       describeCycle(
         [
-          clientes(),
-          produtos({ resultado: "FALHA", detalhe }),
-          titulos({ resultado: "FALHA", detalhe: "TypeError" }),
+          clientes({ resultado: "FALHA", falha: erp(503) }),
+          produtos({ resultado: "FALHA", falha: erp(503) }),
+          titulos(),
         ],
         allSucceededBefore,
       ).resultadoTexto,
-    ).toBe("Falhou · ERP fora do ar (503) em produtos");
+    ).toBe("Falhou · ERP fora do ar (503) em clientes e produtos");
+  });
+
+  it("names each cause with its types when the worst runs differ", () => {
+    expect(
+      describeCycle(
+        [
+          clientes({ resultado: "FALHA", falha: erp(503) }),
+          produtos({ resultado: "FALHA", falha: keyRefused }),
+          titulos(),
+        ],
+        allSucceededBefore,
+      ).resultadoTexto,
+    ).toBe(
+      "Falhou · ERP fora do ar (503) em clientes; ERP recusou a chave de acesso em produtos",
+    );
+  });
+
+  it("names each cause even when every run failed", () => {
+    expect(
+      describeCycle(
+        [
+          clientes({ resultado: "FALHA", falha: erp(503) }),
+          produtos({ resultado: "FALHA", falha: erp(503) }),
+          titulos({ resultado: "FALHA", falha: { tipo: "INESPERADO" } }),
+        ],
+        allSucceededBefore,
+      ).resultadoTexto,
+    ).toBe(
+      "Falhou · ERP fora do ar (503) em clientes e produtos; erro inesperado em títulos",
+    );
+  });
+
+  it("names each partial type with its skipped items", () => {
+    expect(
+      describeCycle(
+        [
+          clientes({ resultado: "PARCIAL", ignorados: 1 }),
+          produtos(),
+          titulos({ resultado: "PARCIAL", ignorados: 2, segundos: 30 }),
+        ],
+        allSucceededBefore,
+      ).resultadoTexto,
+    ).toBe(
+      "Parcial · 1 item(ns) ignorado(s) em clientes; 2 item(ns) ignorado(s) em títulos · aguardou 30 s",
+    );
   });
 
   it("describes a cycle in progress", () => {

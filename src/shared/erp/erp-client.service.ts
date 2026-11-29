@@ -42,13 +42,13 @@ export interface ErpClientOptions {
   retryBaseDelayMs?: number;
 }
 
-/** The only way the portal talks to the ERP. Consumers never see HTTP. */
 /** Optional per-call hooks for a paginated read. */
 export interface ErpReadOptions {
   /** Called before each usage-limit (429) wait, with its seconds. */
   onRateLimitWait?: (seconds: number) => void;
 }
 
+/** The only way the portal talks to the ERP. Consumers never see HTTP. */
 export interface ErpClient {
   listClientes(
     query?: ErpPageQuery,

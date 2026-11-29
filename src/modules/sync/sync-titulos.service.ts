@@ -30,6 +30,12 @@ export interface TituloData extends TituloKey {
   atualizadoNoErpEm: Date | null;
 }
 
+// The columns keep only a day (@db.Date): the day the ERP wrote, read before
+// any offset, so "2026-03-15T22:00:00-03:00" stays 2026-03-15.
+function erpDay(value: string): Date {
+  return new Date(value.slice(0, 10));
+}
+
 export function toTituloData(
   titulo: ErpTitulo,
   parcela: number,
@@ -41,9 +47,9 @@ export function toTituloData(
     clienteId,
     pedidoErp: String(titulo.pedidoErp),
     valorCentavos: titulo.valorCentavos,
-    emissao: new Date(titulo.emissao),
-    vencimento: new Date(titulo.vencimento),
-    pagamento: titulo.pagamento === null ? null : new Date(titulo.pagamento),
+    emissao: erpDay(titulo.emissao),
+    vencimento: erpDay(titulo.vencimento),
+    pagamento: titulo.pagamento === null ? null : erpDay(titulo.pagamento),
     status: titulo.status,
     origem: "ERP",
     atualizadoNoErpEm: new Date(titulo.atualizadoEm),
@@ -65,7 +71,11 @@ export function tituloKey(key: TituloKey): string {
 
 type TitulosRepository = Pick<
   SyncRepository,
-  "findClienteIds" | "findTitulos" | "saveTitulos" | "countTitulosExcept"
+  | "findClienteIds"
+  | "findTitulos"
+  | "saveTitulos"
+  | "countTitulosExcept"
+  | "lastReceivableStart"
 >;
 
 async function prepareTitulos(
@@ -102,6 +112,7 @@ export function titulosHandler(
 ): TypeHandler<ErpTitulo, TituloData> {
   return {
     tipo: "SINCRONIZACAO_TITULOS",
+    lastStart: () => repository.lastReceivableStart(),
     list: (query, options) => erpClient.listTitulos(query, options),
     readKey: (item) => `${String(item.numero)}|${item.parcela}`,
     prepare: (items) => prepareTitulos(repository, items),

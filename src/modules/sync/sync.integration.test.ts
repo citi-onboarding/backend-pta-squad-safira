@@ -5,6 +5,11 @@ import type { StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { Database } from "../../shared/database/create-database.js";
+import type {
+  ResultadoRegistro,
+  TipoRegistro,
+} from "../../shared/database/generated/enums.js";
+import { ErpIndisponivelError } from "../../shared/erp/erp-client.service.js";
 import { PrismaSyncRepository } from "./sync.repository.js";
 import { SyncService, toClienteData } from "./sync.service.js";
 import {
@@ -247,7 +252,11 @@ describe("client and product sync with PostgreSQL", () => {
       database.registroSincronizacao.findUniqueOrThrow({
         where: { id: abandoned.id },
       }),
-    ).resolves.toMatchObject({ resultado: "FALHA", erros: 1 });
+    ).resolves.toMatchObject({
+      resultado: "FALHA",
+      erros: 1,
+      relatorio: { falha: { tipo: "EXECUCAO_INTERROMPIDA" } },
+    });
     await expect(database.cliente.count()).resolves.toBe(120);
   });
 
@@ -281,15 +290,15 @@ describe("client and product sync with PostgreSQL", () => {
       }),
       expect.objectContaining({ resultado: "PARCIAL" }),
     ]);
-    // No client run ended SUCESSO: both were full loads, and the status bar
-    // has no synchronized date yet.
+    // No client run ended SUCESSO: both were full loads. Both read every
+    // page, so the status bar still shows the date (PARCIAL counts).
     expect(
       erp.mock.listClientes.mock.calls.every(
         ([query]) => query?.atualizadoDesde === undefined,
       ),
     ).toBe(true);
     await expect(service(erp, () => T11).status()).resolves.toMatchObject({
-      ultimaSincronizacaoOk: null,
+      ultimaSincronizacaoOk: expect.any(Date) as unknown,
       ultimoResultado: "PARCIAL",
     });
   });
@@ -422,5 +431,129 @@ describe("client and product sync with PostgreSQL", () => {
       SINCRONIZACAO_PRODUTOS: T10,
       SINCRONIZACAO_TITULOS: T10,
     });
+  });
+  async function run(
+    tipo: TipoRegistro,
+    iniciouEm: Date,
+    resultado: ResultadoRegistro,
+    terminouEm: Date | null = null,
+  ) {
+    await database.registroSincronizacao.create({
+      data: { tipo, iniciouEm, resultado, terminouEm },
+    });
+  }
+
+  it("moves the receivable start only when the cycle's client run read every page", async () => {
+    const repository = new PrismaSyncRepository(database);
+    await expect(repository.lastReceivableStart()).resolves.toBeNull();
+    await run("SINCRONIZACAO_CLIENTES", T10, "PARCIAL");
+    await run("SINCRONIZACAO_TITULOS", T10, "PARCIAL");
+    await run("SINCRONIZACAO_CLIENTES", T11, "FALHA");
+    await run("SINCRONIZACAO_TITULOS", T11, "SUCESSO");
+    const t12 = new Date(T11.getTime() + 60 * MINUTE);
+    await run("SINCRONIZACAO_CLIENTES", t12, "SUCESSO");
+    await run("SINCRONIZACAO_TITULOS", t12, "FALHA");
+
+    await expect(repository.lastReceivableStart()).resolves.toEqual(T10);
+  });
+
+  it("counts partial runs as complete in the status", async () => {
+    const at = (minutes: number) => new Date(T10.getTime() + minutes * MINUTE);
+    await run("SINCRONIZACAO_CLIENTES", T10, "SUCESSO", at(5));
+    await run("SINCRONIZACAO_PRODUTOS", T10, "SUCESSO", at(3));
+    await run("SINCRONIZACAO_TITULOS", T10, "PARCIAL", at(7));
+    await run("SINCRONIZACAO_TITULOS", T11, "FALHA", at(65));
+
+    await expect(
+      new PrismaSyncRepository(database).statusSnapshot(),
+    ).resolves.toEqual({
+      clientes: { latestResult: "SUCESSO", lastCompleteEnd: at(5) },
+      produtos: { latestResult: "SUCESSO", lastCompleteEnd: at(3) },
+      titulos: { latestResult: "FALHA", lastCompleteEnd: at(7) },
+    });
+  });
+
+  it("stores the receivable's calendar day and does not rewrite it", async () => {
+    const erp = simulatedErp({
+      clientes: [erpCliente(1)],
+      titulos: [
+        erpTitulo(1, {
+          emissao: "2026-03-01T00:00:00-03:00",
+          vencimento: "2026-03-15T22:00:00-03:00",
+          pagamento: "2026-03-14T23:30:00-03:00",
+          atualizadoEm: "2026-11-27T10:30:00.000Z",
+        }),
+      ],
+    });
+    await service(erp).runOnce();
+
+    await service(erp, () => T11).runOnce();
+
+    await expect(
+      database.titulo.findUniqueOrThrow({
+        where: { numero_parcela: { numero: "900001", parcela: 1 } },
+      }),
+    ).resolves.toMatchObject({
+      emissao: new Date("2026-03-01"),
+      vencimento: new Date("2026-03-15"),
+      pagamento: new Date("2026-03-14"),
+    });
+    await expect(
+      database.registroSincronizacao.findFirstOrThrow({
+        where: { tipo: "SINCRONIZACAO_TITULOS", iniciouEm: T11 },
+      }),
+    ).resolves.toMatchObject({
+      itensLidos: 1,
+      relatorio: { itensAlterados: 0 },
+    });
+  });
+
+  it("records the failure cause as fields in the report", async () => {
+    const erp = fullErp();
+    erp.mock.listTitulos.mockRejectedValueOnce(
+      new ErpIndisponivelError(undefined, {
+        tipo: "CHAVE_RECUSADA",
+        erpStatus: 401,
+      }),
+    );
+
+    await service(erp).runOnce();
+
+    await expect(
+      database.registroSincronizacao.findFirstOrThrow({
+        where: { tipo: "SINCRONIZACAO_TITULOS" },
+      }),
+    ).resolves.toMatchObject({
+      resultado: "FALHA",
+      relatorio: {
+        falha: {
+          tipo: "ERP_INDISPONIVEL",
+          causa: "CHAVE_RECUSADA",
+          erpStatus: 401,
+        },
+      },
+    });
+  });
+
+  it("counts the stored receivables a full load did not bring", async () => {
+    const erp = simulatedErp({
+      clientes: [erpCliente(1)],
+      titulos: [
+        erpTitulo(1, { parcela: "1/2" }),
+        erpTitulo(1, { parcela: "2/2" }),
+        erpTitulo(2),
+      ],
+    });
+    await service(erp).runOnce();
+    const repository = new PrismaSyncRepository(database);
+
+    await expect(
+      repository.countTitulosExcept([
+        { numero: "900001", parcela: 2 },
+        { numero: "900002", parcela: 1 },
+        { numero: "123", parcela: 1 },
+      ]),
+    ).resolves.toBe(1);
+    await expect(repository.countTitulosExcept([])).resolves.toBe(3);
   });
 });

@@ -52,7 +52,10 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
   - Each item has `iniciouEm`, `tipo` ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos", or "Incremental · carga completa de títulos", as in the prototype; a BACK-03 cycle names only its two types), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", "Falhou · ERP fora do ar (502) em títulos", "Falhou · ERP fora do ar (sem resposta)", "Falhou · ERP recusou a chave de acesso", or "Falhou · resposta do ERP fora do formato esperado"; a BACK-03 row without the cause shows "Falhou · ERP fora do ar"), and `detalhe`.
   - It answers 400 for an invalid page, 401 without a session, and 403 for other roles.
   - History loads and on-demand syncs are not listed.
-- `GET /sync/status` keeps `ultimaSincronizacaoOk` and `ultimoResultado`, now over three types, and adds `ultimaSincronizacaoOkPorTipo`. `ultimaSincronizacaoOk` is `null` until receivables first end `SUCESSO`, which happens a few minutes after start-up.
+- `GET /sync/status` keeps `ultimaSincronizacaoOk` and `ultimoResultado`, now over three types, and adds `ultimaSincronizacaoOkPorTipo`. `ultimaSincronizacaoOk` and `ultimaSincronizacaoOkPorTipo` count complete runs (`SUCESSO` or `PARCIAL`); `ultimaSincronizacaoOk` is `null` until receivables first complete, a few minutes after start-up.
+- A `PARCIAL` receivable run moves the receivable start when the client run of its cycle read every page too. A receivable that can never be linked stays in the report and no longer turns every cycle into a full load; one skipped because its cycle's client run failed is read again until a client run is complete.
+- Receivable dates must be an ERP day or a date-time with an offset (otherwise "resposta do ERP fora do formato esperado"); the day the ERP wrote is stored.
+- A failed run records its cause as fields in `relatorio.falha`; the run list reads them and names every type with the worst result ("Falhou · ERP fora do ar (503) em clientes; ERP recusou a chave de acesso em produtos").
 
 ## Impact
 
@@ -75,6 +78,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 - `pnpm test:container` (2026-11-29): "Production container smoke test passed." (the image built and the 1 migration was applied).
 - `pnpm build` (2026-11-29): passed.
 - After moving receivables to `sync-titulos.service.ts` (2026-11-29, no behavior change): `pnpm format:check` passed; `pnpm verify` 29 files, 383 tests passed, typecheck, lint, and checks clean; `pnpm test:integration` 4 files, 29 tests passed; `pnpm build` passed.
+- After the review fixes (2026-11-29): `pnpm format:check` passed; `pnpm verify` 29 files, 411 tests passed; `pnpm test:coverage` 411 passed; `pnpm build` passed; `pnpm test:integration` 4 files, 34 tests passed.
 - `openspec validate sync-receivables-and-run-records --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
 

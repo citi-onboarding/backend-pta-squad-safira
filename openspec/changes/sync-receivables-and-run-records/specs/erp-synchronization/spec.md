@@ -2,7 +2,7 @@
 
 ### Requirement: Receivable synchronization
 
-Every scheduled cycle SHALL synchronize receivables after clients and products, with the same full load and incremental start rules as clients and products: a full load when no receivable run ended `SUCESSO`, otherwise only what changed since 5 minutes before the start of the last `SUCESSO` receivable run, 50 per page, every page. A receivable SHALL be written by its `numero` and installment number, so that a second run never creates a second row and an unchanged receivable is not rewritten. It SHALL keep the ERP number and order number as text, the installment number, the amount in cents, the issue, due, and payment dates, the status (`EM_ABERTO`, `VENCIDO`, `PAGO`) as sent, the ERP update time, the portal client whose ERP code is the receivable's client, and the origin `ERP`. The installment number is the number before "/" or "de" in the ERP value ("1/3", "01/03", and "1 de 3" all give 1). A receivable with the same number and installment loaded from the spreadsheet SHALL become the ERP receivable, with the ERP values and origin `ERP`, without a second row (RN-09, RN-17). A receivable in the portal that a full load does not bring SHALL stay as it is: it MUST NOT be deleted or changed, and only their count is logged.
+Every scheduled cycle SHALL synchronize receivables after clients and products, 50 per page, every page. A run is complete when it read every page, so it ended `SUCESSO` or `PARCIAL`. A receivable run moves the incremental start only when it and the client run of the same cycle are both complete, so receivables skipped because a client run failed are read again once clients are synchronized. The receivable run SHALL be a full load when no receivable run moved the start; otherwise it SHALL read only what changed since 5 minutes before the start of the last one that did. Each issue, due, and payment date SHALL be an ERP date (`YYYY-MM-DD`) or date-time with an offset, and only its calendar day, as the ERP wrote it, SHALL be stored; any other value is an answer outside the ERP contract. A receivable SHALL be written by its `numero` and installment number, so that a second run never creates a second row and an unchanged receivable is not rewritten. It SHALL keep the ERP number and order number as text, the installment number, the amount in cents, the issue, due, and payment dates, the status (`EM_ABERTO`, `VENCIDO`, `PAGO`) as sent, the ERP update time, the portal client whose ERP code is the receivable's client, and the origin `ERP`. The installment number is the number before "/" or "de" in the ERP value ("1/3", "01/03", and "1 de 3" all give 1). A receivable with the same number and installment loaded from the spreadsheet SHALL become the ERP receivable, with the ERP values and origin `ERP`, without a second row (RN-09, RN-17). A receivable in the portal that a full load does not bring SHALL stay as it is: it MUST NOT be deleted or changed, and only their count is logged.
 
 #### Scenario: First receivable load
 
@@ -46,7 +46,7 @@ Every scheduled cycle SHALL synchronize receivables after clients and products, 
 
 ### Requirement: Receivable that cannot be linked is skipped
 
-A receivable whose client is not in the portal, or whose installment has no number before "/" or "de", SHALL be skipped and recorded in the run's report with its number, installment, and reason, without personal data, while the other receivables are written. The receivable run SHALL end `PARCIAL`, which does not move the incremental start, so the next cycle tries it again.
+A receivable whose client is not in the portal, or whose installment has no number before "/" or "de", SHALL be skipped and recorded in the run's report with its number, installment, and reason, without personal data, while the other receivables are written. The receivable run SHALL end `PARCIAL`. A `PARCIAL` receivable run is complete, so it moves the incremental start when the client run of its cycle is complete too: a skipped receivable is read again when the ERP changes it, at the next full load, or, when the client run of its cycle failed, in every cycle until a client run is complete.
 
 #### Scenario: Client not in the portal
 
@@ -57,6 +57,26 @@ A receivable whose client is not in the portal, or whose installment has no numb
 
 - **WHEN** the ERP sends a receivable whose installment is "única"
 - **THEN** that receivable is skipped and recorded with the reason, and the receivable run is `PARCIAL`
+
+#### Scenario: A receivable that is never linked does not repeat the full load
+
+- **WHEN** the first receivable run ended `PARCIAL` at 10:00 because one receivable's client is not in the ERP's client list, and client runs ended `SUCESSO` at 10:00 and 11:00
+- **THEN** the 11:00 receivable run is incremental and asks the ERP for receivables changed since 09:55
+
+#### Scenario: Receivables of a client whose run failed are read again
+
+- **WHEN** the 10:00 cycle ended `SUCESSO`, the 11:00 client run failed, and the 11:00 receivable run ended `PARCIAL` because the receivable of a new client could not be linked
+- **THEN** the 12:00 receivable run asks the ERP for receivables changed since 09:55, and writes that receivable after the 12:00 client run brought the client
+
+#### Scenario: Date with time and offset
+
+- **WHEN** the ERP sends a due date of "2026-03-15T22:00:00-03:00" for a receivable, twice
+- **THEN** the receivable is stored with due date 2026-03-15 and is not rewritten by the second run
+
+#### Scenario: Date outside the contract
+
+- **WHEN** the ERP sends a receivable whose due date is "15/03/2026"
+- **THEN** the receivable run is `FALHA` with the cause "resposta do ERP fora do formato esperado"
 
 ### Requirement: Run list for administrators
 
@@ -81,7 +101,8 @@ A receivable whose client is not in the portal, or whose installment has no numb
   - `FALHA` for any other cause: "Falhou · erro inesperado", while the run's safe detail keeps the technical cause;
   - `FALHA` because the run was abandoned: "Falhou · execução interrompida";
   - `EM_ANDAMENTO`: "Em andamento".
-- When the cycle's runs have different results, " em <tipo>" is added after the worst run's text. When the cycle waited for the usage limit and the worst result is `PARCIAL` or `FALHA`, " · aguardou N s" is added at the end, with the total seconds waited in the cycle.
+- When the cycle's runs have different results, " em <tipos>" is added after the worst result's text, naming every type with that result (for example "em clientes e produtos"). When runs with the worst result have different texts, each text is followed by " em <tipos>", and they are joined by "; " in cycle order (for example "Falhou · ERP fora do ar (503) em clientes; ERP recusou a chave de acesso em produtos").
+- The failure cause SHALL be read from the run's report, where the run records it as structured fields (kind, ERP cause, and ERP status), never from the text of its detail. A row recorded before the report had the cause shows the cause its detail's error name gives, without an ERP status. When the cycle waited for the usage limit and the worst result is `PARCIAL` or `FALHA`, " · aguardou N s" is added at the end, with the total seconds waited in the cycle.
 - On-demand syncs are not listed.
 
 #### Scenario: Successful incremental cycle
@@ -118,6 +139,11 @@ A receivable whose client is not in the portal, or whose installment has no numb
 
 - **WHEN** a cycle's only failed run failed because the portal database could not write, because the ERP refused the read with `400`, or for an unknown cause
 - **THEN** its result text starts with "Falhou · erro ao gravar", "Falhou · ERP recusou a leitura (400)", or "Falhou · erro inesperado", and the run's detail keeps the safe technical cause
+
+#### Scenario: Two types failed for different causes
+
+- **WHEN** a cycle's client run failed because the ERP kept answering `503`, its product run failed because the ERP refused the key, and its receivable run ended `SUCESSO`
+- **THEN** its result text is "Falhou · ERP fora do ar (503) em clientes; ERP recusou a chave de acesso em produtos"
 
 #### Scenario: Partial after a wait
 
@@ -164,7 +190,7 @@ Every scheduled cycle SHALL write one `RegistroSincronizacao` row for clients, o
 - the items read from the ERP, counted even when their page could not be written;
 - the number of errors, and a safe error detail when it fails.
 
-Each row's report SHALL hold the skipped items with their reasons, the load mode (full or incremental), the number of changed items, whether the run waited for the ERP usage limit, and the total seconds it waited. The detail and the report MUST NOT contain the ERP key, response bodies, or personal data. Each finished type SHALL also be logged with its result, counts, duration, and safe detail.
+Each row's report SHALL hold the skipped items with their reasons, the load mode (full or incremental), the number of changed items, whether the run waited for the ERP usage limit, and the total seconds it waited, and, for a failed run, its cause as structured fields (kind, ERP cause, and ERP status). An abandoned run's report holds its cause too. The detail and the report MUST NOT contain the ERP key, response bodies, or personal data. Each finished type SHALL also be logged with its result, counts, duration, and safe detail.
 
 #### Scenario: Successful run
 
@@ -190,9 +216,9 @@ Each row's report SHALL hold the skipped items with their reasons, the load mode
 
 `GET /sync/status` SHALL return `{ ultimaSincronizacaoOk, ultimoResultado, ultimaSincronizacaoOkPorTipo }` to any signed-in user.
 
-- `ultimaSincronizacaoOk` is the end time of the oldest of the last `SUCESSO` client, product, and receivable runs. It is `null` when any of the three types has never ended `SUCESSO`; a `PARCIAL` run does not count.
+- `ultimaSincronizacaoOk` is the end time of the oldest of the last complete client, product, and receivable runs, where a complete run ended `SUCESSO` or `PARCIAL`: the portal holds the ERP data except the skipped items its report lists. It is `null` when any of the three types never had a complete run.
 - `ultimoResultado` is the worst of the latest client, product, and receivable results (`FALHA` worse than `EM_ANDAMENTO`, worse than `PARCIAL`, worse than `SUCESSO`), or `null` when nothing ran yet.
-- `ultimaSincronizacaoOkPorTipo` has `clientes`, `produtos`, and `titulos`, each the end time of that type's last `SUCESSO` run, or `null`.
+- `ultimaSincronizacaoOkPorTipo` has `clientes`, `produtos`, and `titulos`, each the end time of that type's last complete run, or `null`.
 
 #### Scenario: Every type succeeded
 
@@ -201,8 +227,13 @@ Each row's report SHALL hold the skipped items with their reasons, the load mode
 
 #### Scenario: Receivables never succeeded
 
-- **WHEN** clients and products have successful runs and receivables have none
+- **WHEN** clients and products have successful runs and receivables have no complete run
 - **THEN** `ultimaSincronizacaoOk` is `null`, and `ultimaSincronizacaoOkPorTipo.titulos` is `null` while the other two have their ends
+
+#### Scenario: Receivables always partial
+
+- **WHEN** the client and product runs ended `SUCESSO` at 10:05 and 10:03, and every receivable run ended `PARCIAL`, the last one at 10:07
+- **THEN** `ultimaSincronizacaoOk` is 10:03, `ultimaSincronizacaoOkPorTipo.titulos` is 10:07, and `ultimoResultado` is `PARCIAL`
 
 #### Scenario: Latest receivable run failed
 
@@ -212,7 +243,7 @@ Each row's report SHALL hold the skipped items with their reasons, the load mode
 #### Scenario: Latest client run was partial
 
 - **WHEN** the last `SUCESSO` client run ended at 10:05, a later client run ended `PARCIAL` at 11:05, and the last `SUCESSO` product and receivable runs ended at 11:03 and 11:04
-- **THEN** `ultimaSincronizacaoOk` is 10:05 and `ultimoResultado` is `PARCIAL`
+- **THEN** `ultimaSincronizacaoOk` is 11:03 and `ultimoResultado` is `PARCIAL`
 
 #### Scenario: Without a session
 

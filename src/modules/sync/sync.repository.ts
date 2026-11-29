@@ -145,27 +145,29 @@ export class PrismaSyncRepository implements SyncRepository {
     );
   }
 
-  // Reads only the keys; the volume (thousands of receivables) is small.
+  // Counted by the database: the keys go as two arrays, no row comes back.
   async countTitulosExcept(keys: TituloKey[]): Promise<number> {
-    const read = new Set(
-      keys.map(({ numero, parcela }) => `${numero}|${String(parcela)}`),
-    );
-    const stored = await this.database.titulo.findMany({
-      select: { numero: true, parcela: true },
-    });
-    return stored.filter(
-      ({ numero, parcela }) => !read.has(`${numero}|${String(parcela)}`),
-    ).length;
+    const [row] = await this.database.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count FROM "Titulo" t
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM unnest(
+          ${keys.map((key) => key.numero)}::text[],
+          ${keys.map((key) => key.parcela)}::int[]
+        ) AS read (numero, parcela)
+        WHERE read.numero = t."numero" AND read.parcela = t."parcela"
+      )`;
+    return Number(row?.count ?? 0);
   }
 
   // A cycle is the set of sync rows sharing a start (startRun writes them
-  // together); history loads have another type and are never read.
+  // together, always with a client row, so client rows count the cycles);
+  // history loads have another type and are never read.
   async listCycles(pagina: number, tamanho: number): Promise<CyclePage> {
     const where = { tipo: { in: SYNC_TYPES } };
-    const [starts, page, firstSuccesses] = await Promise.all([
-      this.database.registroSincronizacao.groupBy({
-        by: ["iniciouEm"],
-        where,
+    const [total, page, firstSuccesses] = await Promise.all([
+      this.database.registroSincronizacao.count({
+        where: { tipo: "SINCRONIZACAO_CLIENTES" },
       }),
       this.database.registroSincronizacao.groupBy({
         by: ["iniciouEm"],
@@ -199,7 +201,7 @@ export class PrismaSyncRepository implements SyncRepository {
       }
     }
     return {
-      total: starts.length,
+      total,
       ciclos: page.map(({ iniciouEm }) =>
         rows
           .filter((row) => row.iniciouEm.getTime() === iniciouEm.getTime())
@@ -266,6 +268,22 @@ export class PrismaSyncRepository implements SyncRepository {
     return run?.iniciouEm ?? null;
   }
 
+  async lastReceivableStart(): Promise<Date | null> {
+    const [run] = await this.database.$queryRaw<{ iniciouEm: Date }[]>`
+      SELECT t."iniciouEm" FROM "RegistroSincronizacao" t
+      WHERE t."tipo" = 'SINCRONIZACAO_TITULOS'
+        AND t."resultado" IN ('SUCESSO', 'PARCIAL')
+        AND EXISTS (
+          SELECT 1 FROM "RegistroSincronizacao" c
+          WHERE c."tipo" = 'SINCRONIZACAO_CLIENTES'
+            AND c."iniciouEm" = t."iniciouEm"
+            AND c."resultado" IN ('SUCESSO', 'PARCIAL')
+        )
+      ORDER BY t."iniciouEm" DESC
+      LIMIT 1`;
+    return run?.iniciouEm ?? null;
+  }
+
   startRun(now: Date): Promise<RunIds | null> {
     return this.database.$transaction(async (transaction) => {
       // Serializes the check-and-insert across every API process; the lock is
@@ -282,6 +300,7 @@ export class PrismaSyncRepository implements SyncRepository {
           erros: 1,
           terminouEm: now,
           detalhe: "Run abandoned: still in progress after 30 minutes.",
+          relatorio: { falha: { tipo: "EXECUCAO_INTERROMPIDA" } },
         },
       });
       const inProgress = await transaction.registroSincronizacao.count({
@@ -344,6 +363,7 @@ export class PrismaSyncRepository implements SyncRepository {
           itensAlterados: outcome.itensAlterados,
           esperouPorLimite: outcome.esperouPorLimite,
           segundosAguardandoLimite: outcome.segundosAguardandoLimite,
+          ...(outcome.falha === null ? {} : { falha: { ...outcome.falha } }),
         },
       },
     });
@@ -370,21 +390,21 @@ export class PrismaSyncRepository implements SyncRepository {
   }
 
   private async typeStatus(tipo: SyncType): Promise<TypeStatus> {
-    const [latest, lastSuccess] = await Promise.all([
+    const [latest, lastComplete] = await Promise.all([
       this.database.registroSincronizacao.findFirst({
         where: { tipo },
         orderBy: { iniciouEm: "desc" },
         select: { resultado: true },
       }),
       this.database.registroSincronizacao.findFirst({
-        where: { tipo, resultado: "SUCESSO" },
+        where: { tipo, resultado: { in: ["SUCESSO", "PARCIAL"] } },
         orderBy: { iniciouEm: "desc" },
         select: { terminouEm: true },
       }),
     ]);
     return {
       latestResult: latest?.resultado ?? null,
-      lastSuccessEnd: lastSuccess?.terminouEm ?? null,
+      lastCompleteEnd: lastComplete?.terminouEm ?? null,
     };
   }
 }
