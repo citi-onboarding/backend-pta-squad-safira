@@ -97,7 +97,7 @@ function createService({
         new Map(codes.includes("V01") ? [["V01", "Patrícia Lima"]] : []),
       ),
     ),
-    findLastSuccessfulSyncs: vi.fn(() =>
+    findLastCompleteSyncs: vi.fn(() =>
       Promise.resolve({
         clientesEm: new Date("2026-11-27T14:00:00Z"),
         titulosEm: null,

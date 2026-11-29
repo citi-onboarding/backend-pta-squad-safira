@@ -43,7 +43,8 @@ export interface CustomerSearchCriteria {
   digitosCnpj?: string | undefined;
 }
 
-export interface LastSuccessfulSyncs {
+/** End of the last run of each type that read every page (SUCESSO or PARCIAL). */
+export interface LastCompleteSyncs {
   clientesEm: Date | null;
   titulosEm: Date | null;
 }
@@ -53,10 +54,10 @@ export interface CustomersRepository {
     criteria: CustomerSearchCriteria,
   ): Promise<{ customers: CustomerRecord[]; total: number }>;
   findById(id: string, filter: PortfolioFilter): Promise<CustomerRecord | null>;
-  /** Receivables that are not paid, of the given clients. */
+  /** ERP receivables that are not paid, of the given clients. */
   findUnpaidReceivables(customerIds: string[]): Promise<ReceivableRecord[]>;
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
-  findLastSuccessfulSyncs(): Promise<LastSuccessfulSyncs>;
+  findLastCompleteSyncs(): Promise<LastCompleteSyncs>;
 }
 
 // A term made only of digits and CNPJ punctuation is also a CNPJ search.
@@ -146,15 +147,18 @@ export class CustomersService {
     filter: PortfolioFilter,
     id: string,
   ): Promise<CustomerProfile | null> {
-    const customer = await this.repository.findById(id, filter);
+    // The sync times do not depend on the client, so they load alongside it.
+    const [customer, syncs] = await Promise.all([
+      this.repository.findById(id, filter),
+      this.repository.findLastCompleteSyncs(),
+    ]);
     if (customer === null) {
       return null;
     }
 
-    const [receivables, salespersonNames, syncs] = await Promise.all([
+    const [receivables, salespersonNames] = await Promise.all([
       this.repository.findUnpaidReceivables([customer.id]),
       this.repository.findSalespersonNames([customer.codigoVendedor]),
-      this.repository.findLastSuccessfulSyncs(),
     ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;

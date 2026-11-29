@@ -4,7 +4,7 @@ import type {
   CustomerRecord,
   CustomerSearchCriteria,
   CustomersRepository,
-  LastSuccessfulSyncs,
+  LastCompleteSyncs,
   PortfolioFilter,
   ReceivableRecord,
 } from "./customers.service.js";
@@ -88,7 +88,11 @@ export class PrismaCustomersRepository implements CustomersRepository {
     customerIds: string[],
   ): Promise<ReceivableRecord[]> {
     const receivables = await this.database.titulo.findMany({
-      where: { clienteId: { in: customerIds }, status: { not: "PAGO" } },
+      where: {
+        clienteId: { in: customerIds },
+        status: { not: "PAGO" },
+        origem: "ERP",
+      },
       select: {
         clienteId: true,
         numero: true,
@@ -117,15 +121,15 @@ export class PrismaCustomersRepository implements CustomersRepository {
     );
   }
 
-  async findLastSuccessfulSyncs(): Promise<LastSuccessfulSyncs> {
+  async findLastCompleteSyncs(): Promise<LastCompleteSyncs> {
     const [clientesEm, titulosEm] = await Promise.all([
-      this.lastSuccessfulSync("SINCRONIZACAO_CLIENTES"),
-      this.lastSuccessfulSync("SINCRONIZACAO_TITULOS"),
+      this.lastCompleteSync("SINCRONIZACAO_CLIENTES"),
+      this.lastCompleteSync("SINCRONIZACAO_TITULOS"),
     ]);
     return { clientesEm, titulosEm };
   }
 
-  private async lastSuccessfulSync(tipo: TipoRegistro): Promise<Date | null> {
+  private async lastCompleteSync(tipo: TipoRegistro): Promise<Date | null> {
     const run = await this.database.registroSincronizacao.findFirst({
       where: {
         tipo,
