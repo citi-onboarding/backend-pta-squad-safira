@@ -47,6 +47,7 @@ openApiRegistry.registerPath({
     },
     400: { description: "Invalid request" },
     409: { description: "Email or salesperson code already in use" },
+    422: { description: "No synchronized client has this salesperson" },
     ...adminOnly,
   },
 });
@@ -70,6 +71,11 @@ openApiRegistry.registerPath({
     },
     400: { description: "Invalid request" },
     404: { description: "User not found" },
+    409: {
+      description:
+        "Salesperson code already in use, or the last active administrator would be lost",
+    },
+    422: { description: "No synchronized client has this salesperson" },
     ...adminOnly,
   },
 });

@@ -43,6 +43,8 @@ export interface UsersRepository {
   findById(id: string): Promise<UserRecord | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
   findBySalespersonCode(code: string): Promise<UserRecord | null>;
+  /** True when a synced client has this ERP salesperson name (RN-08). */
+  hasClientsOfSalesperson(name: string): Promise<boolean>;
   create(data: NewUserData): Promise<UserRecord>;
   update(
     id: string,
@@ -65,6 +67,18 @@ export class SalespersonCodeRequiredError extends Error {
   constructor() {
     super("A salesperson needs a salesperson code.");
     this.name = "SalespersonCodeRequiredError";
+  }
+}
+
+// The ERP has no salesperson code: the code is the salesperson name as the ERP
+// writes it in its clients, so a name no client has would give an empty
+// portfolio.
+export class UnknownSalespersonError extends Error {
+  constructor() {
+    super(
+      "No synchronized client has this salesperson. Use the salesperson name exactly as the ERP writes it.",
+    );
+    this.name = "UnknownSalespersonError";
   }
 }
 
@@ -97,6 +111,12 @@ export class UsersService {
     ) {
       throw new UserConflictError("codigoVendedor");
     }
+    if (
+      codigoVendedor !== null &&
+      !(await this.repository.hasClientsOfSalesperson(codigoVendedor))
+    ) {
+      throw new UnknownSalespersonError();
+    }
 
     return this.repository.create({
       nome: input.nome,
@@ -127,6 +147,9 @@ export class UsersService {
       const owner = await this.repository.findBySalespersonCode(codigoVendedor);
       if (owner !== null && owner.id !== id) {
         throw new UserConflictError("codigoVendedor");
+      }
+      if (!(await this.repository.hasClientsOfSalesperson(codigoVendedor))) {
+        throw new UnknownSalespersonError();
       }
     }
 

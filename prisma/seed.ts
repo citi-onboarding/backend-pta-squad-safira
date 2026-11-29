@@ -28,7 +28,7 @@ const users = [
     nome: "Patrícia",
     email: "patricia@distrilux.test",
     papel: "VENDEDOR",
-    codigoVendedor: "V01",
+    codigoVendedor: "Patrícia Lins",
   },
 ] as const;
 
@@ -40,7 +40,7 @@ const clientes = [
     cidade: "Recife",
     uf: "PE",
     segmento: "Construtora",
-    codigoVendedor: "V01",
+    codigoVendedor: "Patrícia Lins",
     limiteCreditoCentavos: 2_000_000,
     status: "ATIVO",
   },
@@ -51,7 +51,7 @@ const clientes = [
     cidade: "Caruaru",
     uf: "PE",
     segmento: "Revenda",
-    codigoVendedor: "V01",
+    codigoVendedor: "Patrícia Lins",
     limiteCreditoCentavos: 850_000,
     status: "BLOQUEADO",
   },
