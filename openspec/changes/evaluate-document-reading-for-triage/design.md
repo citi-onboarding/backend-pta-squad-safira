@@ -411,8 +411,9 @@ with status `proposed` and empty results; it is decided after the run.
 
 ## Open Questions
 
-- Claude model for the triage agent (PRD 9.1): pending until the Anthropic key
-  arrives and the Claude run completes.
+- Claude model for the triage agent (PRD 9.1): Haiku 5.5 provisionally, with
+  Sonnet 5.5 as the fallback (ADR 0004, "Model"); confirmed or switched by the
+  Claude run once a key with credit arrives.
 
 - Effort level for the final decision: measured at `medium`; a second run at
   another level is optional once the key arrives.

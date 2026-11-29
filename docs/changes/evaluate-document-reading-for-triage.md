@@ -103,7 +103,8 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   - injection check passed in both approaches (text and PDF);
   - ADR 0004 recommends approach B, provisionally;
   - the partial Gemini 3.8 Flash run (22 of 37) is kept as extra data;
-  - the Claude model choice is pending.
+  - Claude Haiku 5.5 is the provisional model (Sonnet 5.5 as the fallback),
+    not measured, because there is no Anthropic key with credit yet.
 
 ## Impact
 
@@ -194,7 +195,7 @@ progress file.
 - Items outside the catalog (`produto` null) are paired by line count, not by
   description (see `spike-resultados.md`).
 - Keep this change active until the Claude run confirms ADR 0004 and the
-  Claude model is chosen (PRD 9.1).
+  provisional Haiku choice against the switch criterion (PRD 9.1).
 - Findings for IA-02:
   - normalize the payment term in code;
   - tune the alerts;

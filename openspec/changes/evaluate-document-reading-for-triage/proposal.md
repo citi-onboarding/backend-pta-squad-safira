@@ -15,7 +15,8 @@ with Google Gemini in the meantime (the sample data is fictitious). The spike
 therefore accepts two providers behind one interface — Gemini now, Claude when
 its key arrives — selected by an environment variable. Gemini numbers are
 provisional: they measure the approaches, not the final model, and the choice
-of Claude model for the triage agent (PRD 9.1) stays pending until Claude runs.
+of Claude model for the triage agent (PRD 9.1) is provisional (Haiku 5.5, Sonnet
+5.5 as the fallback) until Claude runs.
 
 ## What Changes
 
@@ -107,8 +108,9 @@ None.
 
 Gemini results answer the spike's approach question (extracted text versus
 PDF) with real measurements, but they do not choose the model. The ADR stays
-`proposed` and the Claude model choice (PRD 9.1) stays pending until the Claude
-run, which needs only the key and `AGENT_SPIKE_PROVIDER=anthropic`.
+`proposed` and the Claude model choice (PRD 9.1) is provisional (Haiku 5.5) until
+the Claude run, which needs only a key with credit and
+`AGENT_SPIKE_PROVIDER=anthropic`.
 
 - **Documentation:** spike results draft, ADR 0004, change summary.
 

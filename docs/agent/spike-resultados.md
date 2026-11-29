@@ -7,8 +7,9 @@
 > on the free tier (500 requests per day). The partial `gemini-3.8-flash` run
 > (22 of 37, stopped by its 20-requests-per-day quota) is kept as extra data.
 > These numbers compare the reading approaches; they do not choose the model.
-> The Claude model for the triage agent (PRD 9.1) stays pending until the
-> Claude run.
+> Without a key with credit, ADR 0004 chooses Claude Haiku 5.5 provisionally,
+> with Sonnet 5.5 as the fallback, and fixes the criterion the Claude run must
+> meet to confirm it.
 >
 > This file holds only aggregated metrics, per-document scores, and per-file
 > extraction classes, never document content. The payment-term examples show

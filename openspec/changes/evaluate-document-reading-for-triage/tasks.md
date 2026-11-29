@@ -170,3 +170,8 @@
 - [x] 24.3 Green: implement them; record the passing output. 2026-11-29: `vitest run src/shared/config/env.test.ts scripts/agent-spike/spike-runner.test.ts src/shared/logging/logger.test.ts` → 56 passed.
 - [x] 24.4 Refactor: simplify without changing behavior and re-run the tests. 2026-11-29: nothing to simplify (the check follows the runner's other pre-send guards); re-run → 56 passed.
 - [x] 24.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`. 2026-11-29: all passed (514 unit tests, 3 architecture, strict OpenSpec 8/8).
+
+## 25. Provisional Claude model
+
+- [x] 25.1 Requester has no Anthropic key with credit; record Claude Haiku 5.5 as the provisional model, Sonnet 5.5 as the fallback, and the switch criterion in ADR 0004, the results report, the proposal, the design, and the change summary.
+- [ ] 25.2 With a key with credit, run `AGENT_SPIKE_PROVIDER=anthropic` with `--models claude-haiku-5-5` (and Sonnet 5.5 if Haiku misses the target), record the results, and accept or supersede ADR 0004.

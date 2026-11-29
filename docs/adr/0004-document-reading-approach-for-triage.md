@@ -14,9 +14,10 @@ superseded_by: null
 > `gemini-3.5-flash-lite` (all 74 requests, 2026-11-28, free tier) while the
 > Anthropic key is pending, as authorized by the PM with fictitious data. The
 > partial `gemini-3.8-flash` run (22 of 37) is extra data. The numbers choose
-> the reading approach, not the model. The Claude model choice (PRD 9.1)
-> stays pending until the Anthropic key arrives and the Claude run confirms or
-> overturns this recommendation.
+> the reading approach, not the model. The Claude model (PRD 9.1) is chosen
+> provisionally without a Claude run, because the team has no key with credit
+> yet: **Claude Haiku 5.5**, with Sonnet 5.5 as the fallback (see "Model").
+> The Claude run confirms or overturns both choices.
 
 ## Context
 
@@ -108,6 +109,38 @@ The hybrid is not recommended:
 - B wins or ties in every extraction class (`good`, `scrambled`, `empty`);
 - B is not more expensive than A;
 - the hybrid would add a second code path without a gain.
+
+### Model (provisional, not measured)
+
+**Claude Haiku 5.5 (`claude-haiku-5-5`), with Claude Sonnet 5.5
+(`claude-sonnet-5-5`) as the fallback.** PRD 9.1 makes Claude the model of the
+triage agent and asks the team to choose the model and justify it here. No
+Claude run was possible: the team has no Anthropic key with credit yet. The
+choice rests on indirect evidence and is reversible:
+
+- **A small model is enough for this reading.** Gemini 3.5 Flash-Lite, a model
+  of the same class as Haiku, met every PRD target the spike measures with
+  approach B (18 of 18 types and customers, 66 of 66 items, 6 of 6 contracts).
+  This is evidence about the task, not about Haiku.
+- **Cost.** Sonnet 5.5 costs 20 times Haiku 5.5 per input and output token
+  (US$ 2 / 10 against 0.10 / 0.50 per MTok, checked on 2026-11-25). PRD 12.3
+  limits the AI cost to the credit of the project key. As an order of
+  magnitude only, the token counts measured with Flash-Lite on approach B
+  (about 9,200 input and 1,700 output per order) priced at Claude rates give
+  about 1,800 µ$ per order with Haiku (150 × 1,800 µ$ ≈ US$ 0.27 per month)
+  and about 35,600 µ$ with Sonnet (≈ US$ 5.33 per month). Claude counts PDF
+  pages with its own tokenizer, so the real numbers come from the Claude run.
+- **Reversible.** The prompt, the Zod contract, and the grader are the same
+  for both models. IA-02 takes the model ID from configuration, so switching to
+  Sonnet changes one value, not the code.
+
+**Switch criterion.** When a key with credit is available, run this spike
+with `AGENT_SPIKE_PROVIDER=anthropic --models claude-haiku-5-5`, approach B.
+Keep Haiku if it meets the PRD section 3 target (18 of 18 types and
+customers, 90% or more of order items, dates in 5 of 6 contracts), passes the
+injection check, and stays within the PRD 8 time limit. Otherwise run Sonnet
+5.5 the same way and choose it if it meets the target. Record the result here
+and accept or supersede this ADR.
 
 ### Decision criteria
 
@@ -301,8 +334,10 @@ registry.
 
 ### Negative
 
-- The recommendation is provisional (Gemini). The Claude run is still
-  required, and it may change the choice.
+- The recommendation is provisional (Gemini), and the Haiku choice is not
+  measured. The Claude run is still required, and it may change either
+  choice. It needs an Anthropic key with credit (PRD 12.2), which the PM
+  provides.
 - The spike ran on the free tier of the Gemini API. On that tier, Google may
   use the data sent to improve its products. This was acceptable only because
   the sample documents and reference lists are fictitious. In production, the
@@ -372,12 +407,17 @@ Rejected (provisional): B ties A on `good` and `scrambled` documents, wins on
 `empty` ones, and is not more expensive, so the hybrid adds complexity
 without a gain.
 
-### Choosing the model in this ADR
+### Claude Sonnet 5.5 as the first choice
 
-Not done here. The Claude model (Haiku 5.5 or Sonnet 5.5, PRD 9.1) is chosen
-when the Anthropic key arrives and the same spike runs with
-`AGENT_SPIKE_PROVIDER=anthropic`. Gemini was used only to measure the
-approaches meanwhile.
+Rejected for now: it costs 20 times Haiku per token, and the spike found no
+sign that the task needs a larger model. It stays the fallback if Haiku misses
+the PRD target in the Claude run.
+
+### Leaving the model pending
+
+Rejected: IA-02 needs a model to start, and the switch criterion above makes a
+provisional choice cheap to reverse. Gemini is not an option for the product
+(PRD 9.1); it was used only to measure the approaches.
 
 ## References
 
@@ -387,4 +427,4 @@ approaches meanwhile.
   specs, and tasks.
 - `scripts/agent-spike/` — runner, grader, pricing, and provider adapters.
 - PRD 3 (acceptance target), 7.3 (volume), 9.1 (triage agent and model
-  choice, pending); RN-10, RN-11, RN-19.
+  choice: Haiku 5.5, provisional), 12.3 (AI cost budget); RN-10, RN-11, RN-19.
