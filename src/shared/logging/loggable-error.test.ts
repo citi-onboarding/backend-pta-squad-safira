@@ -44,6 +44,22 @@ describe("loggableError", () => {
     expect(written(logged)).not.toContain(cnpj);
   });
 
+  it("keeps the code of a database initialization error", () => {
+    const logged = loggableError(
+      new Prisma.PrismaClientInitializationError(
+        "Can't reach database server at `db:5432`",
+        clientVersion,
+        "P1001",
+      ),
+    );
+
+    expect(logged).toMatchObject({
+      type: "PrismaClientInitializationError",
+      code: "P1001",
+    });
+    expect(written(logged)).not.toContain("db:5432");
+  });
+
   it("keeps an error that is not a database error unchanged", () => {
     const error = new TypeError("Cannot read properties of undefined");
 

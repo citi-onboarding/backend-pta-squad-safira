@@ -18,14 +18,23 @@ export function loggableError(error: unknown): unknown {
     return error;
   }
   const { name, stack = "" } = error as Error;
-  const code =
-    "code" in (error as object) ? (error as { code: unknown }).code : undefined;
+  const code = databaseErrorCode(error);
   return {
     type: name,
-    ...(typeof code === "string" ? { code } : {}),
+    ...(code === undefined ? {} : { code }),
     stack: stack
       .split("\n")
       .filter((line) => /^\s+at /.test(line))
       .join("\n"),
   };
+}
+
+function databaseErrorCode(error: unknown): string | undefined {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return error.code;
+  }
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    return error.errorCode;
+  }
+  return undefined;
 }

@@ -15,9 +15,9 @@
 
 ## 4. Refactor
 
-- [ ] 4.1 Remove duplication without changing behavior and keep every test green.
+- [x] 4.1 Read the code of a known request error and of an initialization error directly, with a test for the initialization error, and keep every test green.
 
 ## 5. Consolidation
 
-- [ ] 5.1 Write `docs/changes/redact-database-error-logs.md` from the template.
-- [ ] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`.
+- [x] 5.1 Write `docs/changes/redact-database-error-logs.md` from the template.
+- [x] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`.
