@@ -10,6 +10,7 @@ import {
   syncStatusSchema,
 } from "./sync.schemas.js";
 import {
+  ClienteDataConflictError,
   ClienteNotFoundInErpError,
   SyncInProgressError,
 } from "./sync.service.js";
@@ -25,7 +26,10 @@ function toProblem(error: unknown): unknown {
   if (error instanceof ClienteNotFoundInErpError) {
     return new HttpProblem(404, "Not Found", error.message);
   }
-  if (error instanceof SyncInProgressError) {
+  if (
+    error instanceof SyncInProgressError ||
+    error instanceof ClienteDataConflictError
+  ) {
     return new HttpProblem(409, "Conflict", error.message);
   }
   return error;

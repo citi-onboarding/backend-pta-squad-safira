@@ -69,7 +69,7 @@ The start of the last `SUCESSO` row of the same type (`iniciouEm`) minus 5 minut
 ### Routes
 
 - `GET /sync/status`: `authenticate`; response validated by a Zod schema; `ultimaSincronizacaoOk` as an ISO date-time or `null`.
-- `POST /sync/clientes/:codigo`: `authenticate` and `requireRole("ADMINISTRADOR")`; the code is validated by Zod (400); ERP errors reach the client through the existing Problem Details mapping (`ErpIndisponivelError` and `ErpLimiteDeUsoError` → 503, other `ErpRecusouError` → 422 or 409); an `ErpRecusouError` with `erpStatus` 404 marks the client inactive and answers 404. Every status is documented in `openapi.json`.
+- `POST /sync/clientes/:codigo`: `authenticate` and `requireRole("ADMINISTRADOR")`; the code is validated by Zod (400); ERP errors reach the client through the existing Problem Details mapping (`ErpIndisponivelError` and `ErpLimiteDeUsoError` → 503, other `ErpRecusouError` → 422 or 409); an `ErpRecusouError` with `erpStatus` 404 marks the client inactive and answers 404; when the client's own data cannot be written (the same data errors that skip an item in a run, such as a CNPJ already used by another client), `ClienteDataConflictError` answers 409 and nothing is written. Every status is documented in `openapi.json`.
 - Who may trigger the on-demand sync is restricted to administrators for now (proposal, decision 4). The prototype and US-003 put the "↻ Atualizar do ERP" button on the client page for the salesperson. Opening the route to `VENDEDOR` is left to the task that builds that page; it would let a salesperson refresh only clients of their own portfolio, by comparing the user's `codigoVendedor` with the client's, and answer 403 otherwise.
 
 ## Rejected alternatives

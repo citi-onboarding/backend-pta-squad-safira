@@ -17,6 +17,7 @@ import { createSessionToken } from "../../shared/security/session-token.js";
 import { createSyncRouter } from "./sync.router.js";
 import type { SyncService } from "./sync.service.js";
 import {
+  ClienteDataConflictError,
   ClienteNotFoundInErpError,
   SyncInProgressError,
 } from "./sync.service.js";
@@ -145,6 +146,11 @@ describe("POST /sync/clientes/:codigo", () => {
       404,
     ],
     ["409 when a scheduled run is in progress", new SyncInProgressError(), 409],
+    [
+      "409 when the client's data conflicts with another client",
+      new ClienteDataConflictError("C001"),
+      409,
+    ],
     ["503 when the ERP is unavailable", new ErpIndisponivelError(), 503],
   ])("responds %s", async (_case, error, status) => {
     const { app, syncService } = createTestApp();

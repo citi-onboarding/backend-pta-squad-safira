@@ -51,3 +51,10 @@
 - [x] Red: developer writes the failing tests (5-minute margin, a `PARCIAL` run does not move the start nor count in the status, the run record has no changed items).
 - [x] Green: use only `SUCESSO` for the incremental start and the status, subtract 5 minutes, and stop recording changed items; correct the DATA-01 schema comment on `atualizadoNoErpEm`.
 - [x] Refactor, update the change summary, and run all gates.
+
+## On-demand data conflict
+
+- [x] Specify that the on-demand sync answers 409 and writes nothing when the client's own data cannot be written (`P2002`, `P2000`, `P2020`), for example a CNPJ already used by another client.
+- [x] Red: write the failing tests (service: 409 error for a repeated CNPJ, the other client unchanged, and a temporary failure `P2034` not reported as a conflict; router: 409 for the conflict). Before the fix the route answered 500.
+- [x] Green: map the data errors of `saveClienteOnDemand` to `ClienteDataConflictError`, and the router to 409; add the PostgreSQL test with a real `P2002`.
+- [x] Refactor and run all gates.

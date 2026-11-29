@@ -36,7 +36,7 @@ openApiRegistry.registerPath({
     404: { description: "The ERP has no client with this code" },
     409: {
       description:
-        "A synchronization is already in progress, or the ERP reported a conflict",
+        "A synchronization is already in progress, the ERP reported a conflict, or the client's data conflicts with another client",
     },
     422: { description: "The ERP refused the request" },
     503: {

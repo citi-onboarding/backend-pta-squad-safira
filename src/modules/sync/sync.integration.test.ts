@@ -6,7 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { Database } from "../../shared/database/create-database.js";
 import { PrismaSyncRepository } from "./sync.repository.js";
-import { SyncService, toClienteData } from "./sync.service.js";
+import {
+  ClienteDataConflictError,
+  SyncService,
+  toClienteData,
+} from "./sync.service.js";
 import {
   erpCliente,
   erpProduto,
@@ -287,6 +291,24 @@ describe("client and product sync with PostgreSQL", () => {
       repository.saveClienteOnDemand(toClienteData(erpCliente(1)), T10),
     ).resolves.toBe(false);
     await expect(database.cliente.count()).resolves.toBe(0);
+  });
+
+  it("refuses an on-demand sync whose CNPJ belongs to another client and writes nothing", async () => {
+    await service(fullErp()).runOnce();
+    const before = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C002" },
+    });
+    const erp = simulatedErp({
+      clientes: [erpCliente(2, { cnpj: erpCliente(1).cnpj })],
+      produtos: [],
+    });
+
+    await expect(
+      service(erp, () => T11).syncCliente("C002"),
+    ).rejects.toBeInstanceOf(ClienteDataConflictError);
+    await expect(
+      database.cliente.findUniqueOrThrow({ where: { codigoErp: "C002" } }),
+    ).resolves.toEqual(before);
   });
 
   it("makes one client inactive", async () => {

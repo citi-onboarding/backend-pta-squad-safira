@@ -38,7 +38,7 @@ Keep the portal's clients and products up to date with the DistriLux ERP, normal
 - A full load that reads nothing, or whose total changes between pages, makes nothing inactive and is recorded as `FALHA`.
 - A failure in one type never stops the other, and each finished type is logged with its result, counts, and duration.
 - Two runs never overlap, even across processes.
-- `GET /sync/status` (any signed-in user) answers `{ ultimaSincronizacaoOk, ultimoResultado }`, where `ultimaSincronizacaoOk` is the older of the last `SUCESSO` client and product ends (a `PARCIAL` run does not count); `POST /sync/clientes/:codigo` (administrators) synchronizes one client and answers 200, 400 for an invalid code, 404 when the ERP no longer has it (and the client becomes inactive), 409 during a run (also when a run starts while the ERP is being read), 422 when the ERP refuses, or 503 when the ERP is down or its usage limit was reached.
+- `GET /sync/status` (any signed-in user) answers `{ ultimaSincronizacaoOk, ultimoResultado }`, where `ultimaSincronizacaoOk` is the older of the last `SUCESSO` client and product ends (a `PARCIAL` run does not count); `POST /sync/clientes/:codigo` (administrators) synchronizes one client and answers 200, 400 for an invalid code, 404 when the ERP no longer has it (and the client becomes inactive), 409 during a run (also when a run starts while the ERP is being read) or when the client's data conflicts with another client, such as a CNPJ already in use, 422 when the ERP refuses, or 503 when the ERP is down or its usage limit was reached.
 
 ## Impact
 
@@ -51,10 +51,10 @@ Keep the portal's clients and products up to date with the DistriLux ERP, normal
 
 Run on 2026-11-27 on branch `feat/clientProductSync`, after the review fixes:
 
-- `pnpm exec vitest run src/modules/sync` (without the integration file): 3 files, 45 tests passed (service, routes, and schedule).
-- `pnpm test:integration`: 4 files, 27 tests passed; 10 of them cover the sync with PostgreSQL (full load, second run with the same rows, deactivation, run record, simultaneous runs, recent and abandoned runs, a client with a repeated CNPJ skipped run after run, an on-demand write refused during a run, and on-demand deactivation).
+- `pnpm exec vitest run src/modules/sync` (without the integration file): 3 files, 48 tests passed (service, routes, and schedule).
+- `pnpm test:integration`: 4 files, 28 tests passed; 11 of them cover the sync with PostgreSQL (full load, second run with the same rows, deactivation, run record, simultaneous runs, recent and abandoned runs, a client with a repeated CNPJ skipped run after run, an on-demand write refused during a run, an on-demand sync refused because of a CNPJ already in use, and on-demand deactivation).
 - `pnpm format:check`: passed.
-- `pnpm verify` (typecheck, lint, tests, `openapi:check`, `openspec validate --all --strict`, skills check): passed; 27 files, 314 tests; OpenSpec 6 passed, 0 failed.
+- `pnpm verify` (typecheck, lint, tests, `openapi:check`, `openspec validate --all --strict`, skills check): passed; 27 files, 317 tests; OpenSpec 6 passed, 0 failed.
 - `pnpm test:coverage`: passed (threshold on `src/shared`: 99.57% statements, 94.35% branches).
 - `pnpm build`: passed; `dist/` holds no test file or test double.
 - `pnpm test:container`: passed ("Production container smoke test passed.") after adding `SESSION_SECRET` to the script.
