@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
 
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -31,6 +30,10 @@ import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createAuthenticate } from "../shared/http/require-role.js";
 import { createLogger } from "../shared/logging/logger.js";
+import {
+  serializeRequest,
+  serializeResponse,
+} from "../shared/logging/request-serializer.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
 
 // The schedule each app started, so the server can stop it on shutdown.
@@ -76,14 +79,8 @@ export function createApp({
         return requestId;
       },
       serializers: {
-        req: (request: IncomingMessage & { id?: unknown }) => ({
-          id: request.id,
-          method: request.method,
-          url: request.url,
-        }),
-        res: (response: ServerResponse) => ({
-          statusCode: response.statusCode,
-        }),
+        req: serializeRequest,
+        res: serializeResponse,
       },
     }),
   );
