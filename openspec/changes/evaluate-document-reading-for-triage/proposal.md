@@ -52,8 +52,10 @@ of Claude model for the triage agent (PRD 9.1) stays pending until Claude runs.
   which reads PDFs and supports structured output). `AGENT_SPIKE_PROVIDER`
   (`gemini` or `anthropic`) selects the provider; it is required to execute and
   read only by the spike, never by the server.
-- Add an optional, server-only `GEMINI_API_KEY` to the validated environment,
-  to the logger redaction, and to `.env.example` (commented, no value).
+- `GEMINI_API_KEY` is read only by the spike, never by the server: it stays out
+  of the validated environment (PRD 9.1 makes Anthropic the only model provider
+  of the product), and is added to the logger redaction and to `.env.example`
+  (commented, no value).
 - Cost is reported in integer microdollars (millionths of a US dollar), the unit
   of `ExecucaoAgente.custoEstimadoMicrodolares`, rounded per request, for both
   providers. Gemini prices are recorded with their validity periods (they

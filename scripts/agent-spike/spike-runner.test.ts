@@ -252,6 +252,20 @@ describe("runSpike", () => {
     expect(dependencies.createProvider).not.toHaveBeenCalled();
   });
 
+  it("stops before sending when approach A has a document without extracted text", async () => {
+    const dependencies = deps();
+    dependencies.loadDocuments = () =>
+      Promise.resolve([documents[0], { ...documents[1], texto: null }]);
+
+    await expect(
+      runSpike(
+        executing({ provider: "gemini", apiKeys: { gemini: "k" } }),
+        dependencies,
+      ),
+    ).rejects.toThrow(/outro\.pdf.*extract-text\.ts/);
+    expect(dependencies.createProvider).not.toHaveBeenCalled();
+  });
+
   it("runs Gemini 3.8 Flash with its key and prices it in microdollars on the run date", async () => {
     const provider = fakeProvider();
     const dependencies = deps(provider);

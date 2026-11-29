@@ -8,24 +8,31 @@ confirm, never an action, with document content always treated as data.
 
 ### Requirement: Model key configuration
 
-The service SHALL accept the optional model keys `ANTHROPIC_API_KEY` and
-`GEMINI_API_KEY` from the server environment. When present a key MUST NOT be
-empty, and it MUST NOT be written to logs.
+The service SHALL accept the optional model key `ANTHROPIC_API_KEY` from the
+server environment, the only model provider of the product (PRD 9.1). When
+present the key MUST NOT be empty, and it MUST NOT be written to logs. Keys of
+other providers used only by the evaluation, such as `GEMINI_API_KEY`, MUST NOT
+be part of the server environment.
 
-#### Scenario: Keys are absent
+#### Scenario: Key is absent
 
-- **WHEN** the service starts without `ANTHROPIC_API_KEY` and without `GEMINI_API_KEY`
+- **WHEN** the service starts without `ANTHROPIC_API_KEY`
 - **THEN** environment validation succeeds and no model key is exposed
 
 #### Scenario: Key is present
 
-- **WHEN** the service starts with a non-empty `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`
+- **WHEN** the service starts with a non-empty `ANTHROPIC_API_KEY`
 - **THEN** environment validation succeeds and exposes that key to the server only
 
 #### Scenario: Key is empty
 
-- **WHEN** the service starts with `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` set to an empty value
+- **WHEN** the service starts with `ANTHROPIC_API_KEY` set to an empty value
 - **THEN** environment validation fails and the service does not start
+
+#### Scenario: Evaluation-only key
+
+- **WHEN** the service starts with `GEMINI_API_KEY` set, empty or not
+- **THEN** environment validation succeeds and does not expose that key
 
 #### Scenario: Key is logged accidentally
 

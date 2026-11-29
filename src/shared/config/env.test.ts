@@ -86,25 +86,19 @@ describe("parseEnvironment", () => {
     ).toThrow();
   });
 
-  it("accepts a missing Gemini key", () => {
-    const environment = parseEnvironment(validEnvironment);
-
-    expect(environment).not.toHaveProperty("GEMINI_API_KEY");
-  });
-
-  it("exposes a non-empty Gemini key", () => {
+  it("does not expose the evaluation-only Gemini key", () => {
     const environment = parseEnvironment({
       ...validEnvironment,
       GEMINI_API_KEY: "gemini-test-key",
     });
 
-    expect(environment).toHaveProperty("GEMINI_API_KEY", "gemini-test-key");
+    expect(environment).not.toHaveProperty("GEMINI_API_KEY");
   });
 
-  it("rejects an empty Gemini key", () => {
+  it("ignores an empty Gemini key", () => {
     expect(() =>
       parseEnvironment({ ...validEnvironment, GEMINI_API_KEY: "" }),
-    ).toThrow(/GEMINI_API_KEY/);
+    ).not.toThrow();
   });
 
   it("exposes a valid ERP configuration", () => {

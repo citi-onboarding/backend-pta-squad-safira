@@ -315,8 +315,18 @@ Gemini (the default would have to flip when the Claude key arrives, and a
 forgotten variable would run the wrong provider) and validating the variable
 at server start (the server does not use it).
 
-`GEMINI_API_KEY` joins `ANTHROPIC_API_KEY` in `env.ts` as optional and
-non-empty, in the logger redaction, and commented in `.env.example`.
+`GEMINI_API_KEY` is read by `run.ts` from `.env`, like
+`AGENT_SPIKE_PROVIDER`, and is not part of `src/shared/config/env.ts`: the
+server never uses it, and PRD 9.1 makes Anthropic the only model provider of
+the product. Only `ANTHROPIC_API_KEY` is in `env.ts`, optional and non-empty.
+Both keys stay in the logger redaction and commented in `.env.example`.
+
+Approach A needs the text file written by `extract-text.ts`. A missing file
+(`texto: null`) is not the same as a scanned PDF with no text layer (an empty
+file, a legitimate measurement): executing approach A without it would send an
+empty document and record a false result at the cost of real requests. So
+`--execute` with approach A stops before any request and names the files
+without extracted text. A dry run still plans them.
 
 ### Cost in microdollars
 

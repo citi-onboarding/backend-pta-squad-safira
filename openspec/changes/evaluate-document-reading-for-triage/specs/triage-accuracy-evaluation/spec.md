@@ -301,6 +301,11 @@ any.
 - **WHEN** the run script is started with the execution flag and no key for the selected provider
 - **THEN** it stops before sending any request, naming the missing variable
 
+#### Scenario: Execution without extracted text
+
+- **WHEN** the run script is started with the execution flag, approach A is selected, and a document has no extracted text file
+- **THEN** it stops before sending any request, naming each such file and the text extraction step to run first
+
 ### Requirement: Rate limits and resumption
 
 An execution SHALL save each document's result, with the model's proposal, as
