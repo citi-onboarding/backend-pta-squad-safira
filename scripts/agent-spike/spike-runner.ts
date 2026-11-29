@@ -517,6 +517,18 @@ export async function runSpike(
       `${PROVIDERS[provider].keyVariable} is required to execute; nothing was sent.`,
     );
   }
+  // A missing file is not a scanned PDF (an empty file): approach A would send
+  // an empty document and record a false result.
+  if (options.approaches.includes("text")) {
+    const withoutText = documents
+      .filter((document) => document.texto === null)
+      .map((document) => document.arquivo);
+    if (withoutText.length > 0) {
+      throw new Error(
+        `No extracted text for ${withoutText.join(", ")}; run scripts/agent-spike/extract-text.ts first. Nothing was sent.`,
+      );
+    }
+  }
 
   const runDate = deps.today();
   // Fails naming the model before any request when a price is missing.

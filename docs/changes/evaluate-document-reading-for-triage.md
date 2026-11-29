@@ -37,9 +37,10 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     the same document content and no reference lists.
   - `triage.schemas.ts` also has `classificacaoSchema`
     (`pedido` | `contrato` | `outro`).
-- **Configuration:** optional server-only `ANTHROPIC_API_KEY` and
-  `GEMINI_API_KEY` in `src/shared/config/env.ts`, both redacted by the logger,
-  and commented in `.env.example` with `AGENT_SPIKE_PROVIDER`.
+- **Configuration:** optional server-only `ANTHROPIC_API_KEY` in
+  `src/shared/config/env.ts`, the only model provider of the product (PRD 9.1).
+  `GEMINI_API_KEY` is read only by the spike. Both keys are redacted by the
+  logger and commented in `.env.example` with `AGENT_SPIKE_PROVIDER`.
 - **Spike tooling** in `scripts/agent-spike/`:
   - `extraction-quality.ts`, `extract-text.ts`: text extraction with `unpdf`,
     classified `good`, `scrambled`, or `empty`.
@@ -73,14 +74,15 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
 
 ## Resulting behavior
 
-- The server behaves as before. The model keys are optional, never logged,
-  and an empty value fails startup.
+- The server behaves as before. `ANTHROPIC_API_KEY` is optional, never
+  logged, and an empty value fails startup. The server ignores `GEMINI_API_KEY`.
 - `run.ts` without `--execute` builds every request and reports the planned
   count per provider, approach, and model. It sends nothing: 74 for Gemini, 148
   for Anthropic (triage and classification per document and approach, plus
   one injection check per approach and model).
 - `run.ts --execute` stops before sending if `AGENT_SPIKE_PROVIDER` or that
-  provider's key is missing, and names the missing variable.
+  provider's key is missing, and names the missing variable. With approach A,
+  it also stops if a document has no extracted text file, and names the files.
 - During execution:
   - each result is appended to
     `materiais-distrilux/spike/progresso-<provider>-<effort>.jsonl`, outside
@@ -152,6 +154,9 @@ Run from the backend, with `materiais-distrilux/` next to it:
 ```sh
 # Dry run: plans every provider, sends nothing.
 pnpm exec tsx scripts/agent-spike/run.ts
+
+# Extract the text for approach A first; the real run stops without it.
+pnpm exec tsx scripts/agent-spike/extract-text.ts
 
 # Real run: needs AGENT_SPIKE_PROVIDER (gemini | anthropic) and that
 # provider's key in .env. Run it again to resume after a stop.
