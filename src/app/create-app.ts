@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
 
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -12,6 +11,9 @@ import swaggerUi from "swagger-ui-express";
 
 import { PrismaAuthRepository } from "../modules/auth/auth.repository.js";
 import { createAuthRouter } from "../modules/auth/auth.router.js";
+import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
+import { createCustomersRouter } from "../modules/customers/customers.router.js";
+import { CustomersService } from "../modules/customers/customers.service.js";
 import { AuthService } from "../modules/auth/auth.service.js";
 import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
 import { createSyncRouter } from "../modules/sync/sync.router.js";
@@ -29,6 +31,10 @@ import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createAuthenticate } from "../shared/http/require-role.js";
 import { loggableError } from "../shared/logging/loggable-error.js";
 import { createLogger } from "../shared/logging/logger.js";
+import {
+  serializeRequest,
+  serializeResponse,
+} from "../shared/logging/request-serializer.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
 
 // The schedule each app started, so the server can stop it on shutdown.
@@ -74,14 +80,8 @@ export function createApp({
         return requestId;
       },
       serializers: {
-        req: (request: IncomingMessage & { id?: unknown }) => ({
-          id: request.id,
-          method: request.method,
-          url: request.url,
-        }),
-        res: (response: ServerResponse) => ({
-          statusCode: response.statusCode,
-        }),
+        req: serializeRequest,
+        res: serializeResponse,
       },
     }),
   );
@@ -145,6 +145,16 @@ export function createApp({
       usersService: new UsersService(
         new PrismaUsersRepository(database),
         hashPassword,
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/clientes",
+    createCustomersRouter({
+      customersService: new CustomersService(
+        new PrismaCustomersRepository(database),
+        () => new Date(),
       ),
       authenticate,
     }),
