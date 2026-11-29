@@ -41,5 +41,5 @@
 - [x] 6.1 Write `docs/changes/add-customer-search-and-profile.md` using `docs/templates/change.md`, and evaluate whether an ADR is needed.
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
 - [x] 6.3 Run `openspec validate add-customer-search-and-profile --strict`.
-- [ ] 6.4 After BACK-03 and BACK-04 are reviewed, merge their branches, run the sync against the ERP, and check the profile of real clients (limit, open, and overdue amounts).
-- [ ] 6.5 Open the pull request to `feat/authAndUsers`, noting the dependency on BACK-01, BACK-03, and BACK-04 and the project manager's confirmation that the administrator has no access to clients.
+- [x] 6.4 After BACK-03 and BACK-04 are reviewed, merge their branches, run the sync against the ERP, and check the profile of real clients (limit, open, and overdue amounts).
+- [ ] 6.5 Open the pull request to `feat/titlesSync` (BACK-04, which already contains BACK-01 and BACK-03), noting the dependency on BACK-01, BACK-03, and BACK-04 and the project manager's confirmation that the administrator has no access to clients.

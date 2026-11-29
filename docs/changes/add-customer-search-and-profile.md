@@ -52,9 +52,22 @@ Give salespeople, the sales manager, and the finance team one place to find a cl
 | `pnpm verify` (typecheck, lint, unit tests, architecture, OpenSpec, OpenAPI check, skills) | Passed; 23 unit test files, 192 tests            |
 | `pnpm test:coverage`                                                                       | Passed; `src/shared` at 100% lines, 98% branches |
 | `pnpm test:integration src/modules/customers`                                              | 18 tests passed against PostgreSQL               |
+| `pnpm test:integration src/modules/customers src/modules/sync`, after merging BACK-04      | 30 tests passed against PostgreSQL               |
 | `pnpm build`                                                                               | Passed                                           |
 
 The Red phase was checked before the implementation: the unit tests failed because the modules did not exist, and the integration tests failed with 404 because the route did not exist.
+
+### Check with real data (task 6.4)
+
+On 29/11/2026, after merging `feat/titlesSync` (BACK-03 and BACK-04), the API ran locally against the ERP. The first cycle ended SUCESSO for the three types: 120 clients, 60 products, and 485 receivables, none skipped. `pnpm verify` and `pnpm test:integration src/modules/customers src/modules/sync` (30 tests) passed. Signed in as Patrícia through the web client (FRONT-03):
+
+- the list showed her 28 clients;
+- `barreiros`, `C0116`, `92.445.886/0001-03`, and `92445886000103` found the same client;
+- the profile of C0116 showed R$ 42.000,00 − R$ 1.515,78 open − R$ 757,89 overdue = R$ 39.726,33 available, the same value as in the list, and the overdue receivable with 22 days late;
+- the blocked client showed the notice and the disabled order button;
+- a client of another salesperson answered as not found.
+
+The ERP sends the salesperson's name as `codigoVendedor` (for example `Patrícia Lins`), while the seed creates Patrícia with `V01`. For the check, her code was changed to `Patrícia Lins` in the local database only. Aligning the seed with the ERP belongs to DATA-01 and is noted in the pull request.
 
 ## Related artifacts
 
@@ -75,7 +88,7 @@ Values are in cents (RN-13); the web client formats them in reais.
 
 ## Implementation notes
 
-- Depends on BACK-01 (session and `clientPortfolioFilter`), which is not merged yet; the branch is based on `feat/authAndUsers`.
-- Pending: checking the profile of real clients after BACK-03 and BACK-04 are reviewed and their branches merged (task 6.4).
+- Depends on BACK-01 (session and `clientPortfolioFilter`), BACK-03, and BACK-04, none merged yet. The branch started from `feat/authAndUsers` and has `feat/titlesSync` (BACK-04, which contains BACK-03) merged in, so the pull request targets `feat/titlesSync`.
+- The seed gives Patrícia the salesperson code `V01`, but the ERP sends the salesperson's name (see "Check with real data"); until the seed is aligned (DATA-01), a seeded salesperson sees only the two seeded clients.
 - Accent-insensitive search is a future improvement: it needs the PostgreSQL `unaccent` extension in a migration.
 - The search uses `contains`, which does not use indexes; acceptable for a few hundred clients.
