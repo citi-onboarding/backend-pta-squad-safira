@@ -172,6 +172,7 @@ describe("GET /clientes", () => {
     ["page 0", { pagina: "0" }],
     ["a page that is not a whole number", { pagina: "1.5" }],
     ["a page that is not a number", { pagina: "abc" }],
+    ["a page above 10000", { pagina: "10001" }],
     ["a term of 101 characters", { busca: "a".repeat(101) }],
     ["a portfolio chosen by the request", { codigoVendedor: "V02" }],
   ])("responds 400 to %s", async (_case, query) => {
