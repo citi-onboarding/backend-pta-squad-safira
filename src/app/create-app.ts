@@ -18,6 +18,7 @@ import { createUsersRouter } from "../modules/users/users.router.js";
 import { UsersService } from "../modules/users/users.service.js";
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
+import type { ErpClient } from "../shared/erp/erp-client.service.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createAuthenticate } from "../shared/http/require-role.js";
@@ -25,8 +26,10 @@ import { createLogger } from "../shared/logging/logger.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
 
 interface CreateAppOptions {
+  /** Injected for upcoming synchronizers and order submission routes. */
   database: Database;
   environment: Environment;
+  erpClient: ErpClient;
   signInAttemptsPerMinute?: number | undefined;
 }
 
