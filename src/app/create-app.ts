@@ -13,6 +13,11 @@ import swaggerUi from "swagger-ui-express";
 import { PrismaAuthRepository } from "../modules/auth/auth.repository.js";
 import { createAuthRouter } from "../modules/auth/auth.router.js";
 import { AuthService } from "../modules/auth/auth.service.js";
+import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
+import { createSyncRouter } from "../modules/sync/sync.router.js";
+import { startSyncSchedule } from "../modules/sync/sync.schedule.js";
+import type { SyncSchedule } from "../modules/sync/sync.schedule.js";
+import { SyncService } from "../modules/sync/sync.service.js";
 import { PrismaUsersRepository } from "../modules/users/users.repository.js";
 import { createUsersRouter } from "../modules/users/users.router.js";
 import { UsersService } from "../modules/users/users.service.js";
@@ -25,18 +30,29 @@ import { createAuthenticate } from "../shared/http/require-role.js";
 import { createLogger } from "../shared/logging/logger.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
 
+// The schedule each app started, so the server can stop it on shutdown.
+const syncSchedules = new WeakMap<Express, SyncSchedule>();
+
+export function syncScheduleOf(app: Express): SyncSchedule | undefined {
+  return syncSchedules.get(app);
+}
+
 interface CreateAppOptions {
   /** Injected for upcoming synchronizers and order submission routes. */
   database: Database;
   environment: Environment;
   erpClient: ErpClient;
   signInAttemptsPerMinute?: number | undefined;
+  /** Starts the ERP synchronization schedule; left out in tests. */
+  syncSchedule?: { intervalMs: number } | undefined;
 }
 
 export function createApp({
   database,
   environment,
   signInAttemptsPerMinute,
+  erpClient,
+  syncSchedule,
 }: CreateAppOptions): Express {
   const app = express();
   const logger = createLogger(environment);
@@ -132,8 +148,25 @@ export function createApp({
       authenticate,
     }),
   );
+  const syncService = new SyncService({
+    erpClient,
+    repository: new PrismaSyncRepository(database),
+    logger,
+  });
+  app.use("/sync", createSyncRouter({ syncService, authenticate }));
   app.use(notFoundHandler);
   app.use(problemHandler);
+
+  if (syncSchedule) {
+    const schedule = startSyncSchedule({
+      run: () => syncService.runOnce(),
+      intervalMs: syncSchedule.intervalMs,
+      onError: (error) => {
+        logger.error({ err: error }, "ERP synchronization run failed");
+      },
+    });
+    syncSchedules.set(app, schedule);
+  }
 
   return app;
 }
