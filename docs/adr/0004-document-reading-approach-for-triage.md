@@ -336,8 +336,10 @@ registry.
 
 - The recommendation is provisional (Gemini), and the Haiku choice is not
   measured. The Claude run is still required, and it may change either
-  choice. It needs an Anthropic key with credit (PRD 12.2), which the PM
-  provides.
+  choice. It needs an Anthropic key with credit, an external dependency of the
+  project (PRD 12.2) not yet received on 2026-11-29. Without it, the PRD
+  acceptance target cannot be shown with Claude before homologation
+  (2026-12-12, PRD 12.3).
 - The spike ran on the free tier of the Gemini API. On that tier, Google may
   use the data sent to improve its products. This was acceptable only because
   the sample documents and reference lists are fictitious. In production, the
