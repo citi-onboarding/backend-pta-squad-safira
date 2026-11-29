@@ -63,7 +63,7 @@ None.
    - `SUCESSO` with no wait: "OK".
    - `SUCESSO` with a wait: "Limite de uso atingido (429) · aguardou N s e continuou".
    - `PARCIAL`: "Parcial · N item(ns) ignorado(s)".
-   - `FALHA`, ERP unavailable: "Falhou · ERP fora do ar (503)".
+   - `FALHA`, ERP unavailable: "Falhou · ERP fora do ar (<status>)" with the `5xx` the ERP answered, "Falhou · ERP fora do ar (sem resposta)" with no answer, "Falhou · ERP recusou a chave de acesso" for `401`/`403`, "Falhou · resposta do ERP fora do formato esperado" for an invalid answer, and "Falhou · ERP fora do ar" for a row recorded without the cause. The cause comes from the ERP client (2026-11-29).
    - `FALHA`, usage limit exhausted: "Falhou · limite de uso do ERP (429)".
    - `FALHA`, incomplete full load: "Falhou · carga incompleta".
    - `FALHA`, database error: "Falhou · erro ao gravar".

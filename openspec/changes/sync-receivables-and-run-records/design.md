@@ -84,6 +84,20 @@ See `proposal.md` for the motivation and the decisions taken with the developer,
 - `segundosAguardandoLimite` is the sum of the notified waits, rounded up to whole seconds.
 - `itensAlterados` counts written rows plus rows made inactive. It is now recorded, no longer only logged.
 
+### Cause of an unavailable ERP (2026-11-29)
+
+`ErpIndisponivelError` gains an optional `causa: { tipo, erpStatus? }`, set where the ERP client throws it today:
+
+- `INDISPONIVEL` with the status of the last attempt, when the retries end on a `5xx` (or a `503` asks for a wait longer than 60 s);
+- `SEM_RESPOSTA` when the last attempt timed out or failed in the network;
+- `CHAVE_RECUSADA` with the status on `401`/`403`;
+- `RESPOSTA_INVALIDA` for a `2xx` that is not JSON or fails the response schema.
+
+The cause is a property only. The Problem Details extensions do not include it, so the portal's `503` answer is unchanged. `safeDetail` appends it to the run detail: "ErpIndisponivelError (status 503, ERP status 502)" or "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)". The detail never holds a body or the key.
+
+- The last attempt decides. A read that saw `502` and then timed out reports `SEM_RESPOSTA`, because that is what kept it from completing.
+- Rejected: putting the cause in the Problem Details. That would change the HTTP contract for every caller, which the developer ruled out.
+
 ### Run list
 
 `GET /sync/registros?pagina=N` uses `authenticate` and `requireRole("ADMINISTRADOR")`. The query (`pagina`, `z.coerce.number().int().min(1).default(1)`) and the response (`tamanhoPagina: z.literal(20)`) are Zod schemas registered in OpenAPI.
@@ -97,7 +111,12 @@ See `proposal.md` for the motivation and the decisions taken with the developer,
 
 - The mode of a row is its `relatorio.modo` when present. Otherwise it is deduced: the row is a full load when no `SUCESSO` row of its type started before it. One query gets the first `SUCESSO` start per type, so the deduction needs no query per row.
 - The texts are built by a pure function from the cycle's rows, which is unit-tested without a database. The failure cause comes from the start of `detalhe`, which BACK-03 already writes and which therefore also works for BACK-03 rows:
-  - `ErpIndisponivelError` → "ERP fora do ar (503)";
+  - `ErpIndisponivelError`, read with its cause:
+    - `ERP status N` → "ERP fora do ar (N)";
+    - `cause SEM_RESPOSTA` → "ERP fora do ar (sem resposta)";
+    - `cause CHAVE_RECUSADA` → "ERP recusou a chave de acesso";
+    - `cause RESPOSTA_INVALIDA` → "resposta do ERP fora do formato esperado";
+    - no cause (a BACK-03 row) → "ERP fora do ar";
   - `ErpLimiteDeUsoError` → "limite de uso do ERP (429)";
   - `Full load incomplete` → "carga incompleta";
   - `Run abandoned` → "execução interrompida";

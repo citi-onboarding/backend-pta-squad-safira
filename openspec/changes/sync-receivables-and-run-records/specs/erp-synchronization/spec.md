@@ -69,7 +69,11 @@ A receivable whose client is not in the portal, or whose installment has no numb
   - A run is a full load when no earlier run of its type ended `SUCESSO`.
 - The result enum is the worst result of the cycle's runs (`FALHA` worse than `EM_ANDAMENTO`, worse than `PARCIAL`, worse than `SUCESSO`). When every run ended `SUCESSO`, the result text is "OK" if the cycle did not wait for the usage limit, and "Limite de uso atingido (429) · aguardou N s e continuou" otherwise, where `N` is the cycle's total seconds waited. Otherwise the result text is the worst run's text, where `N` is its number of skipped items:
   - `PARCIAL`: "Parcial · N item(ns) ignorado(s)";
-  - `FALHA` because the ERP was unavailable: "Falhou · ERP fora do ar (503)";
+  - `FALHA` because the ERP kept answering `5xx`: "Falhou · ERP fora do ar (<status>)", with the status the ERP answered;
+  - `FALHA` because the ERP did not answer (timeout or network): "Falhou · ERP fora do ar (sem resposta)";
+  - `FALHA` because the ERP refused the portal's key (`401` or `403`): "Falhou · ERP recusou a chave de acesso";
+  - `FALHA` because the ERP's answer was not JSON or did not match the contract: "Falhou · resposta do ERP fora do formato esperado";
+  - `FALHA` because the ERP was unavailable, in a row recorded without the cause: "Falhou · ERP fora do ar";
   - `FALHA` because the usage limit was exhausted: "Falhou · limite de uso do ERP (429)";
   - `FALHA` because a full load was incomplete: "Falhou · carga incompleta";
   - `FALHA` because the portal database could not write: "Falhou · erro ao gravar";
@@ -102,8 +106,13 @@ A receivable whose client is not in the portal, or whose installment has no numb
 
 #### Scenario: Different results in one cycle
 
-- **WHEN** a cycle's client and product runs ended `SUCESSO` and its receivable run ended `FALHA` because the ERP was unavailable
+- **WHEN** a cycle's client and product runs ended `SUCESSO` and its receivable run ended `FALHA` because the ERP kept answering `503`
 - **THEN** its result is `FALHA` with text "Falhou · ERP fora do ar (503) em títulos"
+
+#### Scenario: Causes of an unavailable ERP
+
+- **WHEN** a cycle's only failed run failed because the ERP kept answering `502`, did not answer, refused the key, or answered outside the contract
+- **THEN** its result text starts with "Falhou · ERP fora do ar (502)", "Falhou · ERP fora do ar (sem resposta)", "Falhou · ERP recusou a chave de acesso", or "Falhou · resposta do ERP fora do formato esperado"
 
 #### Scenario: Failure causes
 

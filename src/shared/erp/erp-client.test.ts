@@ -921,3 +921,116 @@ describe("ERP failures at the HTTP boundary", () => {
     expect(failed.text).not.toContain(API_KEY);
   });
 });
+
+describe("cause of an unavailable ERP", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("names the 5xx status of the last attempt when the ERP keeps failing", async () => {
+    const { client, fetch } = setup();
+    fetch.mockImplementation(() => Promise.resolve(problemResponse(502)));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toBeInstanceOf(ErpIndisponivelError);
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 502 },
+    });
+  });
+
+  it("names the 503 when it asks for a wait longer than 60 seconds", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(503, { "retry-after": "120" }));
+
+    const error = await failureOf(client.listTitulos());
+
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 503 },
+    });
+  });
+
+  it("names the 5xx of an order submission, which is never retried", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(500));
+
+    const error = await failureOf(client.criarPedido(novoPedido, "pedido-123"));
+
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 500 },
+    });
+  });
+
+  it("reports no answer when the ERP cannot be reached", async () => {
+    const { client, fetch } = setup();
+    fetch.mockRejectedValue(new TypeError("fetch failed"));
+
+    const error = await failureOf(client.listProdutos());
+
+    expect(error).toMatchObject({ causa: { tipo: "SEM_RESPOSTA" } });
+  });
+
+  it("reports no answer when every attempt times out", async () => {
+    const { client, fetch } = setup();
+    fetch.mockImplementation(hangUntilAborted());
+
+    const error = await failureOf(client.getCliente("C0001"));
+
+    expect(error).toMatchObject({ causa: { tipo: "SEM_RESPOSTA" } });
+  });
+
+  it.each([401, 403])("reports a refused key on %i", async (status) => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(status));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({
+      causa: { tipo: "CHAVE_RECUSADA", erpStatus: status },
+    });
+  });
+
+  it("reports an invalid answer when the body is not JSON", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(new Response("<html>", { status: 200 }));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+  });
+
+  it("reports an invalid answer when the JSON is outside the contract", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(jsonResponse({ dados: "not a list" }));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+  });
+
+  it("keeps the same Problem Details at the portal's HTTP boundary", async () => {
+    const answer = async (error: ErpIndisponivelError) => {
+      const app = express();
+      app.get("/x", () => {
+        throw error;
+      });
+      app.use(problemHandler);
+      return request(app).get("/x").expect(503);
+    };
+
+    const withCause = await answer(
+      new ErpIndisponivelError(undefined, {
+        tipo: "CHAVE_RECUSADA",
+        erpStatus: 401,
+      }),
+    );
+    const withoutCause = await answer(new ErpIndisponivelError());
+
+    expect(withCause.body).toEqual(withoutCause.body);
+    expect(withCause.text).not.toContain("CHAVE_RECUSADA");
+  });
+});

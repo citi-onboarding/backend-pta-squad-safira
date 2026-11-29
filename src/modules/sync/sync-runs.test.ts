@@ -167,7 +167,28 @@ describe("cycle description", () => {
   });
 
   it.each([
-    ["ErpIndisponivelError (status 503)", "Falhou · ERP fora do ar (503)"],
+    [
+      "ErpIndisponivelError (status 503, ERP status 503)",
+      "Falhou · ERP fora do ar (503)",
+    ],
+    [
+      "ErpIndisponivelError (status 503, ERP status 502)",
+      "Falhou · ERP fora do ar (502)",
+    ],
+    [
+      "ErpIndisponivelError (status 503, cause SEM_RESPOSTA)",
+      "Falhou · ERP fora do ar (sem resposta)",
+    ],
+    [
+      "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)",
+      "Falhou · ERP recusou a chave de acesso",
+    ],
+    [
+      "ErpIndisponivelError (status 503, cause RESPOSTA_INVALIDA)",
+      "Falhou · resposta do ERP fora do formato esperado",
+    ],
+    // A row recorded before the cause existed (BACK-03).
+    ["ErpIndisponivelError (status 503)", "Falhou · ERP fora do ar"],
     ["ErpLimiteDeUsoError (status 503)", "Falhou · limite de uso do ERP (429)"],
     [
       "Full load incomplete: read 3 items, the ERP reported 4; nothing was made inactive.",
@@ -198,7 +219,7 @@ describe("cycle description", () => {
   });
 
   it("names no type when every run has the same result", () => {
-    const detalhe = "ErpIndisponivelError (status 503)";
+    const detalhe = "ErpIndisponivelError (status 503, ERP status 503)";
 
     expect(
       describeCycle(
@@ -213,7 +234,7 @@ describe("cycle description", () => {
   });
 
   it("names the first type in cycle order on a tie for the worst result", () => {
-    const detalhe = "ErpIndisponivelError (status 503)";
+    const detalhe = "ErpIndisponivelError (status 503, ERP status 503)";
 
     expect(
       describeCycle(

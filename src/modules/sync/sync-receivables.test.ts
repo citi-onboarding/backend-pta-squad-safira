@@ -336,6 +336,37 @@ describe("receivable failure midway through the full load", () => {
   });
 });
 
+describe("safe detail of an unavailable ERP", () => {
+  it.each([
+    [
+      new ErpIndisponivelError(undefined, {
+        tipo: "INDISPONIVEL",
+        erpStatus: 502,
+      }),
+      "ErpIndisponivelError (status 503, ERP status 502)",
+    ],
+    [
+      new ErpIndisponivelError(undefined, {
+        tipo: "CHAVE_RECUSADA",
+        erpStatus: 401,
+      }),
+      "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)",
+    ],
+    [
+      new ErpIndisponivelError(undefined, { tipo: "SEM_RESPOSTA" }),
+      "ErpIndisponivelError (status 503, cause SEM_RESPOSTA)",
+    ],
+    [new ErpIndisponivelError(), "ErpIndisponivelError (status 503)"],
+  ])("records the cause in the run detail (%#)", async (error, detalhe) => {
+    const { service, repository, mock } = setup();
+    mock.listTitulos.mockRejectedValueOnce(error);
+
+    await service.runOnce();
+
+    expect(runOf(repository, "SINCRONIZACAO_TITULOS")?.detalhe).toBe(detalhe);
+  });
+});
+
 describe("receivable that cannot be linked", () => {
   it("skips a receivable whose client is not in the portal and writes the others", async () => {
     const { service, repository } = setup([

@@ -16,7 +16,10 @@ import type {
   ErpClient,
   ErpReadOptions,
 } from "../../shared/erp/erp-client.service.js";
-import { ErpRecusouError } from "../../shared/erp/erp-client.service.js";
+import {
+  ErpIndisponivelError,
+  ErpRecusouError,
+} from "../../shared/erp/erp-client.service.js";
 import { describeCycle, RESULT_SEVERITY } from "./sync-runs.js";
 
 // Keeps clients, products (BACK-03), and receivables (BACK-04) in the portal up
@@ -318,10 +321,17 @@ function safeDetail(error: unknown): string {
     "status" in error && typeof error.status === "number"
       ? ` (status ${String(error.status)})`
       : "";
-  const erpStatus =
-    error instanceof ErpRecusouError
-      ? `, ERP status ${String(error.erpStatus)}`
-      : "";
+  // What the ERP actually did: the status it answered, or the cause of an
+  // unavailable ERP (no answer, refused key, invalid answer).
+  let erpStatus = "";
+  if (error instanceof ErpRecusouError) {
+    erpStatus = `, ERP status ${String(error.erpStatus)}`;
+  } else if (error instanceof ErpIndisponivelError && error.causa) {
+    erpStatus =
+      error.causa.tipo === "INDISPONIVEL"
+        ? `, ERP status ${String(error.causa.erpStatus)}`
+        : `, cause ${error.causa.tipo}`;
+  }
   const code = errorCode(error);
   const statuses = status === "" ? "" : `${status.slice(0, -1)}${erpStatus})`;
   return `${error.name}${code === null ? "" : ` ${code}`}${statuses}`;

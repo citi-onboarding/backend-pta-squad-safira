@@ -17,6 +17,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 ## Change made
 
 - `src/shared/erp/erp-client.service.ts`: `listClientes`, `listProdutos`, and `listTitulos` take an optional second argument, `{ onRateLimitWait }`. It is called with the seconds before each `429` wait, and never for `5xx` or timeout waits. Without it, reads are unchanged.
+- `ErpIndisponivelError` gains an optional, safe `causa`: `INDISPONIVEL` with the `5xx` of the last attempt, `SEM_RESPOSTA` (timeout or network), `CHAVE_RECUSADA` (`401`/`403`), or `RESPOSTA_INVALIDA` (not JSON, or outside the contract). It is not part of the Problem Details, so the portal still answers `503` exactly as before.
 - `src/modules/sync/sync.service.ts`:
   - **Generalized type handler:** the per-type handler takes a key, a `prepare` step, and an `afterFullLoad` step, so clients, products, and receivables share the full load, the incremental start, the per-page write, and the data-error fallback.
   - **Receivables:**
@@ -28,7 +29,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
   - **Run report:** each run records its mode, its changed items, and its `429` waits (boolean and total seconds).
   - **Status:** it covers three types and returns each type's last successful end.
   - **Run list:** `listRuns` returns a page of cycles.
-  - **Safe detail:** an `ErpRecusouError` detail now also names the status the ERP answered.
+  - **Safe detail:** an `ErpRecusouError` detail also names the status the ERP answered, and an `ErpIndisponivelError` detail names its cause ("ErpIndisponivelError (status 503, ERP status 502)", "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)").
 - `src/modules/sync/sync-runs.ts`: `describeCycle` builds each cycle's type text, worst result (enum and text), and "N lidos · M alterados" from the stored rows. It reads the cause from the fixed prefixes of `detalhe`, so BACK-03 rows are described too. `RESULT_SEVERITY` lives here.
 - `src/modules/sync/sync.repository.ts`:
   - `startRun` opens three `EM_ANDAMENTO` rows with the same start;
@@ -46,7 +47,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 - The first cycle after deployment is a full load for receivables (about 14 pages) and incremental for clients and products. A spreadsheet receivable with the same `numero + parcela` becomes the ERP receivable, without a duplicate.
 - A receivable paid in the ERP becomes `PAGO`, with its payment date, in the next cycle, and no longer counts as open.
 - `GET /sync/registros` returns `{ itens, total, pagina, tamanhoPagina: 20 }`.
-  - Each item has `iniciouEm`, `tipo` ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos", or "Incremental · carga completa de títulos", as in the prototype; a BACK-03 cycle names only its two types), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", or "Falhou · ERP fora do ar (503) em títulos"), and `detalhe`.
+  - Each item has `iniciouEm`, `tipo` ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos", or "Incremental · carga completa de títulos", as in the prototype; a BACK-03 cycle names only its two types), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", "Falhou · ERP fora do ar (502) em títulos", "Falhou · ERP fora do ar (sem resposta)", "Falhou · ERP recusou a chave de acesso", or "Falhou · resposta do ERP fora do formato esperado"; a BACK-03 row without the cause shows "Falhou · ERP fora do ar"), and `detalhe`.
   - It answers 400 for an invalid page, 401 without a session, and 403 for other roles.
   - History loads and on-demand syncs are not listed.
 - `GET /sync/status` keeps `ultimaSincronizacaoOk` and `ultimoResultado`, now over three types, and adds `ultimaSincronizacaoOkPorTipo`. `ultimaSincronizacaoOk` is `null` until receivables first end `SUCESSO`, which happens a few minutes after start-up.
@@ -61,16 +62,16 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 
 ## Validations executed
 
-- `pnpm format:check` (2026-11-28): passed.
+- `pnpm format:check` (2026-11-29): passed.
 - `pnpm verify` (2026-11-29):
-  - 29 test files, 363 tests passed;
+  - 29 test files, 383 tests passed;
   - typecheck and lint clean;
   - `openspec validate --all --strict` 7/7;
   - OpenAPI and skills checks passed.
-- `pnpm test:coverage` (2026-11-29): 363 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.57% statements, 94.48% branches, 100% functions, 100% lines.
-- `pnpm test:integration` (2026-11-28): 4 files, 29 tests passed with PostgreSQL.
+- `pnpm test:coverage` (2026-11-29): 383 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.58% statements, 94.57% branches, 100% functions, 100% lines.
+- `pnpm test:integration` (2026-11-29): 4 files, 29 tests passed with PostgreSQL.
 - `pnpm test:container` (2026-11-28): "Production container smoke test passed."
-- `pnpm build` (2026-11-28): passed.
+- `pnpm build` (2026-11-29): passed.
 - `openspec validate sync-receivables-and-run-records --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
 

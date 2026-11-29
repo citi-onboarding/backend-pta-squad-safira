@@ -86,10 +86,26 @@ function typeText(
   )}`;
 }
 
+/** An unavailable ERP, read from the cause the safe detail carries. */
+function unavailableCause(text: string): string {
+  const status = /ERP status (\d+)/.exec(text)?.[1];
+  if (status !== undefined) return `ERP fora do ar (${status})`;
+  if (text.includes("cause SEM_RESPOSTA"))
+    return "ERP fora do ar (sem resposta)";
+  if (text.includes("cause CHAVE_RECUSADA")) {
+    return "ERP recusou a chave de acesso";
+  }
+  if (text.includes("cause RESPOSTA_INVALIDA")) {
+    return "resposta do ERP fora do formato esperado";
+  }
+  // A row recorded before the cause existed (BACK-03).
+  return "ERP fora do ar";
+}
+
 /** The failure cause, read from the safe detail's fixed prefixes. */
 function causeOf(detalhe: string | null): string {
   const text = detalhe ?? "";
-  if (text.startsWith("ErpIndisponivelError")) return "ERP fora do ar (503)";
+  if (text.startsWith("ErpIndisponivelError")) return unavailableCause(text);
   if (text.startsWith("ErpLimiteDeUsoError"))
     return "limite de uso do ERP (429)";
   if (text.startsWith("Full load incomplete")) return "carga incompleta";
