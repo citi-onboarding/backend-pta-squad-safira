@@ -1,0 +1,23 @@
+## 1. SDD
+
+- [x] 1.1 Write the proposal, the `backend-foundation` delta spec, and this design from the BACK-05 review (pull request #19).
+- [x] 1.2 Run `openspec validate redact-database-error-logs --strict`.
+
+## 2. Red
+
+- [x] 2.1 Developer writes the failing tests: `loggableError` for a Prisma validation error carrying a CNPJ (no message, no value, type and stack frames kept), for a known request error (code kept), and for a plain `Error` (unchanged); `problemHandler` logs a Prisma error without the value and still answers the generic 500.
+- [x] 2.2 Run the tests and confirm they fail for the expected reason: `loggable-error.test.ts` fails to load because `loggable-error.ts` does not exist, and `problem.test.ts` fails because the logged error, as pino writes it, has `11222333000181` in its message and stack.
+
+## 3. Green
+
+- [ ] 3.1 Add `loggableError` to `src/shared/logging/loggable-error.ts`.
+- [ ] 3.2 Log `{ err: loggableError(error) }` in `problemHandler`, in the synchronization `onError` of `create-app.ts`, and in the shutdown error of `server.ts`.
+
+## 4. Refactor
+
+- [ ] 4.1 Remove duplication without changing behavior and keep every test green.
+
+## 5. Consolidation
+
+- [ ] 5.1 Write `docs/changes/redact-database-error-logs.md` from the template.
+- [ ] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`.
