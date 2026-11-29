@@ -44,6 +44,8 @@ The decisions below follow task BACK-05, PRD sections 4.2 and 7.1, US-002, US-00
 - The term is trimmed. Company name and ERP code match with a case-insensitive `contains`.
 - When the term has only digits and CNPJ punctuation (`.`, `/`, `-`, spaces) and at least 3 digits, its digits also match the CNPJ with `contains`; the database stores CNPJs as digits only. Restricting this to digit-only terms prevents a code such as `C0001` from matching every CNPJ that contains `0001`.
 - Order: company name, then ERP code, so pages are stable.
+- `%`, `_`, and `\` in the term are escaped before the query, so they match as plain characters and never as `LIKE` wildcards.
+- `pagina` goes from 1 to 10000 (600,000 clients at 60 per page); anything else answers 400 before reaching the database.
 - Alternative rejected for now: accent-insensitive search with PostgreSQL `unaccent`. It needs an extension created by a migration on the DATA-01 schema; recorded as a future improvement in the proposal.
 
 ### Credit rule
@@ -71,6 +73,8 @@ The decisions below follow task BACK-05, PRD sections 4.2 and 7.1, US-002, US-00
 - [`contains` search does not use the indexes] → Acceptable for a few hundred clients; revisit with a trigram index if the portfolio grows.
 - [Data is as fresh as the last sync] → The profile returns the last successful sync times so the screen can show them (US-002); on-demand refresh is BACK-13.
 - [Receivables of a client missing from the portal] → Not possible: `Titulo.clienteId` is a required foreign key.
+- [The salesperson code is the salesperson's name] → The ERP sends the name (for example `Patrícia Lins`) in `codigoVendedor`, and the portfolio compares it with `Usuario.codigoVendedor`. The administrator must type the name exactly as the ERP writes it when creating a salesperson (BACK-01), and if the ERP changes the spelling, that salesperson's portfolio becomes empty. The project manager decided on 29/11 to keep the name: the ERP has no salesperson code, so there is nothing to map names to. Mitigation: the name must be copied exactly from the ERP when a salesperson is created.
+- [Request logs could carry search terms] → The request log records only the path, never the query string, so search terms and CNPJs stay out of the logs (found in review).
 
 ## Migration Plan
 

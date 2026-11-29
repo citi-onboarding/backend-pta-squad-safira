@@ -33,13 +33,14 @@ Give salespeople, the sales manager, and the finance team one place to find a cl
 - The profile shows the registration data, status, credit limit, open amount, overdue amount, and available credit in cents (which may be negative), the overdue receivables oldest first with days overdue, and the end time of the last successful client and receivables syncs.
 - A client of another portfolio answers 404 with the same title, status, and detail as a client that does not exist.
 - `ultimoPedidoEm` is always `null` for now.
-- Invalid page numbers, terms longer than 100 characters, unknown query parameters (such as an attempt to choose the portfolio), and malformed ids answer 400.
+- `%` and `_` in the search match as plain characters, not as wildcards.
+- Invalid page numbers (below 1, above 10000, or not whole numbers), terms longer than 100 characters, unknown query parameters (such as an attempt to choose the portfolio), and malformed ids answer 400.
 
 ## Impact
 
 - API: two new read-only routes documented in `openapi.json`; no existing route changes.
 - Database: no migration; reads `Cliente`, `Titulo`, `Usuario`, and `RegistroSincronizacao`.
-- Security: the portfolio always comes from the session; no search terms, CNPJs, or client data are logged.
+- Security: the portfolio always comes from the session; no search terms, CNPJs, or client data are logged. The request log records only the path, without the query string (fixed after review: it used to record the whole URL).
 - Downstream: FRONT-03 consumes the contract; BACK-07 reuses `src/shared/credit`; BACK-06 starts orders from a client of this API.
 - Data: until BACK-03 and BACK-04 run against the ERP, the routes answer with whatever clients and receivables exist in the database, and the sync times are `null`.
 
@@ -88,7 +89,8 @@ Values are in cents (RN-13); the web client formats them in reais.
 
 ## Implementation notes
 
-- Depends on BACK-01 (session and `clientPortfolioFilter`), BACK-03, and BACK-04, none merged yet. The branch started from `feat/authAndUsers` and has `feat/titlesSync` (BACK-04, which contains BACK-03) merged in, so the pull request targets `feat/titlesSync`.
+- Depends on BACK-01 (session and `clientPortfolioFilter`), BACK-03, and BACK-04, none merged yet. The branch started from `feat/authAndUsers` and has `feat/titlesSync` (BACK-04, which contains BACK-03) merged in, so the pull request targets `develop` (confirmed by the project manager on 29/11).
 - The seed gives Patrícia the salesperson code `V01`, but the ERP sends the salesperson's name (see "Check with real data"); until the seed is aligned (DATA-01), a seeded salesperson sees only the two seeded clients.
+- The portfolio depends on the salesperson's name as the ERP writes it (see the risks in `design.md`); on 29/11 the project manager decided to keep the name, because the ERP has no salesperson code to map it to.
 - Accent-insensitive search is a future improvement: it needs the PostgreSQL `unaccent` extension in a migration.
 - The search uses `contains`, which does not use indexes; acceptable for a few hundred clients.

@@ -42,4 +42,13 @@
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
 - [x] 6.3 Run `openspec validate add-customer-search-and-profile --strict`.
 - [x] 6.4 After BACK-03 and BACK-04 are reviewed, merge their branches, run the sync against the ERP, and check the profile of real clients (limit, open, and overdue amounts).
-- [ ] 6.5 Open the pull request to `feat/titlesSync` (BACK-04, which already contains BACK-01 and BACK-03), noting the dependency on BACK-01, BACK-03, and BACK-04 and the project manager's confirmation that the administrator has no access to clients.
+- [x] 6.5 Open the pull request to `develop`, with `feat/titlesSync` (BACK-04, which already contains BACK-01 and BACK-03) merged into the branch, noting the dependency on BACK-01, BACK-03, and BACK-04 and the project manager's confirmation that the administrator has no access to clients.
+
+## 7. Review fixes
+
+- [x] 7.1 Record only the request path in the request log, without the query string, with a test.
+- [x] 7.2 Test the profile with successful receivables syncs.
+- [x] 7.3 Escape `%`, `_`, and `\` in the search term, with an integration test.
+- [x] 7.4 Reject pages above 10000 with 400 and regenerate `openapi.json`.
+- [x] 7.5 Record the salesperson-name risk in `design.md`; the project manager decided to keep the name, since the ERP has no salesperson code.
+- [x] 7.6 Point the pull request to `develop`, as the project manager confirmed.
