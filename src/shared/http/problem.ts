@@ -1,6 +1,8 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
 
+import { loggableError } from "../logging/loggable-error.js";
+
 export class HttpProblem extends Error {
   constructor(
     public readonly status: number,
@@ -59,7 +61,7 @@ export const problemHandler: ErrorRequestHandler = (
         );
 
   if (!(error instanceof HttpProblem)) {
-    request.log.error({ err: error }, "Unhandled request error");
+    request.log.error({ err: loggableError(error) }, "Unhandled request error");
   }
 
   response

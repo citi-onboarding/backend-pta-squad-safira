@@ -10,8 +10,8 @@
 
 ## 3. Green
 
-- [ ] 3.1 Add `loggableError` to `src/shared/logging/loggable-error.ts`.
-- [ ] 3.2 Log `{ err: loggableError(error) }` in `problemHandler`, in the synchronization `onError` of `create-app.ts`, and in the shutdown error of `server.ts`.
+- [x] 3.1 Add `loggableError` to `src/shared/logging/loggable-error.ts`.
+- [x] 3.2 Log `{ err: loggableError(error) }` in `problemHandler`, in the synchronization `onError` of `create-app.ts`, and in the shutdown error of `server.ts`.
 
 ## 4. Refactor
 
