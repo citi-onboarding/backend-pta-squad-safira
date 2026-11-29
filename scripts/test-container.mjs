@@ -93,6 +93,8 @@ try {
     "ERP_API_URL=https://erp.invalid",
     "--env",
     "ERP_API_KEY=smoke-test-key",
+    "--env",
+    "SESSION_SECRET=smoke-test-secret-that-is-long-enough",
     image,
   ]);
   for (let attempt = 0; attempt < 30; attempt += 1) {
