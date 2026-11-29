@@ -95,7 +95,7 @@ See `proposal.md` for the motivation and the decisions taken with the developer,
 
 The cause is a property only. The Problem Details extensions do not include it, so the portal's `503` answer is unchanged. `safeDetail` appends it to the run detail: "ErpIndisponivelError (status 503, ERP status 502)" or "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)". The detail never holds a body or the key.
 
-- The last attempt decides. A read that saw `502` and then timed out reports `SEM_RESPOSTA`, because that is what kept it from completing.
+- When a read retries, the cause is the last attempt's (for example 502 then a timeout gives SEM_RESPOSTA), because the run list shows how the ERP was when the sync gave up.
 - Rejected: putting the cause in the Problem Details. That would change the HTTP contract for every caller, which the developer ruled out.
 
 ### Run list

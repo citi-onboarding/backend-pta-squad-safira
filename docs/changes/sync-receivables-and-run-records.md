@@ -70,7 +70,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
   - OpenAPI and skills checks passed.
 - `pnpm test:coverage` (2026-11-29): 383 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.58% statements, 94.57% branches, 100% functions, 100% lines.
 - `pnpm test:integration` (2026-11-29): 4 files, 29 tests passed with PostgreSQL.
-- `pnpm test:container` (2026-11-28): "Production container smoke test passed."
+- `pnpm test:container` (2026-11-29): "Production container smoke test passed." (the image built and the 1 migration was applied).
 - `pnpm build` (2026-11-29): passed.
 - `openspec validate sync-receivables-and-run-records --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
