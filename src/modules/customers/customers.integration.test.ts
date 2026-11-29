@@ -497,5 +497,40 @@ describe("customer search and profile with PostgreSQL", () => {
         titulosEm: null,
       });
     });
+
+    // Runs after the test above: it adds receivables syncs to the database.
+    it("shows the end of the latest successful receivables sync", async () => {
+      const latestReceivablesSync = new Date("2026-11-28T10:05:00Z");
+      await database.registroSincronizacao.createMany({
+        data: [
+          {
+            tipo: "SINCRONIZACAO_TITULOS",
+            iniciouEm: new Date("2026-11-28T09:00:00Z"),
+            terminouEm: new Date("2026-11-28T09:04:00Z"),
+            resultado: "SUCESSO",
+          },
+          {
+            tipo: "SINCRONIZACAO_TITULOS",
+            iniciouEm: new Date("2026-11-28T10:00:00Z"),
+            terminouEm: latestReceivablesSync,
+            resultado: "SUCESSO",
+          },
+          {
+            tipo: "SINCRONIZACAO_TITULOS",
+            iniciouEm: new Date("2026-11-28T11:00:00Z"),
+            terminouEm: new Date("2026-11-28T11:01:00Z"),
+            resultado: "FALHA",
+          },
+        ],
+      });
+      const agent = await signInAs("gerente");
+
+      const response = await agent.get(`/clientes/${exemploId}`).expect(200);
+
+      expect(response.body.ultimaSincronizacao).toEqual({
+        clientesEm: lastClientSync.toISOString(),
+        titulosEm: latestReceivablesSync.toISOString(),
+      });
+    });
   });
 });
