@@ -41,7 +41,7 @@ Give salespeople, the sales manager, and the finance team one place to find a cl
 
 - API: two new read-only routes documented in `openapi.json`; no existing route changes.
 - Database: no migration; reads `Cliente`, `Titulo`, `Usuario`, and `RegistroSincronizacao`.
-- Security: the portfolio always comes from the session; no search terms, CNPJs, or client data are logged. The request log records only the path, without the query string (fixed after review: it used to record the whole URL).
+- Security: the portfolio always comes from the session; no search terms, CNPJs, or client data are logged. The request log records only the path, without the query string (fixed after review: it used to record the whole URL). Database errors are logged without their message or query values, through `fix/prismaErrorLogs` (pull request #23, change `redact-database-error-logs`), merged into this branch.
 - Downstream: FRONT-03 consumes the contract; BACK-07 reuses `src/shared/credit`; BACK-06 starts orders from a client of this API.
 - Data: until BACK-03 and BACK-04 run against the ERP, the routes answer with whatever clients and receivables exist in the database, and the sync times are `null`.
 
@@ -97,4 +97,4 @@ Values are in cents (RN-13); the web client formats them in reais.
 - The portfolio depends on the salesperson's name as the ERP writes it (see the risks in `design.md`); on 29/11 the project manager decided to keep the name, because the ERP has no salesperson code to map it to.
 - Accent-insensitive search is a future improvement: it needs the PostgreSQL `unaccent` extension in a migration.
 - The search uses `contains`, which does not use indexes; acceptable for a few hundred clients.
-- Left out of the review fixes on 29/11: receivables gone from the ERP stay in the portal and keep using credit, as the BACK-04 spec requires (a BACK-04 decision); unhandled errors in `problem.ts` are logged whole, which predates this change and affects every module; a digits-only term such as `0001` also searches the CNPJ, as the spec requires.
+- Left out of the review fixes on 29/11: receivables gone from the ERP stay in the portal and keep using credit, as the BACK-04 spec requires (a BACK-04 decision); a digits-only term such as `0001` also searches the CNPJ, as the spec requires.
