@@ -21,7 +21,9 @@ read this repository's own rules instead of restating them: `citi-playbook`
 routes, `citi-task-spec` bounds the demand, `openspec-propose` creates the
 planning artifacts, `citi-tdd-cycle` implements, `citi-verify-scope` runs the
 right gates, `citi-close-change` writes the change summary and evaluates the
-ADR, `citi-review-change` reviews, `citi-prepare-pr` writes the pull request,
+ADR, `citi-review-change` reviews against the repository rules,
+`citi-code-review` does a full review of a pull request or local diff,
+`citi-prepare-pr` writes the pull request,
 and `openspec-archive-change` archives. They work in Claude Code (`/name`) and
 in Codex (`$name`).
 

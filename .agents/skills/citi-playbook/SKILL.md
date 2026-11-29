@@ -46,6 +46,7 @@ Nothing is optional. What varies per change is how much each step demands.
 | Unsure which tests and gates this change requires                 | `/citi-verify-scope`       |
 | The full suite is green and the change needs its documentation    | `/citi-close-change`       |
 | Reviewing a branch against this repository's rules                | `/citi-review-change`      |
+| Full code review of a pull request (number or URL) or local diff  | `/citi-code-review`        |
 | Writing the pull request body                                     | `/citi-prepare-pr`         |
 | The change doc is written and the change is ready to archive      | `/openspec-archive-change` |
 | Merging a delta spec into the consolidated spec without archiving | `/openspec-sync-specs`     |
