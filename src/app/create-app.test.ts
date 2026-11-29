@@ -13,10 +13,10 @@ const environment: Environment = {
   LOG_LEVEL: "silent",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test",
-  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
-  TRUST_PROXY: 0,
   ERP_API_URL: "https://erp.example.com",
   ERP_API_KEY: "erp-test-key",
+  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
+  TRUST_PROXY: 0,
   corsOrigins: ["http://localhost:5173"],
 };
 

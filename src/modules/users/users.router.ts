@@ -15,6 +15,7 @@ import {
 import {
   LastAdministratorError,
   SalespersonCodeRequiredError,
+  UnknownSalespersonError,
   UserConflictError,
 } from "./users.service.js";
 import type { UsersService } from "./users.service.js";
@@ -38,6 +39,9 @@ function toProblem(error: unknown): unknown {
     error instanceof LastAdministratorError
   ) {
     return new HttpProblem(409, "Conflict", error.message);
+  }
+  if (error instanceof UnknownSalespersonError) {
+    return new HttpProblem(422, "Unprocessable Content", error.message);
   }
   return error;
 }

@@ -149,7 +149,7 @@ The synchronization SHALL run when the application starts and then at least ever
 
 ### Requirement: On-demand client synchronization
 
-`POST /sync/clientes/:codigo` SHALL let an administrator synchronize one client from the ERP at once, writing it by its ERP code. It MUST NOT write a `RegistroSincronizacao` row. When the ERP no longer has that client, the portal client SHALL become inactive and the route SHALL answer 404. When a scheduled run is in progress, either before reading the ERP or when writing, the route SHALL answer 409 and write nothing. An invalid code answers 400, and an ERP refusal other than 404 answers 422.
+`POST /sync/clientes/:codigo` SHALL let an administrator synchronize one client from the ERP at once, writing it by its ERP code. It MUST NOT write a `RegistroSincronizacao` row. When the ERP no longer has that client, the portal client SHALL become inactive and the route SHALL answer 404. When a scheduled run is in progress, either before reading the ERP or when writing, the route SHALL answer 409 and write nothing. When the client's own data cannot be written (a CNPJ already used by another client, a text longer than its column, or a number out of its column's range), the route SHALL answer 409 and write nothing. An invalid code answers 400, and an ERP refusal other than 404 answers 422.
 
 #### Scenario: Administrator synchronizes a client
 
@@ -175,3 +175,8 @@ The synchronization SHALL run when the application starts and then at least ever
 
 - **WHEN** a scheduled run starts after the on-demand sync checked for runs but before it writes the client
 - **THEN** the on-demand sync writes nothing and answers 409
+
+#### Scenario: Client data conflicts with another client
+
+- **WHEN** an administrator calls the route for a client whose CNPJ in the ERP already belongs to another portal client
+- **THEN** the route answers 409, the client is not written, and the other client is unchanged

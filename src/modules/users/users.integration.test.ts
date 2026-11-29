@@ -57,6 +57,22 @@ describe("user management with PostgreSQL", () => {
         papel: "ADMINISTRADOR",
       },
     });
+    // Clients synced from the ERP; a salesperson code must be one of their
+    // salespeople.
+    await database.cliente.createMany({
+      data: ["V02", "V03", "V04", "V05", "V20"].map((vendedor, index) => ({
+        codigoErp: `C90${String(index)}`,
+        razaoSocial: `Cliente ${vendedor} Ltda`,
+        cnpj: String(11_111_111_000_100 + index),
+        cidade: "Recife",
+        uf: "PE",
+        segmento: "Revenda",
+        codigoVendedor: vendedor,
+        limiteCreditoCentavos: 100_000,
+        status: "ATIVO" as const,
+        atualizadoNoErpEm: new Date("2026-11-01T09:00:00.000Z"),
+      })),
+    });
     const environment: Environment = {
       NODE_ENV: "test",
       SERVER_HOST: "0.0.0.0",
@@ -64,9 +80,9 @@ describe("user management with PostgreSQL", () => {
       LOG_LEVEL: "silent",
       CORS_ORIGINS: "http://localhost:5173",
       DATABASE_URL: databaseUrl,
-      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
       ERP_API_URL: "https://erp.example.com",
       ERP_API_KEY: "erp-test-key",
+      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
       TRUST_PROXY: 0,
       corsOrigins: ["http://localhost:5173"],
     };
@@ -332,6 +348,23 @@ describe("user management with PostgreSQL", () => {
       .send({ papel: "GERENTE" })
       .expect(200);
     expect(left.body.codigoVendedor).toBe("V20");
+  });
+
+  it("responds 422 for a salesperson name that no client has and creates nothing", async () => {
+    const agent = await signInAsAdmin();
+    const before = await database.usuario.count();
+
+    await agent
+      .post("/users")
+      .send({
+        nome: "Vendedor sem cliente",
+        email: "vendedor.sem.cliente@distrilux.com.br",
+        senha: "initial-password",
+        papel: "VENDEDOR",
+        codigoVendedor: "Nome que nenhum cliente tem",
+      })
+      .expect(422);
+    await expect(database.usuario.count()).resolves.toBe(before);
   });
 
   it("keeps one active administrator when the last two deactivate each other at the same time", async () => {

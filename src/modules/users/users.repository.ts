@@ -94,6 +94,14 @@ export class PrismaUsersRepository implements UsersRepository {
     });
   }
 
+  async hasClientsOfSalesperson(name: string): Promise<boolean> {
+    const client = await this.database.cliente.findFirst({
+      where: { codigoVendedor: name },
+      select: { id: true },
+    });
+    return client !== null;
+  }
+
   async create(data: NewUserData): Promise<UserRecord> {
     try {
       return await this.database.usuario.create({ data, select: userFields });

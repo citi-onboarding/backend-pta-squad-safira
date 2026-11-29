@@ -472,6 +472,9 @@
           },
           "409": {
             "description": "Email or salesperson code already in use"
+          },
+          "422": {
+            "description": "No synchronized client has this salesperson"
           }
         }
       }
@@ -590,6 +593,12 @@
           },
           "404": {
             "description": "User not found"
+          },
+          "409": {
+            "description": "Salesperson code already in use, or the last active administrator would be lost"
+          },
+          "422": {
+            "description": "No synchronized client has this salesperson"
           }
         }
       }
@@ -837,7 +846,7 @@
             "description": "The ERP has no client with this code"
           },
           "409": {
-            "description": "A synchronization is already in progress, or the ERP reported a conflict"
+            "description": "A synchronization is already in progress, the ERP reported a conflict, or the client's data conflicts with another client"
           },
           "422": {
             "description": "The ERP refused the request"

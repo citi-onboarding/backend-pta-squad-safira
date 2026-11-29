@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createErpClient } from "../../shared/erp/erp-client.service.js";
 import type { SyncType } from "./sync.service.js";
 import {
+  ClienteDataConflictError,
   ClienteNotFoundInErpError,
   SyncInProgressError,
   SyncService,
@@ -403,6 +404,30 @@ describe("on-demand client synchronization", () => {
     );
 
     expect(repository.clientes.get("C999")?.status).toBe("INATIVO");
+  });
+
+  it("refuses and writes nothing when the client's CNPJ belongs to another client", async () => {
+    const { service, repository } = setup();
+    const other = { ...(await toCliente("C050")), cnpj: erpCliente(1).cnpj };
+    repository.clientes.set("C050", other);
+
+    await expect(service.syncCliente("C001")).rejects.toBeInstanceOf(
+      ClienteDataConflictError,
+    );
+
+    expect(repository.clientes.has("C001")).toBe(false);
+    expect(repository.clientes.get("C050")).toEqual(other);
+  });
+
+  it("does not hide a temporary database failure as a data conflict", async () => {
+    const { service, repository } = setup();
+    vi.spyOn(repository, "saveClienteOnDemand").mockRejectedValueOnce(
+      prismaError("P2034"),
+    );
+
+    await expect(service.syncCliente("C001")).rejects.not.toBeInstanceOf(
+      ClienteDataConflictError,
+    );
   });
 
   it("refuses while a scheduled run is in progress", async () => {

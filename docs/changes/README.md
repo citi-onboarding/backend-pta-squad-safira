@@ -28,11 +28,12 @@ to date as the change evolves.
 
 ## Index
 
-| Change ID                        | Title                                                         | Status      | Related ADRs |
-| -------------------------------- | ------------------------------------------------------------- | ----------- | ------------ |
-| sync-receivables-and-run-records | Receivable synchronization and ERP sync run records (BACK-04) | in-progress | ADR-0003     |
-| integrate-distrilux-erp          | Integrate the DistriLux ERP                                   | in-progress | ADR-0001     |
-| create-backend-foundation        | Create the backend foundation                                 | shipped     | —            |
+| Change ID                            | Title                                                         | Status      | Related ADRs |
+| ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
+| sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | in-progress | ADR-0003     |
+| evaluate-document-reading-for-triage | Evaluate document reading for triage                          | in-progress | ADR-0004     |
+| integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | in-progress | ADR-0001     |
+| create-backend-foundation            | Create the backend foundation                                 | shipped     | —            |
 
 <!--
 Add one row per change doc.

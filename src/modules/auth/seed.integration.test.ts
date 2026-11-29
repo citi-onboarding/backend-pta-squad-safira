@@ -64,9 +64,9 @@ describe("development seed", () => {
       LOG_LEVEL: "silent",
       CORS_ORIGINS: "http://localhost:5173",
       DATABASE_URL: databaseUrl,
-      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
       ERP_API_URL: "https://erp.example.com",
       ERP_API_KEY: "erp-test-key",
+      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
       TRUST_PROXY: 0,
       corsOrigins: ["http://localhost:5173"],
     };
@@ -83,6 +83,18 @@ describe("development seed", () => {
       runSeed("");
     }).toThrow();
     await expect(database.usuario.count()).resolves.toBe(0);
+  });
+
+  it("links the seeded salesperson to the ERP salesperson name of the seeded clients", async () => {
+    runSeed(seedPassword);
+
+    const salesperson = await database.usuario.findFirstOrThrow({
+      where: { papel: "VENDEDOR" },
+    });
+    expect(salesperson.codigoVendedor).toBe("Patrícia Lins");
+    await expect(
+      database.cliente.count({ where: { codigoVendedor: "Patrícia Lins" } }),
+    ).resolves.toBeGreaterThan(0);
   });
 
   it("creates one user per role who can sign in, and only the administrator manages users", async () => {

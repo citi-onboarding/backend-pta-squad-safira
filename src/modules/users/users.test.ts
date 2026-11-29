@@ -8,6 +8,7 @@ import type {
 import {
   LastAdministratorError,
   SalespersonCodeRequiredError,
+  UnknownSalespersonError,
   UserConflictError,
   UsersService,
 } from "./users.service.js";
@@ -21,8 +22,17 @@ const patricia: UserRecord = {
   codigoVendedor: "V01",
 };
 
-function createService(existingUsers: UserRecord[] = [patricia]) {
+// Salespeople of the clients synced from the ERP.
+const erpSalespeople = ["V01", "V02", "V09", "V10"];
+
+function createService(
+  existingUsers: UserRecord[] = [patricia],
+  clientSalespeople: string[] = erpSalespeople,
+) {
   const repository = {
+    hasClientsOfSalesperson: vi.fn((name: string) =>
+      Promise.resolve(clientSalespeople.includes(name)),
+    ),
     list: vi.fn().mockResolvedValue(existingUsers),
     findByEmail: vi.fn((email: string) =>
       Promise.resolve(
@@ -133,6 +143,27 @@ describe("create a user", () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it("rejects a salesperson name that no client has and creates nothing", async () => {
+    const { service, repository } = createService();
+
+    await expect(
+      service.create({ ...newSeller, codigoVendedor: "Juliana F." }),
+    ).rejects.toBeInstanceOf(UnknownSalespersonError);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("does not check the clients for a user without a salesperson code", async () => {
+    const { service, repository } = createService();
+
+    await service.create({
+      ...newSeller,
+      papel: "GERENTE",
+      codigoVendedor: null,
+    });
+
+    expect(repository.hasClientsOfSalesperson).not.toHaveBeenCalled();
+  });
+
   it("creates a user who is not a salesperson without a salesperson code", async () => {
     const { service } = createService();
 
@@ -228,6 +259,24 @@ describe("update the salesperson code", () => {
     await expect(
       service.update(patricia.id, { codigoVendedor: "V10" }),
     ).resolves.toMatchObject({ papel: "VENDEDOR", codigoVendedor: "V10" });
+  });
+
+  it("rejects a new code that no client has and changes nothing", async () => {
+    const { service, repository } = createService([patricia, fernanda]);
+
+    await expect(
+      service.update(patricia.id, { codigoVendedor: "Patricia Lins" }),
+    ).rejects.toBeInstanceOf(UnknownSalespersonError);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stored code that no client has any more when other fields change", async () => {
+    const { service, repository } = createService([patricia, fernanda], []);
+
+    await expect(
+      service.update(patricia.id, { nome: "Patrícia Lins", ativo: false }),
+    ).resolves.toMatchObject({ codigoVendedor: "V01", ativo: false });
+    expect(repository.hasClientsOfSalesperson).not.toHaveBeenCalled();
   });
 
   it("rejects removing the code of a user who stays a salesperson", async () => {

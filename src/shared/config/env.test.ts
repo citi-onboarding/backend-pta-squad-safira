@@ -6,9 +6,9 @@ const validEnvironment = {
   NODE_ENV: "test",
   DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test",
   CORS_ORIGINS: "http://localhost:5173, https://example.com ",
-  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
   ERP_API_URL: "https://erp.example.com",
   ERP_API_KEY: "erp-test-key",
+  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
 };
 
 describe("parseEnvironment", () => {
@@ -63,6 +63,42 @@ describe("parseEnvironment", () => {
     expect(() =>
       parseEnvironment({ ...validEnvironment, TRUST_PROXY: "true" }),
     ).toThrow();
+  });
+
+  it("accepts a missing model key", () => {
+    const environment = parseEnvironment(validEnvironment);
+
+    expect(environment.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("exposes a non-empty model key", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      ANTHROPIC_API_KEY: "model-test-key",
+    });
+
+    expect(environment.ANTHROPIC_API_KEY).toBe("model-test-key");
+  });
+
+  it("rejects an empty model key", () => {
+    expect(() =>
+      parseEnvironment({ ...validEnvironment, ANTHROPIC_API_KEY: "" }),
+    ).toThrow();
+  });
+
+  it("does not expose the evaluation-only Gemini key", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      GEMINI_API_KEY: "gemini-test-key",
+    });
+
+    expect(environment).not.toHaveProperty("GEMINI_API_KEY");
+  });
+
+  it("ignores an empty Gemini key", () => {
+    expect(() =>
+      parseEnvironment({ ...validEnvironment, GEMINI_API_KEY: "" }),
+    ).not.toThrow();
   });
 
   it("exposes a valid ERP configuration", () => {

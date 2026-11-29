@@ -221,6 +221,15 @@ export class ClienteNotFoundInErpError extends Error {
   }
 }
 
+export class ClienteDataConflictError extends Error {
+  constructor(readonly codigo: string) {
+    super(
+      "The ERP client cannot be written: its data conflicts with another client or does not fit the portal.",
+    );
+    this.name = "ClienteDataConflictError";
+  }
+}
+
 class FullLoadIncompleteError extends Error {
   constructor(read: number, total: number, totalChanged: boolean) {
     super(
@@ -677,7 +686,14 @@ export class SyncService {
     const data = toClienteData(cliente);
     // Checked again under the lock: a scheduled run may have started while
     // the ERP was being read.
-    if (!(await this.repository.saveClienteOnDemand(data, this.now()))) {
+    let saved: boolean;
+    try {
+      saved = await this.repository.saveClienteOnDemand(data, this.now());
+    } catch (error) {
+      if (isDataError(error)) throw new ClienteDataConflictError(codigo);
+      throw error;
+    }
+    if (!saved) {
       throw new SyncInProgressError();
     }
     return { codigo: data.codigoErp, status: data.status };

@@ -22,6 +22,8 @@ export function createLogger(
           "apiKey",
           "ERP_API_KEY",
           'headers["x-api-key"]',
+          "ANTHROPIC_API_KEY",
+          "GEMINI_API_KEY",
         ],
         censor: "[REDACTED]",
       },
