@@ -1,11 +1,11 @@
 ---
 change_id: redact-database-error-logs
 date: 2026-11-29
-status: in-progress
+status: shipped
 owners: [safiragomes]
 tags: [logging, security, database]
 related_adrs: []
-openspec_change: openspec/changes/redact-database-error-logs/
+openspec_change: openspec/changes/archive/2026-11-29-redact-database-error-logs/
 ---
 
 # Keep query values out of database error logs
@@ -45,10 +45,10 @@ A database client error repeats the failing query, with its values, in its messa
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/redact-database-error-logs/proposal.md`
-- Specification: `openspec/changes/redact-database-error-logs/specs/backend-foundation/spec.md`
-- Design: `openspec/changes/redact-database-error-logs/design.md`
-- Tasks: `openspec/changes/redact-database-error-logs/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-redact-database-error-logs/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-29-redact-database-error-logs/specs/backend-foundation/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-redact-database-error-logs/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-redact-database-error-logs/tasks.md`
 - ADR: Not applicable (a local logging rule).
 
 ## Usage

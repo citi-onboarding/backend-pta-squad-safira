@@ -1,11 +1,11 @@
 ---
 change_id: add-customer-search-and-profile
 date: 2026-11-28
-status: in-progress
+status: shipped
 owners: [Beatriz Holanda]
 tags: [customers, credit, portfolio, api]
 related_adrs: []
-openspec_change: openspec/changes/add-customer-search-and-profile/
+openspec_change: openspec/changes/archive/2026-11-29-add-customer-search-and-profile/
 ---
 
 # Add customer search and profile
@@ -75,10 +75,10 @@ The ERP sends the salesperson's name as `codigoVendedor` (for example `Patrícia
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/add-customer-search-and-profile/proposal.md`
-- Specifications: `openspec/changes/add-customer-search-and-profile/specs/customer-search/spec.md` and `specs/customer-profile/spec.md`
-- Design: `openspec/changes/add-customer-search-and-profile/design.md`
-- Tasks: `openspec/changes/add-customer-search-and-profile/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-add-customer-search-and-profile/proposal.md`
+- Specifications: `openspec/changes/archive/2026-11-29-add-customer-search-and-profile/specs/customer-search/spec.md` and `specs/customer-profile/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-add-customer-search-and-profile/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-add-customer-search-and-profile/tasks.md`
 - ADRs: not applicable. The change follows the existing module pattern and architecture rules; its decisions are local to the credit rule and the customer routes and are recorded in `design.md`.
 
 ## Usage

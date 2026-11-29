@@ -1,11 +1,11 @@
 ---
 change_id: sync-receivables-and-run-records
 date: 2026-11-28
-status: in-progress
+status: shipped
 owners: [Gabriel Freitas de Albuquerque]
 tags: [erp, sync, receivables, back-04]
 related_adrs: [ADR-0003]
-openspec_change: openspec/changes/sync-receivables-and-run-records/
+openspec_change: openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/
 ---
 
 # Receivable synchronization and ERP sync run records (BACK-04)
@@ -80,14 +80,14 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 - After moving receivables to `sync-titulos.service.ts` (2026-11-29, no behavior change): `pnpm format:check` passed; `pnpm verify` 29 files, 383 tests passed, typecheck, lint, and checks clean; `pnpm test:integration` 4 files, 29 tests passed; `pnpm build` passed.
 - After the review fixes (2026-11-29): `pnpm format:check` passed; `pnpm verify` 29 files, 411 tests passed; `pnpm test:coverage` 411 passed; `pnpm build` passed; `pnpm test:integration` 4 files, 34 tests passed.
 - `openspec validate sync-receivables-and-run-records --strict`: valid.
-- Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
+- Red, Green, and Refactor evidence is in `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/tasks.md`.
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/sync-receivables-and-run-records/proposal.md`
-- Design: `openspec/changes/sync-receivables-and-run-records/design.md`
-- Specs: `openspec/changes/sync-receivables-and-run-records/specs/erp-synchronization/spec.md`, `openspec/changes/sync-receivables-and-run-records/specs/erp-integration/spec.md`
-- Tasks: `openspec/changes/sync-receivables-and-run-records/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/proposal.md`
+- Design: `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/design.md`
+- Specs: `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/specs/erp-synchronization/spec.md`, `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/specs/erp-integration/spec.md`
+- Tasks: `openspec/changes/archive/2026-11-29-sync-receivables-and-run-records/tasks.md`
 - ADR: ADR-0003 (unchanged; this change follows its rules for a new sync type)
 - Previous change: `docs/changes/sync-clients-and-products.md` (BACK-03)
 

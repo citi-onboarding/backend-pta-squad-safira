@@ -78,6 +78,49 @@ A receivable whose client is not in the portal, or whose installment has no numb
 - **WHEN** the ERP sends a receivable whose due date is "15/03/2026"
 - **THEN** the receivable run is `FALHA` with the cause "resposta do ERP fora do formato esperado"
 
+### Requirement: Synchronization status of every type
+
+`GET /sync/status` SHALL return `{ ultimaSincronizacaoOk, ultimoResultado, ultimaSincronizacaoOkPorTipo }` to any signed-in user.
+
+- `ultimaSincronizacaoOk` is the end time of the oldest of the last complete client, product, and receivable runs, where a complete run ended `SUCESSO` or `PARCIAL`: the portal holds the ERP data except the skipped items its report lists. It is `null` when any of the three types never had a complete run.
+- `ultimoResultado` is the worst of the latest client, product, and receivable results (`FALHA` worse than `EM_ANDAMENTO`, worse than `PARCIAL`, worse than `SUCESSO`), or `null` when nothing ran yet.
+- `ultimaSincronizacaoOkPorTipo` has `clientes`, `produtos`, and `titulos`, each the end time of that type's last complete run, or `null`.
+
+#### Scenario: Every type succeeded
+
+- **WHEN** the last successful client, product, and receivable runs ended at 10:05, 10:03, and 10:07
+- **THEN** the route answers 200 with `ultimaSincronizacaoOk` at 10:03, `ultimoResultado` `SUCESSO`, and each type's end in `ultimaSincronizacaoOkPorTipo`
+
+#### Scenario: Receivables never succeeded
+
+- **WHEN** clients and products have successful runs and receivables have no complete run
+- **THEN** `ultimaSincronizacaoOk` is `null`, and `ultimaSincronizacaoOkPorTipo.titulos` is `null` while the other two have their ends
+
+#### Scenario: Receivables always partial
+
+- **WHEN** the client and product runs ended `SUCESSO` at 10:05 and 10:03, and every receivable run ended `PARCIAL`, the last one at 10:07
+- **THEN** `ultimaSincronizacaoOk` is 10:03, `ultimaSincronizacaoOkPorTipo.titulos` is 10:07, and `ultimoResultado` is `PARCIAL`
+
+#### Scenario: Latest product run failed
+
+- **WHEN** the latest client and receivable runs succeeded and the latest product run failed
+- **THEN** `ultimoResultado` is `FALHA`
+
+#### Scenario: Latest receivable run failed
+
+- **WHEN** the latest client and product runs succeeded and the latest receivable run failed
+- **THEN** `ultimoResultado` is `FALHA`
+
+#### Scenario: Latest client run was partial
+
+- **WHEN** the last `SUCESSO` client run ended at 10:05, a later client run ended `PARCIAL` at 11:05, and the last `SUCESSO` product and receivable runs ended at 11:03 and 11:04
+- **THEN** `ultimaSincronizacaoOk` is 11:03 and `ultimoResultado` is `PARCIAL`
+
+#### Scenario: Without a session
+
+- **WHEN** a request without a session calls the route
+- **THEN** the system answers 401
+
 ### Requirement: Run list for administrators
 
 `GET /sync/registros` SHALL return the scheduled synchronization cycles to administrators, 20 per page, newest first, as `{ itens, total, pagina, tamanhoPagina }`, where `pagina` is the query parameter (an integer of at least 1, default 1) and `total` is the number of cycles. A cycle is the set of client, product, and receivable runs that share the same start; spreadsheet history loads are not cycles. Each item SHALL have the cycle's start, its type text, its result as text and as an enum, and the detail "N lidos · M alterados" summing the types the cycle has.
@@ -212,40 +255,10 @@ Each row's report SHALL hold the skipped items with their reasons, the load mode
 - **WHEN** a cycle starts
 - **THEN** three `EM_ANDAMENTO` rows exist, one per type, with the same start, and a second trigger reads nothing from the ERP
 
+## REMOVED Requirements
+
 ### Requirement: Synchronization status
 
-`GET /sync/status` SHALL return `{ ultimaSincronizacaoOk, ultimoResultado, ultimaSincronizacaoOkPorTipo }` to any signed-in user.
+**Reason**: The status now covers receivables and counts a `PARCIAL` run as complete, so it is replaced by "Synchronization status of every type", which keeps the route and the two original fields and adds `ultimaSincronizacaoOkPorTipo`.
 
-- `ultimaSincronizacaoOk` is the end time of the oldest of the last complete client, product, and receivable runs, where a complete run ended `SUCESSO` or `PARCIAL`: the portal holds the ERP data except the skipped items its report lists. It is `null` when any of the three types never had a complete run.
-- `ultimoResultado` is the worst of the latest client, product, and receivable results (`FALHA` worse than `EM_ANDAMENTO`, worse than `PARCIAL`, worse than `SUCESSO`), or `null` when nothing ran yet.
-- `ultimaSincronizacaoOkPorTipo` has `clientes`, `produtos`, and `titulos`, each the end time of that type's last complete run, or `null`.
-
-#### Scenario: Every type succeeded
-
-- **WHEN** the last successful client, product, and receivable runs ended at 10:05, 10:03, and 10:07
-- **THEN** the route answers 200 with `ultimaSincronizacaoOk` at 10:03, `ultimoResultado` `SUCESSO`, and each type's end in `ultimaSincronizacaoOkPorTipo`
-
-#### Scenario: Receivables never succeeded
-
-- **WHEN** clients and products have successful runs and receivables have no complete run
-- **THEN** `ultimaSincronizacaoOk` is `null`, and `ultimaSincronizacaoOkPorTipo.titulos` is `null` while the other two have their ends
-
-#### Scenario: Receivables always partial
-
-- **WHEN** the client and product runs ended `SUCESSO` at 10:05 and 10:03, and every receivable run ended `PARCIAL`, the last one at 10:07
-- **THEN** `ultimaSincronizacaoOk` is 10:03, `ultimaSincronizacaoOkPorTipo.titulos` is 10:07, and `ultimoResultado` is `PARCIAL`
-
-#### Scenario: Latest receivable run failed
-
-- **WHEN** the latest client and product runs succeeded and the latest receivable run failed
-- **THEN** `ultimoResultado` is `FALHA`
-
-#### Scenario: Latest client run was partial
-
-- **WHEN** the last `SUCESSO` client run ended at 10:05, a later client run ended `PARCIAL` at 11:05, and the last `SUCESSO` product and receivable runs ended at 11:03 and 11:04
-- **THEN** `ultimaSincronizacaoOk` is 11:03 and `ultimoResultado` is `PARCIAL`
-
-#### Scenario: Without a session
-
-- **WHEN** a request without a session calls the route
-- **THEN** the system answers 401
+**Migration**: None for clients of `GET /sync/status`: `ultimaSincronizacaoOk` and `ultimoResultado` keep their names and types; `ultimaSincronizacaoOkPorTipo` is additive.

@@ -1,11 +1,11 @@
 ---
 change_id: sync-clients-and-products
 date: 2026-11-27
-status: in-progress
+status: shipped
 owners: [Luana Allatta Guerra]
 tags: [erp, sync, back-03]
 related_adrs: [ADR-0003]
-openspec_change: openspec/changes/sync-clients-and-products/
+openspec_change: openspec/changes/archive/2026-11-29-sync-clients-and-products/
 ---
 
 # Client and product synchronization with the ERP (BACK-03)
@@ -62,10 +62,10 @@ Run on 2026-11-27 on branch `feat/clientProductSync`, after the review fixes:
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/sync-clients-and-products/proposal.md`
-- Specification: `openspec/changes/sync-clients-and-products/specs/erp-synchronization/spec.md`
-- Design: `openspec/changes/sync-clients-and-products/design.md`
-- Tasks: `openspec/changes/sync-clients-and-products/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-sync-clients-and-products/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-29-sync-clients-and-products/specs/erp-synchronization/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-sync-clients-and-products/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-sync-clients-and-products/tasks.md`
 - ADR: [ADR-0003](../adr/0003-in-process-erp-sync-schedule-with-database-lock.md), in-process schedule with a database lock (proposed).
 
 ## Usage
