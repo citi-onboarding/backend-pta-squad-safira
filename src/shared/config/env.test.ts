@@ -6,9 +6,9 @@ const validEnvironment = {
   NODE_ENV: "test",
   DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test",
   CORS_ORIGINS: "http://localhost:5173, https://example.com ",
-  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
   ERP_API_URL: "https://erp.example.com",
   ERP_API_KEY: "erp-test-key",
+  SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
 };
 
 describe("parseEnvironment", () => {

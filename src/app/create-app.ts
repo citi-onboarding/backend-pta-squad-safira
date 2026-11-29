@@ -41,8 +41,8 @@ interface CreateAppOptions {
   /** Injected for upcoming synchronizers and order submission routes. */
   database: Database;
   environment: Environment;
-  signInAttemptsPerMinute?: number | undefined;
   erpClient: ErpClient;
+  signInAttemptsPerMinute?: number | undefined;
   /** Starts the ERP synchronization schedule; left out in tests. */
   syncSchedule?: { intervalMs: number } | undefined;
 }
