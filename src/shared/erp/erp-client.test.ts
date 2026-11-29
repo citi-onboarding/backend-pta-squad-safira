@@ -593,6 +593,59 @@ describe("ERP client", () => {
       );
     });
 
+    it("notifies each usage-limit wait with its seconds before waiting", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "2" }))
+        .mockResolvedValueOnce(jsonResponse(page([titulo], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const result = client.listTitulos(
+        { pagina: 1, tamanho: 50 },
+        { onRateLimitWait },
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onRateLimitWait).toHaveBeenCalledExactlyOnceWith(2);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toEqual(page([titulo], 1, 50));
+      expect(onRateLimitWait).toHaveBeenCalledTimes(1);
+    });
+
+    it("notifies usage-limit waits on client and product reads too", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "1" }))
+        .mockResolvedValueOnce(jsonResponse(page([cliente], 1, 50)))
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "3" }))
+        .mockResolvedValueOnce(jsonResponse(page([produto], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const clientes = client.listClientes({}, { onRateLimitWait });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await clientes;
+      const produtos = client.listProdutos({}, { onRateLimitWait });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await produtos;
+
+      expect(onRateLimitWait.mock.calls).toEqual([[1], [3]]);
+    });
+
+    it("does not notify waits caused by unavailability", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(500))
+        .mockResolvedValueOnce(jsonResponse(page([produto], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const result = client.listProdutos({}, { onRateLimitWait });
+      await vi.runAllTimersAsync();
+
+      await expect(result).resolves.toEqual(page([produto], 1, 50));
+      expect(onRateLimitWait).not.toHaveBeenCalled();
+    });
+
     it("accepts Retry-After as an HTTP date", async () => {
       vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
       const { client, fetch } = setup();

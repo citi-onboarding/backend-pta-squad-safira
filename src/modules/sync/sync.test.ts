@@ -2,6 +2,7 @@ import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import { createErpClient } from "../../shared/erp/erp-client.service.js";
+import type { SyncType } from "./sync.service.js";
 import {
   ClienteNotFoundInErpError,
   SyncInProgressError,
@@ -142,11 +143,14 @@ describe("incremental runs", () => {
 
     await service.runOnce();
 
-    expect(mock.listClientes).toHaveBeenCalledWith({
-      pagina: 1,
-      tamanho: 50,
-      atualizadoDesde: "2026-11-27T09:55:00.000Z",
-    });
+    expect(mock.listClientes).toHaveBeenCalledWith(
+      {
+        pagina: 1,
+        tamanho: 50,
+        atualizadoDesde: "2026-11-27T09:55:00.000Z",
+      },
+      expect.anything(),
+    );
   });
 
   it("does not move the start after a PARCIAL run", async () => {
@@ -174,11 +178,14 @@ describe("incremental runs", () => {
     time.set(T12);
     await service.runOnce();
 
-    expect(mock.listClientes).toHaveBeenCalledWith({
-      pagina: 1,
-      tamanho: 50,
-      atualizadoDesde: "2026-11-27T09:55:00.000Z",
-    });
+    expect(mock.listClientes).toHaveBeenCalledWith(
+      {
+        pagina: 1,
+        tamanho: 50,
+        atualizadoDesde: "2026-11-27T09:55:00.000Z",
+      },
+      expect.anything(),
+    );
   });
 
   it("brings a changed credit limit, description, and price to the portal", async () => {
@@ -269,6 +276,7 @@ describe("data stays available when the ERP fails", () => {
       if (path === "/v1/clientes" && erpDown) {
         return json({ title: "Unavailable" }, { status: 503 });
       }
+      if (path === "/v1/titulos") return json(page([]));
       return path === "/v1/clientes"
         ? json(page([erpCliente(1)]))
         : json(page([erpProduto(1)]));
@@ -333,7 +341,7 @@ describe("data stays available when the ERP fails", () => {
 });
 
 describe("run record", () => {
-  it("records type, start, end, result, items read, and errors, but not the changed items", async () => {
+  it("records type, start, end, result, items read, errors, and the report with the changed items", async () => {
     const { service, repository } = setup();
 
     await service.runOnce();
@@ -349,6 +357,10 @@ describe("run record", () => {
       erros: 0,
       pendencias: 0,
       detalhe: null,
+      modo: "COMPLETA",
+      itensAlterados: 120,
+      esperouPorLimite: false,
+      segundosAguardandoLimite: 0,
     });
   });
 });
@@ -411,6 +423,11 @@ describe("synchronization status", () => {
     await expect(service.status()).resolves.toEqual({
       ultimaSincronizacaoOk: null,
       ultimoResultado: null,
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: null,
+        produtos: null,
+        titulos: null,
+      },
     });
   });
 
@@ -419,11 +436,17 @@ describe("synchronization status", () => {
     repository.runs.push(
       run("SINCRONIZACAO_CLIENTES", "SUCESSO", "2026-11-27T10:05:00.000Z"),
       run("SINCRONIZACAO_PRODUTOS", "SUCESSO", "2026-11-27T10:03:00.000Z"),
+      run("SINCRONIZACAO_TITULOS", "SUCESSO", "2026-11-27T10:07:00.000Z"),
     );
 
     await expect(service.status()).resolves.toEqual({
       ultimaSincronizacaoOk: new Date("2026-11-27T10:03:00.000Z"),
       ultimoResultado: "SUCESSO",
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: new Date("2026-11-27T10:05:00.000Z"),
+        produtos: new Date("2026-11-27T10:03:00.000Z"),
+        titulos: new Date("2026-11-27T10:07:00.000Z"),
+      },
     });
 
     repository.runs.push(
@@ -438,7 +461,7 @@ describe("synchronization status", () => {
 });
 
 function run(
-  tipo: "SINCRONIZACAO_CLIENTES" | "SINCRONIZACAO_PRODUTOS",
+  tipo: SyncType,
   resultado: "SUCESSO" | "PARCIAL" | "FALHA",
   end: string,
 ) {
@@ -454,6 +477,9 @@ function run(
     erros: resultado === "FALHA" ? 1 : 0,
     pendencias: 0,
     detalhe: null,
+    modo: "INCREMENTAL" as const,
+    esperouPorLimite: false,
+    segundosAguardandoLimite: 0,
   };
 }
 
@@ -512,7 +538,9 @@ function pagedFetch(options: {
     const items =
       url.pathname === "/v1/clientes"
         ? options.clientes
-        : (options.produtos ?? []);
+        : url.pathname === "/v1/produtos"
+          ? (options.produtos ?? [])
+          : [];
     return Promise.resolve(
       json({
         dados: items.slice((pagina - 1) * 50, pagina * 50),
@@ -593,6 +621,7 @@ describe("an item that cannot be written does not block the others", () => {
       expect.objectContaining({
         atualizadoDesde: "2026-11-27T09:55:00.000Z",
       }),
+      expect.anything(),
     );
   });
 
@@ -847,9 +876,10 @@ describe("status with a partial run", () => {
       run("SINCRONIZACAO_CLIENTES", "SUCESSO", "2026-11-27T10:05:00.000Z"),
       run("SINCRONIZACAO_CLIENTES", "PARCIAL", "2026-11-27T11:05:00.000Z"),
       run("SINCRONIZACAO_PRODUTOS", "SUCESSO", "2026-11-27T11:03:00.000Z"),
+      run("SINCRONIZACAO_TITULOS", "SUCESSO", "2026-11-27T11:04:00.000Z"),
     );
 
-    await expect(service.status()).resolves.toEqual({
+    await expect(service.status()).resolves.toMatchObject({
       ultimaSincronizacaoOk: new Date("2026-11-27T10:05:00.000Z"),
       ultimoResultado: "PARCIAL",
     });

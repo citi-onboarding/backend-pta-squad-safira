@@ -29,6 +29,25 @@ function createTestApp(role: Papel = "ADMINISTRADOR") {
     status: vi.fn().mockResolvedValue({
       ultimaSincronizacaoOk: new Date("2026-11-27T10:03:00.000Z"),
       ultimoResultado: "SUCESSO",
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: new Date("2026-11-27T10:05:00.000Z"),
+        produtos: new Date("2026-11-27T10:03:00.000Z"),
+        titulos: new Date("2026-11-27T10:07:00.000Z"),
+      },
+    }),
+    listRuns: vi.fn().mockResolvedValue({
+      itens: [
+        {
+          iniciouEm: new Date("2026-11-27T10:00:00.000Z"),
+          tipo: "Incremental · carga completa de títulos",
+          resultado: "SUCESSO",
+          resultadoTexto: "OK",
+          detalhe: "8 lidos · 2 alterados",
+        },
+      ],
+      total: 21,
+      pagina: 1,
+      tamanhoPagina: 20,
     }),
     syncCliente: vi
       .fn()
@@ -84,6 +103,11 @@ describe("GET /sync/status", () => {
     expect(response.body).toEqual({
       ultimaSincronizacaoOk: "2026-11-27T10:03:00.000Z",
       ultimoResultado: "SUCESSO",
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: "2026-11-27T10:05:00.000Z",
+        produtos: "2026-11-27T10:03:00.000Z",
+        titulos: "2026-11-27T10:07:00.000Z",
+      },
     });
   });
 
@@ -92,6 +116,11 @@ describe("GET /sync/status", () => {
     syncService.status.mockResolvedValueOnce({
       ultimaSincronizacaoOk: null,
       ultimoResultado: null,
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: null,
+        produtos: null,
+        titulos: null,
+      },
     });
 
     const response = await request(app)
@@ -102,8 +131,83 @@ describe("GET /sync/status", () => {
     expect(response.body).toEqual({
       ultimaSincronizacaoOk: null,
       ultimoResultado: null,
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: null,
+        produtos: null,
+        titulos: null,
+      },
     });
   });
+});
+
+describe("GET /sync/registros", () => {
+  it("lists the cycles to an administrator, first page by default", async () => {
+    const { app, syncService } = createTestApp();
+
+    const response = await request(app)
+      .get("/sync/registros")
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(syncService.listRuns).toHaveBeenCalledWith(1);
+    expect(response.body).toEqual({
+      itens: [
+        {
+          iniciouEm: "2026-11-27T10:00:00.000Z",
+          tipo: "Incremental · carga completa de títulos",
+          resultado: "SUCESSO",
+          resultadoTexto: "OK",
+          detalhe: "8 lidos · 2 alterados",
+        },
+      ],
+      total: 21,
+      pagina: 1,
+      tamanhoPagina: 20,
+    });
+  });
+
+  it("asks for the requested page", async () => {
+    const { app, syncService } = createTestApp();
+
+    await request(app)
+      .get("/sync/registros?pagina=2")
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(syncService.listRuns).toHaveBeenCalledWith(2);
+  });
+
+  it.each(["0", "-1", "abc", "1.5"])(
+    "responds 400 for page %s",
+    async (pagina) => {
+      const { app, syncService } = createTestApp();
+
+      await request(app)
+        .get(`/sync/registros?pagina=${pagina}`)
+        .set("Cookie", await sessionCookie())
+        .expect(400);
+      expect(syncService.listRuns).not.toHaveBeenCalled();
+    },
+  );
+
+  it("responds 401 without a session", async () => {
+    const { app } = createTestApp();
+
+    await request(app).get("/sync/registros").expect(401);
+  });
+
+  it.each(["VENDEDOR", "GERENTE", "FINANCEIRO"] as const)(
+    "responds 403 to %s",
+    async (role) => {
+      const { app, syncService } = createTestApp(role);
+
+      await request(app)
+        .get("/sync/registros")
+        .set("Cookie", await sessionCookie())
+        .expect(403);
+      expect(syncService.listRuns).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("POST /sync/clientes/:codigo", () => {

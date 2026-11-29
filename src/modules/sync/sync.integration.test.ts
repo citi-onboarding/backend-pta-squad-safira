@@ -10,6 +10,7 @@ import { SyncService, toClienteData } from "./sync.service.js";
 import {
   erpCliente,
   erpProduto,
+  erpTitulo,
   many,
   simulatedErp,
 } from "./sync-test-doubles.js";
@@ -69,6 +70,7 @@ describe("client and product sync with PostgreSQL", () => {
 
   beforeEach(async () => {
     await database.registroSincronizacao.deleteMany();
+    await database.titulo.deleteMany();
     await database.cliente.deleteMany();
     await database.produto.deleteMany();
   });
@@ -150,11 +152,18 @@ describe("client and product sync with PostgreSQL", () => {
     ).resolves.toMatchObject({ status: "INATIVO" });
   });
 
-  it("records each run with type, start, end, result, and counts, without the changed items", async () => {
+  it("records each run with type, start, end, result, counts, and the report", async () => {
     await service(fullErp()).runOnce();
 
     const rows = await database.registroSincronizacao.findMany({
       orderBy: { tipo: "asc" },
+    });
+    const report = (itensAlterados: number) => ({
+      itensIgnorados: [],
+      modo: "COMPLETA",
+      itensAlterados,
+      esperouPorLimite: false,
+      segundosAguardandoLimite: 0,
     });
     expect(rows).toEqual([
       expect.objectContaining({
@@ -165,18 +174,30 @@ describe("client and product sync with PostgreSQL", () => {
         itensLidos: 120,
         erros: 0,
         detalhe: null,
-        relatorio: { itensIgnorados: [] },
+        relatorio: report(120),
       }),
       expect.objectContaining({
         tipo: "SINCRONIZACAO_PRODUTOS",
         resultado: "SUCESSO",
         itensLidos: 60,
-        relatorio: { itensIgnorados: [] },
+        relatorio: report(60),
+      }),
+      expect.objectContaining({
+        tipo: "SINCRONIZACAO_TITULOS",
+        iniciouEm: T10,
+        resultado: "SUCESSO",
+        itensLidos: 0,
+        relatorio: report(0),
       }),
     ]);
     await expect(service(fullErp()).status()).resolves.toEqual({
       ultimaSincronizacaoOk: T10,
       ultimoResultado: "SUCESSO",
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: T10,
+        produtos: T10,
+        titulos: T10,
+      },
     });
   });
 
@@ -190,7 +211,7 @@ describe("client and product sync with PostgreSQL", () => {
       false,
       true,
     ]);
-    await expect(database.registroSincronizacao.count()).resolves.toBe(2);
+    await expect(database.registroSincronizacao.count()).resolves.toBe(3);
     await expect(database.cliente.count()).resolves.toBe(120);
   });
 
@@ -298,5 +319,108 @@ describe("client and product sync with PostgreSQL", () => {
     await expect(
       database.cliente.findUniqueOrThrow({ where: { codigoErp: "C001" } }),
     ).resolves.toMatchObject({ status: "INATIVO" });
+  });
+
+  it("writes receivables by number and installment, takes over a spreadsheet row, and stores a payment", async () => {
+    const erp = simulatedErp({
+      clientes: many(3, (index) => erpCliente(index)),
+      titulos: [
+        erpTitulo(1, { parcela: "1/3" }),
+        erpTitulo(1, { parcela: "2/3" }),
+        erpTitulo(2, { cliente: "C002" }),
+      ],
+    });
+    await service(erp).runOnce();
+    const cliente = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C001" },
+    });
+    // A spreadsheet receivable with the same key as an ERP one coming next.
+    await database.titulo.create({
+      data: {
+        numero: "900003",
+        parcela: 1,
+        clienteId: cliente.id,
+        pedidoErp: "70003",
+        valorCentavos: 1,
+        emissao: new Date("2026-10-05"),
+        vencimento: new Date("2026-11-04"),
+        status: "EM_ABERTO",
+        origem: "PLANILHA",
+      },
+    });
+    erp.state.titulos[0] = erpTitulo(1, {
+      parcela: "1/3",
+      status: "PAGO",
+      pagamento: "2026-11-20",
+      atualizadoEm: "2026-11-27T10:30:00.000Z",
+    });
+    erp.state.titulos.push(
+      erpTitulo(3, { atualizadoEm: "2026-11-27T10:30:00.000Z" }),
+    );
+
+    await service(erp, () => T11).runOnce();
+
+    await expect(database.titulo.count()).resolves.toBe(4);
+    await expect(
+      database.titulo.findUniqueOrThrow({
+        where: { numero_parcela: { numero: "900001", parcela: 1 } },
+      }),
+    ).resolves.toMatchObject({
+      clienteId: cliente.id,
+      pedidoErp: "70001",
+      status: "PAGO",
+      pagamento: new Date("2026-11-20"),
+      origem: "ERP",
+    });
+    await expect(
+      database.titulo.findUniqueOrThrow({
+        where: { numero_parcela: { numero: "900003", parcela: 1 } },
+      }),
+    ).resolves.toMatchObject({ origem: "ERP", valorCentavos: 10_003 });
+    await expect(
+      database.titulo.count({
+        where: { clienteId: cliente.id, status: { not: "PAGO" } },
+      }),
+    ).resolves.toBe(2);
+  });
+
+  it("lists scheduled cycles newest first, 20 per page, without history loads", async () => {
+    for (let index = 0; index < 22; index += 1) {
+      await service(
+        fullErp(),
+        () => new Date(T10.getTime() + index * MINUTE),
+      ).runOnce();
+    }
+    await database.registroSincronizacao.create({
+      data: {
+        tipo: "CARGA_HISTORICO",
+        iniciouEm: new Date(T10.getTime() + 60 * MINUTE),
+        resultado: "SUCESSO",
+      },
+    });
+    const repository = new PrismaSyncRepository(database);
+
+    const first = await repository.listCycles(1, 20);
+    const second = await repository.listCycles(2, 20);
+
+    expect(first.total).toBe(22);
+    expect(first.ciclos).toHaveLength(20);
+    expect(first.ciclos[0]?.map((row) => row.tipo).sort()).toEqual([
+      "SINCRONIZACAO_CLIENTES",
+      "SINCRONIZACAO_PRODUTOS",
+      "SINCRONIZACAO_TITULOS",
+    ]);
+    expect(first.ciclos[0]?.[0]?.iniciouEm).toEqual(
+      new Date(T10.getTime() + 21 * MINUTE),
+    );
+    expect(second.ciclos.map((cycle) => cycle[0]?.iniciouEm)).toEqual([
+      new Date(T10.getTime() + MINUTE),
+      T10,
+    ]);
+    expect(first.primeiroSucesso).toEqual({
+      SINCRONIZACAO_CLIENTES: T10,
+      SINCRONIZACAO_PRODUTOS: T10,
+      SINCRONIZACAO_TITULOS: T10,
+    });
   });
 });

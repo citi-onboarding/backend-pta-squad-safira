@@ -1,6 +1,8 @@
 import type {
+  OrigemTitulo,
   ResultadoRegistro,
   StatusCliente,
+  StatusTitulo,
   TipoRegistro,
 } from "../../shared/database/generated/enums.js";
 import type {
@@ -8,18 +10,80 @@ import type {
   ErpPage,
   ErpPageQuery,
   ErpProduto,
+  ErpTitulo,
 } from "../../shared/erp/erp-client.schemas.js";
-import type { ErpClient } from "../../shared/erp/erp-client.service.js";
+import type {
+  ErpClient,
+  ErpReadOptions,
+} from "../../shared/erp/erp-client.service.js";
 import { ErpRecusouError } from "../../shared/erp/erp-client.service.js";
+import { describeCycle, RESULT_SEVERITY } from "./sync-runs.js";
 
-// Keeps clients and products in the portal up to date with the ERP (BACK-03).
+// Keeps clients, products (BACK-03), and receivables (BACK-04) in the portal up
+// to date with the ERP, and describes the recorded runs.
 
 export const PAGE_SIZE = 50;
 
 export type SyncType = Extract<
   TipoRegistro,
-  "SINCRONIZACAO_CLIENTES" | "SINCRONIZACAO_PRODUTOS"
+  "SINCRONIZACAO_CLIENTES" | "SINCRONIZACAO_PRODUTOS" | "SINCRONIZACAO_TITULOS"
 >;
+
+/** Cycles per page of `GET /sync/registros`. */
+export const RUN_PAGE_SIZE = 20;
+
+export interface TituloKey {
+  numero: string;
+  parcela: number;
+}
+
+export interface TituloData extends TituloKey {
+  clienteId: string;
+  pedidoErp: string;
+  valorCentavos: number;
+  emissao: Date;
+  vencimento: Date;
+  pagamento: Date | null;
+  status: StatusTitulo;
+  origem: OrigemTitulo;
+  atualizadoNoErpEm: Date | null;
+}
+
+export type ModoCarga = "COMPLETA" | "INCREMENTAL";
+
+/** One stored run row, as the run list reads it. */
+export interface RunRecord {
+  tipo: SyncType;
+  iniciouEm: Date;
+  resultado: ResultadoRegistro;
+  itensLidos: number;
+  detalhe: string | null;
+  relatorio: unknown;
+}
+
+export interface CyclePage {
+  /** Number of cycles (distinct starts). */
+  total: number;
+  /** The page's cycles, newest first; each one's rows. */
+  ciclos: RunRecord[][];
+  /** Start of the first SUCESSO run of each type, to deduce full loads. */
+  primeiroSucesso: Partial<Record<SyncType, Date>>;
+}
+
+export interface SyncRunItem {
+  iniciouEm: Date;
+  tipo: string;
+  resultado: ResultadoRegistro;
+  resultadoTexto: string;
+  detalhe: string;
+}
+
+export interface SyncRunPage {
+  itens: SyncRunItem[];
+  total: number;
+  pagina: number;
+  tamanhoPagina: typeof RUN_PAGE_SIZE;
+}
 
 export interface ClienteData {
   codigoErp: string;
@@ -50,8 +114,7 @@ export interface SkippedItem {
   motivo: string;
 }
 
-// What a run records. The number of changed items is logged only; its record
-// belongs to BACK-04.
+// What a run records; the last four fields go to the row's report.
 export interface RunOutcome {
   resultado: ResultadoRegistro;
   itensLidos: number;
@@ -60,6 +123,10 @@ export interface RunOutcome {
   pendencias: number;
   /** Safe failure detail: an error name and status, never a key or body. */
   detalhe: string | null;
+  modo: ModoCarga;
+  itensAlterados: number;
+  esperouPorLimite: boolean;
+  segundosAguardandoLimite: number;
 }
 
 export interface TypeStatus {
@@ -70,11 +137,13 @@ export interface TypeStatus {
 export interface SyncStatusSnapshot {
   clientes: TypeStatus;
   produtos: TypeStatus;
+  titulos: TypeStatus;
 }
 
 export interface RunIds {
   clientes: string;
   produtos: string;
+  titulos: string;
 }
 
 export interface SyncRepository {
@@ -85,6 +154,17 @@ export interface SyncRepository {
   saveProdutos(rows: ProdutoData[]): Promise<void>;
   deactivateClientesExcept(codes: string[]): Promise<number>;
   deactivateProdutosExcept(codes: string[]): Promise<number>;
+  /** Portal ids of the clients with these ERP codes (unknown codes are left out). */
+  findClienteIds(
+    codigosErp: string[],
+  ): Promise<{ codigoErp: string; id: string }[]>;
+  findTitulos(keys: TituloKey[]): Promise<TituloData[]>;
+  /** Writes one page of receivables in one transaction, by numero + parcela. */
+  saveTitulos(rows: TituloData[]): Promise<void>;
+  /** Receivables in the portal whose key is not among these; nothing changes. */
+  countTitulosExcept(keys: TituloKey[]): Promise<number>;
+  /** One page of scheduled cycles (rows sharing a start), newest first. */
+  listCycles(pagina: number, tamanho: number): Promise<CyclePage>;
   /** Writes one client under the lock; false when a run is in progress. */
   saveClienteOnDemand(row: ClienteData, now: Date): Promise<boolean>;
   /** Makes one client inactive under the lock; false when a run is in progress. */
@@ -111,6 +191,11 @@ export interface SyncLogger {
 export interface SyncStatus {
   ultimaSincronizacaoOk: Date | null;
   ultimoResultado: ResultadoRegistro | null;
+  ultimaSincronizacaoOkPorTipo: {
+    clientes: Date | null;
+    produtos: Date | null;
+    titulos: Date | null;
+  };
 }
 
 export class SyncInProgressError extends Error {
@@ -170,8 +255,28 @@ export function toProdutoData(produto: ErpProduto): ProdutoData {
   };
 }
 
-function sameValues<T extends object>(stored: T, incoming: T): boolean {
-  return (Object.keys(incoming) as (keyof T)[]).every((key) => {
+export function toTituloData(
+  titulo: ErpTitulo,
+  parcela: number,
+  clienteId: string,
+): TituloData {
+  return {
+    numero: String(titulo.numero),
+    parcela,
+    clienteId,
+    pedidoErp: String(titulo.pedidoErp),
+    valorCentavos: titulo.valorCentavos,
+    emissao: new Date(titulo.emissao),
+    vencimento: new Date(titulo.vencimento),
+    pagamento: titulo.pagamento === null ? null : new Date(titulo.pagamento),
+    status: titulo.status,
+    origem: "ERP",
+    atualizadoNoErpEm: new Date(titulo.atualizadoEm),
+  };
+}
+
+function sameValues<T>(stored: T, incoming: T): boolean {
+  return (Object.keys(incoming as object) as (keyof T)[]).every((key) => {
     const left = stored[key];
     const right = incoming[key];
     return left instanceof Date && right instanceof Date
@@ -213,16 +318,14 @@ function safeDetail(error: unknown): string {
     "status" in error && typeof error.status === "number"
       ? ` (status ${String(error.status)})`
       : "";
+  const erpStatus =
+    error instanceof ErpRecusouError
+      ? `, ERP status ${String(error.erpStatus)}`
+      : "";
   const code = errorCode(error);
-  return `${error.name}${code === null ? "" : ` ${code}`}${status}`;
+  const statuses = status === "" ? "" : `${status.slice(0, -1)}${erpStatus})`;
+  return `${error.name}${code === null ? "" : ` ${code}`}${statuses}`;
 }
-
-const RESULT_SEVERITY: Record<ResultadoRegistro, number> = {
-  SUCESSO: 0,
-  PARCIAL: 1,
-  EM_ANDAMENTO: 2,
-  FALHA: 3,
-};
 
 const silentLogger: SyncLogger = {
   info: () => undefined,
@@ -230,17 +333,33 @@ const silentLogger: SyncLogger = {
   error: () => undefined,
 };
 
-interface TypeHandler<TErp, TData extends { codigoErp: string }> {
-  tipo: SyncType;
-  list(query: ErpPageQuery): Promise<ErpPage<TErp>>;
-  toData(item: TErp): TData;
-  find(codes: string[]): Promise<TData[]>;
-  save(rows: TData[]): Promise<void>;
-  deactivateExcept(codes: string[]): Promise<number>;
+interface FullLoadEnd {
+  alterados: number;
+  log?: Record<string, number>;
 }
 
-// The run's outcome plus the changed items, which only the log reports.
-type RunProgress = RunOutcome & { itensAlterados: number };
+/** A page's ERP items turned into rows to write, and items that cannot be. */
+interface PreparedPage<TData> {
+  rows: TData[];
+  skipped: SkippedItem[];
+}
+
+interface TypeHandler<TErp, TData> {
+  tipo: SyncType;
+  list(query: ErpPageQuery, options: ErpReadOptions): Promise<ErpPage<TErp>>;
+  /** The item's identity in the ERP, for the full-load completeness check. */
+  readKey(item: TErp): string;
+  prepare(items: TErp[]): Promise<PreparedPage<TData>>;
+  /** The row's identity in the portal and its label in the report. */
+  keyOf(row: TData): string;
+  labelOf(row: TData): string;
+  find(rows: TData[]): Promise<TData[]>;
+  save(rows: TData[]): Promise<void>;
+  /** Clients and products refuse an empty full load; receivables accept it. */
+  fullLoadNeedsItems: boolean;
+  /** Runs after a complete full load: the rows it changed, and log fields. */
+  afterFullLoad(rows: TData[]): Promise<FullLoadEnd>;
+}
 
 // The next run asks for changes since this long before the last SUCESSO
 // start, which also covers a small clock difference with the ERP.
@@ -249,6 +368,34 @@ const INCREMENTAL_MARGIN_MS = 5 * 60 * 1000;
 interface PageWrite {
   saved: number;
   skipped: SkippedItem[];
+}
+
+// "1/3", "01/03", and "1 de 3" all give 1 (the spreadsheet diagnosis found
+// the last two forms); anything else has no installment number.
+const PARCELA = /^\s*(\d+)\s*(?:\/|de)\s*\d+\s*$/i;
+
+export function parseParcela(value: string): number | null {
+  const match = PARCELA.exec(value);
+  return match?.[1] === undefined ? null : Number(match[1]);
+}
+
+function tituloKey(key: TituloKey): string {
+  return `${key.numero}|${String(key.parcela)}`;
+}
+
+function emptyOutcome(): RunOutcome {
+  return {
+    resultado: "SUCESSO",
+    itensLidos: 0,
+    itensAlterados: 0,
+    itensIgnorados: [],
+    erros: 0,
+    pendencias: 0,
+    detalhe: null,
+    modo: "INCREMENTAL",
+    esperouPorLimite: false,
+    segundosAguardandoLimite: 0,
+  };
 }
 
 export class SyncService {
@@ -272,43 +419,105 @@ export class SyncService {
 
     await this.runType(ids.clientes, {
       tipo: "SINCRONIZACAO_CLIENTES",
-      list: (query) => this.erpClient.listClientes(query),
-      toData: toClienteData,
-      find: (codes) => this.repository.findClientes(codes),
+      list: (query, options) => this.erpClient.listClientes(query, options),
+      readKey: (item) => item.codigo,
+      prepare: (items) =>
+        Promise.resolve({ rows: items.map(toClienteData), skipped: [] }),
+      keyOf: (row) => row.codigoErp,
+      labelOf: (row) => row.codigoErp,
+      find: (rows) =>
+        this.repository.findClientes(rows.map((row) => row.codigoErp)),
       save: (rows) => this.repository.saveClientes(rows),
-      deactivateExcept: (codes) =>
-        this.repository.deactivateClientesExcept(codes),
+      fullLoadNeedsItems: true,
+      afterFullLoad: async (rows) => ({
+        alterados: await this.repository.deactivateClientesExcept(
+          rows.map((row) => row.codigoErp),
+        ),
+      }),
     });
     await this.runType(ids.produtos, {
       tipo: "SINCRONIZACAO_PRODUTOS",
-      list: (query) => this.erpClient.listProdutos(query),
-      toData: toProdutoData,
-      find: (codes) => this.repository.findProdutos(codes),
+      list: (query, options) => this.erpClient.listProdutos(query, options),
+      readKey: (item) => item.codigo,
+      prepare: (items) =>
+        Promise.resolve({ rows: items.map(toProdutoData), skipped: [] }),
+      keyOf: (row) => row.codigoErp,
+      labelOf: (row) => row.codigoErp,
+      find: (rows) =>
+        this.repository.findProdutos(rows.map((row) => row.codigoErp)),
       save: (rows) => this.repository.saveProdutos(rows),
-      deactivateExcept: (codes) =>
-        this.repository.deactivateProdutosExcept(codes),
+      fullLoadNeedsItems: true,
+      afterFullLoad: async (rows) => ({
+        alterados: await this.repository.deactivateProdutosExcept(
+          rows.map((row) => row.codigoErp),
+        ),
+      }),
+    });
+    await this.runType(ids.titulos, {
+      tipo: "SINCRONIZACAO_TITULOS",
+      list: (query, options) => this.erpClient.listTitulos(query, options),
+      readKey: (item) => `${String(item.numero)}|${item.parcela}`,
+      prepare: (items) => this.prepareTitulos(items),
+      keyOf: (row) => tituloKey(row),
+      labelOf: (row) => `${row.numero} ${String(row.parcela)}`,
+      find: (rows) => this.repository.findTitulos(rows),
+      save: (rows) => this.repository.saveTitulos(rows),
+      fullLoadNeedsItems: false,
+      // Receivables missing from a full load stay as they are; only their
+      // count is logged.
+      afterFullLoad: async (rows) => ({
+        alterados: 0,
+        log: {
+          titulosForaDaCarga: await this.repository.countTitulosExcept(rows),
+        },
+      }),
     });
     return { skipped: false };
   }
 
-  // Never throws: whatever happens, the other type still runs.
-  private async runType<TErp, TData extends { codigoErp: string }>(
+  private async prepareTitulos(
+    items: ErpTitulo[],
+  ): Promise<PreparedPage<TituloData>> {
+    const ids = new Map(
+      (
+        await this.repository.findClienteIds([
+          ...new Set(items.map((item) => item.cliente)),
+        ])
+      ).map((cliente) => [cliente.codigoErp, cliente.id]),
+    );
+    const page: PreparedPage<TituloData> = { rows: [], skipped: [] };
+    for (const item of items) {
+      const codigo = `${String(item.numero)} ${item.parcela}`;
+      const parcela = parseParcela(item.parcela);
+      const clienteId = ids.get(item.cliente);
+      if (parcela === null) {
+        page.skipped.push({ codigo, motivo: "invalid installment" });
+      } else if (clienteId === undefined) {
+        page.skipped.push({ codigo, motivo: "client not in the portal" });
+      } else {
+        page.rows.push(toTituloData(item, parcela, clienteId));
+      }
+    }
+    return page;
+  }
+
+  // Never throws: whatever happens, the other types still run.
+  private async runType<TErp, TData>(
     runId: string,
     handler: TypeHandler<TErp, TData>,
   ): Promise<void> {
     const startedAt = this.now();
-    const outcome: RunProgress = {
-      resultado: "SUCESSO",
-      itensLidos: 0,
-      itensAlterados: 0,
-      itensIgnorados: [],
-      erros: 0,
-      pendencias: 0,
-      detalhe: null,
+    const outcome = emptyOutcome();
+    let extraLog: Record<string, number> = {};
+    let waitedMs = 0;
+    const options: ErpReadOptions = {
+      onRateLimitWait: (seconds) => {
+        waitedMs += seconds * 1000;
+      },
     };
 
     try {
-      await this.readAndWrite(handler, outcome);
+      extraLog = await this.readAndWrite(handler, outcome, options);
       const skipped = outcome.itensIgnorados.length;
       if (skipped > 0) {
         outcome.resultado = "PARCIAL";
@@ -322,39 +531,40 @@ export class SyncService {
       outcome.pendencias = outcome.itensIgnorados.length;
       outcome.detalhe = safeDetail(error);
     }
+    outcome.esperouPorLimite = waitedMs > 0;
+    outcome.segundosAguardandoLimite = Math.ceil(waitedMs / 1000);
 
     const terminouEm = this.now();
     try {
-      // The changed items are left out: only the log reports them.
-      await this.repository.finishRun(runId, {
-        resultado: outcome.resultado,
-        itensLidos: outcome.itensLidos,
-        itensIgnorados: outcome.itensIgnorados,
-        erros: outcome.erros,
-        pendencias: outcome.pendencias,
-        detalhe: outcome.detalhe,
-        terminouEm,
-      });
+      await this.repository.finishRun(runId, { ...outcome, terminouEm });
     } catch (error) {
       this.logger.error(
         { sync: { tipo: handler.tipo, detalhe: safeDetail(error) } },
         "Could not record the ERP synchronization result",
       );
     }
-    this.log(handler.tipo, outcome, terminouEm.getTime() - startedAt.getTime());
+    this.log(
+      handler.tipo,
+      outcome,
+      terminouEm.getTime() - startedAt.getTime(),
+      extraLog,
+    );
   }
 
-  private async readAndWrite<TErp, TData extends { codigoErp: string }>(
+  private async readAndWrite<TErp, TData>(
     handler: TypeHandler<TErp, TData>,
-    outcome: RunProgress,
-  ): Promise<void> {
+    outcome: RunOutcome,
+    options: ErpReadOptions,
+  ): Promise<Record<string, number>> {
     const lastSuccess = await this.repository.lastSuccessfulStart(handler.tipo);
     const fullLoad = lastSuccess === null;
+    outcome.modo = fullLoad ? "COMPLETA" : "INCREMENTAL";
     const since =
       lastSuccess === null
         ? null
         : new Date(lastSuccess.getTime() - INCREMENTAL_MARGIN_MS);
-    const readCodes = new Set<string>();
+    const readKeys = new Set<string>();
+    const readRows: TData[] = [];
     let firstTotal: number | null = null;
     let totalChanged = false;
     let pagina = 1;
@@ -363,22 +573,25 @@ export class SyncService {
     do {
       const query: ErpPageQuery = { pagina, tamanho: PAGE_SIZE };
       if (since !== null) query.atualizadoDesde = since.toISOString();
-      const page = await handler.list(query);
+      const page = await handler.list(query, options);
       totalPaginas = page.totalPaginas;
       firstTotal ??= page.total;
       totalChanged ||= page.total !== firstTotal;
 
-      const incoming = page.dados.map((item) => handler.toData(item));
-      outcome.itensLidos += incoming.length;
-      for (const row of incoming) readCodes.add(row.codigoErp);
+      outcome.itensLidos += page.dados.length;
+      for (const item of page.dados) readKeys.add(handler.readKey(item));
+      const prepared = await handler.prepare(page.dados);
+      outcome.itensIgnorados.push(...prepared.skipped);
+      readRows.push(...prepared.rows);
 
       const stored = new Map(
-        (await handler.find(incoming.map((row) => row.codigoErp))).map(
-          (row) => [row.codigoErp, row],
-        ),
+        (await handler.find(prepared.rows)).map((row) => [
+          handler.keyOf(row),
+          row,
+        ]),
       );
-      const changed = incoming.filter((row) => {
-        const current = stored.get(row.codigoErp);
+      const changed = prepared.rows.filter((row) => {
+        const current = stored.get(handler.keyOf(row));
         return current === undefined || !sameValues(current, row);
       });
       const written = await this.writePage(handler, changed);
@@ -391,17 +604,24 @@ export class SyncService {
       const total = firstTotal;
       // The ERP's ordering is not documented: if items moved between pages,
       // or nothing came back, "missing" items may still exist in the ERP.
-      if (readCodes.size === 0 || totalChanged || readCodes.size !== total) {
-        throw new FullLoadIncompleteError(readCodes.size, total, totalChanged);
+      const empty = handler.fullLoadNeedsItems && readKeys.size === 0;
+      if (empty || totalChanged || readKeys.size !== total) {
+        throw new FullLoadIncompleteError(readKeys.size, total, totalChanged);
       }
-      outcome.itensAlterados += await handler.deactivateExcept([...readCodes]);
+      const end = await handler.afterFullLoad(readRows);
+      outcome.itensAlterados += end.alterados;
+      return end.log ?? {};
     }
+    return {};
   }
 
   // One transaction per page; when it fails because of an item's data, the
   // items are written one by one and only the failing ones are skipped.
-  private async writePage<TData extends { codigoErp: string }>(
-    handler: { save(rows: TData[]): Promise<void> },
+  private async writePage<TData>(
+    handler: {
+      save(rows: TData[]): Promise<void>;
+      labelOf(row: TData): string;
+    },
     rows: TData[],
   ): Promise<PageWrite> {
     if (rows.length === 0) return { saved: 0, skipped: [] };
@@ -420,7 +640,7 @@ export class SyncService {
       } catch (error) {
         if (!isDataError(error)) throw error;
         result.skipped.push({
-          codigo: row.codigoErp,
+          codigo: handler.labelOf(row),
           motivo: safeReason(error),
         });
       }
@@ -428,14 +648,22 @@ export class SyncService {
     return result;
   }
 
-  private log(tipo: SyncType, outcome: RunProgress, duracaoMs: number): void {
+  private log(
+    tipo: SyncType,
+    outcome: RunOutcome,
+    duracaoMs: number,
+    extra: Record<string, number>,
+  ): void {
     const entry = {
       sync: {
         tipo,
         resultado: outcome.resultado,
+        modo: outcome.modo,
         itensLidos: outcome.itensLidos,
         itensAlterados: outcome.itensAlterados,
         itensIgnorados: outcome.itensIgnorados.length,
+        segundosAguardandoLimite: outcome.segundosAguardandoLimite,
+        ...extra,
         duracaoMs,
         detalhe: outcome.detalhe,
       },
@@ -479,16 +707,17 @@ export class SyncService {
   }
 
   async status(): Promise<SyncStatus> {
-    const { clientes, produtos } = await this.repository.statusSnapshot();
+    const snapshot = await this.repository.statusSnapshot();
+    const types = [snapshot.clientes, snapshot.produtos, snapshot.titulos];
 
-    const ends = [clientes.lastSuccessEnd, produtos.lastSuccessEnd];
+    const ends = types.map((type) => type.lastSuccessEnd);
     const ultimaSincronizacaoOk = ends.every((end) => end !== null)
       ? new Date(Math.min(...ends.map((end) => end.getTime())))
       : null;
 
-    const results = [clientes.latestResult, produtos.latestResult].filter(
-      (result): result is ResultadoRegistro => result !== null,
-    );
+    const results = types
+      .map((type) => type.latestResult)
+      .filter((result): result is ResultadoRegistro => result !== null);
     const ultimoResultado =
       results.length === 0
         ? null
@@ -496,6 +725,26 @@ export class SyncService {
             RESULT_SEVERITY[result] > RESULT_SEVERITY[worse] ? result : worse,
           );
 
-    return { ultimaSincronizacaoOk, ultimoResultado };
+    return {
+      ultimaSincronizacaoOk,
+      ultimoResultado,
+      ultimaSincronizacaoOkPorTipo: {
+        clientes: snapshot.clientes.lastSuccessEnd,
+        produtos: snapshot.produtos.lastSuccessEnd,
+        titulos: snapshot.titulos.lastSuccessEnd,
+      },
+    };
+  }
+
+  async listRuns(pagina: number): Promise<SyncRunPage> {
+    const page = await this.repository.listCycles(pagina, RUN_PAGE_SIZE);
+    return {
+      itens: page.ciclos.map((rows) =>
+        describeCycle(rows, page.primeiroSucesso),
+      ),
+      total: page.total,
+      pagina,
+      tamanhoPagina: RUN_PAGE_SIZE,
+    };
   }
 }

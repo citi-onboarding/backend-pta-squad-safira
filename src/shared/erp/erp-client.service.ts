@@ -43,10 +43,25 @@ export interface ErpClientOptions {
 }
 
 /** The only way the portal talks to the ERP. Consumers never see HTTP. */
+/** Optional per-call hooks for a paginated read. */
+export interface ErpReadOptions {
+  /** Called before each usage-limit (429) wait, with its seconds. */
+  onRateLimitWait?: (seconds: number) => void;
+}
+
 export interface ErpClient {
-  listClientes(query?: ErpPageQuery): Promise<ErpPage<ErpCliente>>;
-  listProdutos(query?: ErpPageQuery): Promise<ErpPage<ErpProduto>>;
-  listTitulos(query?: ErpTituloPageQuery): Promise<ErpPage<ErpTitulo>>;
+  listClientes(
+    query?: ErpPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpCliente>>;
+  listProdutos(
+    query?: ErpPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpProduto>>;
+  listTitulos(
+    query?: ErpTituloPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpTitulo>>;
   getCliente(codigo: string): Promise<ErpCliente>;
   criarPedido(payload: ErpNovoPedido, chaveDeEnvio: string): Promise<ErpPedido>;
   consultarPedido(numero: number): Promise<ErpPedido>;
@@ -314,6 +329,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   async function read<T>(
     schema: z.ZodType<T>,
     request: Omit<ErpRequest, "method">,
+    options: ErpReadOptions = {},
   ): Promise<T> {
     const counters: RetryCounters = { attempts: 0, rateLimitWaits: 0 };
     for (;;) {
@@ -324,6 +340,9 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       if (result.kind === "failure") throw result.error;
 
       const delay = nextDelay(result, counters);
+      if (result.kind === "rate-limited") {
+        options.onRateLimitWait?.(delay / 1000);
+      }
       logger.warn(
         { erp: { method: "GET", path: request.path, ...counters, delay } },
         "Retrying ERP read",
@@ -347,22 +366,30 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   function listPage<T>(
     path: string,
     item: z.ZodType<T>,
-    query?: ErpTituloPageQuery,
+    query: ErpTituloPageQuery | undefined,
+    options: ErpReadOptions | undefined,
     querySchema: z.ZodType<ErpTituloPageQuery> = erpPageQuerySchema,
   ): Promise<ErpPage<T>> {
-    return read(erpPageSchema(item) as z.ZodType<ErpPage<T>>, {
-      path,
-      query: querySchema.parse(query ?? {}),
-    });
+    return read(
+      erpPageSchema(item) as z.ZodType<ErpPage<T>>,
+      { path, query: querySchema.parse(query ?? {}) },
+      options,
+    );
   }
 
   return {
-    listClientes: async (query) =>
-      listPage("/v1/clientes", erpClienteSchema, query),
-    listProdutos: async (query) =>
-      listPage("/v1/produtos", erpProdutoSchema, query),
-    listTitulos: async (query) =>
-      listPage("/v1/titulos", erpTituloSchema, query, erpTituloPageQuerySchema),
+    listClientes: async (query, options) =>
+      listPage("/v1/clientes", erpClienteSchema, query, options),
+    listProdutos: async (query, options) =>
+      listPage("/v1/produtos", erpProdutoSchema, query, options),
+    listTitulos: async (query, options) =>
+      listPage(
+        "/v1/titulos",
+        erpTituloSchema,
+        query,
+        options,
+        erpTituloPageQuerySchema,
+      ),
     getCliente: async (codigo) =>
       read(erpClienteSchema, {
         path: `/v1/clientes/${encodeURIComponent(codigo)}`,

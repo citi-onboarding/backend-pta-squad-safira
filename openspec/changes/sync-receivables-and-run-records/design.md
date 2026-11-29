@@ -59,7 +59,9 @@ See `proposal.md` for the motivation and the decisions taken with the developer,
 
 `TypeHandler` gets a `keyOf(row)` function in place of `codigoErp`: the ERP code for clients and products, and `numero + parcela` for receivables. It also gets an optional `deactivateExcept`, which receivables do not have, and a `prepare(page)` step that turns ERP items into rows or skipped items. For receivables, `prepare` is where the client lookup and the installment parsing happen.
 
-- The full-load completeness check (at least one item, distinct keys equal to the ERP's total, total unchanged between pages) still applies to receivables, with keys of `numero + parcela`. If it fails, the run is `FALHA` ("carga incompleta"). Otherwise a run that missed items moved between pages would end `SUCESSO`, and those items would not be asked for again until they change.
+- The full-load completeness check applies to receivables, with keys of `numero + parcela`: distinct keys equal to the ERP's total, and the total unchanged between pages. If it fails, the run is `FALHA` ("carga incompleta"). Otherwise a run that missed items moved between pages would end `SUCESSO`, and those items would not be asked for again until they change.
+- The BACK-03 "at least one item" rule does not apply to receivables. It exists so that an empty answer never makes everything inactive, and receivables make nothing inactive. An ERP with no receivables (total 0) ends `SUCESSO`.
+- Skipped receivables (no client, invalid installment) still count as read keys for the completeness check. They were read; they just could not be written.
 - At the end of a complete receivable full load, the service counts the portal receivables whose key was not read and logs that number (decision 1). It changes nothing.
 
 ### Run rows and report
