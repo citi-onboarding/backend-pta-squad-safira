@@ -327,6 +327,21 @@ describe("customer search and profile with PostgreSQL", () => {
       ).toEqual(["C9001"]);
     });
 
+    it.each(["%", "_"])(
+      "treats %s as a plain character, not as a wildcard",
+      async (term) => {
+        const agent = await signInAs("patricia");
+
+        const response = await agent
+          .get("/clientes")
+          .query({ busca: term })
+          .expect(200);
+
+        expect(response.body.itens).toEqual([]);
+        expect(response.body.total).toBe(0);
+      },
+    );
+
     it("does not find a client of another portfolio, even by its exact CNPJ", async () => {
       const agent = await signInAs("patricia");
 
