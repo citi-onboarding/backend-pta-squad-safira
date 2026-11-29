@@ -4,6 +4,9 @@ import { z } from "../../shared/http/openapi-zod.js";
 // Each search page has at most this many clients; the screen asks the user
 // to refine the search when the total is larger (prototype 3.2).
 export const CUSTOMER_PAGE_SIZE = 60 as const;
+// 600,000 clients at 60 per page, far above the DistriLux portfolio. Keeps
+// absurd page numbers from reaching the database.
+export const CUSTOMER_MAX_PAGE = 10_000 as const;
 
 export const customerSearchQuerySchema = z.strictObject({
   busca: z.string().trim().max(100).optional().openapi({
@@ -11,10 +14,16 @@ export const customerSearchQuerySchema = z.strictObject({
       "Part of the company name, the ERP code, or the CNPJ (with or without punctuation). Empty returns the whole portfolio.",
     example: "11.222.333/0001-81",
   }),
-  pagina: z.coerce.number().int().min(1).default(1).openapi({
-    description: "Page number, starting at 1.",
-    example: 1,
-  }),
+  pagina: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(CUSTOMER_MAX_PAGE)
+    .default(1)
+    .openapi({
+      description: `Page number, from 1 to ${String(CUSTOMER_MAX_PAGE)}.`,
+      example: 1,
+    }),
 });
 
 export const customerIdSchema = z.strictObject({ id: z.uuid() });
