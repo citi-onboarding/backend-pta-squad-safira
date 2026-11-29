@@ -1,0 +1,99 @@
+---
+change_id: sync-receivables-and-run-records
+date: 2026-11-28
+status: in-progress
+owners: [Gabriel Freitas de Albuquerque]
+tags: [erp, sync, receivables, back-04]
+related_adrs: [ADR-0003]
+openspec_change: openspec/changes/sync-receivables-and-run-records/
+---
+
+# Receivable synchronization and ERP sync run records (BACK-04)
+
+## Objective
+
+Bring the ERP receivables (títulos) into the portal in the same hourly cycle as clients and products, so that open, overdue, and paid receivables match the ERP (RN-09, RN-17). Record what each run changed and whether it waited for the ERP usage limit, and let administrators see the cycles (PRD 4.2, prototype).
+
+## Change made
+
+- `src/shared/erp/erp-client.service.ts`: `listClientes`, `listProdutos`, and `listTitulos` take an optional second argument, `{ onRateLimitWait }`. It is called with the seconds before each `429` wait, and never for `5xx` or timeout waits. Without it, reads are unchanged.
+- `src/modules/sync/sync.service.ts`:
+  - **Generalized type handler:** the per-type handler takes a key, a `prepare` step, and an `afterFullLoad` step, so clients, products, and receivables share the full load, the incremental start, the per-page write, and the data-error fallback.
+  - **Receivables:**
+    - written by `numero + parcela`, with the installment read from "1/3", "01/03", or "1 de 3";
+    - `numero` and `pedidoErp` stored as text, `origem` `ERP`;
+    - the client found by its ERP code;
+    - a receivable with no client in the portal, or with an invalid installment, is skipped and the run ends `PARCIAL`;
+    - after a complete full load, receivables missing from it are only counted in the log.
+  - **Run report:** each run records its mode, its changed items, and its `429` waits (boolean and total seconds).
+  - **Status:** it covers three types and returns each type's last successful end.
+  - **Run list:** `listRuns` returns a page of cycles.
+  - **Safe detail:** an `ErpRecusouError` detail now also names the status the ERP answered.
+- `src/modules/sync/sync-runs.ts`: `describeCycle` builds each cycle's type text, worst result (enum and text), and "N lidos · M alterados" from the stored rows. It reads the cause from the fixed prefixes of `detalhe`, so BACK-03 rows are described too. `RESULT_SEVERITY` lives here.
+- `src/modules/sync/sync.repository.ts`:
+  - `startRun` opens three `EM_ANDAMENTO` rows with the same start;
+  - `finishRun` writes the full report;
+  - new receivable reads and writes: by key, upsert on `numero_parcela`, and counting keys not read;
+  - `listCycles` groups the `SINCRONIZACAO_*` rows by start, pages them newest first, and returns each type's first `SUCESSO` start so the mode of BACK-03 rows can be deduced.
+- `src/modules/sync/sync.router.ts`, `sync.schemas.ts`, and `sync.openapi.ts`:
+  - `GET /sync/registros` (`ADMINISTRADOR`) with `pagina` (default 1), 20 cycles per page;
+  - `ultimaSincronizacaoOkPorTipo` in `GET /sync/status`;
+  - `openapi.json` regenerated.
+
+## Resulting behavior
+
+- Each hourly cycle runs clients, products, and then receivables. Each type has its own row and guard, so an ERP failure on receivables does not affect the other two.
+- The first cycle after deployment is a full load for receivables (about 14 pages) and incremental for clients and products. A spreadsheet receivable with the same `numero + parcela` becomes the ERP receivable, without a duplicate.
+- A receivable paid in the ERP becomes `PAGO`, with its payment date, in the next cycle, and no longer counts as open.
+- `GET /sync/registros` returns `{ itens, total, pagina, tamanhoPagina: 20 }`.
+  - Each item has `iniciouEm`, `tipo` ("Incremental", "Carga completa", or "Incremental · carga completa de títulos"), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", or "Falhou · ERP fora do ar (503) em títulos"), and `detalhe`.
+  - It answers 400 for an invalid page, 401 without a session, and 403 for other roles.
+  - History loads and on-demand syncs are not listed.
+- `GET /sync/status` keeps `ultimaSincronizacaoOk` and `ultimoResultado`, now over three types, and adds `ultimaSincronizacaoOkPorTipo`. `ultimaSincronizacaoOk` is `null` until receivables first end `SUCESSO`, which happens a few minutes after start-up.
+
+## Impact
+
+- **API:** one new route; the status response gains a field, and its existing fields keep their names and types.
+- **Database:** no migration. The report lives in `RegistroSincronizacao.relatorio` (JSON).
+- **ERP usage:** a full load with receivables is about 19 reads, against 20 per window of at most 60 s. A `429` is waited out by the ERP client, as before, and now recorded and shown.
+- **Security:** the run list is for administrators only. Reports hold receivable keys ("<numero> <parcela>") and reasons, and no personal data. Logs hold counts only. Details never hold the ERP key or bodies.
+- **OpenSpec:** this change modifies requirements introduced by `integrate-distrilux-erp` and `sync-clients-and-products`, so it must be archived after them.
+
+## Validations executed
+
+- `pnpm format:check` (2026-11-28): passed.
+- `pnpm verify` (2026-11-28):
+  - 29 test files, 362 tests passed;
+  - typecheck and lint clean;
+  - `openspec validate --all --strict` 7/7;
+  - OpenAPI and skills checks passed.
+- `pnpm test:coverage` (2026-11-28): 362 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.57% statements, 94.48% branches, 100% functions, 100% lines.
+- `pnpm test:integration` (2026-11-28): 4 files, 29 tests passed with PostgreSQL.
+- `pnpm test:container` (2026-11-28): "Production container smoke test passed."
+- `pnpm build` (2026-11-28): passed.
+- `openspec validate sync-receivables-and-run-records --strict`: valid.
+- Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
+
+## Related artifacts
+
+- Proposal: `openspec/changes/sync-receivables-and-run-records/proposal.md`
+- Design: `openspec/changes/sync-receivables-and-run-records/design.md`
+- Specs: `openspec/changes/sync-receivables-and-run-records/specs/erp-synchronization/spec.md`, `openspec/changes/sync-receivables-and-run-records/specs/erp-integration/spec.md`
+- Tasks: `openspec/changes/sync-receivables-and-run-records/tasks.md`
+- ADR: ADR-0003 (unchanged; this change follows its rules for a new sync type)
+- Previous change: `docs/changes/sync-clients-and-products.md` (BACK-03)
+
+## Usage
+
+- Administrators: `GET /sync/registros?pagina=1` with a session.
+- Anyone signed in: `GET /sync/status`.
+- The cycle runs on start-up and every hour (BACK-03). Receivables need no configuration.
+
+## Implementation notes
+
+- **ADR evaluation:** none needed. ADR-0003 already says a new sync type takes the same advisory lock and its own `EM_ANDAMENTO` row, and that a run that cannot finish is never `SUCESSO`; this change keeps both. The per-call wait notification is local to the ERP client's read API (ADR-0001 unchanged).
+- **On-demand syncs** still write no run row (BACK-03 decision 6). The prototype's "Sob demanda" rows are deferred to the salesperson's "Atualizar do ERP" task, which will record them with a mark that the incremental start ignores (design).
+- **Express 5** does not let a middleware replace `request.query`, so the page is parsed in the handler, as in BACK-05.
+- **Full-load completeness check for receivables:** distinct keys must equal the ERP's total, with the total unchanged between pages. The "at least one item" rule does not apply, because receivables make nothing inactive.
+- **Joining several full-load types** in the type text uses " e " ("carga completa de produtos e títulos").
+- **Wait seconds** are rounded up per type. A wait without `Retry-After` (backoff) counts its real delay.
