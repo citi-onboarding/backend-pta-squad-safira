@@ -8,7 +8,7 @@ export function serializeRequest(request: IncomingMessage & { id?: unknown }) {
   return {
     id: request.id,
     method: request.method,
-    url: request.url,
+    url: request.url?.split("?")[0],
   };
 }
 
