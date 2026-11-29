@@ -168,5 +168,5 @@
 - [x] 24.1 SDD: the review asks the server environment to keep only `ANTHROPIC_API_KEY` (PRD 9.1) and the run to stop when approach A has no extracted text; update the `document-triage` and `triage-accuracy-evaluation` delta specs, the proposal, and the design.
 - [x] 24.2 Red: developer writes failing tests for `GEMINI_API_KEY` left out of the server environment and for execution without extracted text; record the failing output. 2026-11-29: `vitest run src/shared/config/env.test.ts scripts/agent-spike/spike-runner.test.ts` → 3 failed, 49 passed (Gemini key exposed; empty Gemini key throws; run resolved instead of rejecting).
 - [x] 24.3 Green: implement them; record the passing output. 2026-11-29: `vitest run src/shared/config/env.test.ts scripts/agent-spike/spike-runner.test.ts src/shared/logging/logger.test.ts` → 56 passed.
-- [ ] 24.4 Refactor: simplify without changing behavior and re-run the tests.
-- [ ] 24.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`.
+- [x] 24.4 Refactor: simplify without changing behavior and re-run the tests. 2026-11-29: nothing to simplify (the check follows the runner's other pre-send guards); re-run → 56 passed.
+- [x] 24.5 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`. 2026-11-29: all passed (514 unit tests, 3 architecture, strict OpenSpec 8/8).
