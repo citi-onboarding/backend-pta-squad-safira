@@ -15,6 +15,7 @@ import type { UserRecord, UsersService } from "./users.service.js";
 import {
   LastAdministratorError,
   SalespersonCodeRequiredError,
+  UnknownSalespersonError,
   UserConflictError,
 } from "./users.service.js";
 
@@ -200,6 +201,21 @@ describe("POST /users", () => {
     );
   });
 
+  it("responds 422 for a salesperson name that no client has", async () => {
+    const { app, usersService } = createTestApp();
+    usersService.create.mockRejectedValueOnce(new UnknownSalespersonError());
+
+    const response = await request(app)
+      .post("/users")
+      .set("Cookie", await sessionCookie())
+      .send(newSeller)
+      .expect(422);
+
+    expect(response.headers["content-type"]).toContain(
+      "application/problem+json",
+    );
+  });
+
   it("responds 409 for an email that is already registered", async () => {
     const { app } = createTestApp();
 
@@ -274,6 +290,11 @@ describe("PATCH /users/:id", () => {
       "409 when the salesperson code is linked to another user",
       new UserConflictError("codigoVendedor"),
       409,
+    ],
+    [
+      "422 when no client has the new salesperson name",
+      new UnknownSalespersonError(),
+      422,
     ],
     [
       "409 when the last active administrator would be lost",

@@ -85,6 +85,18 @@ describe("development seed", () => {
     await expect(database.usuario.count()).resolves.toBe(0);
   });
 
+  it("links the seeded salesperson to the ERP salesperson name of the seeded clients", async () => {
+    runSeed(seedPassword);
+
+    const salesperson = await database.usuario.findFirstOrThrow({
+      where: { papel: "VENDEDOR" },
+    });
+    expect(salesperson.codigoVendedor).toBe("Patrícia Lins");
+    await expect(
+      database.cliente.count({ where: { codigoVendedor: "Patrícia Lins" } }),
+    ).resolves.toBeGreaterThan(0);
+  });
+
   it("creates one user per role who can sign in, and only the administrator manages users", async () => {
     runSeed(seedPassword);
 
