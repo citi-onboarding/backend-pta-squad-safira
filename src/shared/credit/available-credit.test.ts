@@ -183,6 +183,21 @@ describe("listOverdueReceivables", () => {
     ]);
   });
 
+  it("orders receivables with the same due date by number and installment", () => {
+    const overdue = listOverdueReceivables(
+      [
+        receivable({ numero: "NF-200", parcela: 2, vencimento: "2026-11-17" }),
+        receivable({ numero: "NF-100", parcela: 2, vencimento: "2026-11-17" }),
+        receivable({ numero: "NF-100", parcela: 1, vencimento: "2026-11-17" }),
+      ],
+      today,
+    );
+
+    expect(
+      overdue.map(({ numero, parcela }) => `${numero}/${String(parcela)}`),
+    ).toEqual(["NF-100/1", "NF-100/2", "NF-200/2"]);
+  });
+
   it("returns an empty list when nothing is overdue", () => {
     expect(
       listOverdueReceivables([receivable({ vencimento: "2026-12-01" })], today),

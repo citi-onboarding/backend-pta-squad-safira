@@ -52,20 +52,20 @@ The decisions below follow task BACK-05, PRD sections 4.2 and 7.1, US-002, US-00
 
 - A pure function `calcularLimiteDisponivel` lives in `src/shared/credit/available-credit.ts`, because BACK-07 (another module) reuses it. It receives the credit limit, the receivables (amount, due date, status, origin), and today's date, and returns the open, overdue, and available amounts in cents. It has no database or clock access. The name is the one given in the task, so BACK-07 finds it; it follows the Portuguese domain names of the schema.
 - Counted receivables: origin `ERP` and status other than `PAGO`. Overdue: due date before today; open: due today or later. The status `VENCIDO` sent by the ERP is not used to split open and overdue, because between two syncs a receivable that fell due yesterday may still say `EM_ABERTO`; the due date gives the same answer at any time.
-- `listOverdueReceivables` in the same file applies the same rule to list the overdue receivables, oldest first, with their days overdue, so the profile and BACK-07 never disagree on what is overdue.
+- `listOverdueReceivables` in the same file applies the same rule to list the overdue receivables, oldest first and then by number and installment so the order never changes between requests, with their days overdue, so the profile and BACK-07 never disagree on what is overdue.
 - Today is the date in `America/Recife`, given by a clock injected into the service, so tests are deterministic. `businessDate(now)` and `daysBetween(from, to)` live in `src/shared/credit/business-date.ts`, next to the credit rule that needs them.
 - Days overdue = whole days between the due date and today.
-- The list computes the available credit for the clients of the page only, with one grouped query of unpaid ERP receivables per page.
+- The list computes the available credit for the clients of the page only, with one grouped query of unpaid ERP receivables per page. The query filters `origem = ERP`, so spreadsheet receivables are never loaded.
 
 ### Data freshness and last order
 
-- `ultimaSincronizacao` reads, from `RegistroSincronizacao`, the latest `terminouEm` with `resultado = SUCESSO` for `SINCRONIZACAO_CLIENTES` and for `SINCRONIZACAO_TITULOS`. Until BACK-03 and BACK-04 write those rows, both are `null`.
+- `ultimaSincronizacao` reads, from `RegistroSincronizacao`, the latest `terminouEm` with `resultado` `SUCESSO` or `PARCIAL` (a complete run, as in the sync status of BACK-04) for `SINCRONIZACAO_CLIENTES` and for `SINCRONIZACAO_TITULOS`. Until BACK-03 and BACK-04 write those rows, both are `null`.
 - `ultimoPedidoEm` is `null`. Orders exist only after BACK-06, and the spreadsheet history only after DATA-03 and DATA-04; the field is in the contract now so FRONT-03 does not change later.
 
 ### Code organization
 
 - `src/modules/customers`: `customers.schemas.ts`, `customers.openapi.ts`, `customers.repository.ts` (Prisma only), `customers.service.ts` (rules, clock injected), `customers.router.ts` (HTTP only), plus unit, router, and integration tests, following the `users` module.
-- The repository reads the salesperson name from `Usuario` by `codigoVendedor` directly with Prisma; it does not import the `users` module.
+- The repository reads the salesperson name from `Usuario` by `codigoVendedor` directly with Prisma, from active users only, so a deactivated salesperson gives no name; it does not import the `users` module.
 - `src/app/create-app.ts` registers the router at `/clientes`.
 
 ## Risks / Trade-offs

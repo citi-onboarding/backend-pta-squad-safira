@@ -6,7 +6,7 @@ Shows one client's registration data and credit position (RN-01), with its overd
 
 ### Requirement: Client profile within the portfolio
 
-The system SHALL return the profile of a client to a user who may see that client's portfolio (RN-08). The profile SHALL contain the id, ERP code, company name, CNPJ, city, state, segment, status, salesperson code, and salesperson name when a portal user has that code. A client outside the user's portfolio MUST answer the same 404 as a client that does not exist.
+The system SHALL return the profile of a client to a user who may see that client's portfolio (RN-08). The profile SHALL contain the id, ERP code, company name, CNPJ, city, state, segment, status, salesperson code, and salesperson name when an active portal user has that code. A client outside the user's portfolio MUST answer the same 404 as a client that does not exist.
 
 #### Scenario: Salesperson opens a client of their portfolio
 
@@ -27,6 +27,11 @@ The system SHALL return the profile of a client to a user who may see that clien
 
 - **WHEN** a user opens a client id that is not registered
 - **THEN** the system responds 404
+
+#### Scenario: Salesperson deactivated in the portal
+
+- **WHEN** a user opens a client whose salesperson code belongs to a deactivated portal user
+- **THEN** the profile has the salesperson code and no salesperson name
 
 #### Scenario: Malformed client id
 
@@ -84,7 +89,7 @@ The system SHALL show, in cents, the credit limit, the open amount (unpaid ERP r
 
 ### Requirement: Overdue receivables
 
-The system SHALL list the client's unpaid ERP receivables whose due date is before today, oldest due date first, each with its number, installment, amount in cents, due date, and days overdue counted from the due date to today in the America/Recife time zone.
+The system SHALL list the client's unpaid ERP receivables whose due date is before today, oldest due date first and then by number and installment, each with its number, installment, amount in cents, due date, and days overdue counted from the due date to today in the America/Recife time zone.
 
 #### Scenario: Client with an overdue receivable
 
@@ -96,9 +101,14 @@ The system SHALL list the client's unpaid ERP receivables whose due date is befo
 - **WHEN** a client has only receivables that are paid or not yet due
 - **THEN** the overdue list is empty
 
+#### Scenario: Overdue receivables with the same due date
+
+- **WHEN** a client has overdue receivables 200/2, 100/2, and 100/1, all due on the same day
+- **THEN** the overdue list is 100/1, 100/2, 200/2 on every request
+
 ### Requirement: Data freshness and last order
 
-The system SHALL show the end time of the last successful client sync and of the last successful receivables sync, or nothing when no such sync has finished (US-002). The system SHALL show the date of the client's last order, or nothing while orders are not recorded.
+The system SHALL show the end time of the last complete client sync and of the last complete receivables sync, or nothing when no such sync has finished (US-002). A complete sync ended `SUCESSO` or `PARCIAL`, the same rule the sync status uses: it read every page, and the portal holds the ERP data except the skipped items its report lists. The system SHALL show the date of the client's last order, or nothing while orders are not recorded.
 
 #### Scenario: Successful syncs recorded
 
@@ -109,6 +119,11 @@ The system SHALL show the end time of the last successful client sync and of the
 
 - **WHEN** the latest client sync failed and an earlier one finished successfully
 - **THEN** the profile shows the end time of the earlier successful run
+
+#### Scenario: Partial sync after a successful one
+
+- **WHEN** the latest receivables sync ended `PARCIAL` and an earlier one ended `SUCESSO`
+- **THEN** the profile shows the end time of the `PARCIAL` run
 
 #### Scenario: No sync yet
 

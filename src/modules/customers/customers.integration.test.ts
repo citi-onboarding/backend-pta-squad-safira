@@ -502,6 +502,37 @@ describe("customer search and profile with PostgreSQL", () => {
       expect(sameAnswer(otherPortfolio.body)).toEqual(sameAnswer(missing.body));
     });
 
+    it("shows no salesperson name when the salesperson is deactivated in the portal", async () => {
+      await database.usuario.create({
+        data: {
+          nome: "Marcos Antigo",
+          email: "marcos@distrilux.com.br",
+          senhaHash: await hashPassword(password),
+          papel: "VENDEDOR",
+          codigoVendedor: "V04",
+          ativo: false,
+        },
+      });
+      const cliente = await database.cliente.create({
+        data: {
+          ...clientDefaults,
+          codigoErp: "C9401",
+          razaoSocial: "Cliente do Vendedor Desativado Ltda",
+          cnpj: "94000000000101",
+          codigoVendedor: "V04",
+          limiteCreditoCentavos: 100_000,
+        },
+      });
+      const agent = await signInAs("gerente");
+
+      const response = await agent.get(`/clientes/${cliente.id}`).expect(200);
+
+      expect(response.body).toMatchObject({
+        codigoVendedor: "V04",
+        vendedorNome: null,
+      });
+    });
+
     it("shows the end of the last successful client sync and no receivables sync yet", async () => {
       const agent = await signInAs("gerente");
 
@@ -545,6 +576,27 @@ describe("customer search and profile with PostgreSQL", () => {
       expect(response.body.ultimaSincronizacao).toEqual({
         clientesEm: lastClientSync.toISOString(),
         titulosEm: latestReceivablesSync.toISOString(),
+      });
+    });
+
+    // Runs after the test above: a PARCIAL run read every page, as in /sync/status.
+    it("counts a partial receivables sync as complete", async () => {
+      const partialReceivablesSync = new Date("2026-11-28T12:05:00Z");
+      await database.registroSincronizacao.create({
+        data: {
+          tipo: "SINCRONIZACAO_TITULOS",
+          iniciouEm: new Date("2026-11-28T12:00:00Z"),
+          terminouEm: partialReceivablesSync,
+          resultado: "PARCIAL",
+        },
+      });
+      const agent = await signInAs("gerente");
+
+      const response = await agent.get(`/clientes/${exemploId}`).expect(200);
+
+      expect(response.body.ultimaSincronizacao).toEqual({
+        clientesEm: lastClientSync.toISOString(),
+        titulosEm: partialReceivablesSync.toISOString(),
       });
     });
   });

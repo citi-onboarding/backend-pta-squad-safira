@@ -52,3 +52,7 @@
 - [x] 7.4 Reject pages above 10000 with 400 and regenerate `openapi.json`.
 - [x] 7.5 Record the salesperson-name risk in `design.md`; the project manager decided to keep the name, since the ERP has no salesperson code.
 - [x] 7.6 Point the pull request to `develop`, as the project manager confirmed.
+- [ ] 7.7 Count a `PARCIAL` run as complete in the profile's sync times, as the sync status does, with an integration test.
+- [ ] 7.8 Give the salesperson name only from active users, as the project manager decided on 29/11, with an integration test.
+- [ ] 7.9 Order overdue receivables with the same due date by number and installment, with a unit test.
+- [ ] 7.10 Filter `origem = ERP` in the unpaid receivables query, and read the sync times in parallel with the client lookup in the profile.

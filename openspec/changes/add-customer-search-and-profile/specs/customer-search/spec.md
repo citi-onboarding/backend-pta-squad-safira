@@ -74,7 +74,7 @@ The system SHALL match a search term against part of the company name and part o
 
 ### Requirement: Search results page by page
 
-The system SHALL return at most 60 clients per page, ordered by company name, together with the page number, the page size, and the total number of matching clients. Pages SHALL start at 1. Each client in the list SHALL carry its id, ERP code, company name, CNPJ, city, state, status, salesperson code, salesperson name when a portal user has that code, and its available credit in cents. An invalid page number or a term longer than 100 characters MUST be rejected.
+The system SHALL return at most 60 clients per page, ordered by company name, together with the page number, the page size, and the total number of matching clients. Pages SHALL start at 1. Each client in the list SHALL carry its id, ERP code, company name, CNPJ, city, state, status, salesperson code, salesperson name when an active portal user has that code, and its available credit in cents. An invalid page number or a term longer than 100 characters MUST be rejected.
 
 #### Scenario: More clients than one page
 
