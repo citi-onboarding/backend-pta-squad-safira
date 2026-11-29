@@ -29,6 +29,7 @@ import type { ErpClient } from "../shared/erp/erp-client.service.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createAuthenticate } from "../shared/http/require-role.js";
+import { loggableError } from "../shared/logging/loggable-error.js";
 import { createLogger } from "../shared/logging/logger.js";
 import {
   serializeRequest,
@@ -172,7 +173,10 @@ export function createApp({
       run: () => syncService.runOnce(),
       intervalMs: syncSchedule.intervalMs,
       onError: (error) => {
-        logger.error({ err: error }, "ERP synchronization run failed");
+        logger.error(
+          { err: loggableError(error) },
+          "ERP synchronization run failed",
+        );
       },
     });
     syncSchedules.set(app, schedule);
