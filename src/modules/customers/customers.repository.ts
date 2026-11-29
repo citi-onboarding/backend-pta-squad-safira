@@ -26,8 +26,14 @@ function toDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+// Prisma turns contains into LIKE, where %, _ and the backslash are special.
+// Escaping them makes the search match exactly what the user typed.
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
 function containsIgnoringCase(value: string) {
-  return { contains: value, mode: "insensitive" as const };
+  return { contains: escapeLikePattern(value), mode: "insensitive" as const };
 }
 
 function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
