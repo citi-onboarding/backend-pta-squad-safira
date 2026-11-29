@@ -1,11 +1,11 @@
 ---
 change_id: link-salesperson-to-erp-name
 date: 2026-11-29
-status: in-progress
+status: shipped
 owners: [safiragomes]
 tags: [users, portfolio, erp]
 related_adrs: []
-openspec_change: openspec/changes/link-salesperson-to-erp-name/
+openspec_change: openspec/changes/archive/2026-11-29-link-salesperson-to-erp-name/
 ---
 
 # Link a salesperson to the ERP salesperson name
@@ -46,10 +46,10 @@ The ERP has no salesperson code; it writes the salesperson's name in each client
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/link-salesperson-to-erp-name/proposal.md`
-- Specification: `openspec/changes/link-salesperson-to-erp-name/specs/user-management/spec.md`
-- Design: `openspec/changes/link-salesperson-to-erp-name/design.md`
-- Tasks: `openspec/changes/link-salesperson-to-erp-name/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-link-salesperson-to-erp-name/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-29-link-salesperson-to-erp-name/specs/user-management/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-link-salesperson-to-erp-name/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-link-salesperson-to-erp-name/tasks.md`
 - ADR: Not applicable (a local validation rule).
 
 ## Usage

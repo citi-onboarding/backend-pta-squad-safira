@@ -30,7 +30,12 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
-| sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | in-progress | ADR-0003     |
+| redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
+| add-customer-search-and-profile      | Customer search and profile (BACK-05)                         | shipped     | —            |
+| link-salesperson-to-erp-name         | Link a salesperson to the ERP salesperson name                | shipped     | —            |
+| sync-clients-and-products            | Client and product synchronization with the ERP (BACK-03)     | shipped     | ADR-0003     |
+| diagnose-legacy-spreadsheets         | Diagnosis of the legacy spreadsheets (DATA-02)                | in-progress | —            |
+| sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | shipped     | ADR-0003     |
 | evaluate-document-reading-for-triage | Evaluate document reading for triage                          | in-progress | ADR-0004     |
 | integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | in-progress | ADR-0001     |
 | create-backend-foundation            | Create the backend foundation                                 | shipped     | —            |

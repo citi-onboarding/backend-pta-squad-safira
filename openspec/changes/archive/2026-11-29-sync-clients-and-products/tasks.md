@@ -29,7 +29,7 @@
 
 - [x] Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate sync-clients-and-products --strict`.
 - [x] Write `docs/changes/sync-clients-and-products.md` from the template and evaluate the ADR.
-- [ ] Open the pull request to `develop`, noting the base on BACK-01 and the merge of `develop`.
+- [x] Open the pull request to `develop`, noting the base on BACK-01 and the merge of `develop` (#16).
 
 ## Review fixes
 
