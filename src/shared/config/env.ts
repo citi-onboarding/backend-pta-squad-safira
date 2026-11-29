@@ -15,6 +15,8 @@ const envSchema = z.object({
   ERP_API_KEY: z.string().min(1),
   SESSION_SECRET: z.string().min(32),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // Optional until the triage module uses it; server-only, never logged.
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
 });
 
 export type Environment = z.infer<typeof envSchema> & { corsOrigins: string[] };

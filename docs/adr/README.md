@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number                                                          | Title                                                          | Status   | Superseded by |
 | --------------------------------------------------------------- | -------------------------------------------------------------- | -------- | ------------- |
+| [0004](0004-document-reading-approach-for-triage.md)            | Document reading approach for the triage agent                 | Proposed | —             |
 | [0003](0003-in-process-erp-sync-schedule-with-database-lock.md) | In-process ERP sync schedule with a database lock              | Proposed | —             |
 | [0002](0002-signed-session-token-and-argon2id.md)               | Signed session token in a cookie and argon2id password hashing | Accepted | —             |
 | [0001](0001-erp-access-through-a-single-shared-client.md)       | ERP access through a single shared client                      | Accepted | —             |

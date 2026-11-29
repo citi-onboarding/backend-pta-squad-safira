@@ -65,6 +65,42 @@ describe("parseEnvironment", () => {
     ).toThrow();
   });
 
+  it("accepts a missing model key", () => {
+    const environment = parseEnvironment(validEnvironment);
+
+    expect(environment.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("exposes a non-empty model key", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      ANTHROPIC_API_KEY: "model-test-key",
+    });
+
+    expect(environment.ANTHROPIC_API_KEY).toBe("model-test-key");
+  });
+
+  it("rejects an empty model key", () => {
+    expect(() =>
+      parseEnvironment({ ...validEnvironment, ANTHROPIC_API_KEY: "" }),
+    ).toThrow();
+  });
+
+  it("does not expose the evaluation-only Gemini key", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      GEMINI_API_KEY: "gemini-test-key",
+    });
+
+    expect(environment).not.toHaveProperty("GEMINI_API_KEY");
+  });
+
+  it("ignores an empty Gemini key", () => {
+    expect(() =>
+      parseEnvironment({ ...validEnvironment, GEMINI_API_KEY: "" }),
+    ).not.toThrow();
+  });
+
   it("exposes a valid ERP configuration", () => {
     const environment = parseEnvironment(validEnvironment);
 

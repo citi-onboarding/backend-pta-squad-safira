@@ -42,6 +42,7 @@
     "prepare": "husky && node scripts/check-agent-skills.mjs --sync"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.12.0",
     "@asteasolutions/zod-to-openapi": "9.1.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -62,6 +63,7 @@
   "devDependencies": {
     "@eslint/js": "9.39.2",
     "@fission-ai/openspec": "1.9.0",
+    "@google/genai": "3.6.1",
     "@types/cookie-parser": "1.4.10",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",
@@ -86,6 +88,7 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.2",
+    "unpdf": "1.9.1",
     "vitest": "4.1.10"
   },
   "lint-staged": {
