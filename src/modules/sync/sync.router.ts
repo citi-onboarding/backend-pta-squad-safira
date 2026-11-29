@@ -7,6 +7,8 @@ import { validate } from "../../shared/http/validate.js";
 import {
   clienteCodeSchema,
   clienteSyncResultSchema,
+  syncRunPageSchema,
+  syncRunsQuerySchema,
   syncStatusSchema,
 } from "./sync.schemas.js";
 import {
@@ -43,15 +45,40 @@ export function createSyncRouter({
   router.use(authenticate);
 
   router.get("/status", async (_request, response) => {
-    const { ultimaSincronizacaoOk, ultimoResultado } =
-      await syncService.status();
+    const status = await syncService.status();
+    const iso = (date: Date | null) => date?.toISOString() ?? null;
     response.json(
       syncStatusSchema.parse({
-        ultimaSincronizacaoOk: ultimaSincronizacaoOk?.toISOString() ?? null,
-        ultimoResultado,
+        ultimaSincronizacaoOk: iso(status.ultimaSincronizacaoOk),
+        ultimoResultado: status.ultimoResultado,
+        ultimaSincronizacaoOkPorTipo: {
+          clientes: iso(status.ultimaSincronizacaoOkPorTipo.clientes),
+          produtos: iso(status.ultimaSincronizacaoOkPorTipo.produtos),
+          titulos: iso(status.ultimaSincronizacaoOkPorTipo.titulos),
+        },
       }),
     );
   });
+
+  router.get(
+    "/registros",
+    requireRole("ADMINISTRADOR"),
+    async (request, response) => {
+      // Parsed here, as in the client search (BACK-05): Express 5 does not let
+      // a middleware replace request.query. An invalid page answers 400.
+      const { pagina } = syncRunsQuerySchema.parse(request.query);
+      const page = await syncService.listRuns(pagina);
+      response.json(
+        syncRunPageSchema.parse({
+          ...page,
+          itens: page.itens.map((item) => ({
+            ...item,
+            iniciouEm: item.iniciouEm.toISOString(),
+          })),
+        }),
+      );
+    },
+  );
 
   router.post(
     "/clientes/:codigo",

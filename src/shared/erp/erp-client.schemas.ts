@@ -3,6 +3,9 @@ import { z } from "zod";
 // Mirrors DistriLux ERP API v3.3.0. Monetary values are integer cents (RN-13).
 
 const centavos = z.number().int();
+// A day ("2026-03-15") or a date-time with an offset; a local time without
+// an offset would leave the day ambiguous.
+const erpDate = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
 
 export const erpClienteSchema = z.object({
   codigo: z.string(),
@@ -34,9 +37,9 @@ export const erpTituloSchema = z.object({
   pedidoErp: z.number().int(),
   parcela: z.string(),
   valorCentavos: centavos,
-  emissao: z.string(),
-  vencimento: z.string(),
-  pagamento: z.string().nullable(),
+  emissao: erpDate,
+  vencimento: erpDate,
+  pagamento: erpDate.nullable(),
   status: z.enum(["PAGO", "EM_ABERTO", "VENCIDO"]),
   atualizadoEm: z.string(),
 });

@@ -2,6 +2,8 @@ import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   clienteCodeSchema,
   clienteSyncResultSchema,
+  syncRunPageSchema,
+  syncRunsQuerySchema,
   syncStatusSchema,
 } from "./sync.schemas.js";
 
@@ -16,6 +18,24 @@ openApiRegistry.registerPath({
       content: { "application/json": { schema: syncStatusSchema } },
     },
     401: { description: "No valid session" },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/sync/registros",
+  tags: ["Sync"],
+  summary:
+    "List the scheduled ERP synchronization cycles, newest first, 20 per page",
+  request: { query: syncRunsQuerySchema },
+  responses: {
+    200: {
+      description: "One page of cycles",
+      content: { "application/json": { schema: syncRunPageSchema } },
+    },
+    400: { description: "Invalid page" },
+    401: { description: "No valid session" },
+    403: { description: "Only the Administrator role may list the runs" },
   },
 });
 

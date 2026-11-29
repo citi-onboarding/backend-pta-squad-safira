@@ -81,6 +81,77 @@
           "codigoVendedor"
         ],
         "additionalProperties": false
+      },
+      "SyncRunPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRun"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of cycles."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              20
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false
+      },
+      "SyncRun": {
+        "type": "object",
+        "properties": {
+          "iniciouEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "Incremental · clientes, produtos, títulos"
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "EM_ANDAMENTO",
+              "SUCESSO",
+              "PARCIAL",
+              "FALHA"
+            ]
+          },
+          "resultadoTexto": {
+            "type": "string",
+            "example": "Limite de uso atingido (429) · aguardou 60 s e continuou"
+          },
+          "detalhe": {
+            "type": "string",
+            "example": "8 lidos · 2 alterados"
+          }
+        },
+        "required": [
+          "iniciouEm",
+          "tipo",
+          "resultado",
+          "resultadoTexto",
+          "detalhe"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -621,11 +692,44 @@
                         "FALHA",
                         null
                       ]
+                    },
+                    "ultimaSincronizacaoOkPorTipo": {
+                      "type": "object",
+                      "properties": {
+                        "clientes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "produtos": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "titulos": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "clientes",
+                        "produtos",
+                        "titulos"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "ultimaSincronizacaoOk",
-                    "ultimoResultado"
+                    "ultimoResultado",
+                    "ultimaSincronizacaoOkPorTipo"
                   ],
                   "additionalProperties": false
                 }
@@ -634,6 +738,50 @@
           },
           "401": {
             "description": "No valid session"
+          }
+        }
+      }
+    },
+    "/sync/registros": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "List the scheduled ERP synchronization cycles, newest first, 20 per page",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "description": "Page number, starting at 1.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, starting at 1.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of cycles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may list the runs"
           }
         }
       }

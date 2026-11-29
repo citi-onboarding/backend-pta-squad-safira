@@ -593,6 +593,59 @@ describe("ERP client", () => {
       );
     });
 
+    it("notifies each usage-limit wait with its seconds before waiting", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "2" }))
+        .mockResolvedValueOnce(jsonResponse(page([titulo], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const result = client.listTitulos(
+        { pagina: 1, tamanho: 50 },
+        { onRateLimitWait },
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onRateLimitWait).toHaveBeenCalledExactlyOnceWith(2);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toEqual(page([titulo], 1, 50));
+      expect(onRateLimitWait).toHaveBeenCalledTimes(1);
+    });
+
+    it("notifies usage-limit waits on client and product reads too", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "1" }))
+        .mockResolvedValueOnce(jsonResponse(page([cliente], 1, 50)))
+        .mockResolvedValueOnce(problemResponse(429, { "retry-after": "3" }))
+        .mockResolvedValueOnce(jsonResponse(page([produto], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const clientes = client.listClientes({}, { onRateLimitWait });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await clientes;
+      const produtos = client.listProdutos({}, { onRateLimitWait });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await produtos;
+
+      expect(onRateLimitWait.mock.calls).toEqual([[1], [3]]);
+    });
+
+    it("does not notify waits caused by unavailability", async () => {
+      const { client, fetch } = setup();
+      fetch
+        .mockResolvedValueOnce(problemResponse(500))
+        .mockResolvedValueOnce(jsonResponse(page([produto], 1, 50)));
+      const onRateLimitWait = vi.fn();
+
+      const result = client.listProdutos({}, { onRateLimitWait });
+      await vi.runAllTimersAsync();
+
+      await expect(result).resolves.toEqual(page([produto], 1, 50));
+      expect(onRateLimitWait).not.toHaveBeenCalled();
+    });
+
     it("accepts Retry-After as an HTTP date", async () => {
       vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
       const { client, fetch } = setup();
@@ -866,5 +919,145 @@ describe("ERP failures at the HTTP boundary", () => {
     expect(failed.text).not.toContain("Pedido duplicado");
     expect(failed.text).not.toContain("Já usada");
     expect(failed.text).not.toContain(API_KEY);
+  });
+});
+
+describe("cause of an unavailable ERP", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("names the 5xx status of the last attempt when the ERP keeps failing", async () => {
+    const { client, fetch } = setup();
+    fetch.mockImplementation(() => Promise.resolve(problemResponse(502)));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toBeInstanceOf(ErpIndisponivelError);
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 502 },
+    });
+  });
+
+  it("names the 503 when it asks for a wait longer than 60 seconds", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(503, { "retry-after": "120" }));
+
+    const error = await failureOf(client.listTitulos());
+
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 503 },
+    });
+  });
+
+  it("names the 5xx of an order submission, which is never retried", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(500));
+
+    const error = await failureOf(client.criarPedido(novoPedido, "pedido-123"));
+
+    expect(error).toMatchObject({
+      causa: { tipo: "INDISPONIVEL", erpStatus: 500 },
+    });
+  });
+
+  it("reports no answer when the ERP cannot be reached", async () => {
+    const { client, fetch } = setup();
+    fetch.mockRejectedValue(new TypeError("fetch failed"));
+
+    const error = await failureOf(client.listProdutos());
+
+    expect(error).toMatchObject({ causa: { tipo: "SEM_RESPOSTA" } });
+  });
+
+  it("reports no answer when every attempt times out", async () => {
+    const { client, fetch } = setup();
+    fetch.mockImplementation(hangUntilAborted());
+
+    const error = await failureOf(client.getCliente("C0001"));
+
+    expect(error).toMatchObject({ causa: { tipo: "SEM_RESPOSTA" } });
+  });
+
+  it.each([401, 403])("reports a refused key on %i", async (status) => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(problemResponse(status));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({
+      causa: { tipo: "CHAVE_RECUSADA", erpStatus: status },
+    });
+  });
+
+  it("reports an invalid answer when the body is not JSON", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(new Response("<html>", { status: 200 }));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+  });
+
+  it("reports an invalid answer when the JSON is outside the contract", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValue(jsonResponse({ dados: "not a list" }));
+
+    const error = await failureOf(client.listClientes());
+
+    expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+  });
+
+  it.each(["15/03/2026", "2026-03-15T22:00:00", "amanhã"])(
+    "reports an invalid answer when a receivable date is %s",
+    async (vencimento) => {
+      const { client, fetch } = setup();
+      fetch.mockResolvedValue(jsonResponse(page([{ ...titulo, vencimento }])));
+
+      const error = await failureOf(client.listTitulos());
+
+      expect(error).toMatchObject({ causa: { tipo: "RESPOSTA_INVALIDA" } });
+    },
+  );
+
+  it("accepts receivable dates as a day or a date-time with an offset", async () => {
+    const { client, fetch } = setup();
+    const withOffset = {
+      ...titulo,
+      emissao: "2026-03-01",
+      vencimento: "2026-03-15T22:00:00-03:00",
+      pagamento: "2026-03-14T23:30:00Z",
+    };
+    fetch.mockResolvedValue(jsonResponse(page([withOffset])));
+
+    await expect(client.listTitulos()).resolves.toMatchObject({
+      dados: [withOffset],
+    });
+  });
+
+  it("keeps the same Problem Details at the portal's HTTP boundary", async () => {
+    const answer = async (error: ErpIndisponivelError) => {
+      const app = express();
+      app.get("/x", () => {
+        throw error;
+      });
+      app.use(problemHandler);
+      return request(app).get("/x").expect(503);
+    };
+
+    const withCause = await answer(
+      new ErpIndisponivelError(undefined, {
+        tipo: "CHAVE_RECUSADA",
+        erpStatus: 401,
+      }),
+    );
+    const withoutCause = await answer(new ErpIndisponivelError());
+
+    expect(withCause.body).toEqual(withoutCause.body);
+    expect(withCause.text).not.toContain("CHAVE_RECUSADA");
   });
 });

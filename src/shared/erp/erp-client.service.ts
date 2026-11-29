@@ -42,11 +42,26 @@ export interface ErpClientOptions {
   retryBaseDelayMs?: number;
 }
 
+/** Optional per-call hooks for a paginated read. */
+export interface ErpReadOptions {
+  /** Called before each usage-limit (429) wait, with its seconds. */
+  onRateLimitWait?: (seconds: number) => void;
+}
+
 /** The only way the portal talks to the ERP. Consumers never see HTTP. */
 export interface ErpClient {
-  listClientes(query?: ErpPageQuery): Promise<ErpPage<ErpCliente>>;
-  listProdutos(query?: ErpPageQuery): Promise<ErpPage<ErpProduto>>;
-  listTitulos(query?: ErpTituloPageQuery): Promise<ErpPage<ErpTitulo>>;
+  listClientes(
+    query?: ErpPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpCliente>>;
+  listProdutos(
+    query?: ErpPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpProduto>>;
+  listTitulos(
+    query?: ErpTituloPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpTitulo>>;
   getCliente(codigo: string): Promise<ErpCliente>;
   criarPedido(payload: ErpNovoPedido, chaveDeEnvio: string): Promise<ErpPedido>;
   consultarPedido(numero: number): Promise<ErpPedido>;
@@ -56,8 +71,21 @@ function retryAfterExtension(retryAfterSeconds: number | undefined) {
   return retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
 }
 
+/**
+ * Why the ERP was unavailable. Safe to log and record: no body, no key. It is
+ * never part of the portal's Problem Details.
+ */
+export type ErpIndisponivelCausa =
+  | { tipo: "INDISPONIVEL"; erpStatus: number }
+  | { tipo: "SEM_RESPOSTA" }
+  | { tipo: "CHAVE_RECUSADA"; erpStatus: number }
+  | { tipo: "RESPOSTA_INVALIDA" };
+
 export class ErpIndisponivelError extends HttpProblem {
-  constructor(public readonly retryAfterSeconds?: number) {
+  constructor(
+    public readonly retryAfterSeconds?: number,
+    public readonly causa?: ErpIndisponivelCausa,
+  ) {
     super(
       503,
       "ERP Unavailable",
@@ -103,7 +131,12 @@ export class ErpRecusouError extends HttpProblem {
 }
 
 type RetryableResult =
-  | { kind: "transient"; retryAfterSeconds?: number | undefined }
+  | {
+      kind: "transient";
+      retryAfterSeconds?: number | undefined;
+      /** The 5xx the ERP answered; absent when it did not answer at all. */
+      erpStatus?: number | undefined;
+    }
   | { kind: "rate-limited"; retryAfterSeconds?: number | undefined };
 
 type AttemptResult =
@@ -145,11 +178,23 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** Why a transient result left the ERP unavailable: its 5xx, or no answer. */
+function unavailableCause(
+  result: Extract<RetryableResult, { kind: "transient" }>,
+): ErpIndisponivelCausa {
+  return result.erpStatus === undefined
+    ? { tipo: "SEM_RESPOSTA" }
+    : { tipo: "INDISPONIVEL", erpStatus: result.erpStatus };
+}
+
 /** The typed failure a retryable result becomes when it is not retried. */
 function failureOf(result: RetryableResult): HttpProblem {
   return result.kind === "rate-limited"
     ? new ErpLimiteDeUsoError(result.retryAfterSeconds)
-    : new ErpIndisponivelError(result.retryAfterSeconds);
+    : new ErpIndisponivelError(
+        result.retryAfterSeconds,
+        unavailableCause(result),
+      );
 }
 
 function refusalOf(status: number, text: string): ErpRecusouError {
@@ -230,7 +275,12 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       const parsed = parseJson(text);
       if (parsed.ok) return { kind: "success", data: parsed.value };
       logger.error({ erp: { ...log, status } }, "ERP answered with non-JSON");
-      return { kind: "failure", error: new ErpIndisponivelError() };
+      return {
+        kind: "failure",
+        error: new ErpIndisponivelError(undefined, {
+          tipo: "RESPOSTA_INVALIDA",
+        }),
+      };
     }
 
     logger.warn({ erp: { ...log, status } }, "ERP answered with an error");
@@ -241,15 +291,25 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       return { kind: "rate-limited", retryAfterSeconds: retryAfterSeconds() };
     }
     if (status === 503) {
-      return { kind: "transient", retryAfterSeconds: retryAfterSeconds() };
+      return {
+        kind: "transient",
+        retryAfterSeconds: retryAfterSeconds(),
+        erpStatus: status,
+      };
     }
-    if (status >= 500) return { kind: "transient" };
+    if (status >= 500) return { kind: "transient", erpStatus: status };
     if (status === 401 || status === 403) {
       logger.error(
         { erp: { ...log, status } },
         "ERP rejected the configured credentials",
       );
-      return { kind: "failure", error: new ErpIndisponivelError() };
+      return {
+        kind: "failure",
+        error: new ErpIndisponivelError(undefined, {
+          tipo: "CHAVE_RECUSADA",
+          erpStatus: status,
+        }),
+      };
     }
     const refusal = refusalOf(status, text);
     logger.warn(
@@ -286,7 +346,10 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       used = ++counters.rateLimitWaits;
     } else {
       used = ++counters.attempts;
-      if (used >= MAX_ATTEMPTS) throw new ErpIndisponivelError();
+      // The last attempt decides the cause: its 5xx, or no answer.
+      if (used >= MAX_ATTEMPTS) {
+        throw new ErpIndisponivelError(undefined, unavailableCause(result));
+      }
     }
 
     return retryAfterSeconds === undefined
@@ -306,7 +369,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
         },
         "ERP answer did not match the contract",
       );
-      throw new ErpIndisponivelError();
+      throw new ErpIndisponivelError(undefined, { tipo: "RESPOSTA_INVALIDA" });
     }
     return result.data;
   }
@@ -314,6 +377,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   async function read<T>(
     schema: z.ZodType<T>,
     request: Omit<ErpRequest, "method">,
+    options: ErpReadOptions = {},
   ): Promise<T> {
     const counters: RetryCounters = { attempts: 0, rateLimitWaits: 0 };
     for (;;) {
@@ -324,6 +388,9 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       if (result.kind === "failure") throw result.error;
 
       const delay = nextDelay(result, counters);
+      if (result.kind === "rate-limited") {
+        options.onRateLimitWait?.(delay / 1000);
+      }
       logger.warn(
         { erp: { method: "GET", path: request.path, ...counters, delay } },
         "Retrying ERP read",
@@ -347,22 +414,30 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   function listPage<T>(
     path: string,
     item: z.ZodType<T>,
-    query?: ErpTituloPageQuery,
+    query: ErpTituloPageQuery | undefined,
+    options: ErpReadOptions | undefined,
     querySchema: z.ZodType<ErpTituloPageQuery> = erpPageQuerySchema,
   ): Promise<ErpPage<T>> {
-    return read(erpPageSchema(item) as z.ZodType<ErpPage<T>>, {
-      path,
-      query: querySchema.parse(query ?? {}),
-    });
+    return read(
+      erpPageSchema(item) as z.ZodType<ErpPage<T>>,
+      { path, query: querySchema.parse(query ?? {}) },
+      options,
+    );
   }
 
   return {
-    listClientes: async (query) =>
-      listPage("/v1/clientes", erpClienteSchema, query),
-    listProdutos: async (query) =>
-      listPage("/v1/produtos", erpProdutoSchema, query),
-    listTitulos: async (query) =>
-      listPage("/v1/titulos", erpTituloSchema, query, erpTituloPageQuerySchema),
+    listClientes: async (query, options) =>
+      listPage("/v1/clientes", erpClienteSchema, query, options),
+    listProdutos: async (query, options) =>
+      listPage("/v1/produtos", erpProdutoSchema, query, options),
+    listTitulos: async (query, options) =>
+      listPage(
+        "/v1/titulos",
+        erpTituloSchema,
+        query,
+        options,
+        erpTituloPageQuerySchema,
+      ),
     getCliente: async (codigo) =>
       read(erpClienteSchema, {
         path: `/v1/clientes/${encodeURIComponent(codigo)}`,

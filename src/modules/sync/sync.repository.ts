@@ -1,6 +1,7 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type {
   ClienteData,
+  CyclePage,
   ProdutoData,
   RunIds,
   RunOutcome,
@@ -9,12 +10,14 @@ import type {
   SyncType,
   TypeStatus,
 } from "./sync.service.js";
+import type { TituloData, TituloKey } from "./sync-titulos.service.js";
 
 // Any fixed number works: it only has to be the same in every process.
 const SYNC_LOCK_KEY = 4_202_611;
 const SYNC_TYPES: SyncType[] = [
   "SINCRONIZACAO_CLIENTES",
   "SINCRONIZACAO_PRODUTOS",
+  "SINCRONIZACAO_TITULOS",
 ];
 // A run still in progress after this long was left behind by a crashed process.
 export const ABANDONED_AFTER_MS = 30 * 60 * 1000;
@@ -39,6 +42,20 @@ const produtoFields = {
   unidade: true,
   precoTabelaCentavos: true,
   ativo: true,
+  atualizadoNoErpEm: true,
+} as const;
+
+const tituloFields = {
+  numero: true,
+  parcela: true,
+  clienteId: true,
+  pedidoErp: true,
+  valorCentavos: true,
+  emissao: true,
+  vencimento: true,
+  pagamento: true,
+  status: true,
+  origem: true,
   atualizadoNoErpEm: true,
 } as const;
 
@@ -91,6 +108,107 @@ export class PrismaSyncRepository implements SyncRepository {
       data: { status: "INATIVO" },
     });
     return count;
+  }
+
+  findClienteIds(
+    codigosErp: string[],
+  ): Promise<{ codigoErp: string; id: string }[]> {
+    return this.database.cliente.findMany({
+      where: { codigoErp: { in: codigosErp } },
+      select: { codigoErp: true, id: true },
+    });
+  }
+
+  findTitulos(keys: TituloKey[]): Promise<TituloData[]> {
+    if (keys.length === 0) return Promise.resolve([]);
+    return this.database.titulo.findMany({
+      where: {
+        OR: keys.map(({ numero, parcela }) => ({ numero, parcela })),
+      },
+      select: tituloFields,
+    });
+  }
+
+  // A spreadsheet row with the same numero + parcela becomes the ERP row
+  // (RN-09, RN-17): the upsert rewrites it with origem ERP.
+  async saveTitulos(rows: TituloData[]): Promise<void> {
+    await this.database.$transaction(
+      rows.map((row) =>
+        this.database.titulo.upsert({
+          where: {
+            numero_parcela: { numero: row.numero, parcela: row.parcela },
+          },
+          create: row,
+          update: row,
+        }),
+      ),
+    );
+  }
+
+  // Counted by the database: the keys go as two arrays, no row comes back.
+  async countTitulosExcept(keys: TituloKey[]): Promise<number> {
+    const [row] = await this.database.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count FROM "Titulo" t
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM unnest(
+          ${keys.map((key) => key.numero)}::text[],
+          ${keys.map((key) => key.parcela)}::int[]
+        ) AS read (numero, parcela)
+        WHERE read.numero = t."numero" AND read.parcela = t."parcela"
+      )`;
+    return Number(row?.count ?? 0);
+  }
+
+  // A cycle is the set of sync rows sharing a start (startRun writes them
+  // together, always with a client row, so client rows count the cycles);
+  // history loads have another type and are never read.
+  async listCycles(pagina: number, tamanho: number): Promise<CyclePage> {
+    const where = { tipo: { in: SYNC_TYPES } };
+    const [total, page, firstSuccesses] = await Promise.all([
+      this.database.registroSincronizacao.count({
+        where: { tipo: "SINCRONIZACAO_CLIENTES" },
+      }),
+      this.database.registroSincronizacao.groupBy({
+        by: ["iniciouEm"],
+        where,
+        orderBy: { iniciouEm: "desc" },
+        skip: (pagina - 1) * tamanho,
+        take: tamanho,
+      }),
+      this.database.registroSincronizacao.groupBy({
+        by: ["tipo"],
+        where: { ...where, resultado: "SUCESSO" },
+        _min: { iniciouEm: true },
+      }),
+    ]);
+    const rows = await this.database.registroSincronizacao.findMany({
+      where: { ...where, iniciouEm: { in: page.map((row) => row.iniciouEm) } },
+      select: {
+        tipo: true,
+        iniciouEm: true,
+        resultado: true,
+        itensLidos: true,
+        detalhe: true,
+        relatorio: true,
+      },
+    });
+    const primeiroSucesso: CyclePage["primeiroSucesso"] = {};
+    for (const success of firstSuccesses) {
+      const tipo = success.tipo as SyncType;
+      if (success._min.iniciouEm !== null) {
+        primeiroSucesso[tipo] = success._min.iniciouEm;
+      }
+    }
+    return {
+      total,
+      ciclos: page.map(({ iniciouEm }) =>
+        rows
+          .filter((row) => row.iniciouEm.getTime() === iniciouEm.getTime())
+          .map((row) => ({ ...row, tipo: row.tipo as SyncType })),
+      ),
+      primeiroSucesso,
+    };
   }
 
   async deactivateProdutosExcept(codes: string[]): Promise<number> {
@@ -150,6 +268,22 @@ export class PrismaSyncRepository implements SyncRepository {
     return run?.iniciouEm ?? null;
   }
 
+  async lastReceivableStart(): Promise<Date | null> {
+    const [run] = await this.database.$queryRaw<{ iniciouEm: Date }[]>`
+      SELECT t."iniciouEm" FROM "RegistroSincronizacao" t
+      WHERE t."tipo" = 'SINCRONIZACAO_TITULOS'
+        AND t."resultado" IN ('SUCESSO', 'PARCIAL')
+        AND EXISTS (
+          SELECT 1 FROM "RegistroSincronizacao" c
+          WHERE c."tipo" = 'SINCRONIZACAO_CLIENTES'
+            AND c."iniciouEm" = t."iniciouEm"
+            AND c."resultado" IN ('SUCESSO', 'PARCIAL')
+        )
+      ORDER BY t."iniciouEm" DESC
+      LIMIT 1`;
+    return run?.iniciouEm ?? null;
+  }
+
   startRun(now: Date): Promise<RunIds | null> {
     return this.database.$transaction(async (transaction) => {
       // Serializes the check-and-insert across every API process; the lock is
@@ -166,6 +300,7 @@ export class PrismaSyncRepository implements SyncRepository {
           erros: 1,
           terminouEm: now,
           detalhe: "Run abandoned: still in progress after 30 minutes.",
+          relatorio: { falha: { tipo: "EXECUCAO_INTERROMPIDA" } },
         },
       });
       const inProgress = await transaction.registroSincronizacao.count({
@@ -190,7 +325,19 @@ export class PrismaSyncRepository implements SyncRepository {
         },
         select: { id: true },
       });
-      return { clientes: clientes.id, produtos: produtos.id };
+      const titulos = await transaction.registroSincronizacao.create({
+        data: {
+          tipo: "SINCRONIZACAO_TITULOS",
+          iniciouEm: now,
+          resultado: "EM_ANDAMENTO",
+        },
+        select: { id: true },
+      });
+      return {
+        clientes: clientes.id,
+        produtos: produtos.id,
+        titulos: titulos.id,
+      };
     });
   }
 
@@ -212,6 +359,11 @@ export class PrismaSyncRepository implements SyncRepository {
             codigo: item.codigo,
             motivo: item.motivo,
           })),
+          modo: outcome.modo,
+          itensAlterados: outcome.itensAlterados,
+          esperouPorLimite: outcome.esperouPorLimite,
+          segundosAguardandoLimite: outcome.segundosAguardandoLimite,
+          ...(outcome.falha === null ? {} : { falha: { ...outcome.falha } }),
         },
       },
     });
@@ -229,31 +381,30 @@ export class PrismaSyncRepository implements SyncRepository {
   }
 
   async statusSnapshot(): Promise<SyncStatusSnapshot> {
-    const [clientes, produtos] = await Promise.all(
-      SYNC_TYPES.map((tipo) => this.typeStatus(tipo)),
-    );
-    return {
-      clientes: clientes ?? { latestResult: null, lastSuccessEnd: null },
-      produtos: produtos ?? { latestResult: null, lastSuccessEnd: null },
-    };
+    const [clientes, produtos, titulos] = await Promise.all([
+      this.typeStatus("SINCRONIZACAO_CLIENTES"),
+      this.typeStatus("SINCRONIZACAO_PRODUTOS"),
+      this.typeStatus("SINCRONIZACAO_TITULOS"),
+    ]);
+    return { clientes, produtos, titulos };
   }
 
   private async typeStatus(tipo: SyncType): Promise<TypeStatus> {
-    const [latest, lastSuccess] = await Promise.all([
+    const [latest, lastComplete] = await Promise.all([
       this.database.registroSincronizacao.findFirst({
         where: { tipo },
         orderBy: { iniciouEm: "desc" },
         select: { resultado: true },
       }),
       this.database.registroSincronizacao.findFirst({
-        where: { tipo, resultado: "SUCESSO" },
+        where: { tipo, resultado: { in: ["SUCESSO", "PARCIAL"] } },
         orderBy: { iniciouEm: "desc" },
         select: { terminouEm: true },
       }),
     ]);
     return {
       latestResult: latest?.resultado ?? null,
-      lastSuccessEnd: lastSuccess?.terminouEm ?? null,
+      lastCompleteEnd: lastComplete?.terminouEm ?? null,
     };
   }
 }
