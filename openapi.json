@@ -124,7 +124,7 @@
           },
           "tipo": {
             "type": "string",
-            "example": "Incremental · carga completa de títulos"
+            "example": "Incremental · clientes, produtos, títulos"
           },
           "resultado": {
             "type": "string",

@@ -57,7 +57,7 @@ None.
 
 1. A receivable missing from a full load stays as it is; only its count is logged.
 2. The mode of each row is deduced from history: no earlier `SUCESSO` of the type means a full load. New rows also record it in `relatorio`.
-   - The cycle's type text is "Incremental" when every type was incremental, and "Carga completa" when every type was a full load.
+   - The cycle's type text follows the prototype: "Incremental · clientes, produtos, títulos" when every type was incremental, and "Carga completa · clientes, produtos, títulos" when every type was a full load, naming the cycle's types in that order (a BACK-03 cycle: "Incremental · clientes, produtos").
    - Otherwise it is "Incremental · carga completa de <tipos>", for example "Incremental · carga completa de títulos".
 3. Result texts:
    - `SUCESSO` with no wait: "OK".

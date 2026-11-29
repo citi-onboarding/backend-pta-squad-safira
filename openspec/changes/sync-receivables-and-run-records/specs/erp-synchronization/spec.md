@@ -62,7 +62,11 @@ A receivable whose client is not in the portal, or whose installment has no numb
 
 `GET /sync/registros` SHALL return the scheduled synchronization cycles to administrators, 20 per page, newest first, as `{ itens, total, pagina, tamanhoPagina }`, where `pagina` is the query parameter (an integer of at least 1, default 1) and `total` is the number of cycles. A cycle is the set of client, product, and receivable runs that share the same start; spreadsheet history loads are not cycles. Each item SHALL have the cycle's start, its type text, its result as text and as an enum, and the detail "N lidos · M alterados" summing the types the cycle has.
 
-- The type text is "Incremental" when every type of the cycle was incremental, "Carga completa" when every type was a full load, and otherwise "Incremental · carga completa de <tipos>" naming the full-load types (`clientes`, `produtos`, `títulos`). A run is a full load when no earlier run of its type ended `SUCESSO`.
+- The type text follows the prototype. Type names are `clientes`, `produtos`, and `títulos`, always in that order.
+  - When every type of the cycle was incremental, it is "Incremental · " followed by the cycle's types separated by ", " (for example "Incremental · clientes, produtos, títulos").
+  - When every type was a full load, it is "Carga completa · " followed by the cycle's types.
+  - Otherwise it is "Incremental · carga completa de <tipos>", naming the full-load types.
+  - A run is a full load when no earlier run of its type ended `SUCESSO`.
 - The result enum is the worst result of the cycle's runs (`FALHA` worse than `EM_ANDAMENTO`, worse than `PARCIAL`, worse than `SUCESSO`). When every run ended `SUCESSO`, the result text is "OK" if the cycle did not wait for the usage limit, and "Limite de uso atingido (429) · aguardou N s e continuou" otherwise, where `N` is the cycle's total seconds waited. Otherwise the result text is the worst run's text, where `N` is its number of skipped items:
   - `PARCIAL`: "Parcial · N item(ns) ignorado(s)";
   - `FALHA` because the ERP was unavailable: "Falhou · ERP fora do ar (503)";
@@ -79,7 +83,12 @@ A receivable whose client is not in the portal, or whose installment has no numb
 #### Scenario: Successful incremental cycle
 
 - **WHEN** an administrator lists the runs and the latest cycle read 3 clients, 1 product, and 4 receivables, changed 2 of them, all `SUCESSO`, incremental, with no wait
-- **THEN** the route answers 200, and the first item has type "Incremental", result `SUCESSO` with text "OK", and detail "8 lidos · 2 alterados"
+- **THEN** the route answers 200, and the first item has type "Incremental · clientes, produtos, títulos", result `SUCESSO` with text "OK", and detail "8 lidos · 2 alterados"
+
+#### Scenario: Full-load cycle
+
+- **WHEN** no type had a successful run before the cycle
+- **THEN** that cycle's type is "Carga completa · clientes, produtos, títulos"
 
 #### Scenario: First cycle with receivables
 
@@ -113,8 +122,8 @@ A receivable whose client is not in the portal, or whose installment has no numb
 
 #### Scenario: Cycle from before receivables
 
-- **WHEN** a cycle has only a client run and a product run
-- **THEN** it is listed, and its detail sums only those two runs
+- **WHEN** a cycle has only a client run and a product run, both incremental
+- **THEN** it is listed with type "Incremental · clientes, produtos", and its detail sums only those two runs
 
 #### Scenario: Pages
 

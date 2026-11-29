@@ -104,7 +104,7 @@ See `proposal.md` for the motivation and the decisions taken with the developer,
   - `Prisma…` (every Prisma error name starts with it) → "erro ao gravar";
   - `ErpRecusouError` → "ERP recusou a leitura (<status>)", where `<status>` is the status the ERP answered. The safe detail now adds it (`ErpRecusouError (status 422, ERP status 400)`), because `status` is the portal's mapped status, not the ERP's. BACK-03 rows have no ERP status, so their text has no parentheses.
   - anything else → "erro inesperado". The safe technical detail stays in the log and in `detalhe`, and the text never shows it.
-- Type names in the texts: `clientes`, `produtos`, `títulos`. The worst result uses the BACK-03 severity order. On a tie between types, the first in cycle order (clients, products, receivables) is named. A cycle where every run is `SUCESSO` names no type; its text depends only on whether the cycle waited, with the cycle's total seconds.
+- Type names in the texts: `clientes`, `produtos`, `títulos`, always in that order. The type text names the cycle's types as the prototype does ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos"; a BACK-03 cycle names only its two types). A mixed cycle keeps "Incremental · carga completa de <tipos>". The worst result uses the BACK-03 severity order. On a tie between types, the first in cycle order (clients, products, receivables) is named. A cycle where every run is `SUCESSO` names no type; its text depends only on whether the cycle waited, with the cycle's total seconds.
 - Item fields: `iniciouEm` (ISO date-time), `tipo` (text), `resultado` (enum), `resultadoTexto`, and `detalhe` ("N lidos · M alterados"). BACK-03 rows have no `itensAlterados`, so they count as 0.
 
 ### Status

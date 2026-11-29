@@ -54,3 +54,6 @@
 ## Follow-up
 
 - [x] Add a test for a receivable failure midway through the full load (3 pages, `ErpIndisponivelError` on page 2): page 1 stays written, only the receivable run is `FALHA`, and the next run is still a full load. 2026-11-29: it passed on the existing behavior; `pnpm verify` 363 tests passed.
+- [x] Type text as in the prototype ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos"; a mixed cycle keeps "Incremental · carga completa de <tipos>"): spec, proposal, and design updated first.
+  - Red (2026-11-29): `sync-runs.test.ts` and `sync-receivables.test.ts`, 4 failed on the old texts ("Incremental", "Carga completa").
+  - Green (2026-11-29): `typeText` names the cycle's types in order; the 92 sync unit and router tests passed. OpenAPI example updated and `openapi.json` regenerated.

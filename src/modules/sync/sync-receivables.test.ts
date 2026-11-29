@@ -478,11 +478,13 @@ describe("run list", () => {
     expect(page.itens.map((item) => item.iniciouEm)).toEqual([T11, T10]);
     expect(page.itens[1]).toEqual({
       iniciouEm: T10,
-      tipo: "Carga completa",
+      tipo: "Carga completa · clientes, produtos, títulos",
       resultado: "SUCESSO",
       resultadoTexto: "OK",
       detalhe: "6 lidos · 6 alterados",
     });
-    expect(page.itens[0]).toMatchObject({ tipo: "Incremental" });
+    expect(page.itens[0]).toMatchObject({
+      tipo: "Incremental · clientes, produtos, títulos",
+    });
   });
 });

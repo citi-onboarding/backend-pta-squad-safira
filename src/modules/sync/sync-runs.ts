@@ -76,8 +76,11 @@ function typeText(
   const full = rows.filter(
     (row) => modeOf(row, primeiroSucesso) === "COMPLETA",
   );
-  if (full.length === 0) return "Incremental";
-  if (full.length === rows.length) return "Carga completa";
+  // As the prototype: "Incremental · clientes, produtos, títulos". The rows
+  // are already in cycle order.
+  const types = rows.map((row) => TYPE_NAME[row.tipo]).join(", ");
+  if (full.length === 0) return `Incremental · ${types}`;
+  if (full.length === rows.length) return `Carga completa · ${types}`;
   return `Incremental · carga completa de ${listOf(
     full.map((row) => TYPE_NAME[row.tipo]),
   )}`;

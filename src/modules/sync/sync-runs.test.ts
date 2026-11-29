@@ -67,7 +67,7 @@ describe("cycle description", () => {
       ),
     ).toEqual({
       iniciouEm: START,
-      tipo: "Incremental",
+      tipo: "Incremental · clientes, produtos, títulos",
       resultado: "SUCESSO",
       resultadoTexto: "OK",
       detalhe: "8 lidos · 2 alterados",
@@ -84,7 +84,19 @@ describe("cycle description", () => {
       {},
     );
 
-    expect(item.tipo).toBe("Carga completa");
+    expect(item.tipo).toBe("Carga completa · clientes, produtos, títulos");
+  });
+
+  it("names only the types of a cycle from before receivables", () => {
+    expect(
+      describeCycle([clientes(), produtos()], allSucceededBefore).tipo,
+    ).toBe("Incremental · clientes, produtos");
+    expect(
+      describeCycle(
+        [clientes({ modo: "COMPLETA" }), produtos({ modo: "COMPLETA" })],
+        {},
+      ).tipo,
+    ).toBe("Carga completa · clientes, produtos");
   });
 
   it("names the full-load types of a mixed cycle", () => {

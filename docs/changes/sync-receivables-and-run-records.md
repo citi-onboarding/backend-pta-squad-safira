@@ -46,7 +46,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 - The first cycle after deployment is a full load for receivables (about 14 pages) and incremental for clients and products. A spreadsheet receivable with the same `numero + parcela` becomes the ERP receivable, without a duplicate.
 - A receivable paid in the ERP becomes `PAGO`, with its payment date, in the next cycle, and no longer counts as open.
 - `GET /sync/registros` returns `{ itens, total, pagina, tamanhoPagina: 20 }`.
-  - Each item has `iniciouEm`, `tipo` ("Incremental", "Carga completa", or "Incremental · carga completa de títulos"), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", or "Falhou · ERP fora do ar (503) em títulos"), and `detalhe`.
+  - Each item has `iniciouEm`, `tipo` ("Incremental · clientes, produtos, títulos", "Carga completa · clientes, produtos, títulos", or "Incremental · carga completa de títulos", as in the prototype; a BACK-03 cycle names only its two types), `resultado` (enum), `resultadoTexto` (for example "OK", "Limite de uso atingido (429) · aguardou 60 s e continuou", or "Falhou · ERP fora do ar (503) em títulos"), and `detalhe`.
   - It answers 400 for an invalid page, 401 without a session, and 403 for other roles.
   - History loads and on-demand syncs are not listed.
 - `GET /sync/status` keeps `ultimaSincronizacaoOk` and `ultimoResultado`, now over three types, and adds `ultimaSincronizacaoOkPorTipo`. `ultimaSincronizacaoOk` is `null` until receivables first end `SUCESSO`, which happens a few minutes after start-up.

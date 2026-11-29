@@ -31,7 +31,7 @@ export const syncRunItemSchema = z
   .strictObject({
     iniciouEm: z.iso.datetime(),
     tipo: z.string().openapi({
-      example: "Incremental · carga completa de títulos",
+      example: "Incremental · clientes, produtos, títulos",
     }),
     resultado: z.enum(ResultadoRegistro),
     resultadoTexto: z.string().openapi({
