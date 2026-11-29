@@ -77,14 +77,22 @@ export function calcularLimiteDisponivel({
   };
 }
 
-/** Unpaid ERP receivables due before today, oldest first. */
+/**
+ * Unpaid ERP receivables due before today, oldest first, then by number and
+ * installment so the order is the same on every request.
+ */
 export function listOverdueReceivables(
   titulos: CreditReceivable[],
   hoje: string,
 ): OverdueReceivable[] {
   return titulos
     .filter((titulo) => usesCredit(titulo) && isOverdue(titulo, hoje))
-    .sort((first, second) => first.vencimento.localeCompare(second.vencimento))
+    .sort(
+      (first, second) =>
+        first.vencimento.localeCompare(second.vencimento) ||
+        first.numero.localeCompare(second.numero) ||
+        first.parcela - second.parcela,
+    )
     .map(({ numero, parcela, valorCentavos, vencimento }) => ({
       numero,
       parcela,

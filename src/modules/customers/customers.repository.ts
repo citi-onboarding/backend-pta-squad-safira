@@ -107,7 +107,7 @@ export class PrismaCustomersRepository implements CustomersRepository {
 
   async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {
     const users = await this.database.usuario.findMany({
-      where: { codigoVendedor: { in: codes } },
+      where: { codigoVendedor: { in: codes }, ativo: true },
       select: { codigoVendedor: true, nome: true },
     });
     return new Map(
@@ -127,7 +127,11 @@ export class PrismaCustomersRepository implements CustomersRepository {
 
   private async lastSuccessfulSync(tipo: TipoRegistro): Promise<Date | null> {
     const run = await this.database.registroSincronizacao.findFirst({
-      where: { tipo, resultado: "SUCESSO", terminouEm: { not: null } },
+      where: {
+        tipo,
+        resultado: { in: ["SUCESSO", "PARCIAL"] },
+        terminouEm: { not: null },
+      },
       orderBy: { terminouEm: "desc" },
       select: { terminouEm: true },
     });
