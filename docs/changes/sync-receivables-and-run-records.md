@@ -18,25 +18,27 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 
 - `src/shared/erp/erp-client.service.ts`: `listClientes`, `listProdutos`, and `listTitulos` take an optional second argument, `{ onRateLimitWait }`. It is called with the seconds before each `429` wait, and never for `5xx` or timeout waits. Without it, reads are unchanged.
 - `ErpIndisponivelError` gains an optional, safe `causa`: `INDISPONIVEL` with the `5xx` of the last attempt, `SEM_RESPOSTA` (timeout or network), `CHAVE_RECUSADA` (`401`/`403`), or `RESPOSTA_INVALIDA` (not JSON, or outside the contract). It is not part of the Problem Details, so the portal still answers `503` exactly as before.
-- `src/modules/sync/sync.service.ts`:
-  - **Generalized type handler:** the per-type handler takes a key, a `prepare` step, and an `afterFullLoad` step, so clients, products, and receivables share the full load, the incremental start, the per-page write, and the data-error fallback.
+- `src/modules/sync/sync.service.ts` runs the cycle:
+  - **Generalized type handler:** the per-type handler (`TypeHandler`) takes a key, a `prepare` step, and an `afterFullLoad` step, so clients, products, and receivables share the full load, the incremental start, the per-page write, and the data-error fallback. The receivable handler comes from `sync-titulos.service.ts`.
+  - **Run report:** each run records its mode, its changed items, and its `429` waits (boolean and total seconds).
+  - **Status:** it covers three types and returns each type's last successful end.
+  - **Run list:** `listRuns` returns a page of cycles.
+  - **Safe detail:** an `ErpRecusouError` detail also names the status the ERP answered, and an `ErpIndisponivelError` detail names its cause ("ErpIndisponivelError (status 503, ERP status 502)", "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)").
+- `src/modules/sync/sync-titulos.service.ts` (new, as the task asks) holds what only receivables need: `titulosHandler`, `prepareTitulos`, `toTituloData`, `parseParcela`, `tituloKey`, and the `TituloKey`/`TituloData` types.
   - **Receivables:**
     - written by `numero + parcela`, with the installment read from "1/3", "01/03", or "1 de 3";
     - `numero` and `pedidoErp` stored as text, `origem` `ERP`;
     - the client found by its ERP code;
     - a receivable with no client in the portal, or with an invalid installment, is skipped and the run ends `PARCIAL`;
     - after a complete full load, receivables missing from it are only counted in the log.
-  - **Run report:** each run records its mode, its changed items, and its `429` waits (boolean and total seconds).
-  - **Status:** it covers three types and returns each type's last successful end.
-  - **Run list:** `listRuns` returns a page of cycles.
-  - **Safe detail:** an `ErpRecusouError` detail also names the status the ERP answered, and an `ErpIndisponivelError` detail names its cause ("ErpIndisponivelError (status 503, ERP status 502)", "ErpIndisponivelError (status 503, cause CHAVE_RECUSADA)").
 - `src/modules/sync/sync-runs.ts`: `describeCycle` builds each cycle's type text, worst result (enum and text), and "N lidos · M alterados" from the stored rows. It reads the cause from the fixed prefixes of `detalhe`, so BACK-03 rows are described too. `RESULT_SEVERITY` lives here.
 - `src/modules/sync/sync.repository.ts`:
   - `startRun` opens three `EM_ANDAMENTO` rows with the same start;
   - `finishRun` writes the full report;
   - new receivable reads and writes: by key, upsert on `numero_parcela`, and counting keys not read;
   - `listCycles` groups the `SINCRONIZACAO_*` rows by start, pages them newest first, and returns each type's first `SUCESSO` start so the mode of BACK-03 rows can be deduced.
-- `src/modules/sync/sync.router.ts`, `sync.schemas.ts`, and `sync.openapi.ts`:
+  - The run records stay in this repository, not in a separate `sync-run.repository.ts`: the lock and the three `EM_ANDAMENTO` rows are opened in one transaction (design, "Files compared with the task").
+- `src/modules/sync/sync.router.ts` and `sync.openapi.ts` (both from BACK-03, changed) and `sync.schemas.ts`:
   - `GET /sync/registros` (`ADMINISTRADOR`) with `pagina` (default 1), 20 cycles per page;
   - `ultimaSincronizacaoOkPorTipo` in `GET /sync/status`;
   - `openapi.json` regenerated.
@@ -72,6 +74,7 @@ Bring the ERP receivables (títulos) into the portal in the same hourly cycle as
 - `pnpm test:integration` (2026-11-29): 4 files, 29 tests passed with PostgreSQL.
 - `pnpm test:container` (2026-11-29): "Production container smoke test passed." (the image built and the 1 migration was applied).
 - `pnpm build` (2026-11-29): passed.
+- After moving receivables to `sync-titulos.service.ts` (2026-11-29, no behavior change): `pnpm format:check` passed; `pnpm verify` 29 files, 383 tests passed, typecheck, lint, and checks clean; `pnpm test:integration` 4 files, 29 tests passed; `pnpm build` passed.
 - `openspec validate sync-receivables-and-run-records --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/sync-receivables-and-run-records/tasks.md`.
 

@@ -134,6 +134,13 @@ The cause is a property only. The Problem Details extensions do not include it, 
 
 The prototype's records screen shows "Sob demanda" rows. BACK-03 decision 6 stands: an on-demand client sync writes no `RegistroSincronizacao` row, so it can never move the incremental start, and the run list shows only scheduled cycles. Recording on-demand syncs is deferred to the task that builds the salesperson's "Atualizar do ERP" button. It will record them with a mark that the incremental start ignores, for example a `relatorio` flag excluded from `lastSuccessfulStart`.
 
+### Files compared with the task (2026-11-29)
+
+- Receivables live in `src/modules/sync/sync-titulos.service.ts`, as the task asks: the receivable handler, `prepareTitulos`, `toTituloData`, `parseParcela`, `tituloKey`, and the `TituloKey`/`TituloData` types. `sync.service.ts` still runs the cycle and imports the handler from it.
+- The run records did not go to a separate `sync-run.repository.ts`. The lock (`pg_advisory_xact_lock`) and the three `EM_ANDAMENTO` rows are opened in the same transaction of the BACK-03 `SyncRepository`; a separate repository would need the transaction passed between two repositories. The run list texts live in `sync-runs.ts`.
+- `sync.router.ts` and `sync.openapi.ts` already existed since BACK-03 and were changed, not created.
+- Roles: the task's detail says "para TI e gerente", but its checklist asks for `403` for a manager and its main text says "só para o papel administrador". This change follows the checklist: only `ADMINISTRADOR` (PRD 4.2: IT is the administrator).
+
 ## Risks / Trade-offs
 
 - [A full load with receivables (about 19 reads) meets the usage limit of 20 per window] → The ERP client waits on `429` (RN-15), and the wait is recorded and shown. If an on-demand sync or a second process uses the window, the cycle takes a few minutes longer.

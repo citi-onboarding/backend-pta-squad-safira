@@ -1,8 +1,6 @@
 import type {
-  OrigemTitulo,
   ResultadoRegistro,
   StatusCliente,
-  StatusTitulo,
   TipoRegistro,
 } from "../../shared/database/generated/enums.js";
 import type {
@@ -10,7 +8,6 @@ import type {
   ErpPage,
   ErpPageQuery,
   ErpProduto,
-  ErpTitulo,
 } from "../../shared/erp/erp-client.schemas.js";
 import type {
   ErpClient,
@@ -21,6 +18,8 @@ import {
   ErpRecusouError,
 } from "../../shared/erp/erp-client.service.js";
 import { describeCycle, RESULT_SEVERITY } from "./sync-runs.js";
+import type { TituloData, TituloKey } from "./sync-titulos.service.js";
+import { titulosHandler } from "./sync-titulos.service.js";
 
 // Keeps clients, products (BACK-03), and receivables (BACK-04) in the portal up
 // to date with the ERP, and describes the recorded runs.
@@ -34,23 +33,6 @@ export type SyncType = Extract<
 
 /** Cycles per page of `GET /sync/registros`. */
 export const RUN_PAGE_SIZE = 20;
-
-export interface TituloKey {
-  numero: string;
-  parcela: number;
-}
-
-export interface TituloData extends TituloKey {
-  clienteId: string;
-  pedidoErp: string;
-  valorCentavos: number;
-  emissao: Date;
-  vencimento: Date;
-  pagamento: Date | null;
-  status: StatusTitulo;
-  origem: OrigemTitulo;
-  atualizadoNoErpEm: Date | null;
-}
 
 export type ModoCarga = "COMPLETA" | "INCREMENTAL";
 
@@ -258,26 +240,6 @@ export function toProdutoData(produto: ErpProduto): ProdutoData {
   };
 }
 
-export function toTituloData(
-  titulo: ErpTitulo,
-  parcela: number,
-  clienteId: string,
-): TituloData {
-  return {
-    numero: String(titulo.numero),
-    parcela,
-    clienteId,
-    pedidoErp: String(titulo.pedidoErp),
-    valorCentavos: titulo.valorCentavos,
-    emissao: new Date(titulo.emissao),
-    vencimento: new Date(titulo.vencimento),
-    pagamento: titulo.pagamento === null ? null : new Date(titulo.pagamento),
-    status: titulo.status,
-    origem: "ERP",
-    atualizadoNoErpEm: new Date(titulo.atualizadoEm),
-  };
-}
-
 function sameValues<T>(stored: T, incoming: T): boolean {
   return (Object.keys(incoming as object) as (keyof T)[]).every((key) => {
     const left = stored[key];
@@ -349,12 +311,12 @@ interface FullLoadEnd {
 }
 
 /** A page's ERP items turned into rows to write, and items that cannot be. */
-interface PreparedPage<TData> {
+export interface PreparedPage<TData> {
   rows: TData[];
   skipped: SkippedItem[];
 }
 
-interface TypeHandler<TErp, TData> {
+export interface TypeHandler<TErp, TData> {
   tipo: SyncType;
   list(query: ErpPageQuery, options: ErpReadOptions): Promise<ErpPage<TErp>>;
   /** The item's identity in the ERP, for the full-load completeness check. */
@@ -378,19 +340,6 @@ const INCREMENTAL_MARGIN_MS = 5 * 60 * 1000;
 interface PageWrite {
   saved: number;
   skipped: SkippedItem[];
-}
-
-// "1/3", "01/03", and "1 de 3" all give 1 (the spreadsheet diagnosis found
-// the last two forms); anything else has no installment number.
-const PARCELA = /^\s*(\d+)\s*(?:\/|de)\s*\d+\s*$/i;
-
-export function parseParcela(value: string): number | null {
-  const match = PARCELA.exec(value);
-  return match?.[1] === undefined ? null : Number(match[1]);
-}
-
-function tituloKey(key: TituloKey): string {
-  return `${key.numero}|${String(key.parcela)}`;
 }
 
 function emptyOutcome(): RunOutcome {
@@ -463,52 +412,11 @@ export class SyncService {
         ),
       }),
     });
-    await this.runType(ids.titulos, {
-      tipo: "SINCRONIZACAO_TITULOS",
-      list: (query, options) => this.erpClient.listTitulos(query, options),
-      readKey: (item) => `${String(item.numero)}|${item.parcela}`,
-      prepare: (items) => this.prepareTitulos(items),
-      keyOf: (row) => tituloKey(row),
-      labelOf: (row) => `${row.numero} ${String(row.parcela)}`,
-      find: (rows) => this.repository.findTitulos(rows),
-      save: (rows) => this.repository.saveTitulos(rows),
-      fullLoadNeedsItems: false,
-      // Receivables missing from a full load stay as they are; only their
-      // count is logged.
-      afterFullLoad: async (rows) => ({
-        alterados: 0,
-        log: {
-          titulosForaDaCarga: await this.repository.countTitulosExcept(rows),
-        },
-      }),
-    });
-    return { skipped: false };
-  }
-
-  private async prepareTitulos(
-    items: ErpTitulo[],
-  ): Promise<PreparedPage<TituloData>> {
-    const ids = new Map(
-      (
-        await this.repository.findClienteIds([
-          ...new Set(items.map((item) => item.cliente)),
-        ])
-      ).map((cliente) => [cliente.codigoErp, cliente.id]),
+    await this.runType(
+      ids.titulos,
+      titulosHandler(this.erpClient, this.repository),
     );
-    const page: PreparedPage<TituloData> = { rows: [], skipped: [] };
-    for (const item of items) {
-      const codigo = `${String(item.numero)} ${item.parcela}`;
-      const parcela = parseParcela(item.parcela);
-      const clienteId = ids.get(item.cliente);
-      if (parcela === null) {
-        page.skipped.push({ codigo, motivo: "invalid installment" });
-      } else if (clienteId === undefined) {
-        page.skipped.push({ codigo, motivo: "client not in the portal" });
-      } else {
-        page.rows.push(toTituloData(item, parcela, clienteId));
-      }
-    }
-    return page;
+    return { skipped: false };
   }
 
   // Never throws: whatever happens, the other types still run.

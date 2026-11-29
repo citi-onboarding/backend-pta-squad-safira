@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ErpIndisponivelError } from "../../shared/erp/erp-client.service.js";
-import type { SyncLogger, SyncType, TituloData } from "./sync.service.js";
+import type { SyncLogger, SyncType } from "./sync.service.js";
+import type { TituloData } from "./sync-titulos.service.js";
 import { SyncService } from "./sync.service.js";
 import {
   erpCliente,

@@ -21,9 +21,8 @@ import type {
   SyncRepository,
   SyncStatusSnapshot,
   SyncType,
-  TituloData,
-  TituloKey,
 } from "./sync.service.js";
+import type { TituloData, TituloKey } from "./sync-titulos.service.js";
 
 // Test doubles for the sync service: an in-memory repository (the database is
 // an external dependency) and a simulated ERP. The service itself is real.

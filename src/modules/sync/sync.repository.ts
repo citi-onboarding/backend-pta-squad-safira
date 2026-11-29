@@ -8,10 +8,9 @@ import type {
   SyncRepository,
   SyncStatusSnapshot,
   SyncType,
-  TituloData,
-  TituloKey,
   TypeStatus,
 } from "./sync.service.js";
+import type { TituloData, TituloKey } from "./sync-titulos.service.js";
 
 // Any fixed number works: it only has to be the same in every process.
 const SYNC_LOCK_KEY = 4_202_611;
