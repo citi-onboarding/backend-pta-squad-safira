@@ -13,6 +13,8 @@ const envSchema = z.object({
   DATABASE_URL: z.url().startsWith("postgresql://"),
   ERP_API_URL: z.url(),
   ERP_API_KEY: z.string().min(1),
+  SESSION_SECRET: z.string().min(32),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // Optional until the triage module uses them; server-only, never logged.
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   GEMINI_API_KEY: z.string().min(1).optional(),
