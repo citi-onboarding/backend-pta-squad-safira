@@ -1,11 +1,11 @@
 ---
 change_id: diagnose-legacy-spreadsheets
 date: 2026-11-27
-status: in-progress
+status: shipped
 owners: [Luana Allatta Guerra]
 tags: [data, historical-load, data-02]
 related_adrs: []
-openspec_change: openspec/changes/diagnose-legacy-spreadsheets/
+openspec_change: openspec/changes/archive/2026-11-30-diagnose-legacy-spreadsheets/
 ---
 
 # Diagnosis of the legacy spreadsheets (DATA-02)
@@ -36,7 +36,7 @@ Read the three spreadsheets the DistriLux sales team uses today, measure what is
 - `src/` is unchanged; the command lives in `scripts/data/` and imports nothing from `src/modules`.
 - Privacy: the real spreadsheets stay outside the repository; the generated document was checked against 518 real client names, contacts, phones, CNPJs, and salesperson names, and none of them appears in it.
 - Dependency: `exceljs@4.4.0` adds one moderate `pnpm audit` advisory, GHSA-w5hq-g745-h8pq in `uuid@8.3.2` (v3/v5/v6 buffer bounds). `exceljs` imports only `uuid.v4`, and only when writing conditional formatting; this command only reads. It was chosen because `xlsx` on npm is frozen at 0.18.5 with known advisories, and newer SheetJS releases are published outside npm.
-- DATA-03 depends on the proposed rules, which the squad manager still has to confirm.
+- DATA-03 applies the proposed rules, which the squad manager confirmed on 2026-11-30.
 
 ## Validations executed
 
@@ -53,10 +53,10 @@ Run on 2026-11-27 on branch `feat/spreadsheetDiagnosis`:
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/diagnose-legacy-spreadsheets/proposal.md`
-- Specification: `openspec/changes/diagnose-legacy-spreadsheets/specs/historical-data-load/spec.md`
-- Design: `openspec/changes/diagnose-legacy-spreadsheets/design.md`
-- Tasks: `openspec/changes/diagnose-legacy-spreadsheets/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-30-diagnose-legacy-spreadsheets/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-30-diagnose-legacy-spreadsheets/specs/historical-data-load/spec.md`
+- Design: `openspec/changes/archive/2026-11-30-diagnose-legacy-spreadsheets/design.md`
+- Tasks: `openspec/changes/archive/2026-11-30-diagnose-legacy-spreadsheets/tasks.md`
 - Generated diagnosis: `docs/data/diagnostico-planilhas.md`
 - ADR: Not applicable. A read-only local command with no cross-cutting or hard-to-reverse decision; the dependency choice is recorded in the design and in the pull request.
 
@@ -69,5 +69,5 @@ Run on 2026-11-27 on branch `feat/spreadsheetDiagnosis`:
 ## Implementation notes
 
 - This branch is rebased onto `develop`, where DATA-01 (#11) and BACK-02 (#12) are merged; the column match follows their schemas. The names are copied by hand, because scripts do not import from `src/`.
-- Provisional decisions to confirm with the squad manager: the file paths of the task tree instead of the task text, the `scripts/data/tests/` folder instead of `__tests__` (the lint requires kebab-case folders), and the difference between the expected and the real row counts, which the files do not explain.
+- Provisional decisions confirmed by the squad manager on 2026-11-30 (task DATA-03): the file paths of the task tree instead of the task text, the `scripts/data/tests/` folder instead of `__tests__` (the lint requires kebab-case folders), the proposed cleaning rules, and the real row counts as the reference volumes (the task numbers were estimates).
 - Name comparison treats punctuation as a space, so `S.A.` and `SA` are not considered the same name.
