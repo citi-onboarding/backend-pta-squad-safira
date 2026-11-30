@@ -39,6 +39,14 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 - `creditPositionSchema` moves from `customers.schemas.ts` to `src/shared/credit/credit-position.schemas.ts`, next to the rule it describes, and both modules import it from there. Modules must not import each other, and a copy in `orders` would register a second OpenAPI component or drift from the first.
 - The move changes no behavior: same fields, same descriptions, same OpenAPI component name `CreditPosition`, registered once, and the client profile response is unchanged. The customers OpenAPI test keeps checking the component.
 
+### Codes for the web client, detail in English (AGENTS.md)
+
+- Every `422` of a rule and the `409` of a status carry, besides the Problem Details fields, a `codigo` (through the `HttpProblem` extensions): `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, or `STATUS_NAO_EDITAVEL` (`409`). Line errors (`QUANTIDADE_INVALIDA`, `PRODUTO_INATIVO`) also carry `produtoId`. A product that does not exist answers `PRODUTO_INATIVO` too: for the screen both mean the line cannot be ordered.
+- `title` and `detail` are in English, as AGENTS.md requires for errors. The web client shows the prototype's texts (for example "Cliente bloqueado: não pode receber pedido novo.") from the code, never from the detail, so the detail can change without breaking the screen.
+- Each code has its own `type` URI in the pattern of `problem.ts`: `https://distrilux.dev/problems/client-blocked`, `client-inactive`, `invalid-quantity`, `too-many-items`, `inactive-product`, and `order-not-editable`.
+- The OpenAPI document publishes an `OrderProblem` schema (`codigo` as an enum, `produtoId` optional) for the `409` and `422` answers of the order routes.
+- Alternative rejected: the prototype's Portuguese texts in `detail`. It breaks the AGENTS.md rule and ties the screen to a free text.
+
 ### Rules answer 422 in the service; the schema checks only the shape
 
 - The `PUT` body schema checks the shape only: `itens` is a list of `{ produtoId: uuid, quantidade: number }`. The quantity range (whole number from 1 to 9999), the 50-line limit, and active products are checked in the service and answer `422`.

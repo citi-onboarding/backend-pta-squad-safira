@@ -115,6 +115,54 @@ export const orderSchema = z
   })
   .openapi("Order");
 
+// Codes of the order rule (422) and status (409) problems. The title and the
+// detail are in English (AGENTS.md); the web client shows the prototype's
+// texts from the code, never from the detail.
+export const ORDER_PROBLEM_CODES = [
+  "CLIENTE_BLOQUEADO",
+  "CLIENTE_INATIVO",
+  "QUANTIDADE_INVALIDA",
+  "LIMITE_DE_ITENS",
+  "PRODUTO_INATIVO",
+  "STATUS_NAO_EDITAVEL",
+] as const;
+
+export type OrderProblemCode = (typeof ORDER_PROBLEM_CODES)[number];
+
+// Problem type URI of each code, in the pattern of src/shared/http/problem.ts.
+export const ORDER_PROBLEM_TYPES: Record<OrderProblemCode, string> = {
+  CLIENTE_BLOQUEADO: "https://distrilux.dev/problems/client-blocked",
+  CLIENTE_INATIVO: "https://distrilux.dev/problems/client-inactive",
+  QUANTIDADE_INVALIDA: "https://distrilux.dev/problems/invalid-quantity",
+  LIMITE_DE_ITENS: "https://distrilux.dev/problems/too-many-items",
+  PRODUTO_INATIVO: "https://distrilux.dev/problems/inactive-product",
+  STATUS_NAO_EDITAVEL: "https://distrilux.dev/problems/order-not-editable",
+};
+
+export const orderProblemSchema = z
+  .strictObject({
+    type: z.url().openapi({
+      example: "https://distrilux.dev/problems/inactive-product",
+    }),
+    title: z.string().openapi({ example: "Unprocessable Content" }),
+    status: z.union([z.literal(409), z.literal(422)]),
+    detail: z.string().openapi({
+      description: "English explanation for developers; not for the screen.",
+    }),
+    instance: z.string(),
+    requestId: z.string(),
+    codigo: z.enum(ORDER_PROBLEM_CODES).openapi({
+      description:
+        "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422.",
+    }),
+    produtoId: z.uuid().optional().openapi({
+      description:
+        "The product of the line that broke the rule (QUANTIDADE_INVALIDA and PRODUTO_INATIVO).",
+    }),
+  })
+  .openapi("OrderProblem");
+
+export type OrderProblem = z.infer<typeof orderProblemSchema>;
 export type OpenDraftBody = z.infer<typeof openDraftBodySchema>;
 export type SetItemsBody = z.infer<typeof setItemsBodySchema>;
 export type OrderItem = z.infer<typeof orderItemSchema>;

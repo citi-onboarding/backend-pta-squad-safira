@@ -45,7 +45,7 @@ The system SHALL let a salesperson open drafts, read orders, and change items on
 
 ### Requirement: Opening an order draft
 
-The system SHALL open an order for a client with status `RASCUNHO`, no items, a total of 0, the next order number, the signed-in user as its creator, and one status history entry from no status to `RASCUNHO` by that user. It SHALL answer `201` with the order. The checks SHALL run in this order: a client outside the portfolio answers `404`; a client that is not `ATIVO` answers `422`; an existing `RASCUNHO` order of the same client created by the same user is returned with `200` and no new order; otherwise a new draft is created. Only an order in `RASCUNHO` SHALL be reused. Two requests at the same time for the same client and user MUST leave a single draft.
+The system SHALL open an order for a client with status `RASCUNHO`, no items, a total of 0, the next order number, the signed-in user as its creator, and one status history entry from no status to `RASCUNHO` by that user. It SHALL answer `201` with the order. The checks SHALL run in this order: a client outside the portfolio answers `404`; a client that is not `ATIVO` answers `422` with code `CLIENTE_BLOQUEADO` or `CLIENTE_INATIVO`; an existing `RASCUNHO` order of the same client created by the same user is returned with `200` and no new order; otherwise a new draft is created. Only an order in `RASCUNHO` SHALL be reused. Two requests at the same time for the same client and user MUST leave a single draft.
 
 #### Scenario: New draft
 
@@ -70,12 +70,12 @@ The system SHALL open an order for a client with status `RASCUNHO`, no items, a 
 #### Scenario: Blocked client
 
 - **WHEN** Patrícia opens a draft for her client C9002, whose status is `BLOQUEADO`
-- **THEN** the system responds 422 with the detail "Cliente bloqueado: não pode receber pedido novo." and no order is created
+- **THEN** the system responds 422 with code `CLIENTE_BLOQUEADO` and no order is created
 
 #### Scenario: Inactive client
 
 - **WHEN** a user opens a draft for a client of their portfolio whose status is `INATIVO`
-- **THEN** the system responds 422 with the detail "Cliente inativo: não pode receber pedido novo." and no order is created
+- **THEN** the system responds 422 with code `CLIENTE_INATIVO` and no order is created
 
 #### Scenario: Two requests at the same time
 
@@ -89,7 +89,7 @@ The system SHALL open an order for a client with status `RASCUNHO`, no items, a 
 
 ### Requirement: Setting the order items
 
-The system SHALL replace all items of an order with the lines of the request. Lines with the same product SHALL be summed into one line before any other check (RN-06). Each line's unit price SHALL be the product's current table price in the server, and any price in the request MUST be ignored. Each line's subtotal SHALL be its quantity times its unit price, and the order total SHALL be the sum of the subtotals, all in integer cents (RN-13). An empty list SHALL leave the order without items and with a total of 0. The system MUST answer `422`, and change nothing, when a summed quantity is not a whole number from 1 to 9999, when the order would have more than 50 lines after the sum, or when a product does not exist or is inactive. A request whose body does not have the expected shape MUST answer `400`.
+The system SHALL replace all items of an order with the lines of the request. Lines with the same product SHALL be summed into one line before any other check (RN-06). Each line's unit price SHALL be the product's current table price in the server, and any price in the request MUST be ignored. Each line's subtotal SHALL be its quantity times its unit price, and the order total SHALL be the sum of the subtotals, all in integer cents (RN-13). An empty list SHALL leave the order without items and with a total of 0. The system MUST answer `422`, and change nothing, with code `QUANTIDADE_INVALIDA` and the line's `produtoId` when a summed quantity is not a whole number from 1 to 9999, with code `LIMITE_DE_ITENS` when the order would have more than 50 lines after the sum, and with code `PRODUTO_INATIVO` and the line's `produtoId` when a product does not exist or is inactive. A request whose body does not have the expected shape MUST answer `400`.
 
 #### Scenario: Items with table prices
 
@@ -114,7 +114,7 @@ The system SHALL replace all items of an order with the lines of the request. Li
 #### Scenario: Too many lines
 
 - **WHEN** a user sets 51 different active products
-- **THEN** the system responds 422 and the order's items do not change
+- **THEN** the system responds 422 with code `LIMITE_DE_ITENS` and the order's items do not change
 
 #### Scenario: Repeated products within the line limit
 
@@ -123,18 +123,18 @@ The system SHALL replace all items of an order with the lines of the request. Li
 
 #### Scenario: Invalid quantity
 
-- **WHEN** a user sets a quantity of 0, of 1.5, or of 10000
-- **THEN** the system responds 422 and the order's items do not change
+- **WHEN** a user sets a quantity of 0, of 1.5, or of 10000 for P9001
+- **THEN** the system responds 422 with code `QUANTIDADE_INVALIDA` and the `produtoId` of P9001, and the order's items do not change
 
 #### Scenario: Summed quantity above the maximum
 
 - **WHEN** a user sets 5000 of P9001 and 5000 of P9001 in the same request
-- **THEN** the system responds 422, because the summed quantity is 10000
+- **THEN** the system responds 422 with code `QUANTIDADE_INVALIDA`, because the summed quantity is 10000
 
 #### Scenario: Inactive or unknown product
 
 - **WHEN** a user sets a line with an inactive product, or with a product id that does not exist
-- **THEN** the system responds 422 and the order's items do not change
+- **THEN** the system responds 422 with code `PRODUTO_INATIVO` and that `produtoId`, and the order's items do not change
 
 #### Scenario: Malformed body
 
@@ -148,12 +148,12 @@ The system SHALL replace all items of an order with the lines of the request. Li
 
 ### Requirement: Order status when items change
 
-The system SHALL accept item changes only for orders in `RASCUNHO` or `BLOQUEADO_POR_CREDITO`; any other status MUST answer `409` and change nothing. When the items of a `BLOQUEADO_POR_CREDITO` order change, the order SHALL go back to `RASCUNHO` and the system SHALL record a status history entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO` by the user. An order whose client stopped being `ATIVO` after the draft was opened SHALL still accept item changes.
+The system SHALL accept item changes only for orders in `RASCUNHO` or `BLOQUEADO_POR_CREDITO`; any other status MUST answer `409` with code `STATUS_NAO_EDITAVEL` and change nothing. When the items of a `BLOQUEADO_POR_CREDITO` order change, the order SHALL go back to `RASCUNHO` and the system SHALL record a status history entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO` by the user. An order whose client stopped being `ATIVO` after the draft was opened SHALL still accept item changes.
 
 #### Scenario: Order already being sent or sent
 
 - **WHEN** a user sets the items of an order in `ENVIANDO`, `ENVIADO_AO_ERP`, `ERRO_DE_ENVIO`, `AGUARDANDO_FINANCEIRO`, `APROVADO`, or `RECUSADO`
-- **THEN** the system responds 409 and the order does not change
+- **THEN** the system responds 409 with code `STATUS_NAO_EDITAVEL` and the order does not change
 
 #### Scenario: Order blocked by credit is edited
 
@@ -169,6 +169,20 @@ The system SHALL accept item changes only for orders in `RASCUNHO` or `BLOQUEADO
 
 - **WHEN** a user sets the items of a `RASCUNHO` order whose client became `BLOQUEADO` after the draft was opened
 - **THEN** the system responds 200 with the new items
+
+### Requirement: Codes of the order rule errors
+
+Every `409` and `422` answer of the order routes SHALL be a Problem Details body with an English `title` and `detail`, a `type` URI of the rule, and a `codigo` field with one of `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, or `STATUS_NAO_EDITAVEL`. Errors about one line (`QUANTIDADE_INVALIDA` and `PRODUTO_INATIVO`) SHALL also carry that line's `produtoId`. The code MUST stay the same when the `detail` text changes.
+
+#### Scenario: Rule error body
+
+- **WHEN** a user sets a line with an inactive product
+- **THEN** the body has `status` 422, `codigo` `PRODUTO_INATIVO`, the product's `produtoId`, a `type` URI, and an English `detail`
+
+#### Scenario: Status error body
+
+- **WHEN** a user sets the items of an order in `ENVIADO_AO_ERP`
+- **THEN** the body has `status` 409, `codigo` `STATUS_NAO_EDITAVEL`, and no `produtoId`
 
 ### Requirement: Reading an order
 

@@ -2,11 +2,16 @@ import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   openDraftBodySchema,
   orderIdSchema,
+  orderProblemSchema,
   orderSchema,
   setItemsBodySchema,
 } from "./orders.schemas.js";
 
 const orderContent = { "application/json": { schema: orderSchema } };
+
+const problemContent = {
+  "application/problem+json": { schema: orderProblemSchema },
+};
 
 const session = { 401: { description: "No valid session" } };
 
@@ -42,7 +47,8 @@ openApiRegistry.registerPath({
     ...notInPortfolio,
     422: {
       description:
-        'The client is not ATIVO: "Cliente bloqueado: não pode receber pedido novo." or "Cliente inativo: não pode receber pedido novo."',
+        "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
+      content: problemContent,
     },
   },
 });
@@ -90,11 +96,13 @@ openApiRegistry.registerPath({
     ...notInPortfolio,
     409: {
       description:
-        "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do)",
+        "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do): codigo STATUS_NAO_EDITAVEL",
+      content: problemContent,
     },
     422: {
       description:
-        "An order rule failed: a summed quantity is not a whole number from 1 to 9999, more than 50 lines after the sum, or a product that does not exist or is inactive",
+        "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), or PRODUTO_INATIVO (a product that does not exist or is inactive). QUANTIDADE_INVALIDA and PRODUTO_INATIVO carry the produtoId of the line.",
+      content: problemContent,
     },
   },
 });

@@ -52,4 +52,39 @@ describe("orders OpenAPI contract", () => {
     ).toEqual(["CreditPosition"]);
     expect(creditRefs).toHaveLength(1);
   });
+
+  it("answers the 409 and 422 of the order routes with the OrderProblem schema", () => {
+    const problemRef = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/OrderProblem" },
+      },
+    };
+    const post = document.paths?.["/pedidos"]?.post?.responses;
+    const put = document.paths?.["/pedidos/{id}/itens"]?.put?.responses;
+
+    expect(post?.["422"]).toMatchObject({ content: problemRef });
+    expect(put?.["409"]).toMatchObject({ content: problemRef });
+    expect(put?.["422"]).toMatchObject({ content: problemRef });
+  });
+
+  it("publishes the problem codes and the optional produtoId", () => {
+    const problem = document.components?.schemas?.OrderProblem as
+      | {
+          required?: string[];
+          properties?: Record<string, { enum?: string[] }>;
+        }
+      | undefined;
+
+    expect(problem?.properties?.codigo?.enum).toEqual([
+      "CLIENTE_BLOQUEADO",
+      "CLIENTE_INATIVO",
+      "QUANTIDADE_INVALIDA",
+      "LIMITE_DE_ITENS",
+      "PRODUTO_INATIVO",
+      "STATUS_NAO_EDITAVEL",
+    ]);
+    expect(problem?.properties).toHaveProperty("produtoId");
+    expect(problem?.required).toContain("codigo");
+    expect(problem?.required).not.toContain("produtoId");
+  });
 });
