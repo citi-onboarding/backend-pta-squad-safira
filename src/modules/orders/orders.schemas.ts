@@ -125,6 +125,7 @@ export const ORDER_PROBLEM_CODES = [
   "LIMITE_DE_ITENS",
   "PRODUTO_INATIVO",
   "PRODUTO_NAO_ENCONTRADO",
+  "VALOR_ACIMA_DO_PERMITIDO",
   "STATUS_NAO_EDITAVEL",
 ] as const;
 
@@ -138,6 +139,7 @@ export const ORDER_PROBLEM_TYPES: Record<OrderProblemCode, string> = {
   LIMITE_DE_ITENS: "https://distrilux.dev/problems/too-many-items",
   PRODUTO_INATIVO: "https://distrilux.dev/problems/inactive-product",
   PRODUTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/product-not-found",
+  VALOR_ACIMA_DO_PERMITIDO: "https://distrilux.dev/problems/amount-too-large",
   STATUS_NAO_EDITAVEL: "https://distrilux.dev/problems/order-not-editable",
 };
 
@@ -159,7 +161,7 @@ export const orderProblemSchema = z
     }),
     produtoId: z.uuid().optional().openapi({
       description:
-        "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO).",
+        "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, PRODUTO_NAO_ENCONTRADO, and VALOR_ACIMA_DO_PERMITIDO when a line's subtotal is too large).",
     }),
   })
   .openapi("OrderProblem");

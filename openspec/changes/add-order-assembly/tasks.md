@@ -17,6 +17,7 @@
 - [x] 2.7 Add the problem codes of the order rules: `OrderProblem` schema for the `409` and `422` answers, `type` URIs, contract tests, and `openapi.json` regenerated. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (52 files, 673 tests, 2 todo; spec, OpenAPI, and skills checks clean).
 - [x] 2.8 Add `PRODUTO_NAO_ENCONTRADO` (422, `product-not-found`, with `produtoId`) for a product id that matches no product, separate from `PRODUTO_INATIVO`: enum, spec scenario, design, contract test, and `openapi.json` regenerated. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (52 files, 673 tests, 2 todo; spec, OpenAPI, and skills checks clean).
 - [x] 2.9 List the order history newest first (FRONT-06 timeline) in the schema description, the spec, and the design, with a contract test, and cite US-006 in the decision on clients that stopped being `ATIVO`. `openapi.json` regenerated. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (52 files, 674 tests, 2 todo; spec, OpenAPI, and skills checks clean).
+- [x] 2.10 Add `VALOR_ACIMA_DO_PERMITIDO` (422, `amount-too-large`) for a subtotal or total above 2147483647 cents, the limit of the `Int` columns (DATA-01): enum, `422` description of `PUT`, spec scenario "Total above the database limit", design, contract tests, and `openapi.json` regenerated. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (52 files, 675 tests, 2 todo; spec, OpenAPI, and skills checks clean).
 
 ## 3. Migration (branch `feat/orderAssembly`)
 
