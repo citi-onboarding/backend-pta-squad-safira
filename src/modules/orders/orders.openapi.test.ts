@@ -67,6 +67,13 @@ describe("orders OpenAPI contract", () => {
     expect(put?.["422"]).toMatchObject({ content: problemRef });
   });
 
+  it("describes the history as newest first", () => {
+    const order = document.components?.schemas?.Order as
+      { properties?: Record<string, { description?: string }> } | undefined;
+
+    expect(order?.properties?.historico?.description).toMatch(/^Newest first/);
+  });
+
   it("publishes the problem codes and the optional produtoId", () => {
     const problem = document.components?.schemas?.OrderProblem as
       | {

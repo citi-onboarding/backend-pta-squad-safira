@@ -108,7 +108,7 @@ export const orderSchema = z
         "credito.limiteDisponivelCentavos − totalCentavos. May be negative.",
     }),
     historico: z.array(orderStatusChangeSchema).openapi({
-      description: "Oldest first.",
+      description: "Newest first, as the order timeline shows it.",
     }),
     criadoEm: z.iso.datetime(),
     atualizadoEm: z.iso.datetime(),

@@ -616,7 +616,7 @@
             "items": {
               "$ref": "#/components/schemas/OrderStatusChange"
             },
-            "description": "Oldest first."
+            "description": "Newest first, as the order timeline shows it."
           },
           "criadoEm": {
             "type": "string",

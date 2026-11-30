@@ -79,10 +79,11 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 ### Item changes stay accepted when the client stopped being `ATIVO`
 
 - `PUT` does not check the client's status. A draft opened while the client was `ATIVO` still accepts items after a sync turns the client `BLOQUEADO` or `INATIVO`.
-- Reason: blocking the order is BACK-07's job, at submission, where the client's status and credit are checked together. Checking here too would make the draft impossible to fix or inspect, and would split the rule between two tasks.
+- Reason: the PRD says "a client that stopped being active after the draft was created is blocked when the salesperson tries to send (US-006)". Blocking the order is therefore BACK-07's job, at submission, where the client's status and credit are checked together. Checking here too would make the draft impossible to fix or inspect, and would split the rule between two tasks.
 
 ### Status changes and history
 
+- `historico` is listed newest first, ordered by `em` descending, because FRONT-06 shows the order timeline in that order. The screen then needs no sorting of its own.
 - Creating a draft records a history entry from `null` to `RASCUNHO` by the user. A `PUT` on a `BLOQUEADO_POR_CREDITO` order sets `RASCUNHO` and records an entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO`. A `PUT` on a `RASCUNHO` order records nothing. `motivo` stays `null` in both.
 - Statuses other than `RASCUNHO` and `BLOQUEADO_POR_CREDITO` answer `409`, including `ERRO_DE_ENVIO`: an order that may already exist in the ERP is resent with the same submission key (RN-07), so its items must not change.
 
