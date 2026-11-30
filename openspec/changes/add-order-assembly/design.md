@@ -41,9 +41,10 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ### Codes for the web client, detail in English (AGENTS.md)
 
-- Every `422` of a rule and the `409` of a status carry, besides the Problem Details fields, a `codigo` (through the `HttpProblem` extensions): `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, or `STATUS_NAO_EDITAVEL` (`409`). Line errors (`QUANTIDADE_INVALIDA`, `PRODUTO_INATIVO`) also carry `produtoId`. A product that does not exist answers `PRODUTO_INATIVO` too: for the screen both mean the line cannot be ordered.
+- Every `422` of a rule and the `409` of a status carry, besides the Problem Details fields, a `codigo` (through the `HttpProblem` extensions): `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, `PRODUTO_NAO_ENCONTRADO`, or `STATUS_NAO_EDITAVEL` (`409`). Line errors (`QUANTIDADE_INVALIDA`, `PRODUTO_INATIVO`, `PRODUTO_NAO_ENCONTRADO`) also carry `produtoId`.
+- A product id that matches no product answers `PRODUTO_NAO_ENCONTRADO`, not `PRODUTO_INATIVO` (developer decision, 2026-11-30). An inactive product exists and may come back after a sync; an unknown id points to a stale screen or a bad request. Separate codes let the screen say which one happened.
 - `title` and `detail` are in English, as AGENTS.md requires for errors. The web client shows the prototype's texts (for example "Cliente bloqueado: não pode receber pedido novo.") from the code, never from the detail, so the detail can change without breaking the screen.
-- Each code has its own `type` URI in the pattern of `problem.ts`: `https://distrilux.dev/problems/client-blocked`, `client-inactive`, `invalid-quantity`, `too-many-items`, `inactive-product`, and `order-not-editable`.
+- Each code has its own `type` URI in the pattern of `problem.ts`: `https://distrilux.dev/problems/client-blocked`, `client-inactive`, `invalid-quantity`, `too-many-items`, `inactive-product`, `product-not-found`, and `order-not-editable`.
 - The OpenAPI document publishes an `OrderProblem` schema (`codigo` as an enum, `produtoId` optional) for the `409` and `422` answers of the order routes.
 - Alternative rejected: the prototype's Portuguese texts in `detail`. It breaks the AGENTS.md rule and ties the screen to a free text.
 

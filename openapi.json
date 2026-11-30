@@ -806,6 +806,7 @@
               "QUANTIDADE_INVALIDA",
               "LIMITE_DE_ITENS",
               "PRODUTO_INATIVO",
+              "PRODUTO_NAO_ENCONTRADO",
               "STATUS_NAO_EDITAVEL"
             ],
             "description": "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422."
@@ -813,7 +814,7 @@
           "produtoId": {
             "type": "string",
             "format": "uuid",
-            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA and PRODUTO_INATIVO)."
+            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO)."
           }
         },
         "required": [
@@ -1904,7 +1905,7 @@
             }
           },
           "422": {
-            "description": "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), or PRODUTO_INATIVO (a product that does not exist or is inactive). QUANTIDADE_INVALIDA and PRODUTO_INATIVO carry the produtoId of the line.",
+            "description": "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), PRODUTO_INATIVO (an inactive product), or PRODUTO_NAO_ENCONTRADO (a product that does not exist). QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO carry the produtoId of the line.",
             "content": {
               "application/problem+json": {
                 "schema": {

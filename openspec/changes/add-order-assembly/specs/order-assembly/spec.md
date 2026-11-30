@@ -89,7 +89,7 @@ The system SHALL open an order for a client with status `RASCUNHO`, no items, a 
 
 ### Requirement: Setting the order items
 
-The system SHALL replace all items of an order with the lines of the request. Lines with the same product SHALL be summed into one line before any other check (RN-06). Each line's unit price SHALL be the product's current table price in the server, and any price in the request MUST be ignored. Each line's subtotal SHALL be its quantity times its unit price, and the order total SHALL be the sum of the subtotals, all in integer cents (RN-13). An empty list SHALL leave the order without items and with a total of 0. The system MUST answer `422`, and change nothing, with code `QUANTIDADE_INVALIDA` and the line's `produtoId` when a summed quantity is not a whole number from 1 to 9999, with code `LIMITE_DE_ITENS` when the order would have more than 50 lines after the sum, and with code `PRODUTO_INATIVO` and the line's `produtoId` when a product does not exist or is inactive. A request whose body does not have the expected shape MUST answer `400`.
+The system SHALL replace all items of an order with the lines of the request. Lines with the same product SHALL be summed into one line before any other check (RN-06). Each line's unit price SHALL be the product's current table price in the server, and any price in the request MUST be ignored. Each line's subtotal SHALL be its quantity times its unit price, and the order total SHALL be the sum of the subtotals, all in integer cents (RN-13). An empty list SHALL leave the order without items and with a total of 0. The system MUST answer `422`, and change nothing, with code `QUANTIDADE_INVALIDA` and the line's `produtoId` when a summed quantity is not a whole number from 1 to 9999, with code `LIMITE_DE_ITENS` when the order would have more than 50 lines after the sum, with code `PRODUTO_INATIVO` and the line's `produtoId` when a product is inactive, and with code `PRODUTO_NAO_ENCONTRADO` and the line's `produtoId` when a product does not exist. A request whose body does not have the expected shape MUST answer `400`.
 
 #### Scenario: Items with table prices
 
@@ -131,10 +131,15 @@ The system SHALL replace all items of an order with the lines of the request. Li
 - **WHEN** a user sets 5000 of P9001 and 5000 of P9001 in the same request
 - **THEN** the system responds 422 with code `QUANTIDADE_INVALIDA`, because the summed quantity is 10000
 
-#### Scenario: Inactive or unknown product
+#### Scenario: Inactive product
 
-- **WHEN** a user sets a line with an inactive product, or with a product id that does not exist
+- **WHEN** a user sets a line with an inactive product
 - **THEN** the system responds 422 with code `PRODUTO_INATIVO` and that `produtoId`, and the order's items do not change
+
+#### Scenario: Unknown product
+
+- **WHEN** a user sets a line with a well-formed product id that matches no product
+- **THEN** the system responds 422 with code `PRODUTO_NAO_ENCONTRADO` and that `produtoId`, and the order's items do not change
 
 #### Scenario: Malformed body
 
@@ -172,7 +177,7 @@ The system SHALL accept item changes only for orders in `RASCUNHO` or `BLOQUEADO
 
 ### Requirement: Codes of the order rule errors
 
-Every `409` and `422` answer of the order routes SHALL be a Problem Details body with an English `title` and `detail`, a `type` URI of the rule, and a `codigo` field with one of `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, or `STATUS_NAO_EDITAVEL`. Errors about one line (`QUANTIDADE_INVALIDA` and `PRODUTO_INATIVO`) SHALL also carry that line's `produtoId`. The code MUST stay the same when the `detail` text changes.
+Every `409` and `422` answer of the order routes SHALL be a Problem Details body with an English `title` and `detail`, a `type` URI of the rule, and a `codigo` field with one of `CLIENTE_BLOQUEADO`, `CLIENTE_INATIVO`, `QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, `PRODUTO_NAO_ENCONTRADO`, or `STATUS_NAO_EDITAVEL`. Errors about one line (`QUANTIDADE_INVALIDA`, `PRODUTO_INATIVO`, and `PRODUTO_NAO_ENCONTRADO`) SHALL also carry that line's `produtoId`. The code MUST stay the same when the `detail` text changes.
 
 #### Scenario: Rule error body
 

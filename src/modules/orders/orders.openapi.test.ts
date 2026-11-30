@@ -81,6 +81,7 @@ describe("orders OpenAPI contract", () => {
       "QUANTIDADE_INVALIDA",
       "LIMITE_DE_ITENS",
       "PRODUTO_INATIVO",
+      "PRODUTO_NAO_ENCONTRADO",
       "STATUS_NAO_EDITAVEL",
     ]);
     expect(problem?.properties).toHaveProperty("produtoId");
