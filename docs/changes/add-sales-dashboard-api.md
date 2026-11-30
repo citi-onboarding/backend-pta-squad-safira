@@ -56,6 +56,16 @@ Run on 2026-11-30 on branch `feat/salesDashboardApi`:
 - `pnpm build`: passed; `dist/` holds no test file.
 - `openspec validate add-sales-dashboard-api --strict`: valid.
 
+### Check with real data (task 6.4)
+
+On 30/11/2026 the API ran locally after `pnpm db:seed`, and its first sync against the ERP ended `SUCESSO` for the three types: 120 clients, 60 products, and 493 receivables, all from the ERP; no spreadsheet history is loaded yet. Then:
+
+- As Fernanda (`GERENTE`), `GET /painel/semana` answered the week 2026-11-30 to 2026-12-06. Its revenue, the previous week's revenue, and the revenue by state matched plain SQL sums over `Titulo.emissao`. The variation was −74.7%, and `porVendedor` and `porUf` added up to the week's revenue.
+- `?data=2026-11-23` answered −10.6% against the week before. `?data=2026-10-01` answered the first ERP week with a `null` variation, because no receivable was issued before 2026-10-01 in this database.
+- The overdue count (47 clients), the overdue amount, and the largest delay (41 days) matched a plain SQL query with `origem = ERP`, `status <> PAGO`, and `vencimento` before today in Recife. The list was ordered by delay.
+- `clientesEmRisco` was `0`, `0`, and `null`, and `titulosEm` was the end of that sync.
+- Sérgio (`FINANCEIRO`) got 200, Patrícia (`VENDEDOR`) and Lucas (`ADMINISTRADOR`) got 403, no session got 401, and `?data=2026-02-30` got 400.
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/add-sales-dashboard-api/proposal.md`

@@ -37,7 +37,7 @@
 ## 6. Consolidation
 
 - [x] 6.1 Write `docs/changes/add-sales-dashboard-api.md` using `docs/templates/change.md` and evaluate whether an ADR is needed (none: the module follows the existing pattern). The row in `docs/changes/README.md` is added after the merge, as that index asks.
-- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
-- [ ] 6.3 Run `openspec validate add-sales-dashboard-api --strict`.
-- [ ] 6.4 With the seed and a sync against the ERP, call `/painel/semana` as Fernanda and check the numbers against the ERP receivables in the database; check that Patrícia gets 403.
+- [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
+- [x] 6.3 Run `openspec validate add-sales-dashboard-api --strict`.
+- [x] 6.4 With the seed and a sync against the ERP, call `/painel/semana` as Fernanda and check the numbers against the ERP receivables in the database; check that Patrícia gets 403.
 - [ ] 6.5 Write the handoff message for MOB-01 (and FRONT-07), and open the implementation pull request to `develop`.
