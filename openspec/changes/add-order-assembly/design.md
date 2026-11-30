@@ -59,7 +59,7 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ### 51 lines are counted after summing repeated products
 
-- The service checks each line's quantity, sums the lines of the same product, checks each summed quantity, then the 50-line limit, then the products in request order (a product that does not exist before one that is inactive).
+- The service checks each line's quantity, sums the lines of the same product, checks each summed quantity, then the 50-line limit, then the products in request order (a product that does not exist before one that is inactive), and last the amounts: each subtotal, then the total, against 2147483647 cents.
 - Reason: RN-06 says one line per product per order (`ItemPedido` is unique per order and product), so the limit is about the lines the order will have. A request with 51 lines that name 50 products makes a valid order of 50 lines. The summed quantity is what the order stores, so it is checked against 9999.
 - Each line is checked before the sum too (implementation, 2026-11-30): a line of 0 or −1 is never a valid request, and summing must not hide it (0 + 3 would pass as 3).
 

@@ -20,7 +20,7 @@ Let a salesperson build an order for a client of their portfolio in the portal: 
 - `src/modules/orders/`:
   - `POST /pedidos { clienteId }` opens a `RASCUNHO` (`201`) or returns the user's `RASCUNHO` for the client (`200`). Checks run in this order: client outside the portfolio `404`, client not `ATIVO` `422`, reuse, create. A `pg_advisory_xact_lock` per client and user serializes concurrent requests.
   - `GET /pedidos/{id}` returns the order with its client, portfolio salesperson, creator, items, total, credit position (`calcularLimiteDisponivel` on the local receivables), `disponivelAposPedidoCentavos`, and the history newest first.
-  - `PUT /pedidos/{id}/itens { itens }` replaces the items. Lines of the same product are summed; prices come from the product table. Rules answer `422` with a `codigo` (`QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, `PRODUTO_NAO_ENCONTRADO`, with `produtoId` on line errors); a status other than `RASCUNHO` or `BLOQUEADO_POR_CREDITO` answers `409` `STATUS_NAO_EDITAVEL`. The write runs on the order row locked with `SELECT ... FOR UPDATE`; a `BLOQUEADO_POR_CREDITO` order goes back to `RASCUNHO` with a history entry.
+  - `PUT /pedidos/{id}/itens { itens }` replaces the items. Lines of the same product are summed; prices come from the product table. Rules answer `422` with a `codigo` (`QUANTIDADE_INVALIDA`, `LIMITE_DE_ITENS`, `PRODUTO_INATIVO`, `PRODUTO_NAO_ENCONTRADO`, `VALOR_ACIMA_DO_PERMITIDO` when a subtotal or the total would pass 2147483647 cents, the `Int` limit of DATA-01; `produtoId` on line errors); a status other than `RASCUNHO` or `BLOQUEADO_POR_CREDITO` answers `409` `STATUS_NAO_EDITAVEL`. The write runs on the order row locked with `SELECT ... FOR UPDATE`; a `BLOQUEADO_POR_CREDITO` order goes back to `RASCUNHO` with a history entry.
   - Errors keep an English `title` and `detail` (AGENTS.md); the web client shows the prototype's texts from `codigo`.
 - `src/shared/credit/credit-position.schemas.ts`: the `CreditPosition` schema, moved from `customers.schemas.ts` with no behavior change; one OpenAPI component for the client profile and the order.
 - `src/shared/database/contains-ignoring-case.ts`: the `LIKE` escape of the searches, shared by `customers` and `products`.
@@ -45,6 +45,7 @@ Unit tests of the service (`src/modules/orders/orders.test.ts`):
 | 51st line → 422                                                | "refuses a 51st line with LIMITE_DE_ITENS and keeps the items"; "counts the lines after summing repeated products"                                                                                      |
 | Quantity 0, fractional, above 9999 → 422                       | "refuses a quantity of %s with QUANTIDADE_INVALIDA and the product" (0, 1.5, 10000, −1); "refuses a summed quantity above 9999"; "refuses an invalid line even when the summed quantity would be valid" |
 | Inactive product → 422                                         | "refuses an inactive product with PRODUTO_INATIVO and the product"; "refuses an unknown product with PRODUTO_NAO_ENCONTRADO and the product"                                                            |
+| Amount above the database limit → 422                          | "refuses a line whose subtotal is above the database limit, with the product"; "refuses an order total above the database limit, without a product"                                                     |
 | Server price, ignoring a price in the body                     | "uses the table prices and sums the subtotals"; "ignores a price sent in the body"                                                                                                                      |
 | `PUT` in `ENVIANDO`, `ENVIADO_AO_ERP`, etc. → 409              | "refuses changes to an order in %s with STATUS_NAO_EDITAVEL" (six statuses); "answers STATUS_NAO_EDITAVEL before the rules of the items"; "checks the status on the locked row too"                     |
 | `PUT` in `BLOQUEADO_POR_CREDITO` → `RASCUNHO` with history     | "brings a BLOQUEADO_POR_CREDITO order back to RASCUNHO and records it"                                                                                                                                  |
@@ -77,6 +78,7 @@ Integration tests with PostgreSQL (`products.integration.test.ts`, `orders.integ
 | "Done when" (Patrícia, C9001, P9001 and P9002, reopen; C9002 → 422) | "lets Patrícia build an order for C9001, reopen it, and see items and total"; "refuses a draft for C9002, which is blocked" |
 | Two concurrent `POST`s → one draft                                  | "leaves one draft when the same user opens it twice at the same time"                                                       |
 | Two concurrent `PUT`s → one complete list                           | "keeps the complete list of one of two item changes at the same time"                                                       |
+| Total above the database limit → 422, not 500                       | "answers 422, not 500, when the total would pass the database limit"                                                        |
 
 ## Impact
 
@@ -98,6 +100,8 @@ All on 2026-11-30, on branch `feat/orderAssembly`:
 - `pnpm test:container` (the change has a migration): "Production container smoke test passed."; both migrations applied.
 - `openspec validate add-order-assembly --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/add-order-assembly/tasks.md`.
+
+- After adding `VALOR_ACIMA_DO_PERMITIDO` (2026-11-30): `pnpm format:check` passed; `pnpm verify` passed (57 files, 768 tests); `pnpm test:coverage` passed (768 tests; `src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (7 files, 76 tests); `pnpm build` passed. `pnpm test:container` was not run again: no migration, Docker, or runtime delivery changed since the run above.
 
 ## Related artifacts
 

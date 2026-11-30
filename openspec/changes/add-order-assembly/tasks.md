@@ -52,3 +52,5 @@
 ## 8. Amount above the database limit
 
 - [x] 8.1 Developer writes unit tests for `VALOR_ACIMA_DO_PERMITIDO`: a line whose subtotal passes 2147483647 cents (9999 × 300000) answers with the line's `produtoId`; a total that passes it (50 lines of 9999 × 4750) answers without `produtoId`; the items do not change. Developer writes an integration test with 50 active products at 4750 cents created in the test: 422, not 500. 2026-11-30 Red: unit 2 failed, 41 passed (no error thrown); integration 1 failed with "expected 422, got 500", the database overflow.
+- [x] 8.2 Check every subtotal and the total against 2147483647 cents in the service, after the lines are built and before `replaceItems`. 2026-11-30 Green: orders unit and router tests 86 passed; orders integration 10 passed, the 50-line order answers 422 `VALOR_ACIMA_DO_PERMITIDO` without `produtoId`. Refactor: no structural change needed.
+- [x] 8.3 Gates, 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (57 files, 768 tests); `pnpm test:coverage` passed (768 tests; `src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (7 files, 76 tests); `pnpm build` passed.

@@ -158,6 +158,21 @@ function notEditable(): OrderRuleError {
   );
 }
 
+// subtotalCentavos and totalCentavos are Int columns (DATA-01). The quantity
+// and line limits do not keep an order below this, so the service checks it
+// before writing instead of letting the database fail with a 500.
+const MAX_STORED_CENTAVOS = 2_147_483_647;
+
+function amountTooLarge(produtoId?: string): OrderRuleError {
+  return new OrderRuleError(
+    "VALOR_ACIMA_DO_PERMITIDO",
+    produtoId === undefined
+      ? `The order total would be above ${String(MAX_STORED_CENTAVOS)} cents, the largest amount stored.`
+      : `The line subtotal would be above ${String(MAX_STORED_CENTAVOS)} cents, the largest amount stored.`,
+    produtoId,
+  );
+}
+
 function validQuantity(quantidade: number): boolean {
   return (
     Number.isInteger(quantidade) &&
@@ -282,14 +297,23 @@ export class OrdersService {
       });
     }
 
+    const tooLargeLine = lines.find(
+      (line) => line.subtotalCentavos > MAX_STORED_CENTAVOS,
+    );
+    if (tooLargeLine !== undefined) {
+      throw amountTooLarge(tooLargeLine.produtoId);
+    }
+    const totalCentavos = lines.reduce(
+      (total, line) => total + line.subtotalCentavos,
+      0,
+    );
+    if (totalCentavos > MAX_STORED_CENTAVOS) throw amountTooLarge();
+
     const result = await this.repository.replaceItems({
       orderId: order.id,
       usuarioId: user.id,
       lines,
-      totalCentavos: lines.reduce(
-        (total, line) => total + line.subtotalCentavos,
-        0,
-      ),
+      totalCentavos,
       nextStatus: statusAfterItemChange,
     });
     if (result === "not-editable") throw notEditable();
