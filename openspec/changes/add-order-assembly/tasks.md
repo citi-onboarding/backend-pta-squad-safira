@@ -3,7 +3,7 @@
 ## 1. SDD
 
 - [x] 1.1 Write the proposal, the product-search and order-assembly specs, and the design.
-- [x] 1.2 Run `openspec validate add-order-assembly --strict`.
+- [x] 1.2 Run `openspec validate add-order-assembly --strict`. 2026-11-30: valid.
 
 ## 2. Contract (branch `feat/orderContract`)
 
@@ -43,7 +43,7 @@
 
 ## 7. Consolidation
 
-- [ ] 7.1 Add the "Files compared with the task" section to the design.
-- [ ] 7.2 Write `docs/changes/add-order-assembly.md` using `docs/templates/change.md`, citing the test of each checklist item, and evaluate whether an ADR is needed.
-- [ ] 7.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and record the results with the date.
-- [ ] 7.4 Run `openspec validate add-order-assembly --strict`.
+- [x] 7.1 Add the "Files compared with the task" section to the design.
+- [x] 7.2 Write `docs/changes/add-order-assembly.md` using `docs/templates/change.md`, citing the test of each checklist item, and evaluate whether an ADR is needed.
+- [x] 7.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and record the results with the date. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (57 files, 765 tests); `pnpm test:coverage` passed (765 tests; `src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (7 files, 75 tests); `pnpm build` passed; `pnpm test:container` passed, because the change has a migration (both migrations applied).
+- [x] 7.4 Run `openspec validate add-order-assembly --strict`.

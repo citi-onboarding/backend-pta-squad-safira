@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
+| add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
 | redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
 | add-customer-search-and-profile      | Customer search and profile (BACK-05)                         | shipped     | —            |
 | link-salesperson-to-erp-name         | Link a salesperson to the ERP salesperson name                | shipped     | —            |

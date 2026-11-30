@@ -57,14 +57,20 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ### 51 lines are counted after summing repeated products
 
-- The service first sums the lines of the same product, then checks the quantity range on each summed line, then the 50-line limit, then the products.
-- Reason: RN-06 says one line per product per order (`ItemPedido` is unique per order and product), so the limit is about the lines the order will have. A request with 51 lines that name 50 products makes a valid order of 50 lines. The summed quantity is what the order stores, so it is the one checked against 9999.
+- The service checks each line's quantity, sums the lines of the same product, checks each summed quantity, then the 50-line limit, then the products in request order (a product that does not exist before one that is inactive).
+- Reason: RN-06 says one line per product per order (`ItemPedido` is unique per order and product), so the limit is about the lines the order will have. A request with 51 lines that name 50 products makes a valid order of 50 lines. The summed quantity is what the order stores, so it is checked against 9999.
+- Each line is checked before the sum too (implementation, 2026-11-30): a line of 0 or −1 is never a valid request, and summing must not hide it (0 + 3 would pass as 3).
 
 ### Locks: advisory lock on `POST`, row lock on `PUT`
 
 - `POST /pedidos` runs in a transaction that first takes `pg_advisory_xact_lock` on a key made from the client id and the user id, then looks for a `RASCUNHO` of that client and user and creates one if there is none. Reason: there is no row to lock before the draft exists, and a unique index cannot express "at most one `RASCUNHO` per client and user" without a partial index on the DATA-01 schema. The lock is released at the end of the transaction, so a second request waits and then finds the first one's draft.
 - `PUT /pedidos/{id}/itens` runs in a transaction that reads the order with `SELECT ... FOR UPDATE`, checks its status, deletes its items, creates the new ones, writes the total, and records the history when the status changes. Reason: the order row exists, so locking it serializes every change of that order and nothing else; the second request sees the first one's result and replaces it whole, never mixing the two lists.
 - Alternative rejected: optimistic concurrency with a version column. It needs another migration and makes the screen retry; the volume of concurrent edits of one order is tiny.
+
+### Order of the `PUT` checks: 404, 409, 422, write
+
+- The order is loaded and checked against the portfolio (`404`), then its status (`409`), then the rules (`422`), and only then are the items written. The status is checked again on the locked row, because another request may send the order between the read and the lock.
+- Reason: an order that no longer accepts changes answers `409` whatever the items are, so the screen does not ask the salesperson to fix lines of an order that cannot change.
 
 ### Order of the `POST` checks: 404, 422, reuse, create
 
@@ -87,6 +93,11 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 - Creating a draft records a history entry from `null` to `RASCUNHO` by the user. A `PUT` on a `BLOQUEADO_POR_CREDITO` order sets `RASCUNHO` and records an entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO`. A `PUT` on a `RASCUNHO` order records nothing. `motivo` stays `null` in both.
 - Statuses other than `RASCUNHO` and `BLOQUEADO_POR_CREDITO` answer `409`, including `ERRO_DE_ENVIO`: an order that may already exist in the ERP is resent with the same submission key (RN-07), so its items must not change.
 
+### Reading an order
+
+- Items are listed by product description and then ERP code. `ItemPedido` has no column that keeps the request order, and adding one would need another migration that the task does not ask for; a fixed order keeps the screen stable between reads.
+- `vendedor.nome` is the name of the active user with role `VENDEDOR` and the client's salesperson code, or `null`, as the task describes.
+
 ### Order number
 
 - A new additive migration adds `Pedido.numero Int @unique @default(autoincrement())`. Existing rows (none in production) get numbers from the sequence. `20261124000000_init` is not edited.
@@ -97,6 +108,18 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 - Roles are checked with `requireRole`: `GET /produtos`, `POST`, and `PUT` accept `VENDEDOR` and `GERENTE`; `GET /pedidos/{id}` accepts `VENDEDOR`, `GERENTE`, and `FINANCEIRO`.
 - The credit position comes from `calcularLimiteDisponivel` with the client's limit and its local receivables, as in the client profile. `disponivelAposPedidoCentavos = limiteDisponivelCentavos − totalCentavos`, possibly negative.
 - The product search escapes `%`, `_`, and `\` before the case-insensitive `contains`, as in BACK-05, and filters `ativo = true`. Order: description, then ERP code.
+
+## Files compared with the task
+
+- `src/modules/products/` and `src/modules/orders/`: generated with `pnpm gen:module`, with schemas, OpenAPI, repository, service, router, and tests, following `src/modules/customers/`. The generated empty service classes were removed in the contract branch, because lint refuses empty classes, and written in the Green phase.
+- `src/shared/credit/credit-position.schemas.ts`: the `CreditPosition` schema moved out of `customers.schemas.ts`, as the developer asked, with no behavior change.
+- `prisma/schema.prisma` and `prisma/migrations/20261130000000_add_order_number/`: the order number, in a new migration; `20261124000000_init` is unchanged.
+- `src/app/create-app.ts`: both routers registered at `/produtos` and `/pedidos`.
+- `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`: both modules registered; `openapi.json` regenerated.
+- Added beyond the task's list:
+  - `src/shared/database/contains-ignoring-case.ts` (Refactor): the `LIKE` escape that `customers` already had, shared with `products` instead of copied, because modules must not import each other.
+  - `src/modules/orders/orders-test-doubles.ts`: the in-memory repository of the service tests, as `sync-test-doubles.ts` in BACK-03.
+  - `products.integration.test.ts` and `orders.integration.test.ts`: one PostgreSQL container per module, as in `customers`.
 
 ## Risks / Trade-offs
 
