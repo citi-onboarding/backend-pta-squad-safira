@@ -990,13 +990,12 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 100,
-              "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients.",
+              "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
               "example": "Patrícia Lins"
             },
             "required": false,
-            "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients.",
+            "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
             "name": "vendedor",
             "in": "query"
           }

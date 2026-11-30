@@ -32,7 +32,7 @@ The decisions below follow task BACK-09, the Sprint 2 planning (contract first, 
 ### Routes and contract
 
 - `GET /painel/semana?data=` and `GET /painel/clientes-em-atraso?vendedor=`, as named in the task. JSON properties use the Portuguese names of the task.
-- `data` is validated by Zod as an ISO calendar date (`YYYY-MM-DD`); an impossible date such as `2026-02-30` answers 400. `vendedor` is trimmed, from 1 to 100 characters, because the ERP sends the salesperson's name as the code (BACK-05 risk).
+- `data` is validated by Zod as an ISO calendar date (`YYYY-MM-DD`); an impossible date such as `2026-02-30` answers 400. `vendedor` is trimmed and up to 100 characters, because the ERP sends the salesperson's name as the code (BACK-05 risk); an empty or blank value means no filter, as an empty search does in BACK-05, so the app can send the field empty for "every salesperson".
 - Weekly summary response: `semana { inicio, fim }`, `faturamentoCentavos`, `semanaAnterior { inicio, fim, faturamentoCentavos }`, `variacaoPercentual` (nullable), `porVendedor [{ codigoVendedor, vendedorNome, faturamentoCentavos }]`, `porUf [{ uf, faturamentoCentavos }]`, `clientesEmAtraso { quantidade, vencidoCentavos }`, `clientesEmRisco { alto, medio, calculadoEm }`, `ultimaSincronizacao { titulosEm }`. Dates as `YYYY-MM-DD`; times as ISO date-times.
 - Overdue clients response: `{ itens: [{ cliente { id, codigoErp, razaoSocial }, vendedorNome, vencidoCentavos, maiorAtrasoDias }] }`, without paging (the task owner chose a whole list; the portal has about 120 clients). An object with `itens` leaves room for paging later without breaking the contract.
 - Every response is parsed by its schema before it is sent.
@@ -85,7 +85,7 @@ The decisions below follow task BACK-09, the Sprint 2 planning (contract first, 
 
 - [Revenue by salesperson uses the client's current salesperson] → A receivable does not keep its salesperson, so a client moved to another salesperson moves its past revenue too. Stated in the task; acceptable for the weekly report.
 - [The salesperson code is the salesperson's name] → As in BACK-05, a portal salesperson whose code does not match the ERP name exactly gives `vendedorNome: null`; the revenue still appears under the code.
-- [Spreadsheet receivables issued from 2026-10-01 before DATA-03] → Until DATA-03 discards them, such a receivable that BACK-04 did not rewrite could be counted next to its ERP twin only if their `numero + parcela` differ; with the same key, it exists once. The test of a week that crosses 01/10/2026 covers the same-key case.
+- [Spreadsheet receivables issued from 2026-10-01 before DATA-03] → A receivable is stored once per `numero + parcela`, and BACK-04 rewrites a spreadsheet receivable with the ERP one that has the same key, so the same receivable never counts twice. The only way to count a sale twice is a spreadsheet copy with a different number or installment than the ERP; DATA-03 removes that case by discarding spreadsheet receivables issued from 2026-10-01. The test of a week that crosses 01/10/2026 covers the same-key case.
 - [Days overdue at midnight] → "Today" is the Recife date, the same as the client profile, so both screens change day at the same time.
 
 ## Migration Plan

@@ -10,10 +10,10 @@ export const weekQuerySchema = z.strictObject({
 
 export const overdueClientsQuerySchema = z.strictObject({
   // The ERP sends the salesperson's name as the code (for example
-  // "Patrícia Lins"), so the code is free text.
-  vendedor: z.string().trim().min(1).max(100).optional().openapi({
+  // "Patrícia Lins"), so the code is free text. Empty means no filter.
+  vendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "Salesperson code, as the ERP writes it. Lists only that salesperson's clients.",
+      "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
     example: "Patrícia Lins",
   }),
 });

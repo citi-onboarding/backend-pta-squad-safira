@@ -102,7 +102,7 @@ The revenue of the week SHALL also be split by the salesperson code and by the s
 
 ### Requirement: Overdue clients
 
-A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list.
+A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list, and an empty or blank code SHALL be treated as no filter.
 
 #### Scenario: Due date decides, not the ERP status
 
@@ -138,6 +138,11 @@ A client SHALL count as overdue when it has an unpaid ERP receivable whose due d
 
 - **WHEN** the overdue clients are asked for a salesperson code that has no overdue client
 - **THEN** the system responds 200 with an empty list
+
+#### Scenario: Empty salesperson filter
+
+- **WHEN** the overdue clients are asked with an empty or blank salesperson code
+- **THEN** every overdue client is listed, as without the filter
 
 ### Requirement: Churn-risk counts
 
