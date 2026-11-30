@@ -7,12 +7,12 @@
 
 ## 2. Contract (branch `feat/orderContract`)
 
-- [ ] 2.1 Generate the modules with `pnpm gen:module products` and `pnpm gen:module orders`, and import `z` from `src/shared/http/openapi-zod.ts`.
-- [ ] 2.2 Move `creditPositionSchema` to `src/shared/credit/credit-position.schemas.ts` and import it in `customers` and `orders`, keeping one `CreditPosition` component.
-- [ ] 2.3 Write the schemas: product search query, product page, order id, open-draft body, order, and set-items body (shape only).
-- [ ] 2.4 Register the four routes in `products.openapi.ts` and `orders.openapi.ts`, with the 200/201, 400, 401, 403, 404, 409, and 422 responses that apply.
-- [ ] 2.5 Developer writes tests that the OpenAPI document contains the four routes, their responses, and the shared components, and runs them.
-- [ ] 2.6 Register both modules in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, run `pnpm openapi:generate` and `pnpm verify`.
+- [x] 2.1 Generate the modules with `pnpm gen:module products` and `pnpm gen:module orders`, and import `z` from `src/shared/http/openapi-zod.ts`. The generated empty service classes were removed, because lint refuses empty classes; the services are written in the Green phase.
+- [x] 2.2 Move `creditPositionSchema` to `src/shared/credit/credit-position.schemas.ts` and import it in `customers` and `orders`, keeping one `CreditPosition` component.
+- [x] 2.3 Write the schemas: product search query, product page, order id, open-draft body, order, and set-items body (shape only).
+- [x] 2.4 Register the four routes in `products.openapi.ts` and `orders.openapi.ts`, with the 200/201, 400, 401, 403, 404, 409, and 422 responses that apply.
+- [x] 2.5 Developer writes tests that the OpenAPI document contains the four routes, their responses, and the shared components, and runs them.
+- [x] 2.6 Register both modules in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, run `pnpm openapi:generate` and `pnpm verify`. 2026-11-30: `pnpm verify` passed (52 files, 671 tests, 2 todo; spec, OpenAPI, and skills checks clean).
 
 ## 3. Migration (branch `feat/orderAssembly`)
 
