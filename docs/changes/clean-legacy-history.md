@@ -22,6 +22,7 @@ Apply the cleaning rules of the DATA-02 diagnosis, confirmed by the squad manage
 - Money is converted to integer cents with integer arithmetic, never through a float; the item total is quantity times unit price, because the `Total` column is a formula without a saved value.
 - `scripts/data/run-cleaning.ts` is the `pnpm data:clean` command. It prints counts only and fails with exit code 1 when a file's count does not close.
 - Refactor: the row classification (blank, total, or content) moved to `read-spreadsheets.ts` as `rowKind`, shared by the diagnosis and the cleaning, so their counts cannot drift apart.
+- Pull request review (Gabriel): only `C` is accepted as the client code letter, so a typo such as `x12` goes to the pending list with the reason "invalid client code" here instead of reaching DATA-04 (in the orders file it is no longer kept as a client name); and a test runs `cleanSpreadsheets` twice on rows of all three files and checks that the whole `CleanResult` is the same and that the input rows are unchanged.
 - The spreadsheet diagnosis change (`diagnose-legacy-spreadsheets`) was closed in this branch with the squad manager's confirmation and archived; this change adds its requirements to the `historical-data-load` spec.
 
 ## Resulting behavior
@@ -61,6 +62,13 @@ Run on 2026-11-30 on branch `feat/historyCleaning`:
 - `pnpm data:clean` on the real files: every file's count closes; the SHA-256 of the three files was the same before and after the run.
 - `pnpm test:integration`: not applicable, because no database behavior changed.
 
+After the pull request review (Gabriel), on 2026-11-30:
+
+- Red: `pnpm exec vitest run scripts/data/tests/clean-spreadsheets.test.ts`: 2 failed for the expected reason (`x12` became `X0012`, and the client with `x12` was clean), 42 passed; the new test that runs the cleaning twice passed already, because the cleaning had no state, and now proves it (commit `5dd3fdd`).
+- Green: `pnpm exec vitest run scripts/data`: 6 test files, 113 tests passed.
+- `pnpm verify`: passed; 52 test files, 713 tests; OpenSpec 12 passed, 0 failed. `pnpm format:check` and the build type check passed.
+- `pnpm data:clean` on the real files: the same counts as before (120/7/3, 14,969/27/363, 7,964/349/0), because every code-shaped value in the real files starts with `C`; the SHA-256 of the three files was the same before and after the run.
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/clean-legacy-history/proposal.md`
@@ -80,4 +88,4 @@ Run on 2026-11-30 on branch `feat/historyCleaning`:
 
 - Decisions the task does not fix, taking the safest option (see the design): blank rows are not counted as read; two clients are the same when they share the normalized code or the CNPJ; in a divergent duplicate, the kept row counts as clean and the other copies as discarded.
 - A receivable with a payment date becomes `PAGO` here; DATA-04 replaces it with the ERP status when the receivable exists in the ERP. `VENCIDO` and `EM_ABERTO` are kept as written, so the result does not change from day to day.
-- Client codes are padded to 4 digits, the length of every code in the real files.
+- Client codes are padded to 4 digits, the length of every code in the real files, and must start with `C`, the letter of every code in the real files.
