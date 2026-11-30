@@ -144,8 +144,10 @@ Beyond the task's list, and why:
 
 ## Migration Plan
 
-- Deploy the migration with the code. It only adds a column with a sequence default and a unique index.
-- Rollback: revert the code; the `numero` column can stay, since nothing else reads it.
+- Deploy both migrations with the code. Both only add columns:
+  - `20261130000000_add_order_number` adds `Pedido.numero` with a sequence default and a unique index; existing orders get numbers from the sequence;
+  - `20261130120000_add_item_position` adds `ItemPedido.posicao` with default 0, so lines written before it hold 0 and are listed by product description.
+- Rollback: revert the code; the `numero` and `posicao` columns can stay, since nothing else reads them.
 
 ## ADR
 

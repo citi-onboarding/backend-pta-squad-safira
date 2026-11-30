@@ -85,7 +85,7 @@ Integration tests with PostgreSQL (`products.integration.test.ts`, `orders.integ
 ## Impact
 
 - **API:** four new routes; no existing route changes. The `CreditPosition` component and the client profile response are unchanged.
-- **Database:** one additive migration (`Pedido.numero`, `SERIAL`, unique). No other table changes.
+- **Database:** two additive migrations: `20261130000000_add_order_number` adds `Pedido.numero` (`SERIAL`, unique), and `20261130120000_add_item_position` adds `ItemPedido.posicao` (`INTEGER NOT NULL DEFAULT 0`). Both only add columns, so no existing table loses data.
 - **Security:** every route requires a session; the portfolio comes from the signed-in user; prices and totals are computed in the server. No log lines were added.
 - **Downstream:** FRONT screens use the contract and the problem codes; the credit check (BACK-07) and the submission to the ERP (BACK-08) start from drafts built here; the credit check blocks clients that stopped being `ATIVO` (US-006).
 - **OpenSpec:** two new capabilities, `product-search` and `order-assembly`.
@@ -99,7 +99,7 @@ All on 2026-11-30, on branch `feat/orderAssembly`:
 - `pnpm test:coverage`: 765 tests passed. Coverage is measured for `src/shared` only (`vitest.config.ts`): 99.28% statements, 95.23% branches, 98.73% functions, 99.62% lines.
 - `pnpm test:integration`: 7 files, 75 tests passed with PostgreSQL.
 - `pnpm build`: passed.
-- `pnpm test:container` (the change has a migration): "Production container smoke test passed."; both migrations applied.
+- `pnpm test:container` (the change has a migration): "Production container smoke test passed."; both migrations that existed then (`20261124000000_init` and `20261130000000_add_order_number`) applied.
 - `openspec validate add-order-assembly --strict`: valid.
 - Red, Green, and Refactor evidence is in `openspec/changes/add-order-assembly/tasks.md`.
 
