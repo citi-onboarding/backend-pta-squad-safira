@@ -30,7 +30,7 @@ export const productListItemSchema = z
     codigoErp: z.string().openapi({ example: "P9001" }),
     descricao: z.string(),
     categoria: z.string(),
-    unidade: z.string().openapi({ example: "RL" }),
+    unidade: z.string().openapi({ example: "rolo" }),
     precoTabelaCentavos: z.int().min(0).openapi({
       description: "Table price in cents (RN-13).",
       example: 28_990,

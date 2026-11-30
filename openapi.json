@@ -473,7 +473,7 @@
           },
           "unidade": {
             "type": "string",
-            "example": "RL"
+            "example": "rolo"
           },
           "precoTabelaCentavos": {
             "type": "integer",
