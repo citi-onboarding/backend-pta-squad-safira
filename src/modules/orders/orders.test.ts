@@ -371,6 +371,17 @@ describe("setting the order items", () => {
     },
   );
 
+  it("answers STATUS_NAO_EDITAVEL before the rules of the items", async () => {
+    const { repository, service } = setup();
+    const orderId = repository.addOrder(c9001.id, patricia.id, "ENVIANDO");
+
+    const error = await ruleError(
+      service.setItems(patricia, orderId, items([inativo.id, 0])),
+    );
+
+    expect(error.codigo).toBe("STATUS_NAO_EDITAVEL");
+  });
+
   it("checks the status on the locked row too", async () => {
     const { repository, service, orderId } = await draft();
     repository.beforeReplace = () => {
