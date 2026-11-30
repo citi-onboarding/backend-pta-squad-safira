@@ -38,8 +38,8 @@
 
 ## 6. Refactor
 
-- [ ] 6.1 Review names, duplication, and logs, keeping items, prices, and client data out of every log line.
-- [ ] 6.2 Run the tests again. Record the date and result here.
+- [x] 6.1 Review names, duplication, and logs, keeping items, prices, and client data out of every log line. 2026-11-30: the `LIKE` escape that `customers` and `products` repeated moved to `src/shared/database/contains-ignoring-case.ts`, with its own tests; the new code writes no log line.
+- [x] 6.2 Run the tests again. 2026-11-30: typecheck and lint clean; unit and router tests of `src/shared/database`, `customers`, `orders`, and `products` 134 passed (11 files); integration of the three modules 38 passed (3 files).
 
 ## 7. Consolidation
 
