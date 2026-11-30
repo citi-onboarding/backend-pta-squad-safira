@@ -92,7 +92,7 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 ### Status changes and history
 
 - `historico` is listed newest first, ordered by `em` descending, because FRONT-06 shows the order timeline in that order. The screen then needs no sorting of its own.
-- Creating a draft records a history entry from `null` to `RASCUNHO` by the user. A `PUT` on a `BLOQUEADO_POR_CREDITO` order sets `RASCUNHO` and records an entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO`. A `PUT` on a `RASCUNHO` order records nothing. `motivo` stays `null` in both.
+- Creating a draft records a history entry from `null` to `RASCUNHO` by the user. A `PUT` on a `BLOQUEADO_POR_CREDITO` order sets `RASCUNHO` and records an entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO`. This transition is not written in RN-12; the PM approved it on 2026-11-30 (task BACK-06, "Decisões da PM"). A `PUT` on a `RASCUNHO` order records nothing. `motivo` stays `null` in both.
 - Statuses other than `RASCUNHO` and `BLOQUEADO_POR_CREDITO` answer `409`, including `ERRO_DE_ENVIO`: an order that may already exist in the ERP is resent with the same submission key (RN-07), so its items must not change.
 
 ### Reading an order
