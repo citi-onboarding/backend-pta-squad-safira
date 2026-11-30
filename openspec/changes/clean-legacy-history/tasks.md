@@ -25,7 +25,7 @@
 
 ## 5. Consolidation
 
-- [ ] 5.1 Run `pnpm data:clean` on the real files: every file's count closes, and the counts match the DATA-02 diagnosis.
-- [ ] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `openspec validate clean-legacy-history --strict`.
-- [ ] 5.3 Write `docs/changes/clean-legacy-history.md` from the template, add it to `docs/changes/README.md`, and evaluate the ADR.
-- [ ] 5.4 Open the pull request to `develop` with Gabriel as reviewer, by Wednesday 2026-12-02, so DATA-04 can start from this branch.
+- [x] 5.1 Run `pnpm data:clean` on the real files: every file's count closes, and the counts match the DATA-02 diagnosis.
+- [x] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `openspec validate clean-legacy-history --strict`.
+- [x] 5.3 Write `docs/changes/clean-legacy-history.md` from the template, add it to `docs/changes/README.md`, and evaluate the ADR.
+- [x] 5.4 Open the pull request to `develop` with Gabriel as reviewer, by Wednesday 2026-12-02, so DATA-04 can start from this branch.
