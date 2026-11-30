@@ -1,5 +1,6 @@
 import {
   type Cell,
+  rowKind,
   type Sheet,
   type SheetRow,
   SPREADSHEETS,
@@ -348,8 +349,8 @@ export function parseQuantity(cell: Cell): Quantity | null {
 }
 
 function quantityProblems(cell: Cell | undefined): ProblemaCorrigido[] {
-  const value = text(cell);
   if (cell?.kind !== "text") return [];
+  const value = cell.value.trim();
   if (QUANTITY_COMMA.test(value)) return ["values with a decimal comma"];
   if (QUANTITY_UNIT.test(value)) return ["quantity written with a unit"];
   return [];
@@ -361,19 +362,6 @@ type Outcome<T> =
   | { kind: "clean"; value: T; problems: ProblemaCorrigido[] }
   | { kind: "discard"; motivo: MotivoDescarte }
   | { kind: "pending"; motivos: MotivoPendencia[] };
-
-type RowKind = "content" | "blank" | "total";
-
-function rowKind(sheet: Sheet, row: SheetRow): RowKind {
-  const first = sheet.columns
-    .map((column) => row.cells[column])
-    .find((cell): cell is Cell => !isEmpty(cell));
-  if (first === undefined) return "blank";
-  if (first.kind === "text" && /^total/i.test(first.value.trim())) {
-    return "total";
-  }
-  return "content";
-}
 
 class Problems<T extends string> {
   private readonly items = new Set<T>();

@@ -21,7 +21,7 @@
 
 ## 4. Refactor
 
-- [ ] 4.1 Review names and duplication with `diagnose-spreadsheets.ts`, and confirm that no cell value is printed; run the tests again.
+- [x] 4.1 Review names and duplication with `diagnose-spreadsheets.ts`, and confirm that no cell value is printed; run the tests again.
 
 ## 5. Consolidation
 
