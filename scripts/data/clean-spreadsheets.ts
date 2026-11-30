@@ -291,15 +291,27 @@ export function orderCancelled(value: string): boolean | null {
 // ---------- client codes, CNPJ, installments ----------
 
 const CLIENT_CODE = /^\s*(\p{L})\s*(\d+)\s*$/u;
+/** Every real client code starts with this letter. */
+const CLIENT_CODE_LETTER = "C";
 const CLIENT_CODE_DIGITS = 4;
 const MASKED_CNPJ = /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
 const CNPJ_TEXT = /^[\d.\-/\s]+$/;
 
-/** One capital letter and four digits (`c012` becomes `C0012`). */
+/**
+ * `C` and four digits (`c012` becomes `C0012`). Another letter (`x12`) is a
+ * typo and returns null.
+ */
 export function normalizeClientCode(value: string): string | null {
   const [, letter = "", digits = ""] = CLIENT_CODE.exec(value) ?? [];
-  if (digits === "") return null;
-  return `${letter.toUpperCase()}${digits.padStart(CLIENT_CODE_DIGITS, "0")}`;
+  if (digits === "" || letter.toUpperCase() !== CLIENT_CODE_LETTER) {
+    return null;
+  }
+  return `${CLIENT_CODE_LETTER}${digits.padStart(CLIENT_CODE_DIGITS, "0")}`;
+}
+
+/** One letter followed by digits, whatever the letter. */
+function looksLikeClientCode(value: string): boolean {
+  return CLIENT_CODE.test(value);
 }
 
 /** 14 digits, adding the leading zeros an Excel number loses. */
@@ -448,8 +460,12 @@ function cleanOrderItem(row: SheetRow): Outcome<CleanItem> {
 
   const rawClient = rawText(row.cells.Cliente);
   const clienteCodigo = normalizeClientCode(rawClient);
-  const clienteNome = clienteCodigo === null ? rawClient.trim() : "";
-  if (clienteCodigo === null && clienteNome === "") {
+  // A code with another letter is a typo, not a client name.
+  const invalidCode = clienteCodigo === null && looksLikeClientCode(rawClient);
+  if (invalidCode) pending.add("invalid client code");
+  const clienteNome =
+    clienteCodigo === null && !invalidCode ? rawClient.trim() : "";
+  if (clienteCodigo === null && !invalidCode && clienteNome === "") {
     pending.add("item without client");
   }
   problems.add(...codeProblem(rawClient, clienteCodigo));
