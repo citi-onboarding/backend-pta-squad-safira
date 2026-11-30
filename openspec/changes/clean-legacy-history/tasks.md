@@ -15,9 +15,9 @@
 
 ## 3. Green
 
-- [ ] 3.1 Implement the rule functions and `cleanSpreadsheets` in `scripts/data/clean-spreadsheets.ts`.
-- [ ] 3.2 Implement `scripts/data/run-cleaning.ts` and add the `data:clean` package script.
-- [ ] 3.3 Run the tests until they pass.
+- [x] 3.1 Implement the rule functions and `cleanSpreadsheets` in `scripts/data/clean-spreadsheets.ts`.
+- [x] 3.2 Implement `scripts/data/run-cleaning.ts` and add the `data:clean` package script.
+- [x] 3.3 Run the tests until they pass.
 
 ## 4. Refactor
 

@@ -73,8 +73,9 @@ Applied to every receivable; DATA-04 replaces it with the ERP status when the re
 - Code: trim, capital letter, and the digits padded with zeros to 4 (`c0012`, `C012`, ` C0012` → `C0012`; the real codes have one letter and four digits). Correction "client codes out of pattern" when it changes.
 - In the orders file, a `Cliente` cell with the code pattern is normalized; any other text is kept trimmed as the client name, for DATA-04 to link by name.
 - A receivable without `id_cliente` stays clean with no client code; DATA-04 uses the ERP receivable or sends it to the pending list.
-- CNPJ: digits only, padded with zeros to 14 when an Excel number lost them. Correction "CNPJ in different formats" when it changes. Any other number of digits: pending, reason "invalid CNPJ".
+- CNPJ: digits only, padded with zeros to 14 when an Excel number lost them. Correction "CNPJ in different formats" when it is not written masked (`99.999.999/9999-99`, the usual form), as the diagnosis counts it. Any other number of digits: pending, reason "invalid CNPJ".
 - A client with neither a code nor a CNPJ: pending, reason "client without code or CNPJ".
+- A code that is not one letter followed by digits: pending, reason "invalid client code".
 
 ### Installments
 
@@ -102,6 +103,10 @@ The number before `/` or `de` (`1/2`, `10/12`, `1 de 2` → 1, 10, 1). Anything 
 | Titulos | `id_titulo` + installment number   | value in cents                   |
 
 The first row by row number is kept. Copies that are equal in the compared values are discarded with the reason "duplicate"; when any copy differs, the kept row is marked `divergente` and the others are discarded with the reason "divergent duplicate".
+
+### Other pending reasons
+
+Required values the diagnosis found complete, checked so a changed file fails safely: "missing order number", "missing receivable number", "item without client", and "unknown installment".
 
 ## Output
 
