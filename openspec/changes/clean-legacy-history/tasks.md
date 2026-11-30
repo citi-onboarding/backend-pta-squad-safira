@@ -8,10 +8,10 @@
 
 ## 2. Red
 
-- [ ] 2.1 Add invented rows to `scripts/data/tests/spreadsheet-fixtures.ts` for every scenario of the spec (no real client data).
-- [ ] 2.2 Developer writes `scripts/data/tests/clean-spreadsheets.test.ts`: each date form, the Excel serial number, and an unknown date; 12.000 → 1,200,000 cents, 1234.56 → 123,456 cents, `R$`, minus sign, and a value with words; statuses, unknown status, and outdated status; client codes, CNPJ, and installments; total line, `Estornado`, and a receivable from 2026-10-01; quantities, item without product, and the total in cents; equal and divergent duplicates and a repeated client; stable `linha`; and read = clean + discarded + pending.
-- [ ] 2.3 Developer writes `scripts/data/tests/run-cleaning.test.ts`: missing `--input`, missing file, the summary per file, and no invented names, CNPJs, codes, or values in the output.
-- [ ] 2.4 Run the tests and confirm that they fail for the expected reason.
+- [x] 2.1 Add invented rows to `scripts/data/tests/spreadsheet-fixtures.ts` for every scenario of the spec (no real client data).
+- [x] 2.2 Developer writes `scripts/data/tests/clean-spreadsheets.test.ts`: each date form, the Excel serial number, and an unknown date; 12.000 → 1,200,000 cents, 1234.56 → 123,456 cents, `R$`, minus sign, and a value with words; statuses, unknown status, and outdated status; client codes, CNPJ, and installments; total line, `Estornado`, and a receivable from 2026-10-01; quantities, item without product, and the total in cents; equal and divergent duplicates and a repeated client; stable `linha`; and read = clean + discarded + pending.
+- [x] 2.3 Developer writes `scripts/data/tests/run-cleaning.test.ts`: missing `--input`, missing file, the summary per file, and no invented names, CNPJs, codes, or values in the output.
+- [x] 2.4 Run the tests and confirm that they fail for the expected reason.
 
 ## 3. Green
 
