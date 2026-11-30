@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createOpenApiDocument } from "../../shared/http/openapi.js";
 import "./orders.openapi.js";
+import { ORDER_PROBLEM_TYPES } from "./orders.schemas.js";
 
 function responseCodes(operation: { responses?: object } | undefined) {
   return Object.keys(operation?.responses ?? {}).sort();
@@ -74,6 +75,18 @@ describe("orders OpenAPI contract", () => {
     expect(order?.properties?.historico?.description).toMatch(/^Newest first/);
   });
 
+  it("documents an amount above the database limit on the 422 of the items", () => {
+    const put = document.paths?.["/pedidos/{id}/itens"]?.put?.responses;
+    const description = (put?.["422"] as { description?: string } | undefined)
+      ?.description;
+
+    expect(description).toContain("VALOR_ACIMA_DO_PERMITIDO");
+    expect(description).toContain("2147483647");
+    expect(ORDER_PROBLEM_TYPES.VALOR_ACIMA_DO_PERMITIDO).toBe(
+      "https://distrilux.dev/problems/amount-too-large",
+    );
+  });
+
   it("publishes the problem codes and the optional produtoId", () => {
     const problem = document.components?.schemas?.OrderProblem as
       | {
@@ -89,6 +102,7 @@ describe("orders OpenAPI contract", () => {
       "LIMITE_DE_ITENS",
       "PRODUTO_INATIVO",
       "PRODUTO_NAO_ENCONTRADO",
+      "VALOR_ACIMA_DO_PERMITIDO",
       "STATUS_NAO_EDITAVEL",
     ]);
     expect(problem?.properties).toHaveProperty("produtoId");
