@@ -1,3 +1,4 @@
+import { PRODUCT_PAGE_SIZE } from "./products.schemas.js";
 import type {
   ProductListItem,
   ProductPage,
@@ -21,7 +22,22 @@ export interface ProductsRepository {
 export class ProductsService {
   constructor(private readonly repository: ProductsRepository) {}
 
-  search(_query: ProductSearchQuery): Promise<ProductPage> {
-    return Promise.reject(new Error("Not implemented"));
+  async search(query: ProductSearchQuery): Promise<ProductPage> {
+    const criteria: ProductSearchCriteria = {
+      skip: (query.pagina - 1) * PRODUCT_PAGE_SIZE,
+      take: PRODUCT_PAGE_SIZE,
+    };
+    const term = query.busca?.trim() ?? "";
+    if (term !== "") {
+      criteria.texto = term;
+    }
+
+    const { products, total } = await this.repository.search(criteria);
+    return {
+      itens: products,
+      total,
+      pagina: query.pagina,
+      tamanhoPagina: PRODUCT_PAGE_SIZE,
+    };
   }
 }

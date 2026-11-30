@@ -31,10 +31,10 @@
 
 ## 5. Green
 
-- [ ] 5.1 Implement the products repository, service, and router.
-- [ ] 5.2 Implement the orders repository (advisory lock on `POST`, `SELECT ... FOR UPDATE` on `PUT`), service, and router.
-- [ ] 5.3 Register both routers in `src/app/create-app.ts`.
-- [ ] 5.4 Run the tests until they pass. Record the date and result here.
+- [x] 5.1 Implement the products repository, service, and router.
+- [x] 5.2 Implement the orders repository (advisory lock on `POST`, `SELECT ... FOR UPDATE` on `PUT`), service, and router.
+- [x] 5.3 Register both routers in `src/app/create-app.ts`.
+- [x] 5.4 Run the tests until they pass. 2026-11-30: typecheck and lint clean; unit and router tests of both modules 96 passed (6 files); integration 15 passed (2 files), including the concurrent `POST`s and `PUT`s and the "done when" flow.
 
 ## 6. Refactor
 

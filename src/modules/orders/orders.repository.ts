@@ -1,5 +1,6 @@
 import type { CreditReceivable } from "../../shared/credit/available-credit.js";
 import type { Database } from "../../shared/database/create-database.js";
+import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
   OrderClientRecord,
   OrderProductRecord,
@@ -9,44 +10,190 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
-const notImplemented = () => Promise.reject(new Error("Not implemented"));
+const clientFields = {
+  id: true,
+  codigoErp: true,
+  razaoSocial: true,
+  status: true,
+  codigoVendedor: true,
+  limiteCreditoCentavos: true,
+} as const;
+
+function toDateOnly(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
 
   findClient(
-    _id: string,
-    _filter: PortfolioFilter,
+    id: string,
+    filter: PortfolioFilter,
   ): Promise<OrderClientRecord | null> {
-    return notImplemented();
+    // The portfolio filter is part of the lookup, so a client of another
+    // portfolio is never loaded and answers like a missing one.
+    return this.database.cliente.findFirst({
+      where: { id, ...filter },
+      select: clientFields,
+    });
   }
 
   findOrCreateDraft(
-    _clienteId: string,
-    _usuarioId: string,
+    clienteId: string,
+    usuarioId: string,
   ): Promise<{ id: string; created: boolean }> {
-    return notImplemented();
+    return this.database.$transaction(async (transaction) => {
+      // No row exists to lock before the draft, so concurrent requests of the
+      // same client and user wait on this key until the transaction ends.
+      const key = `order-draft:${clienteId}:${usuarioId}`;
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+
+      const draft = await transaction.pedido.findFirst({
+        where: { clienteId, vendedorId: usuarioId, status: "RASCUNHO" },
+        orderBy: { criadoEm: "asc" },
+        select: { id: true },
+      });
+      if (draft !== null) {
+        return { id: draft.id, created: false };
+      }
+
+      const created = await transaction.pedido.create({
+        data: {
+          clienteId,
+          vendedorId: usuarioId,
+          status: "RASCUNHO",
+          totalCentavos: 0,
+          historico: {
+            create: { de: null, para: "RASCUNHO", usuarioId },
+          },
+        },
+        select: { id: true },
+      });
+      return { id: created.id, created: true };
+    });
   }
 
-  findOrder(_id: string): Promise<OrderRecord | null> {
-    return notImplemented();
+  async findOrder(id: string): Promise<OrderRecord | null> {
+    const order = await this.database.pedido.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        numero: true,
+        status: true,
+        totalCentavos: true,
+        numeroErp: true,
+        criadoEm: true,
+        atualizadoEm: true,
+        cliente: { select: clientFields },
+        vendedor: { select: { id: true, nome: true } },
+        // No column keeps the request order, so lines follow the product.
+        itens: {
+          select: {
+            produtoId: true,
+            quantidade: true,
+            precoUnitarioCentavos: true,
+            subtotalCentavos: true,
+            produto: {
+              select: { codigoErp: true, descricao: true, unidade: true },
+            },
+          },
+          orderBy: [
+            { produto: { descricao: "asc" } },
+            { produto: { codigoErp: "asc" } },
+          ],
+        },
+        historico: {
+          select: {
+            de: true,
+            para: true,
+            motivo: true,
+            em: true,
+            usuario: { select: { id: true, nome: true } },
+          },
+          orderBy: { em: "desc" },
+        },
+      },
+    });
+    if (order === null) return null;
+
+    const { vendedor, itens, ...rest } = order;
+    return {
+      ...rest,
+      criadoPor: vendedor,
+      itens: itens.map(({ produto, ...line }) => ({ ...line, ...produto })),
+    };
   }
 
-  findProducts(_ids: string[]): Promise<OrderProductRecord[]> {
-    return notImplemented();
+  findProducts(ids: string[]): Promise<OrderProductRecord[]> {
+    return this.database.produto.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        codigoErp: true,
+        descricao: true,
+        unidade: true,
+        precoTabelaCentavos: true,
+        ativo: true,
+      },
+    });
   }
 
-  replaceItems(
-    _input: ReplaceItemsInput,
-  ): Promise<"replaced" | "not-editable"> {
-    return notImplemented();
+  replaceItems({
+    orderId,
+    usuarioId,
+    lines,
+    totalCentavos,
+    nextStatus,
+  }: ReplaceItemsInput): Promise<"replaced" | "not-editable"> {
+    return this.database.$transaction(async (transaction) => {
+      // Locks the order row: a second change of the same order waits here and
+      // then replaces the whole list, so two lists never mix.
+      const [locked] = await transaction.$queryRaw<{ status: StatusPedido }[]>`
+        SELECT status::text AS status FROM "Pedido" WHERE id = ${orderId} FOR UPDATE`;
+      if (locked === undefined) return "not-editable";
+      const next = nextStatus(locked.status);
+      if (next === null) return "not-editable";
+
+      await transaction.itemPedido.deleteMany({ where: { pedidoId: orderId } });
+      await transaction.itemPedido.createMany({
+        data: lines.map((line) => ({ ...line, pedidoId: orderId })),
+      });
+      await transaction.pedido.update({
+        where: { id: orderId },
+        data: { totalCentavos, status: next },
+      });
+      if (next !== locked.status) {
+        await transaction.historicoStatus.create({
+          data: { pedidoId: orderId, de: locked.status, para: next, usuarioId },
+        });
+      }
+      return "replaced";
+    });
   }
 
-  findUnpaidReceivables(_clienteId: string): Promise<CreditReceivable[]> {
-    return notImplemented();
+  async findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
+    const receivables = await this.database.titulo.findMany({
+      where: { clienteId, status: { not: "PAGO" }, origem: "ERP" },
+      select: {
+        numero: true,
+        parcela: true,
+        valorCentavos: true,
+        vencimento: true,
+        status: true,
+        origem: true,
+      },
+    });
+    return receivables.map((receivable) => ({
+      ...receivable,
+      vencimento: toDateOnly(receivable.vencimento),
+    }));
   }
 
-  findSalespersonName(_codigoVendedor: string): Promise<string | null> {
-    return notImplemented();
+  async findSalespersonName(codigoVendedor: string): Promise<string | null> {
+    const user = await this.database.usuario.findFirst({
+      where: { codigoVendedor, papel: "VENDEDOR", ativo: true },
+      select: { nome: true },
+    });
+    return user?.nome ?? null;
   }
 }
