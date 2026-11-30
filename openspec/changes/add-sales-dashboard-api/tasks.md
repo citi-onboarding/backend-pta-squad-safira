@@ -31,12 +31,12 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, duplication, and logs.
-- [ ] 5.2 Run the tests again after refactoring.
+- [x] 5.1 Review names, duplication, and logs.
+- [x] 5.2 Run the tests again after refactoring.
 
 ## 6. Consolidation
 
-- [ ] 6.1 Write `docs/changes/add-sales-dashboard-api.md` using `docs/templates/change.md`, add it to `docs/changes/README.md`, and evaluate whether an ADR is needed.
+- [x] 6.1 Write `docs/changes/add-sales-dashboard-api.md` using `docs/templates/change.md` and evaluate whether an ADR is needed (none: the module follows the existing pattern). The row in `docs/changes/README.md` is added after the merge, as that index asks.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
 - [ ] 6.3 Run `openspec validate add-sales-dashboard-api --strict`.
 - [ ] 6.4 With the seed and a sync against the ERP, call `/painel/semana` as Fernanda and check the numbers against the ERP receivables in the database; check that Patrícia gets 403.
