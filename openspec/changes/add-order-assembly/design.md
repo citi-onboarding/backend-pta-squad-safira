@@ -97,7 +97,9 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ### Reading an order
 
-- Items are listed by product description and then ERP code. `ItemPedido` has no column that keeps the request order, and adding one would need another migration that the task does not ask for; a fixed order keeps the screen stable between reads.
+- Items come back in the order the user entered them: each product at the position where it first appeared in the request that set the items, with repeated products summed into that first line. The "done when" of FRONT-04 asks for the draft to look the same when it is reopened, so the order must follow the user, not the catalog (developer decision, 2026-11-30).
+- A new additive migration, `20261130120000_add_item_position`, adds `ItemPedido.posicao Int NOT NULL DEFAULT 0`; `PUT` writes it from the service's line order and `GET` sorts by it. Lines written before the column existed all hold 0 and fall back to product description and ERP code.
+- Alternative rejected: sorting by product description. It was the first version, without a migration, but a reopened draft did not match what the user entered.
 - `vendedor.nome` is the name of the active user with role `VENDEDOR` and the client's salesperson code, or `null`, as the task describes.
 
 ### Order number
@@ -113,15 +115,25 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ## Files compared with the task
 
-- `src/modules/products/` and `src/modules/orders/`: generated with `pnpm gen:module`, with schemas, OpenAPI, repository, service, router, and tests, following `src/modules/customers/`. The generated empty service classes were removed in the contract branch, because lint refuses empty classes, and written in the Green phase.
-- `src/shared/credit/credit-position.schemas.ts`: the `CreditPosition` schema moved out of `customers.schemas.ts`, as the developer asked, with no behavior change.
-- `prisma/schema.prisma` and `prisma/migrations/20261130000000_add_order_number/`: the order number, in a new migration; `20261124000000_init` is unchanged.
-- `src/app/create-app.ts`: both routers registered at `/produtos` and `/pedidos`.
-- `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`: both modules registered; `openapi.json` regenerated.
-- Added beyond the task's list:
-  - `src/shared/database/contains-ignoring-case.ts` (Refactor): the `LIKE` escape that `customers` already had, shared with `products` instead of copied, because modules must not import each other.
-  - `src/modules/orders/orders-test-doubles.ts`: the in-memory repository of the service tests, as `sync-test-doubles.ts` in BACK-03.
-  - `products.integration.test.ts` and `orders.integration.test.ts`: one PostgreSQL container per module, as in `customers`.
+Every file in the task BACK-06 list was delivered:
+
+- `prisma/schema.prisma` [change]: `Pedido.numero` (and `ItemPedido.posicao`, below).
+- `prisma/migrations/20261130000000_add_order_number/migration.sql` [create].
+- `scripts/generate-openapi.ts` and `scripts/check-openapi.ts` [change]: both modules registered.
+- `src/app/create-app.ts` [change]: routers at `/produtos` and `/pedidos`.
+- `src/shared/credit/credit-position.schemas.ts` [create]: the `CreditPosition` schema, moved from `customers.schemas.ts` as the task asks.
+- `src/modules/customers/customers.schemas.ts` [change]: imports the shared schema.
+- `src/modules/products/` and `src/modules/orders/` [create]: `openapi`, `repository`, `router`, `schemas`, `service`, `test`, `router.test`, and `integration.test` of each module.
+- `openapi.json` [change]: regenerated.
+- `openspec/changes/add-order-assembly/` [create].
+
+Beyond the task's list, and why:
+
+- `products.openapi.test.ts` and `orders.openapi.test.ts`: the contract was published on `feat/orderContract` before the implementation, so the screens could start from it; these tests pin its routes, responses, components, and problem codes.
+- `src/modules/orders/orders-test-doubles.ts`: the in-memory repository of the service tests (the database is an external dependency), as `sync-test-doubles.ts` in BACK-03.
+- `src/shared/database/contains-ignoring-case.ts` (with its test) and the change in `src/modules/customers/customers.repository.ts`: the Refactor moved the `LIKE` escape that `customers` already had to `src/shared`, so `products` uses it instead of a copy; modules must not import each other.
+- `prisma/migrations/20261130120000_add_item_position/migration.sql`: the line position, so a reopened draft keeps the user's order (FRONT-04).
+- `src/shared/database/generated/`: the Prisma client regenerated from the schema by `pnpm db:generate`.
 
 ## Risks / Trade-offs
 

@@ -24,7 +24,7 @@ Let a salesperson build an order for a client of their portfolio in the portal: 
   - Errors keep an English `title` and `detail` (AGENTS.md); the web client shows the prototype's texts from `codigo`.
 - `src/shared/credit/credit-position.schemas.ts`: the `CreditPosition` schema, moved from `customers.schemas.ts` with no behavior change; one OpenAPI component for the client profile and the order.
 - `src/shared/database/contains-ignoring-case.ts`: the `LIKE` escape of the searches, shared by `customers` and `products`.
-- `prisma/migrations/20261130000000_add_order_number/`: `Pedido.numero`, unique and sequential. `20261124000000_init` is unchanged.
+- `prisma/migrations/20261130000000_add_order_number/`: `Pedido.numero`, unique and sequential. `prisma/migrations/20261130120000_add_item_position/`: `ItemPedido.posicao`, the line order. The earlier migrations are unchanged.
 - `src/app/create-app.ts`: routers at `/produtos` and `/pedidos`. `openapi.json` regenerated.
 
 ## Resulting behavior
@@ -42,6 +42,7 @@ Unit tests of the service (`src/modules/orders/orders.test.ts`):
 | Item                                                           | Test                                                                                                                                                                                                    |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repeated product summed                                        | "sums lines of the same product into one line"                                                                                                                                                          |
+| Lines in the order the user entered                            | "keeps the lines in the order each product first appeared"                                                                                                                                              |
 | 51st line → 422                                                | "refuses a 51st line with LIMITE_DE_ITENS and keeps the items"; "counts the lines after summing repeated products"                                                                                      |
 | Quantity 0, fractional, above 9999 → 422                       | "refuses a quantity of %s with QUANTIDADE_INVALIDA and the product" (0, 1.5, 10000, −1); "refuses a summed quantity above 9999"; "refuses an invalid line even when the summed quantity would be valid" |
 | Inactive product → 422                                         | "refuses an inactive product with PRODUTO_INATIVO and the product"; "refuses an unknown product with PRODUTO_NAO_ENCONTRADO and the product"                                                            |
@@ -78,6 +79,7 @@ Integration tests with PostgreSQL (`products.integration.test.ts`, `orders.integ
 | "Done when" (Patrícia, C9001, P9001 and P9002, reopen; C9002 → 422) | "lets Patrícia build an order for C9001, reopen it, and see items and total"; "refuses a draft for C9002, which is blocked" |
 | Two concurrent `POST`s → one draft                                  | "leaves one draft when the same user opens it twice at the same time"                                                       |
 | Two concurrent `PUT`s → one complete list                           | "keeps the complete list of one of two item changes at the same time"                                                       |
+| Reopened draft keeps the line order (P9002 before P9001)            | "reopens the draft with the lines in the order the user entered them"                                                       |
 | Total above the database limit → 422, not 500                       | "answers 422, not 500, when the total would pass the database limit"                                                        |
 
 ## Impact
@@ -121,6 +123,6 @@ All on 2026-11-30, on branch `feat/orderAssembly`:
 ## Implementation notes
 
 - **ADR evaluation:** none needed. The locks are local to the `orders` module and follow the database-lock approach of ADR-0003; the schema move and the shared escape are file moves with no behavior change.
-- **Items order:** items are listed by product description and then ERP code, because `ItemPedido` has no column that keeps the request order.
+- **Items order:** items come back in the order each product first appeared in the request (`ItemPedido.posicao`), so a reopened draft matches what the user entered (FRONT-04). Lines written before the column existed fall back to product description.
 - **Quantity check:** each line and each sum must be a whole number from 1 to 9999, so 0 + 3 is refused instead of passing as 3.
 - **Contract branch:** the contract was published from `feat/orderContract` before this branch, so the screens could start from it.

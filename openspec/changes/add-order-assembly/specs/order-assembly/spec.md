@@ -201,12 +201,17 @@ Every `409` and `422` answer of the order routes SHALL be a Problem Details body
 
 ### Requirement: Reading an order
 
-The system SHALL return an order with its id, number, status, client (id, ERP code, company name, status), portfolio salesperson (the client's salesperson code and the name of the active salesperson user with that code, or no name), creator (id and name), items ordered by product description and then ERP code (product id, ERP code, description, unit, quantity, unit price, subtotal), total, ERP number (none until it is sent), the client's credit position (limit, open, overdue, and available amounts in cents, RN-01), the available credit after the order (available amount minus the order total, which may be negative), the status history newest first (from, to, user id and name, reason, time), and its creation and update times. A malformed order id MUST answer `400`, and an order that does not exist MUST answer `404`.
+The system SHALL return an order with its id, number, status, client (id, ERP code, company name, status), portfolio salesperson (the client's salesperson code and the name of the active salesperson user with that code, or no name), creator (id and name), items in the order each product first appeared in the request that set them, with repeated products summed into the first line (product id, ERP code, description, unit, quantity, unit price, subtotal), total, ERP number (none until it is sent), the client's credit position (limit, open, overdue, and available amounts in cents, RN-01), the available credit after the order (available amount minus the order total, which may be negative), the status history newest first (from, to, user id and name, reason, time), and its creation and update times. A malformed order id MUST answer `400`, and an order that does not exist MUST answer `404`.
 
 #### Scenario: History newest first
 
 - **WHEN** a user reads an order that was opened, then blocked by credit, then had its items changed
 - **THEN** the history lists the entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO` first and the entry from no status to `RASCUNHO` last
+
+#### Scenario: Items keep the order the user entered
+
+- **WHEN** a user sets 10 of P9002, 2 of P9001, and 1 of P9002, and reopens the order
+- **THEN** the items come back as P9002 with quantity 11 and then P9001 with quantity 2
 
 #### Scenario: Credit after the order
 
