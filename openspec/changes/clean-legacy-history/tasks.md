@@ -33,6 +33,6 @@
 ## 6. Review (Gabriel's suggestions)
 
 - [x] 6.1 SDD: add the requirement "Same files, same result" and the scenario "Code with another letter" to the spec, and record both in the design.
-- [ ] 6.2 Red: a test that runs `cleanSpreadsheets` twice on rows of all three files and compares the whole `CleanResult` and the input rows; tests for `x12` in the three files. Confirm that the code tests fail for the expected reason.
+- [x] 6.2 Red: a test that runs `cleanSpreadsheets` twice on rows of all three files and compares the whole `CleanResult` and the input rows; tests for `x12` in the three files. Confirm that the code tests fail for the expected reason.
 - [ ] 6.3 Green: accept only `C` in `normalizeClientCode`, and send a code-shaped `Cliente` with another letter to the pending list in the orders file.
 - [ ] 6.4 Consolidation: run `pnpm verify` and `pnpm data:clean` on the real files and confirm that the counts did not change (120/7/3, 14,969/27/363, 7,964/349/0); update `docs/changes/clean-legacy-history.md`.

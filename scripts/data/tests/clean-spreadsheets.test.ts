@@ -139,6 +139,11 @@ describe("client codes, CNPJ, and installments", () => {
     expect(normalizeClientCode("Construtora Exemplo")).toBeNull();
   });
 
+  it("accepts only C as the letter of a client code", () => {
+    expect(normalizeClientCode("x12")).toBeNull();
+    expect(normalizeClientCode("D0012")).toBeNull();
+  });
+
   it("writes a CNPJ with 14 digits, adding the zeros a number loses", () => {
     expect(normalizeCnpj(cellOf("11.222.333/0001-81"))).toBe("11222333000181");
     expect(normalizeCnpj(cellOf("11222333000181"))).toBe("11222333000181");
@@ -504,6 +509,41 @@ describe("cleanSpreadsheets: clients", () => {
   });
 });
 
+describe("cleanSpreadsheets: client code with another letter", () => {
+  it("sends x12 to the pending list in the three files", () => {
+    const sheets = sheetsOf({
+      clientes: [clientRow({ "Cód.": "x12" })],
+      pedidos: [orderRow({ Cliente: "x12" })],
+      titulos: [receivableRow({ id_cliente: "x12" })],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.clientes).toHaveLength(0);
+    expect(result.pedidos).toHaveLength(0);
+    expect(result.titulos).toHaveLength(0);
+    for (const file of [CLIENTS_FILE, ORDERS_FILE, RECEIVABLES_FILE]) {
+      expect(reasonsAt(result, file, 2).pendencias).toEqual([
+        "invalid client code",
+      ]);
+    }
+  });
+
+  it("still keeps a client name typed in the orders file", () => {
+    const sheets = sheetsOf({
+      pedidos: [orderRow({ Cliente: " Construtora Exemplo " })],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.pedidos).toHaveLength(1);
+    expect(result.pedidos[0]).toMatchObject({
+      clienteCodigo: null,
+      clienteNome: "Construtora Exemplo",
+    });
+  });
+});
+
 describe("cleanSpreadsheets: order items", () => {
   it("returns each item with its total in cents and the cancelled flag", () => {
     const sheets = sheetsOf({
@@ -752,5 +792,51 @@ describe("summarizeCleaning", () => {
     expect(summary.correcoes["status written in different ways"]).toBe(2);
     expect(summary.descartes["reversed receivable"]).toBe(1);
     expect(summary.pendencias["unknown status"]).toBe(1);
+  });
+});
+
+describe("cleanSpreadsheets: same files, same result", () => {
+  it("gives the same result twice and does not change the rows it receives", () => {
+    const sheets = sheetsOf({
+      clientes: [
+        clientRow({ "Cód.": "c012", CNPJ: 1_222_333_000_181 }),
+        clientRow({ "Cód.": "C0013", CNPJ: "01222333000181" }),
+        clientRow({ "Cód.": null, CNPJ: null }),
+        { "Cód.": "TOTAL" },
+      ],
+      pedidos: [
+        orderRow({ "Nº Pedido": 1001, Produto: "P00010", Qtd: "12,0" }),
+        orderRow({ "Nº Pedido": 1001, Produto: "P00010", Qtd: 3 }),
+        orderRow({ "Nº Pedido": 1002, Produto: "P00011", Data: 45700 }),
+        orderRow({ "Nº Pedido": 1001, Produto: "P00012" }),
+        orderRow({ Produto: null }),
+        orderRow({ "Nº Pedido": 1003, Cliente: " Construtora Exemplo " }),
+      ],
+      titulos: [
+        receivableRow({ id_titulo: "100001", valor: "R$ 1.234,56" }),
+        receivableRow({ id_titulo: "100001", parcela: "1 de 1" }),
+        receivableRow({ id_titulo: "100002", status: "Estornado" }),
+        receivableRow({ id_titulo: "100003", data_emissao: "01/10/2026" }),
+        receivableRow({
+          id_titulo: "100004",
+          status: "em aberto",
+          data_pagamento: "04/03/2025",
+        }),
+        receivableRow({ id_titulo: "100005", data_pagamento: null }),
+      ],
+    });
+    const before = structuredClone(sheets);
+
+    const first = cleanSpreadsheets(sheets);
+    const second = cleanSpreadsheets(sheets);
+
+    expect(second).toEqual(first);
+    expect(sheets).toEqual(before);
+    // The sample really goes through every path, so the comparison means something.
+    expect(first.clientes.length).toBeGreaterThan(0);
+    expect(first.pedidos.some((item) => item.divergente)).toBe(true);
+    expect(first.correcoes.length).toBeGreaterThan(0);
+    expect(first.descartes.length).toBeGreaterThan(0);
+    expect(first.pendencias.length).toBeGreaterThan(0);
   });
 });
