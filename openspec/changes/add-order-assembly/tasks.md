@@ -1,0 +1,45 @@
+# Tasks
+
+## 1. SDD
+
+- [x] 1.1 Write the proposal, the product-search and order-assembly specs, and the design.
+- [x] 1.2 Run `openspec validate add-order-assembly --strict`.
+
+## 2. Contract (branch `feat/orderContract`)
+
+- [ ] 2.1 Generate the modules with `pnpm gen:module products` and `pnpm gen:module orders`, and import `z` from `src/shared/http/openapi-zod.ts`.
+- [ ] 2.2 Move `creditPositionSchema` to `src/shared/credit/credit-position.schemas.ts` and import it in `customers` and `orders`, keeping one `CreditPosition` component.
+- [ ] 2.3 Write the schemas: product search query, product page, order id, open-draft body, order, and set-items body (shape only).
+- [ ] 2.4 Register the four routes in `products.openapi.ts` and `orders.openapi.ts`, with the 200/201, 400, 401, 403, 404, 409, and 422 responses that apply.
+- [ ] 2.5 Developer writes tests that the OpenAPI document contains the four routes, their responses, and the shared components, and runs them.
+- [ ] 2.6 Register both modules in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, run `pnpm openapi:generate` and `pnpm verify`.
+
+## 3. Migration (branch `feat/orderAssembly`)
+
+- [ ] 3.1 Add a new migration with `Pedido.numero Int @unique @default(autoincrement())`, without editing `20261124000000_init`.
+
+## 4. Red
+
+- [ ] 4.1 Developer writes service unit tests: repeated products summed; 51st line → 422; quantity 0, 1.5, and 10000 → 422; inactive product → 422; server price, ignoring a price in the body; `PUT` in `ENVIANDO`, `ENVIADO_AO_ERP`, and the other closed statuses → 409; `PUT` in `BLOQUEADO_POR_CREDITO` → `RASCUNHO` with a history entry; `POST` creates with a history entry from `null` to `RASCUNHO`; `POST` reuses the `RASCUNHO` of the same client and user (200); `POST` with only a `BLOQUEADO_POR_CREDITO` order creates another draft; `BLOQUEADO`/`INATIVO` client → 422 with the task texts; `PUT` with a client `BLOQUEADO` after the draft is accepted; `disponivelAposPedidoCentavos`.
+- [ ] 4.2 Developer writes router tests: 401 without a session; `GET /produtos` 403 for finance and administrator; `POST` and `PUT` 403 for finance and administrator; `GET /pedidos/{id}` 403 only for the administrator; 404 for a client or order outside the salesperson's portfolio; malformed body → 400.
+- [ ] 4.3 Developer writes PostgreSQL integration tests: the search returns only active products and treats `%` and `_` as plain characters; the "done when" flow (Patrícia, C9001, P9001 and P9002, reopen and see items and total; C9002 → 422); two concurrent `POST`s leave one draft; two concurrent `PUT`s leave one complete list.
+- [ ] 4.4 Run the tests and confirm that they fail for the expected reason. Record the date and result here.
+
+## 5. Green
+
+- [ ] 5.1 Implement the products repository, service, and router.
+- [ ] 5.2 Implement the orders repository (advisory lock on `POST`, `SELECT ... FOR UPDATE` on `PUT`), service, and router.
+- [ ] 5.3 Register both routers in `src/app/create-app.ts`.
+- [ ] 5.4 Run the tests until they pass. Record the date and result here.
+
+## 6. Refactor
+
+- [ ] 6.1 Review names, duplication, and logs, keeping items, prices, and client data out of every log line.
+- [ ] 6.2 Run the tests again. Record the date and result here.
+
+## 7. Consolidation
+
+- [ ] 7.1 Add the "Files compared with the task" section to the design.
+- [ ] 7.2 Write `docs/changes/add-order-assembly.md` using `docs/templates/change.md`, citing the test of each checklist item, and evaluate whether an ADR is needed.
+- [ ] 7.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and record the results with the date.
+- [ ] 7.4 Run `openspec validate add-order-assembly --strict`.

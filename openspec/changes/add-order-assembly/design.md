@@ -1,0 +1,105 @@
+# Design: Order assembly
+
+The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the patterns of BACK-01 (session and portfolio) and BACK-05 (module, search, credit). See `proposal.md` for the motivation and the specs for the observable behavior.
+
+## Context
+
+- DATA-01 created `Pedido` (with `status`, `totalCentavos`, `numeroErp`, and `vendedorId`, a `Usuario`), `ItemPedido` (unique per order and product), and `HistoricoStatus` (`de` nullable, `para`, `usuarioId`, `motivo`, `em`). `Pedido` has no number for the screens yet.
+- BACK-01 provides the session middleware, `requireRole`, `clientPortfolioFilter`, and `canAccessClient` in `src/shared/http/require-role.ts`.
+- BACK-05 provides `calcularLimiteDisponivel` in `src/shared/credit/available-credit.ts` and the `CreditPosition` response schema, today inside `customers.schemas.ts`.
+- BACK-03 fills products (`ativo`, `precoTabelaCentavos`) and BACK-04 fills receivables. The seed has the salesperson Patrícia, the clients C9001 (`ATIVO`) and C9002 (`BLOQUEADO`), and the products P9001 and P9002.
+- Modules must not import other modules.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A contract published before the implementation, so the order screens can start.
+- Prices, subtotals, and totals computed only in the server.
+- Concurrent requests that never create two drafts or mix two item lists.
+
+**Non-Goals:**
+
+- Sending, the credit block, and the finance flow (BACK-07 and later).
+- Listing, cancelling, or deleting orders.
+
+## Decisions
+
+### Modules and contract
+
+- Two modules, generated with `pnpm gen:module products` and `pnpm gen:module orders`, following `src/modules/customers/`: schemas, OpenAPI registration, repository, service, router, and tests. The generated `import { z } from "zod"` is replaced by `../../shared/http/openapi-zod.js`, as in every module, so schemas carry OpenAPI metadata.
+- Routes: `GET /produtos?busca=&pagina=`, `POST /pedidos`, `GET /pedidos/{id}`, and `PUT /pedidos/{id}/itens`. JSON properties use the Portuguese domain names (`precoTabelaCentavos`, `totalCentavos`, `disponivelAposPedidoCentavos`).
+- Product page: `{ itens, total, pagina, tamanhoPagina }` with `tamanhoPagina` fixed at 20 and `pagina` from 1 to 10000, as in BACK-05. Each item: `id`, `codigoErp`, `descricao`, `categoria`, `unidade`, `precoTabelaCentavos`.
+- Order: `id`, `numero`, `status`, `cliente { id, codigoErp, razaoSocial, status }`, `vendedor { codigoVendedor, nome | null }`, `criadoPor { id, nome }`, `itens [{ produtoId, codigoErp, descricao, unidade, quantidade, precoUnitarioCentavos, subtotalCentavos }]`, `totalCentavos`, `numeroErp | null`, `credito` (`CreditPosition`), `disponivelAposPedidoCentavos`, `historico [{ de | null, para, usuario { id, nome }, motivo | null, em }]`, `criadoEm`, `atualizadoEm`. The same schema answers `POST` (`201` or `200`), `GET`, and `PUT` (`200`).
+- Every route documents `400` (shape), `401`, and `403`; the order routes also document `404`; `PUT` documents `409` (status that does not accept item changes); `POST` and `PUT` document `422` (rules). Every response is parsed by its schema before it is sent.
+- `criadoPor` is `Pedido.vendedorId`, the user who opened the draft (DATA-01 named the column after the usual case, a salesperson). `vendedor` is the client's portfolio: `Cliente.codigoVendedor` and the name of the active `VENDEDOR` user with that code, or `null`, as in the client profile.
+
+### Shared `CreditPosition` schema
+
+- `creditPositionSchema` moves from `customers.schemas.ts` to `src/shared/credit/credit-position.schemas.ts`, next to the rule it describes, and both modules import it from there. Modules must not import each other, and a copy in `orders` would register a second OpenAPI component or drift from the first.
+- The move changes no behavior: same fields, same descriptions, same OpenAPI component name `CreditPosition`, registered once, and the client profile response is unchanged. The customers OpenAPI test keeps checking the component.
+
+### Rules answer 422 in the service; the schema checks only the shape
+
+- The `PUT` body schema checks the shape only: `itens` is a list of `{ produtoId: uuid, quantidade: number }`. The quantity range (whole number from 1 to 9999), the 50-line limit, and active products are checked in the service and answer `422`.
+- Reason: `problemHandler` answers `400` to any `ZodError`, and the task checklist asks for `422` for these rules. A body that cannot be read (no list, a missing or malformed `produtoId`, a quantity that is not a number) stays `400`, because the request did not follow the contract at all.
+- Line objects are not strict: unknown properties such as a unit price are dropped by the schema, so a price in the request is ignored, never used and never an error (the task asks the server to ignore it). The request object itself stays strict.
+- Alternative rejected: Zod refinements with a custom error mapped to `422`. It would make `problemHandler` read issue codes and mix shape and business errors in one place.
+
+### 51 lines are counted after summing repeated products
+
+- The service first sums the lines of the same product, then checks the quantity range on each summed line, then the 50-line limit, then the products.
+- Reason: RN-06 says one line per product per order (`ItemPedido` is unique per order and product), so the limit is about the lines the order will have. A request with 51 lines that name 50 products makes a valid order of 50 lines. The summed quantity is what the order stores, so it is the one checked against 9999.
+
+### Locks: advisory lock on `POST`, row lock on `PUT`
+
+- `POST /pedidos` runs in a transaction that first takes `pg_advisory_xact_lock` on a key made from the client id and the user id, then looks for a `RASCUNHO` of that client and user and creates one if there is none. Reason: there is no row to lock before the draft exists, and a unique index cannot express "at most one `RASCUNHO` per client and user" without a partial index on the DATA-01 schema. The lock is released at the end of the transaction, so a second request waits and then finds the first one's draft.
+- `PUT /pedidos/{id}/itens` runs in a transaction that reads the order with `SELECT ... FOR UPDATE`, checks its status, deletes its items, creates the new ones, writes the total, and records the history when the status changes. Reason: the order row exists, so locking it serializes every change of that order and nothing else; the second request sees the first one's result and replaces it whole, never mixing the two lists.
+- Alternative rejected: optimistic concurrency with a version column. It needs another migration and makes the screen retry; the volume of concurrent edits of one order is tiny.
+
+### Order of the `POST` checks: 404, 422, reuse, create
+
+- The client is looked up with the user's portfolio filter: outside it, `404`. Then a client that is not `ATIVO` answers `422`. Then an existing `RASCUNHO` of the same client and user is returned with `200`. Only then is a draft created with `201`.
+- Reason: `404` first keeps a client of another portfolio indistinguishable from a missing one, as in BACK-05, so its status is never revealed. `422` before the reuse means a blocked or inactive client never gets a draft back through this route, even an old one; the old draft can still be read by its id.
+
+### Only `RASCUNHO` is reused
+
+- `POST /pedidos` with an existing `BLOQUEADO_POR_CREDITO` order of the same client and user creates a new draft. Only `RASCUNHO` is reused, as the task says.
+- Reason: the blocked order is a submission attempt with its own history; it stays editable through `PUT`, which brings it back to `RASCUNHO`. Reusing it from `POST` would silently change its status without the user touching its items.
+
+### Item changes stay accepted when the client stopped being `ATIVO`
+
+- `PUT` does not check the client's status. A draft opened while the client was `ATIVO` still accepts items after a sync turns the client `BLOQUEADO` or `INATIVO`.
+- Reason: blocking the order is BACK-07's job, at submission, where the client's status and credit are checked together. Checking here too would make the draft impossible to fix or inspect, and would split the rule between two tasks.
+
+### Status changes and history
+
+- Creating a draft records a history entry from `null` to `RASCUNHO` by the user. A `PUT` on a `BLOQUEADO_POR_CREDITO` order sets `RASCUNHO` and records an entry from `BLOQUEADO_POR_CREDITO` to `RASCUNHO`. A `PUT` on a `RASCUNHO` order records nothing. `motivo` stays `null` in both.
+- Statuses other than `RASCUNHO` and `BLOQUEADO_POR_CREDITO` answer `409`, including `ERRO_DE_ENVIO`: an order that may already exist in the ERP is resent with the same submission key (RN-07), so its items must not change.
+
+### Order number
+
+- A new additive migration adds `Pedido.numero Int @unique @default(autoincrement())`. Existing rows (none in production) get numbers from the sequence. `20261124000000_init` is not edited.
+
+### Portfolio, credit, and products
+
+- The portfolio comes from `clientPortfolioFilter(request.user)`; `null` answers `403`, as in BACK-05. The client is looked up with the filter in the query; an order is loaded with its client and checked with `canAccessClient`, and a refusal answers `404`.
+- Roles are checked with `requireRole`: `GET /produtos`, `POST`, and `PUT` accept `VENDEDOR` and `GERENTE`; `GET /pedidos/{id}` accepts `VENDEDOR`, `GERENTE`, and `FINANCEIRO`.
+- The credit position comes from `calcularLimiteDisponivel` with the client's limit and its local receivables, as in the client profile. `disponivelAposPedidoCentavos = limiteDisponivelCentavos − totalCentavos`, possibly negative.
+- The product search escapes `%`, `_`, and `\` before the case-insensitive `contains`, as in BACK-05, and filters `ativo = true`. Order: description, then ERP code.
+
+## Risks / Trade-offs
+
+- [A product becomes inactive after it was added to a draft] → The draft keeps the line and its price until the next `PUT`, which answers `422` until the line is removed. Submission checks are BACK-07's.
+- [The table price changes after a line was added] → The line keeps the price of its last `PUT`. BACK-07 decides whether submission refreshes prices.
+- [Advisory lock keys collide] → The key is a hash of the client id and user id; a collision only makes two unrelated `POST`s wait for each other briefly.
+- [A sales manager edits a salesperson's draft] → Allowed: the manager reaches every portfolio (BACK-01). The history records who changed the status.
+
+## Migration Plan
+
+- Deploy the migration with the code. It only adds a column with a sequence default and a unique index.
+- Rollback: revert the code; the `numero` column can stay, since nothing else reads it.
+
+## ADR
+
+None expected. The locks are local to the `orders` module and follow the database-lock approach of ADR-0003; the shared schema move is a file move with no behavior change.
