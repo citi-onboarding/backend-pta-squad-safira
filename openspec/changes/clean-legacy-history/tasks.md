@@ -29,3 +29,10 @@
 - [x] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `openspec validate clean-legacy-history --strict`.
 - [x] 5.3 Write `docs/changes/clean-legacy-history.md` from the template, add it to `docs/changes/README.md`, and evaluate the ADR.
 - [x] 5.4 Open the pull request to `develop` with Gabriel as reviewer, by Wednesday 2026-12-02, so DATA-04 can start from this branch.
+
+## 6. Review (Gabriel's suggestions)
+
+- [x] 6.1 SDD: add the requirement "Same files, same result" and the scenario "Code with another letter" to the spec, and record both in the design.
+- [ ] 6.2 Red: a test that runs `cleanSpreadsheets` twice on rows of all three files and compares the whole `CleanResult` and the input rows; tests for `x12` in the three files. Confirm that the code tests fail for the expected reason.
+- [ ] 6.3 Green: accept only `C` in `normalizeClientCode`, and send a code-shaped `Cliente` with another letter to the pending list in the orders file.
+- [ ] 6.4 Consolidation: run `pnpm verify` and `pnpm data:clean` on the real files and confirm that the counts did not change (120/7/3, 14,969/27/363, 7,964/349/0); update `docs/changes/clean-legacy-history.md`.

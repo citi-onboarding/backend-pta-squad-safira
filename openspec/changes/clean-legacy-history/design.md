@@ -14,6 +14,8 @@ DATA-04 imports `cleanSpreadsheets` and the `CleanResult` type.
 
 ## Processing order
 
+The cleaning is a pure function of the files: it never changes the rows it receives and has no dependency on the clock or on random values, so the same files always give the same `CleanResult` (checked by a test that runs it twice on rows of all three files).
+
 For each row of each file: read → clean each field → discard or send to the pending list → remove duplicates among the clean rows → number the order items. Details:
 
 1. Blank rows are skipped and are not counted as read.
@@ -76,6 +78,7 @@ Applied to every receivable; DATA-04 replaces it with the ERP status when the re
 - CNPJ: digits only, padded with zeros to 14 when an Excel number lost them. Correction "CNPJ in different formats" when it is not written masked (`99.999.999/9999-99`, the usual form), as the diagnosis counts it. Any other number of digits: pending, reason "invalid CNPJ".
 - A client with neither a code nor a CNPJ: pending, reason "client without code or CNPJ".
 - A code that is not one letter followed by digits: pending, reason "invalid client code".
+- The letter must be `C` (review of the pull request, Gabriel): every code-shaped value in the real files starts with `C` (122 in the clients file, 14,930 in the orders file, 8,277 in the receivables file, counted without printing values). A code with another letter (`x12`) is a typo: pending, reason "invalid client code", here instead of in DATA-04. In the orders file, a `Cliente` cell with the code pattern and another letter also goes to the pending list; it is not kept as a client name.
 
 ### Installments
 

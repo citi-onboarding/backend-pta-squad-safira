@@ -38,6 +38,15 @@ Every content row SHALL end in exactly one place: clean (with or without correct
 - **WHEN** the sample clients file has 2 content rows and 1 blank row
 - **THEN** the summary reports 2 rows read and 1 blank row skipped
 
+### Requirement: Same files, same result
+
+Running the cleaning again on the same files SHALL give the same result: the same clean rows, `linha` numbers, corrections, discards, and pending rows, in the same order. The cleaning MUST NOT change the rows it receives, so DATA-04 can run it again safely.
+
+#### Scenario: Running twice
+
+- **WHEN** the cleaning runs twice on the same sample files, whose rows in the three files clean, are corrected, are discarded, go to the pending list, and repeat a key
+- **THEN** both results are equal, and the sample rows are unchanged
+
 ### Requirement: Dates in one format
 
 Every date SHALL be converted to a calendar day in one format. Recognized forms: Excel date cells, `dd/mm/yyyy`, `dd.mm.yyyy`, `dd-mm-yyyy`, `yyyy-mm-dd`, `dd/mm/yy` (year 20yy), and a five-digit Excel serial number (1899-12-30 plus that many days). A date in any other form, or an impossible day, MUST send the row to the pending list.
@@ -102,12 +111,17 @@ Statuses SHALL be compared after trimming and ignoring letter case and accents. 
 
 ### Requirement: Client codes, CNPJ, and installments in one pattern
 
-A client code SHALL be trimmed, written with a capital letter, and padded to 4 digits. A CNPJ SHALL become 14 digits, adding the leading zeros an Excel number loses; any other number of digits MUST send the row to the pending list. A client with neither a code nor a CNPJ MUST go to the pending list. An installment SHALL be the number before `/` or `de`.
+A client code SHALL be trimmed, written with a capital letter, and padded to 4 digits. Only `C` SHALL be accepted as the letter (every real code starts with it); a code with any other letter MUST send the row to the pending list with the reason "invalid client code", in the orders file too, instead of being kept as a client name. A CNPJ SHALL become 14 digits, adding the leading zeros an Excel number loses; any other number of digits MUST send the row to the pending list. A client with neither a code nor a CNPJ MUST go to the pending list. An installment SHALL be the number before `/` or `de`.
 
 #### Scenario: Client codes
 
 - **WHEN** sample codes are `c0012`, `C012`, and ` C0012`
 - **THEN** all of them become `C0012`
+
+#### Scenario: Code with another letter
+
+- **WHEN** a sample client, a sample order item, and a sample receivable have the client code `x12`
+- **THEN** each row goes to the pending list with the reason "invalid client code", and the order item does not keep `x12` as a client name
 
 #### Scenario: CNPJ
 
