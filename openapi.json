@@ -591,7 +591,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OrderItem"
-            }
+            },
+            "description": "In the order each product first appeared in the request that set the items; repeated products are summed into the first line."
           },
           "totalCentavos": {
             "type": "integer",

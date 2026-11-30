@@ -86,7 +86,8 @@ export class PrismaOrdersRepository implements OrdersRepository {
         atualizadoEm: true,
         cliente: { select: clientFields },
         vendedor: { select: { id: true, nome: true } },
-        // No column keeps the request order, so lines follow the product.
+        // In the order the user entered them; lines written before the
+        // position existed all have 0 and fall back to the product.
         itens: {
           select: {
             produtoId: true,
@@ -98,6 +99,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
             },
           },
           orderBy: [
+            { posicao: "asc" },
             { produto: { descricao: "asc" } },
             { produto: { codigoErp: "asc" } },
           ],
@@ -156,7 +158,12 @@ export class PrismaOrdersRepository implements OrdersRepository {
 
       await transaction.itemPedido.deleteMany({ where: { pedidoId: orderId } });
       await transaction.itemPedido.createMany({
-        data: lines.map((line) => ({ ...line, pedidoId: orderId })),
+        // The lines come in first-appearance order from the service.
+        data: lines.map((line, posicao) => ({
+          ...line,
+          pedidoId: orderId,
+          posicao,
+        })),
       });
       await transaction.pedido.update({
         where: { id: orderId },
