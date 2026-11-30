@@ -214,6 +214,24 @@ describe("setting the order items", () => {
     expect(order.totalCentavos).toBe(28_990);
   });
 
+  it("keeps the lines in the order each product first appeared", async () => {
+    const { service, orderId } = await draft();
+
+    await service.setItems(
+      patricia,
+      orderId,
+      items([p9002.id, 1], [p9001.id, 2], [p9002.id, 4]),
+    );
+    const order = await service.getOrder(patricia, orderId);
+
+    expect(
+      order.itens.map(({ produtoId, quantidade }) => [produtoId, quantidade]),
+    ).toEqual([
+      [p9002.id, 5],
+      [p9001.id, 2],
+    ]);
+  });
+
   it("sums lines of the same product into one line", async () => {
     const { service, orderId } = await draft();
 

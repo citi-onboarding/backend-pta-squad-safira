@@ -265,6 +265,31 @@ describe("order assembly with PostgreSQL", () => {
     expect((again.body as OrderBody).id).toBe(draft.id);
   });
 
+  it("reopens the draft with the lines in the order the user entered them", async () => {
+    const patricia = await signInAs("patricia");
+    const { body } = await patricia
+      .post("/pedidos")
+      .send({ clienteId: clientIds.C9001 })
+      .expect(200);
+    const orderId = (body as OrderBody).id;
+
+    await patricia
+      .put(`/pedidos/${orderId}/itens`)
+      .send(items(["P9002", 10], ["P9001", 2], ["P9002", 1]))
+      .expect(200);
+    const reopened = await patricia.get(`/pedidos/${orderId}`).expect(200);
+
+    expect(
+      (reopened.body as OrderBody).itens.map(({ produtoId, quantidade }) => [
+        produtoId,
+        quantidade,
+      ]),
+    ).toEqual([
+      [productIds.P9002, 11],
+      [productIds.P9001, 2],
+    ]);
+  });
+
   it("refuses a draft for C9002, which is blocked", async () => {
     const patricia = await signInAs("patricia");
 
