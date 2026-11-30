@@ -242,6 +242,9 @@ model ItemPedido {
   quantidade            Int
   precoUnitarioCentavos Int
   subtotalCentavos      Int
+  // Where the product first appeared in the request that set the items, so
+  // a reopened draft shows the lines as the user entered them (BACK-06).
+  posicao               Int    @default(0)
 
   pedido  Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
   produto Produto @relation(fields: [produtoId], references: [id], onDelete: Restrict)

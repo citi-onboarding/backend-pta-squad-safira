@@ -196,7 +196,8 @@ export const ItemPedidoScalarFieldEnum = {
   produtoId: 'produtoId',
   quantidade: 'quantidade',
   precoUnitarioCentavos: 'precoUnitarioCentavos',
-  subtotalCentavos: 'subtotalCentavos'
+  subtotalCentavos: 'subtotalCentavos',
+  posicao: 'posicao'
 } as const
 
 export type ItemPedidoScalarFieldEnum = (typeof ItemPedidoScalarFieldEnum)[keyof typeof ItemPedidoScalarFieldEnum]
