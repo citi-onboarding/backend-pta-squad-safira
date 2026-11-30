@@ -20,7 +20,7 @@
 
 ## 3. Migration (branch `feat/orderAssembly`)
 
-- [ ] 3.1 Add a new migration with `Pedido.numero Int @unique @default(autoincrement())`, without editing `20261124000000_init`.
+- [x] 3.1 Add a new migration with `Pedido.numero Int @unique @default(autoincrement())`, without editing `20261124000000_init`. Done in `20261130000000_add_order_number` (`SERIAL` column and unique index); applied by the integration tests through `prisma migrate deploy`.
 
 ## 4. Red
 

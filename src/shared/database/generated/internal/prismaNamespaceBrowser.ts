@@ -173,6 +173,7 @@ export type ContratoScalarFieldEnum = (typeof ContratoScalarFieldEnum)[keyof typ
 
 export const PedidoScalarFieldEnum = {
   id: 'id',
+  numero: 'numero',
   clienteId: 'clienteId',
   vendedorId: 'vendedorId',
   status: 'status',

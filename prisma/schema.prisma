@@ -208,6 +208,8 @@ model Contrato {
 
 model Pedido {
   id            String       @id @default(uuid())
+  // Sequential number the screens show (BACK-06). The id stays the key.
+  numero        Int          @unique @default(autoincrement())
   clienteId     String
   vendedorId    String
   status        StatusPedido @default(RASCUNHO)
