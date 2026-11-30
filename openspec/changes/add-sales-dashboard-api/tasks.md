@@ -15,11 +15,11 @@
 
 ## 3. Red
 
-- [ ] 3.1 Developer writes unit tests for the week (middle of the week, Sunday, Monday, no date late on Sunday in Recife) and the variation (growth, fall with a long fraction, half away from zero, previous week 0).
-- [ ] 3.2 Developer writes unit tests for the service with an in-memory repository: revenue roll-up by salesperson and by state, order and ties, lists that add up to the total, salesperson name or `null`, overdue counts and the overdue list with its order and filter, risk counts, and receivables freshness.
-- [ ] 3.3 Developer writes router tests: 401 without a session, 403 for the salesperson and the administrator, 400 for an invalid date and an invalid salesperson code, and responses that match the schemas.
-- [ ] 3.4 Developer writes PostgreSQL integration tests with their own clients, users, receivables, risks, and sync records: a week that crosses 01/10/2026 (spreadsheet before, ERP after, a receivable rewritten by the ERP counted once), paid and unpaid receivables in the revenue, previous week without revenue, revenue by salesperson and by state, overdue by due date compared with `listOverdueReceivables`, latest risk per client, complete receivables sync, and 403 for the salesperson.
-- [ ] 3.5 Run the tests and confirm that they fail for the expected reason.
+- [x] 3.1 Developer writes unit tests for the week (middle of the week, Sunday, Monday, no date late on Sunday in Recife) and the variation (growth, fall with a long fraction, half away from zero, previous week 0).
+- [x] 3.2 Developer writes unit tests for the service with an in-memory repository: revenue roll-up by salesperson and by state, order and ties, lists that add up to the total, salesperson name or `null`, overdue counts and the overdue list with its order and filter, risk counts, and receivables freshness.
+- [x] 3.3 Developer writes router tests: 401 without a session, 403 for the salesperson and the administrator, 400 for an invalid date and an invalid salesperson code, and responses that match the schemas.
+- [x] 3.4 Developer writes PostgreSQL integration tests with their own clients, users, receivables, risks, and sync records: a week that crosses 01/10/2026 (spreadsheet before, ERP after, a receivable rewritten by the ERP counted once), paid and unpaid receivables in the revenue, previous week without revenue, revenue by salesperson and by state, overdue by due date compared with `listOverdueReceivables`, latest risk per client, complete receivables sync, and 403 for the salesperson.
+- [x] 3.5 Run the tests and confirm that they fail for the expected reason.
 
 ## 4. Green
 
