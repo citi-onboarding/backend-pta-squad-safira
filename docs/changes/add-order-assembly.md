@@ -12,7 +12,7 @@ openspec_change: openspec/changes/add-order-assembly/
 
 ## Objective
 
-Let a salesperson build an order for a client of their portfolio in the portal: find active products, set quantities at the table price, and see the total next to the client's available credit, before the submission and credit block of BACK-07 (RN-01, RN-06, RN-08, RN-13).
+Let a salesperson build an order for a client of their portfolio in the portal: find active products, set quantities at the table price, and see the total next to the client's available credit, before the credit check (BACK-07) and the submission to the ERP (BACK-08) (RN-01, RN-06, RN-08, RN-13).
 
 ## Change made
 
@@ -33,7 +33,7 @@ Let a salesperson build an order for a client of their portfolio in the portal: 
 - A salesperson gets `404` for clients and orders of another portfolio; the sales manager reaches every portfolio; finance only reads orders; the administrator has no access.
 - Concurrent `POST`s for the same client and user leave one draft; concurrent `PUT`s leave the complete list of one request.
 - A `BLOQUEADO_POR_CREDITO` order with an existing draft: `POST` creates a new draft, and `PUT` on the blocked order brings it back to `RASCUNHO`.
-- A draft whose client became `BLOQUEADO` after it was opened still accepts items; BACK-07 blocks it at submission (US-006).
+- A draft whose client became `BLOQUEADO` after it was opened still accepts items; the credit check (BACK-07) blocks it when the salesperson sends it (US-006).
 
 ### Checklist and the test of each item
 
@@ -87,7 +87,7 @@ Integration tests with PostgreSQL (`products.integration.test.ts`, `orders.integ
 - **API:** four new routes; no existing route changes. The `CreditPosition` component and the client profile response are unchanged.
 - **Database:** one additive migration (`Pedido.numero`, `SERIAL`, unique). No other table changes.
 - **Security:** every route requires a session; the portfolio comes from the signed-in user; prices and totals are computed in the server. No log lines were added.
-- **Downstream:** FRONT screens use the contract and the problem codes; BACK-07 sends drafts built here and blocks clients that stopped being `ATIVO` (US-006).
+- **Downstream:** FRONT screens use the contract and the problem codes; the credit check (BACK-07) and the submission to the ERP (BACK-08) start from drafts built here; the credit check blocks clients that stopped being `ATIVO` (US-006).
 - **OpenSpec:** two new capabilities, `product-search` and `order-assembly`.
 
 ## Validations executed

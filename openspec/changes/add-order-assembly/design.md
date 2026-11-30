@@ -20,7 +20,7 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 **Non-Goals:**
 
-- Sending, the credit block, and the finance flow (BACK-07 and later).
+- The credit check (BACK-07), the submission to the ERP (BACK-08), and the finance flow (later tasks).
 - Listing, cancelling, or deleting orders.
 
 ## Decisions
@@ -87,7 +87,7 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 ### Item changes stay accepted when the client stopped being `ATIVO`
 
 - `PUT` does not check the client's status. A draft opened while the client was `ATIVO` still accepts items after a sync turns the client `BLOQUEADO` or `INATIVO`.
-- Reason: the PRD says "a client that stopped being active after the draft was created is blocked when the salesperson tries to send (US-006)". Blocking the order is therefore BACK-07's job, at submission, where the client's status and credit are checked together. Checking here too would make the draft impossible to fix or inspect, and would split the rule between two tasks.
+- Reason: the PRD says "a client that stopped being active after the draft was created is blocked when the salesperson tries to send (US-006)". Blocking the order therefore belongs to the credit check (BACK-07), when the salesperson sends it, where the client's status and credit are checked together. Checking here too would make the draft impossible to fix or inspect, and would split the rule between two tasks.
 
 ### Status changes and history
 
@@ -137,8 +137,8 @@ Beyond the task's list, and why:
 
 ## Risks / Trade-offs
 
-- [A product becomes inactive after it was added to a draft] → The draft keeps the line and its price until the next `PUT`, which answers `422` until the line is removed. Submission checks are BACK-07's.
-- [The table price changes after a line was added] → The line keeps the price of its last `PUT`. BACK-07 decides whether submission refreshes prices.
+- [A product becomes inactive after it was added to a draft] → The draft keeps the line and its price until the next `PUT`, which answers `422` until the line is removed. What happens when the order is sent belongs to the credit check (BACK-07) and the submission to the ERP (BACK-08).
+- [The table price changes after a line was added] → The line keeps the price of its last `PUT`. Whether sending refreshes prices is for the credit check (BACK-07) and the submission to the ERP (BACK-08) to decide.
 - [Advisory lock keys collide] → The key is a hash of the client id and user id; a collision only makes two unrelated `POST`s wait for each other briefly.
 - [A sales manager edits a salesperson's draft] → Allowed: the manager reaches every portfolio (BACK-01). The history records who changed the status.
 

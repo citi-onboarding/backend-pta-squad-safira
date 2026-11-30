@@ -1,6 +1,6 @@
 ## Why
 
-A salesperson needs to build an order for a client of their portfolio in the portal: find products, set quantities, and see the total next to the client's available credit before sending it (task BACK-06, RN-01, RN-06, RN-08). Sending the order to the ERP and the credit block (BACK-07) and the order screens (FRONT) all start from an order draft, so this API comes first.
+A salesperson needs to build an order for a client of their portfolio in the portal: find products, set quantities, and see the total next to the client's available credit before sending it (task BACK-06, RN-01, RN-06, RN-08). The credit check (BACK-07), the submission to the ERP (BACK-08), and the order screens (FRONT) all start from an order draft, so this API comes first.
 
 ## What Changes
 
@@ -42,8 +42,8 @@ None. The client profile keeps the same response; only the place of its credit s
 
 ## Non-goals
 
-- Sending the order to the ERP, the idempotent submission, and the credit block or the finance approval (BACK-07 and later tasks). This change never moves an order out of `RASCUNHO` except back from `BLOQUEADO_POR_CREDITO`.
-- Blocking item changes when the client stopped being `ATIVO` after the draft was opened: that check belongs to the submission (BACK-07).
+- The credit check (BACK-07) and the submission to the ERP (BACK-08), with its idempotent submission key, and the finance approval (later tasks). This change never moves an order out of `RASCUNHO` except back from `BLOQUEADO_POR_CREDITO`.
+- Blocking item changes when the client stopped being `ATIVO` after the draft was opened: that check belongs to the credit check (BACK-07), when the salesperson sends the order (US-006).
 - Listing orders, deleting or cancelling a draft, and order documents.
 - Filling `ultimoPedidoEm` in the client profile.
 - Product categories as a filter, stock, discounts, or price negotiation.
