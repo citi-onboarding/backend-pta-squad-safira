@@ -25,7 +25,7 @@ The dashboard routes SHALL require a session and SHALL answer only to the sales 
 
 ### Requirement: Week of the summary
 
-The weekly summary SHALL cover the Monday-to-Sunday week that contains the requested date (`data`, `YYYY-MM-DD`), and the previous week SHALL be the seven days before it. Without a date, the week SHALL be the one that contains today in the America/Recife time zone. The response SHALL carry the first and last day of both weeks as `YYYY-MM-DD`. A date that is not a valid calendar date in that format MUST answer 400.
+The weekly summary SHALL cover the Monday-to-Sunday week that contains the requested date (`data`, `YYYY-MM-DD`), and the previous week SHALL be the seven days before it. Without a date, or with an empty one, the week SHALL be the one that contains today in the America/Recife time zone. The response SHALL carry the first and last day of both weeks as `YYYY-MM-DD`. A date that is not a valid calendar date in that format MUST answer 400.
 
 #### Scenario: Date in the middle of a week
 
@@ -41,6 +41,11 @@ The weekly summary SHALL cover the Monday-to-Sunday week that contains the reque
 
 - **WHEN** the summary is asked without a date at 2026-11-30T01:30:00Z, which is still Sunday 2026-11-29 in Recife
 - **THEN** the week runs from 2026-11-23 to 2026-11-29
+
+#### Scenario: Empty date
+
+- **WHEN** the summary is asked with an empty date (`data=`)
+- **THEN** the week is the one that contains today in Recife, as without a date
 
 #### Scenario: Invalid date
 

@@ -23,11 +23,11 @@
 
 ## 4. Green
 
-- [ ] 4.1 Implement `dashboard.repository.ts`: revenue per client in a week, revenue total, client salesperson and state, active salesperson names, overdue groups per client with the salesperson filter, latest risk per client, and the last complete receivables sync.
-- [ ] 4.2 Implement `dashboard.service.ts` with the clock injected: week, variation, roll-up, ordering, and the overdue list.
-- [ ] 4.3 Implement `dashboard.router.ts` with the session middleware, `requireRole("GERENTE", "FINANCEIRO")`, request validation, and response parsing.
-- [ ] 4.4 Register the router at `/painel` in `src/app/create-app.ts`.
-- [ ] 4.5 Run the tests until they pass.
+- [x] 4.1 Implement `dashboard.repository.ts`: revenue per client in a week, revenue total, client salesperson and state, active salesperson names, overdue groups per client with the salesperson filter, latest risk per client, and the last complete receivables sync.
+- [x] 4.2 Implement `dashboard.service.ts` with the clock injected: week, variation, roll-up, ordering, and the overdue list.
+- [x] 4.3 Implement `dashboard.router.ts` with the session middleware, `requireRole("GERENTE", "FINANCEIRO")`, request validation, and response parsing.
+- [x] 4.4 Register the router at `/painel` in `src/app/create-app.ts`.
+- [x] 4.5 Run the tests until they pass.
 
 ## 5. Refactor
 

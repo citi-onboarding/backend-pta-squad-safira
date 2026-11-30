@@ -1397,11 +1397,11 @@
             "schema": {
               "type": "string",
               "format": "date",
-              "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
+              "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
               "example": "2026-11-26"
             },
             "required": false,
-            "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
+            "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
             "name": "data",
             "in": "query"
           }

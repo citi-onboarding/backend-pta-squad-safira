@@ -159,6 +159,18 @@ describe("GET /painel/semana", () => {
     expect(dashboardService.weeklySummary).toHaveBeenCalledWith({});
   });
 
+  it("asks for the current week with an empty date", async () => {
+    const { app, dashboardService } = createTestApp();
+
+    await request(app)
+      .get("/painel/semana")
+      .query({ data: "" })
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(dashboardService.weeklySummary).toHaveBeenCalledWith({});
+  });
+
   it.each(["2026-02-30", "30/11/2026", "2026-11-26T00:00:00Z"])(
     "responds 400 to the date %j",
     async (data) => {

@@ -1,11 +1,17 @@
 import { z } from "../../shared/http/openapi-zod.js";
 
 export const weekQuerySchema = z.strictObject({
-  data: z.iso.date().optional().openapi({
-    description:
-      "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
-    example: "2026-11-26",
-  }),
+  // An empty value (data=) means no date, like a missing one.
+  data: z
+    .preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.iso.date().optional(),
+    )
+    .openapi({
+      description:
+        "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
+      example: "2026-11-26",
+    }),
 });
 
 export const overdueClientsQuerySchema = z.strictObject({
