@@ -21,6 +21,7 @@ import {
   p9001,
   p9002,
   patricia,
+  product,
   semVendedor,
 } from "./orders-test-doubles.js";
 
@@ -321,6 +322,44 @@ describe("setting the order items", () => {
 
     expect(error.codigo).toBe("PRODUTO_INATIVO");
     expect(error.produtoId).toBe(inativo.id);
+  });
+
+  it("refuses a line whose subtotal is above the database limit, with the product", async () => {
+    const { repository, service, orderId } = await draft();
+    // 9999 × 300000 = 2999700000 cents, above 2147483647.
+    const caro = product(200, { precoTabelaCentavos: 300_000 });
+    repository.products.set(caro.id, caro);
+
+    const error = await ruleError(
+      service.setItems(
+        patricia,
+        orderId,
+        items([p9001.id, 1], [caro.id, 9_999]),
+      ),
+    );
+
+    expect(error.codigo).toBe("VALOR_ACIMA_DO_PERMITIDO");
+    expect(error.produtoId).toBe(caro.id);
+    expect(repository.orders.get(orderId)?.itens).toEqual([]);
+  });
+
+  it("refuses an order total above the database limit, without a product", async () => {
+    const { repository, service, orderId } = await draft();
+    // 50 × 9999 × 4750 = 2374762500 cents; each subtotal is 47495250.
+    const lines = manyProducts.slice(0, 50).map(({ id }): [string, number] => {
+      const row = repository.products.get(id);
+      if (row === undefined) throw new Error("Missing fixture.");
+      repository.products.set(id, { ...row, precoTabelaCentavos: 4_750 });
+      return [id, 9_999];
+    });
+
+    const error = await ruleError(
+      service.setItems(patricia, orderId, items(...lines)),
+    );
+
+    expect(error.codigo).toBe("VALOR_ACIMA_DO_PERMITIDO");
+    expect(error.produtoId).toBeUndefined();
+    expect(repository.orders.get(orderId)?.itens).toEqual([]);
   });
 
   it("refuses an unknown product with PRODUTO_NAO_ENCONTRADO and the product", async () => {

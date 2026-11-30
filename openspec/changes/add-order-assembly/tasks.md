@@ -48,3 +48,7 @@
 - [x] 7.2 Write `docs/changes/add-order-assembly.md` using `docs/templates/change.md`, citing the test of each checklist item, and evaluate whether an ADR is needed.
 - [x] 7.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and record the results with the date. 2026-11-30: `pnpm format:check` passed; `pnpm verify` passed (57 files, 765 tests); `pnpm test:coverage` passed (765 tests; `src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (7 files, 75 tests); `pnpm build` passed; `pnpm test:container` passed, because the change has a migration (both migrations applied).
 - [x] 7.4 Run `openspec validate add-order-assembly --strict`.
+
+## 8. Amount above the database limit
+
+- [x] 8.1 Developer writes unit tests for `VALOR_ACIMA_DO_PERMITIDO`: a line whose subtotal passes 2147483647 cents (9999 × 300000) answers with the line's `produtoId`; a total that passes it (50 lines of 9999 × 4750) answers without `produtoId`; the items do not change. Developer writes an integration test with 50 active products at 4750 cents created in the test: 422, not 500. 2026-11-30 Red: unit 2 failed, 41 passed (no error thrown); integration 1 failed with "expected 422, got 500", the database overflow.

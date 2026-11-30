@@ -51,7 +51,8 @@ interface OrderBody {
   historico: { de: string | null; para: string; usuario: { nome: string } }[];
 }
 
-type ClientCode = "C9001" | "C9002" | "C9003" | "C9004" | "C9005" | "C9101";
+type ClientCode =
+  "C9001" | "C9002" | "C9003" | "C9004" | "C9005" | "C9006" | "C9101";
 type ProductCode = "P9001" | "P9002" | "P9099";
 const clientIds = {} as Record<ClientCode, string>;
 const productIds = {} as Record<ProductCode, string>;
@@ -134,6 +135,7 @@ describe("order assembly with PostgreSQL", () => {
       { codigoErp: "C9003", razaoSocial: "Concorrência de rascunhos" },
       { codigoErp: "C9004", razaoSocial: "Concorrência de itens" },
       { codigoErp: "C9005", razaoSocial: "Bloqueada depois do rascunho" },
+      { codigoErp: "C9006", razaoSocial: "Pedido acima do limite" },
       {
         codigoErp: "C9101",
         razaoSocial: "Cliente da Juliana",
@@ -449,6 +451,44 @@ describe("order assembly with PostgreSQL", () => {
       });
       expect([28_990, 3 * 4_750 + 2 * 28_990]).toContain(order.totalCentavos);
     }
+  });
+
+  it("answers 422, not 500, when the total would pass the database limit", async () => {
+    const patricia = await signInAs("patricia");
+    const { body } = await patricia
+      .post("/pedidos")
+      .send({ clienteId: clientIds.C9006 })
+      .expect(201);
+    const orderId = (body as OrderBody).id;
+    // 50 × 9999 × 4750 = 2374762500 cents, above the Int limit 2147483647.
+    const created = await database.produto.createManyAndReturn({
+      data: Array.from({ length: 50 }, (_, index) => ({
+        codigoErp: `LIM${String(index + 1).padStart(2, "0")}`,
+        descricao: `Produto do limite ${String(index + 1).padStart(2, "0")}`,
+        categoria: "Elétrica",
+        unidade: "un",
+        precoTabelaCentavos: 4_750,
+        ativo: true,
+        atualizadoNoErpEm: new Date("2026-11-27T10:00:00Z"),
+      })),
+      select: { id: true },
+    });
+
+    const response = await patricia
+      .put(`/pedidos/${orderId}/itens`)
+      .send({
+        itens: created.map(({ id }) => ({ produtoId: id, quantidade: 9_999 })),
+      })
+      .expect(422);
+
+    expect(response.body).toMatchObject({
+      type: "https://distrilux.dev/problems/amount-too-large",
+      codigo: "VALOR_ACIMA_DO_PERMITIDO",
+    });
+    expect(response.body).not.toHaveProperty("produtoId");
+    expect(
+      await database.itemPedido.count({ where: { pedidoId: orderId } }),
+    ).toBe(0);
   });
 
   it("gives every order its own sequential number", async () => {
