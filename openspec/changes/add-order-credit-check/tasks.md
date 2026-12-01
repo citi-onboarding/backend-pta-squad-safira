@@ -19,7 +19,7 @@
 - [x] 3.2 Developer writes unit tests for `parseParcela`, `erpDay`, and `toCreditReceivable` in `src/shared/erp/erp-receivables.test.ts`.
 - [x] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP: total equal to the available credit passes and one cent above blocks; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
 - [x] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
-- [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP (done except the block, task 3.7): the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
+- [x] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP (done except the block, task 3.7): the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
 - [x] 3.6 Run the tests and confirm that they fail for the expected reason.
 - [x] 3.7 Developer writes the tests of the PM's answers of 2026-12-01, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; one cent above blocks with `ENVIANDO → BLOQUEADO_POR_CREDITO`, its history entry, and its reason; an order that left `ENVIANDO` during the check is not overwritten; and the integration "done when" with the block. Run them to see them fail.
 
@@ -30,7 +30,7 @@
 - [x] 4.3 Create `src/shared/credit/unpaid-receivables.ts` with `findUnpaidReceivables`, `findUnbilledOrderCandidates`, and `findInvoicedOrderNumbers`, and use them in `customers.repository.ts` and `orders.repository.ts`, removing the copies.
 - [x] 4.4 Pass the unbilled orders to both calls of `calcularLimiteDisponivel` in `customers.service.ts` and to the order credit in `orders.service.ts`.
 - [x] 4.5 Implement `conferirCredito` and `CreditoNaoConferidoError` in `orders.service.ts`, and inject the ERP client in `src/app/create-app.ts`.
-- [ ] 4.8 Implement the block by credit with its history in `orders.service.ts` and `orders.repository.ts`, after task 1.2.
+- [x] 4.8 Implement the block by credit with its history in `orders.service.ts` and `orders.repository.ts`, after task 1.2.
 - [x] 4.6 Return `disponivelAposPedidoCentavos` by status in `orders.service.ts`.
 - [x] 4.7 Run the tests until they pass.
 

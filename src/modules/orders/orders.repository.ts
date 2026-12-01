@@ -15,6 +15,7 @@ import type {
   OrderRecord,
   OrdersRepository,
   PortfolioFilter,
+  BlockForCreditInput,
   ReplaceItemsInput,
 } from "./orders.service.js";
 
@@ -198,6 +199,33 @@ export class PrismaOrdersRepository implements OrdersRepository {
 
   findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
     return findInvoicedOrderNumbers(this.database, [clienteId]);
+  }
+
+  blockForCredit({
+    orderId,
+    usuarioId,
+    motivo,
+  }: BlockForCreditInput): Promise<boolean> {
+    return this.database.$transaction(async (transaction) => {
+      // Conditional, so a sending that BACK-08 resumed is never overwritten.
+      // The only status change of this transaction keeps the timeline order
+      // defined, since HistoricoStatus.em is the transaction's now().
+      const { count } = await transaction.pedido.updateMany({
+        where: { id: orderId, status: "ENVIANDO" },
+        data: { status: "BLOQUEADO_POR_CREDITO" },
+      });
+      if (count === 0) return false;
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: orderId,
+          de: "ENVIANDO",
+          para: "BLOQUEADO_POR_CREDITO",
+          usuarioId,
+          motivo,
+        },
+      });
+      return true;
+    });
   }
 
   async findSalespersonName(codigoVendedor: string): Promise<string | null> {
