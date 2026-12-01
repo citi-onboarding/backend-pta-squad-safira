@@ -297,23 +297,26 @@
           },
           "emAbertoCentavos": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Unpaid ERP receivables due today or later."
+            "description": "Unpaid ERP receivables due today or later. May be negative when a credit note is larger than the receivables."
           },
           "vencidoCentavos": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Unpaid ERP receivables due before today."
+            "description": "Unpaid ERP receivables due before today. May be negative when a credit note is larger than the receivables."
+          },
+          "pedidosNaoFaturadosCentavos": {
+            "type": "integer",
+            "description": "Portal orders sent to the ERP (ENVIADO_AO_ERP) that no receivable mentions yet, plus orders being sent (ENVIANDO). Deducted from the available credit (RN-01 deviation approved by the PM on 2026-11-30)."
           },
           "limiteDisponivelCentavos": {
             "type": "integer",
-            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos (RN-01). May be negative."
+            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative."
           }
         },
         "required": [
           "limiteCreditoCentavos",
           "emAbertoCentavos",
           "vencidoCentavos",
+          "pedidosNaoFaturadosCentavos",
           "limiteDisponivelCentavos"
         ],
         "additionalProperties": false

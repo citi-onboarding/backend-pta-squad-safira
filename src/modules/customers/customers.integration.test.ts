@@ -461,6 +461,7 @@ describe("customer search and profile with PostgreSQL", () => {
         limiteCreditoCentavos: 1_000_000,
         emAbertoCentavos: 0,
         vencidoCentavos: 0,
+        pedidosNaoFaturadosCentavos: 0,
         limiteDisponivelCentavos: 1_000_000,
       });
       expect(response.body.titulosVencidos).toEqual([]);

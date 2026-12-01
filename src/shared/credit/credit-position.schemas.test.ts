@@ -35,6 +35,18 @@ describe("CreditPosition contract (BACK-07)", () => {
     ).toContain("pedidosNaoFaturadosCentavos");
   });
 
+  it("accepts negative open and overdue amounts from unpaid credit notes", () => {
+    expect(
+      creditPositionSchema.safeParse({
+        limiteCreditoCentavos: 1_000_000,
+        emAbertoCentavos: -5_000,
+        vencidoCentavos: -1_000,
+        pedidosNaoFaturadosCentavos: 0,
+        limiteDisponivelCentavos: 1_006_000,
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects a credit position without the unbilled orders amount", () => {
     expect(
       creditPositionSchema.safeParse({

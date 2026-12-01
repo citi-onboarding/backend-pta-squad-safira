@@ -543,6 +543,7 @@ describe("reading an order", () => {
       limiteCreditoCentavos: 600_000,
       emAbertoCentavos: 100_000,
       vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 500_000,
     });
     expect(order.disponivelAposPedidoCentavos).toBe(394_520);

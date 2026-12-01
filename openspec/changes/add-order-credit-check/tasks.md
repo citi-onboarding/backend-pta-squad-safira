@@ -9,8 +9,8 @@
 ## 2. Contract (first pull request)
 
 - [x] 2.1 Red: developer writes a test that `CreditPosition` in the OpenAPI document has `pedidosNaoFaturadosCentavos`, and a unit test that `calcularLimiteDisponivel` returns it, and runs them to see them fail.
-- [ ] 2.2 Green: add `pedidosNaoFaturadosCentavos` to `credit-position.schemas.ts` and to `CreditPosition`, returned as `0` with no deduction yet, and regenerate `openapi.json`.
-- [ ] 2.3 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop` so FRONT-05 can use it.
+- [x] 2.2 Green: add `pedidosNaoFaturadosCentavos` to `credit-position.schemas.ts` and to `CreditPosition`, returned as `0` with no deduction yet, and regenerate `openapi.json`.
+- [x] 2.3 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop` so FRONT-05 can use it.
 
 ## 3. Red
 

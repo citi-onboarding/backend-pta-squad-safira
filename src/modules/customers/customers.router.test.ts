@@ -54,6 +54,7 @@ const profile: CustomerProfile = {
     limiteCreditoCentavos: 2_000_000,
     emAbertoCentavos: 500_000,
     vencidoCentavos: 300_000,
+    pedidosNaoFaturadosCentavos: 0,
     limiteDisponivelCentavos: 1_200_000,
   },
   titulosVencidos: [],

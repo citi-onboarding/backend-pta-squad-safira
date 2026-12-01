@@ -18,6 +18,8 @@ export interface CreditPosition {
   limiteCreditoCentavos: number;
   emAbertoCentavos: number;
   vencidoCentavos: number;
+  /** Sent and not invoiced orders, plus orders being sent (BACK-07). */
+  pedidosNaoFaturadosCentavos: number;
   limiteDisponivelCentavos: number;
 }
 
@@ -72,6 +74,9 @@ export function calcularLimiteDisponivel({
     limiteCreditoCentavos,
     emAbertoCentavos,
     vencidoCentavos,
+    // Published first with the contract (BACK-07); the deduction of the
+    // unbilled orders comes with the implementation.
+    pedidosNaoFaturadosCentavos: 0,
     limiteDisponivelCentavos:
       limiteCreditoCentavos - emAbertoCentavos - vencidoCentavos,
   };

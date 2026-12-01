@@ -32,6 +32,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
       limiteCreditoCentavos: 2_000_000,
       emAbertoCentavos: 0,
       vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 2_000_000,
     });
   });
@@ -54,6 +55,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
       limiteCreditoCentavos: 2_000_000,
       emAbertoCentavos: 500_000,
       vencidoCentavos: 300_000,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 1_200_000,
     });
   });
@@ -85,6 +87,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
     expect(position).toMatchObject({
       emAbertoCentavos: 0,
       vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 2_000_000,
     });
   });
