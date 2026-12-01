@@ -21,7 +21,7 @@
 - [x] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
 - [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP (done except the block, task 3.7): the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
 - [x] 3.6 Run the tests and confirm that they fail for the expected reason.
-- [ ] 3.7 Developer writes the tests of the PM's answers of 2026-12-01, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; one cent above blocks with `ENVIANDO → BLOQUEADO_POR_CREDITO`, its history entry, and its reason; an order that left `ENVIANDO` during the check is not overwritten; and the integration "done when" with the block. Run them to see them fail.
+- [x] 3.7 Developer writes the tests of the PM's answers of 2026-12-01, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; one cent above blocks with `ENVIANDO → BLOQUEADO_POR_CREDITO`, its history entry, and its reason; an order that left `ENVIANDO` during the check is not overwritten; and the integration "done when" with the block. Run them to see them fail.
 
 ## 4. Green
 

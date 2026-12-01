@@ -285,4 +285,24 @@ export class InMemoryOrdersRepository implements OrdersRepository {
   findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
     return Promise.resolve(this.invoicedOrderNumbers.get(clienteId) ?? []);
   }
+
+  /** ENVIANDO → BLOQUEADO_POR_CREDITO only while the order is ENVIANDO. */
+  blockForCredit(input: {
+    orderId: string;
+    usuarioId: string;
+    motivo: string;
+  }): Promise<boolean> {
+    const order = this.orders.get(input.orderId);
+    if (order?.status !== "ENVIANDO") return Promise.resolve(false);
+    order.status = "BLOQUEADO_POR_CREDITO";
+    order.atualizadoEm = this.tick();
+    order.historico.push({
+      de: "ENVIANDO",
+      para: "BLOQUEADO_POR_CREDITO",
+      usuario: this.userRef(input.usuarioId),
+      motivo: input.motivo,
+      em: order.atualizadoEm,
+    });
+    return Promise.resolve(true);
+  }
 }

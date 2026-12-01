@@ -269,10 +269,10 @@ describe("order credit with PostgreSQL", () => {
     // 2026-11-30 12:00 in Recife.
     const now = () => new Date("2026-11-30T15:00:00.000Z");
 
-    it("refuses a second order that passes the limit with the first one, using the ERP of the moment", async () => {
+    it("blocks a second order that passes the limit with the first one, and the profile and the order show the same credit", async () => {
       const clienteId = await createClient("C8003");
       await createOrder(clienteId, "ENVIADO_AO_ERP", 600_000, "7001");
-      const orderId = await createOrder(clienteId, "RASCUNHO", 600_000);
+      const orderId = await createOrder(clienteId, "ENVIANDO", 600_000);
       const erp = new FakeErpCreditReader();
       erp.clientes.set("C8003", erpCliente("C8003"));
       const service = new OrdersService(
@@ -294,12 +294,39 @@ describe("order credit with PostgreSQL", () => {
         totalCentavos: 600_000,
         excedenteCentavos: 200_000,
       });
+
+      // The "done when" of BACK-07: blocked with its history entry...
+      const blocked = await database.pedido.findUniqueOrThrow({
+        where: { id: orderId },
+        select: {
+          status: true,
+          historico: {
+            select: { de: true, para: true, usuarioId: true, motivo: true },
+            orderBy: { em: "asc" },
+          },
+        },
+      });
+      expect(blocked.status).toBe("BLOQUEADO_POR_CREDITO");
+      expect(blocked.historico.at(-1)).toEqual({
+        de: "ENVIANDO",
+        para: "BLOQUEADO_POR_CREDITO",
+        usuarioId: patriciaId,
+        motivo: "Total acima do limite disponível",
+      });
+      // ...and the same available credit in the profile and the order.
+      const agent = await signIn();
+      const order = (await agent.get(`/pedidos/${orderId}`).expect(200))
+        .body as { credito: Credit };
+      const profile = (await agent.get(`/clientes/${clienteId}`).expect(200))
+        .body as { credito: Credit };
+      expect(order.credito).toEqual(profile.credito);
+      expect(profile.credito.limiteDisponivelCentavos).toBe(1_400_000);
     });
 
     it("counts once an order the ERP invoiced after the last sync", async () => {
       const clienteId = await createClient("C8004");
       await createOrder(clienteId, "ENVIADO_AO_ERP", 600_000, "8001");
-      const orderId = await createOrder(clienteId, "RASCUNHO", 400_000);
+      const orderId = await createOrder(clienteId, "ENVIANDO", 400_000);
       const erp = new FakeErpCreditReader();
       erp.clientes.set("C8004", erpCliente("C8004"));
       erp.titulos.set("C8004", [

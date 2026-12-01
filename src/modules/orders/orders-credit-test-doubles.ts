@@ -62,6 +62,8 @@ export class FakeErpCreditReader implements ErpCreditReader {
   getClienteError: Error | undefined;
   /** Thrown by listTitulos for this page, when set. */
   listTitulosError: { pagina: number; error: Error } | undefined;
+  /** Runs before each page of receivables is answered, when set. */
+  beforeListTitulos: (() => void) | undefined;
 
   getCliente(codigo: string): Promise<ErpCliente> {
     this.calls.push(`getCliente ${codigo}`);
@@ -80,6 +82,7 @@ export class FakeErpCreditReader implements ErpCreditReader {
     this.calls.push(
       `listTitulos ${query.cliente ?? "*"} ${String(pagina)} ${String(tamanho)}`,
     );
+    this.beforeListTitulos?.();
     if (this.listTitulosError?.pagina === pagina) {
       return Promise.reject(this.listTitulosError.error);
     }

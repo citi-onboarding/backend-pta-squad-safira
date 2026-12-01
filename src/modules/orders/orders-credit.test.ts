@@ -10,6 +10,7 @@ import {
   CreditoNaoConferidoError,
   OrderNotFoundError,
   OrdersService,
+  PedidoNaoEstaEnviandoError,
 } from "./orders.service.js";
 import {
   erpCliente,
@@ -21,6 +22,8 @@ import {
   InMemoryOrdersRepository,
   patricia,
 } from "./orders-test-doubles.js";
+
+const MOTIVO_BLOQUEIO = "Total acima do limite disponível";
 
 // 2026-11-30 12:00 in Recife.
 const now = () => new Date("2026-11-30T15:00:00.000Z");
@@ -62,7 +65,7 @@ describe("conferirCredito: order within the available credit", () => {
     erp.titulos.set(c9001.codigoErp, [
       erpTitulo(c9001.codigoErp, { valorCentavos: 500_000 }),
     ]);
-    const id = order("RASCUNHO", 500_000);
+    const id = order("ENVIANDO", 500_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -84,7 +87,7 @@ describe("conferirCredito: order within the available credit", () => {
 
   it("keeps the order's status and history when it can be sent", async () => {
     const { repository, service, order } = setup();
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
     const before = structuredClone(repository.orders.get(id));
 
     await service.conferirCredito(id, patricia.id);
@@ -103,7 +106,7 @@ describe("conferirCredito: order within the available credit", () => {
     erp.titulos.set(c9001.codigoErp, [
       erpTitulo(c9001.codigoErp, { valorCentavos: 400_000 }),
     ]);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -128,7 +131,7 @@ describe("conferirCredito: order within the available credit", () => {
         pagamento: "2026-11-25",
       }),
     ]);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -147,7 +150,7 @@ describe("conferirCredito: order within the available credit", () => {
         erpTitulo(c9001.codigoErp, { valorCentavos: 1_000 }),
       ),
     );
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -161,13 +164,85 @@ describe("conferirCredito: order within the available credit", () => {
   });
 });
 
+describe("conferirCredito: only an order being sent", () => {
+  it.each([
+    "RASCUNHO",
+    "BLOQUEADO_POR_CREDITO",
+    "ENVIADO_AO_ERP",
+    "ERRO_DE_ENVIO",
+  ] as const)(
+    "fails for an order in %s without calling the ERP or changing the order",
+    async (status) => {
+      const { repository, erp, service, order } = setup();
+      const id = order(status, 100_000);
+      const before = structuredClone(repository.orders.get(id));
+
+      const reason = await rejection(service.conferirCredito(id, patricia.id));
+
+      expect(reason).toBeInstanceOf(PedidoNaoEstaEnviandoError);
+      expect(erp.calls).toEqual([]);
+      expect(repository.orders.get(id)).toEqual(before);
+    },
+  );
+});
+
+describe("conferirCredito: the block by credit", () => {
+  it("moves an order above the available credit from ENVIANDO to BLOQUEADO_POR_CREDITO, with one history entry", async () => {
+    const { repository, erp, service, order } = setup();
+    erp.titulos.set(c9001.codigoErp, [
+      erpTitulo(c9001.codigoErp, { valorCentavos: 500_000 }),
+    ]);
+    const id = order("ENVIANDO", 500_001);
+    const historyBefore = repository.orders.get(id)?.historico.length ?? 0;
+
+    await service.conferirCredito(id, patricia.id);
+
+    const stored = repository.orders.get(id);
+    expect(stored?.status).toBe("BLOQUEADO_POR_CREDITO");
+    expect(stored?.historico).toHaveLength(historyBefore + 1);
+    expect(stored?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "BLOQUEADO_POR_CREDITO",
+      usuario: { id: patricia.id },
+      motivo: MOTIVO_BLOQUEIO,
+    });
+  });
+
+  it("keeps an order within the available credit in ENVIANDO, without a history entry", async () => {
+    const { repository, service, order } = setup();
+    const id = order("ENVIANDO", 1_000_000);
+    const before = structuredClone(repository.orders.get(id));
+
+    const result = await service.conferirCredito(id, patricia.id);
+
+    expect(result.podeEnviar).toBe(true);
+    expect(repository.orders.get(id)).toEqual(before);
+  });
+
+  it("does not overwrite an order that left ENVIANDO while the ERP was read", async () => {
+    const { repository, erp, service, order } = setup();
+    const id = order("ENVIANDO", 1_500_000);
+    // BACK-08 resumed the sending in the meantime.
+    erp.beforeListTitulos = () => {
+      repository.setStatus(id, "ENVIADO_AO_ERP");
+    };
+    const historyBefore = structuredClone(repository.orders.get(id)?.historico);
+
+    const reason = await rejection(service.conferirCredito(id, patricia.id));
+
+    expect(reason).toBeInstanceOf(PedidoNaoEstaEnviandoError);
+    expect(repository.orders.get(id)?.status).toBe("ENVIADO_AO_ERP");
+    expect(repository.orders.get(id)?.historico).toEqual(historyBefore);
+  });
+});
+
 describe("conferirCredito: order above the available credit", () => {
   it("refuses an order one cent above the available credit, with the excess", async () => {
     const { erp, service, order } = setup();
     erp.titulos.set(c9001.codigoErp, [
       erpTitulo(c9001.codigoErp, { valorCentavos: 500_000 }),
     ]);
-    const id = order("RASCUNHO", 500_001);
+    const id = order("ENVIANDO", 500_001);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -183,7 +258,7 @@ describe("conferirCredito: order above the available credit", () => {
   it("deducts an order sent and not invoiced, so two orders cannot pass the limit together", async () => {
     const { service, order } = setup();
     order("ENVIADO_AO_ERP", 600_000, "5001");
-    const id = order("RASCUNHO", 600_000);
+    const id = order("ENVIANDO", 600_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -203,7 +278,7 @@ describe("conferirCredito: order above the available credit", () => {
     erp.titulos.set(c9001.codigoErp, [
       erpTitulo(c9001.codigoErp, { valorCentavos: 1_050_000 }),
     ]);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -222,7 +297,7 @@ describe("conferirCredito: unbilled orders", () => {
     erp.titulos.set(c9001.codigoErp, [
       erpTitulo(c9001.codigoErp, { pedidoErp: 5_001, valorCentavos: 300_000 }),
     ]);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -244,7 +319,7 @@ describe("conferirCredito: unbilled orders", () => {
         pagamento: "2026-11-28",
       }),
     ]);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -277,7 +352,7 @@ describe("conferirCredito: unbilled orders", () => {
     ] as const) {
       order(status, 300_000);
     }
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -294,7 +369,7 @@ describe("conferirCredito: client no longer active", () => {
         c9001.codigoErp,
         erpCliente(c9001.codigoErp, { status }),
       );
-      const id = order("RASCUNHO", 100_000);
+      const id = order("ENVIANDO", 100_000);
       const before = structuredClone(repository.orders.get(id));
 
       const result = await service.conferirCredito(id, patricia.id);
@@ -316,7 +391,7 @@ describe("conferirCredito: client no longer active", () => {
   it("refuses a client the ERP no longer has", async () => {
     const { erp, service, order } = setup();
     erp.clientes.delete(c9001.codigoErp);
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const result = await service.conferirCredito(id, patricia.id);
 
@@ -338,7 +413,7 @@ describe("conferirCredito: ERP unavailable", () => {
     async (_case, error) => {
       const { repository, erp, service, order } = setup();
       erp.getClienteError = error;
-      const id = order("RASCUNHO", 100_000);
+      const id = order("ENVIANDO", 100_000);
       const before = structuredClone(repository.orders.get(id));
 
       const reason = await rejection(service.conferirCredito(id, patricia.id));
@@ -355,7 +430,7 @@ describe("conferirCredito: ERP unavailable", () => {
       Array.from({ length: 60 }, () => erpTitulo(c9001.codigoErp)),
     );
     erp.listTitulosError = { pagina: 2, error: new ErpIndisponivelError() };
-    const id = order("RASCUNHO", 100_000);
+    const id = order("ENVIANDO", 100_000);
 
     const reason = await rejection(service.conferirCredito(id, patricia.id));
 
