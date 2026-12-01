@@ -1,4 +1,7 @@
-import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "../../shared/credit/available-credit.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
   OrderClientRecord,
@@ -254,5 +257,32 @@ export class InMemoryOrdersRepository implements OrdersRepository {
 
   findSalespersonName(codigoVendedor: string): Promise<string | null> {
     return Promise.resolve(this.salespersonNames.get(codigoVendedor) ?? null);
+  }
+
+  // BACK-07: the client's orders that may still use credit, and the ERP order
+  // numbers its receivables mention, as the shared queries return them.
+  readonly invoicedOrderNumbers = new Map<string, string[]>();
+
+  findUnbilledOrderCandidates(
+    clienteId: string,
+  ): Promise<UnbilledOrderCandidate[]> {
+    return Promise.resolve(
+      [...this.orders.values()]
+        .filter(
+          (order) =>
+            order.clienteId === clienteId &&
+            (order.status === "ENVIANDO" || order.status === "ENVIADO_AO_ERP"),
+        )
+        .map(({ id, status, numeroErp, totalCentavos }) => ({
+          id,
+          status,
+          numeroErp,
+          totalCentavos,
+        })),
+    );
+  }
+
+  findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
+    return Promise.resolve(this.invoicedOrderNumbers.get(clienteId) ?? []);
   }
 }

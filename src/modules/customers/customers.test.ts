@@ -8,6 +8,7 @@ import type {
   CustomerRecord,
   CustomerSearchCriteria,
   ReceivableRecord,
+  UnbilledOrderRecord,
 } from "./customers.service.js";
 import { CustomersService } from "./customers.service.js";
 
@@ -70,7 +71,14 @@ const receivables: ReceivableRecord[] = [
 function createService({
   customers = [exemplo, semNome],
   total = customers.length,
-}: { customers?: CustomerRecord[]; total?: number } = {}) {
+  unbilledOrders = [],
+  invoicedOrderNumbers = [],
+}: {
+  customers?: CustomerRecord[];
+  total?: number;
+  unbilledOrders?: UnbilledOrderRecord[];
+  invoicedOrderNumbers?: string[];
+} = {}) {
   const repository = {
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
       Promise.resolve({ customers, total }),
@@ -91,6 +99,14 @@ function createService({
           customerIds.includes(receivable.clienteId),
         ),
       ),
+    ),
+    findUnbilledOrderCandidates: vi.fn((customerIds: string[]) =>
+      Promise.resolve(
+        unbilledOrders.filter((order) => customerIds.includes(order.clienteId)),
+      ),
+    ),
+    findInvoicedOrderNumbers: vi.fn((_customerIds: string[]) =>
+      Promise.resolve(invoicedOrderNumbers),
     ),
     findSalespersonNames: vi.fn((codes: string[]) =>
       Promise.resolve(
@@ -226,6 +242,65 @@ describe("CustomersService.search", () => {
 
     expect(page).toEqual({ itens: [], total: 0, pagina: 1, tamanhoPagina: 60 });
     expect(repository.findUnpaidReceivables).not.toHaveBeenCalled();
+  });
+});
+
+describe("CustomersService with unbilled orders (BACK-07)", () => {
+  const enviado: UnbilledOrderRecord = {
+    clienteId: exemplo.id,
+    id: "3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a01",
+    status: "ENVIADO_AO_ERP",
+    numeroErp: "5001",
+    totalCentavos: 200_000,
+  };
+  const enviando: UnbilledOrderRecord = {
+    clienteId: exemplo.id,
+    id: "3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a02",
+    status: "ENVIANDO",
+    numeroErp: null,
+    totalCentavos: 100_000,
+  };
+
+  it("deducts the unbilled orders from the available credit in the list", async () => {
+    const { service, repository } = createService({
+      unbilledOrders: [enviado, enviando],
+    });
+
+    const page = await service.search({}, { pagina: 1 });
+
+    // 2,000,000 − 500,000 − 300,000 − 200,000 − 100,000.
+    expect(page.itens[0]?.limiteDisponivelCentavos).toBe(900_000);
+    expect(page.itens[1]?.limiteDisponivelCentavos).toBe(-250_000);
+    expect(repository.findUnbilledOrderCandidates).toHaveBeenCalledWith([
+      exemplo.id,
+      semNome.id,
+    ]);
+  });
+
+  it("shows the same available credit and the unbilled orders amount in the profile", async () => {
+    const { service } = createService({ unbilledOrders: [enviado, enviando] });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.credito).toEqual({
+      limiteCreditoCentavos: 2_000_000,
+      emAbertoCentavos: 500_000,
+      vencidoCentavos: 300_000,
+      pedidosNaoFaturadosCentavos: 300_000,
+      limiteDisponivelCentavos: 900_000,
+    });
+  });
+
+  it("does not deduct an order that a receivable already mentions", async () => {
+    const { service } = createService({
+      unbilledOrders: [enviado],
+      invoicedOrderNumbers: ["5001"],
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.credito.pedidosNaoFaturadosCentavos).toBe(0);
+    expect(profile?.credito.limiteDisponivelCentavos).toBe(1_200_000);
   });
 });
 

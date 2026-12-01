@@ -15,12 +15,13 @@
 
 ## 3. Red
 
-- [ ] 3.1 Developer writes unit tests for the rule: unbilled orders deducted, invoiced order counted once (paid or not), orders in `ENVIANDO` deducted, the checked order skipped, and `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `ERRO_DE_ENVIO` not deducted.
-- [ ] 3.2 Developer writes unit tests for `parseParcela`, `erpDay`, and `toCreditReceivable` in `src/shared/erp/erp-receivables.test.ts`.
-- [ ] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; total equal to the available credit passes and one cent above blocks (`ENVIANDO → BLOQUEADO_POR_CREDITO` with history and reason); an order that left `ENVIANDO` during the check is not overwritten; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
-- [ ] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
-- [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP: the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
-- [ ] 3.6 Run the tests and confirm that they fail for the expected reason.
+- [x] 3.1 Developer writes unit tests for the rule: unbilled orders deducted, invoiced order counted once (paid or not), orders in `ENVIANDO` deducted, the checked order skipped, and `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `ERRO_DE_ENVIO` not deducted.
+- [x] 3.2 Developer writes unit tests for `parseParcela`, `erpDay`, and `toCreditReceivable` in `src/shared/erp/erp-receivables.test.ts`.
+- [x] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP: total equal to the available credit passes and one cent above blocks; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
+- [x] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
+- [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP (done except the block, task 3.7): the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
+- [x] 3.6 Run the tests and confirm that they fail for the expected reason.
+- [ ] 3.7 Developer writes the tests of the PM's answers of 2026-12-01, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; one cent above blocks with `ENVIANDO → BLOQUEADO_POR_CREDITO`, its history entry, and its reason; an order that left `ENVIANDO` during the check is not overwritten; and the integration "done when" with the block. Run them to see them fail.
 
 ## 4. Green
 
