@@ -1,0 +1,87 @@
+---
+change_id: add-order-credit-check
+date: 2026-12-01
+status: in-progress
+owners: [Luana Allatta Guerra]
+tags: [credit, orders, customers, erp]
+related_adrs: [ADR-0005]
+openspec_change: openspec/changes/add-order-credit-check/
+---
+
+# Check credit before an order is sent
+
+## Objective
+
+No order may go above the client's credit limit (PRD 3.1, US-006). This change makes the available credit deduct the orders already sent and not invoiced, everywhere it is shown, and adds the credit check that BACK-08 runs, with the ERP data of the moment, before sending an order (task BACK-07).
+
+## Change made
+
+- `src/shared/credit/credit-position.schemas.ts`: `CreditPosition` gains `pedidosNaoFaturadosCentavos`; `emAbertoCentavos` and `vencidoCentavos` lose their minimum of 0, because an unpaid ERP credit note is a negative receivable (the PM's decision for the dashboard sums in the review of #28). Published first, in the contract pull request.
+- `src/shared/credit/available-credit.ts`: `calcularLimiteDisponivel` takes the required input `pedidosNaoFaturadosCentavos` and deducts it; `somarPedidosNaoFaturados` adds the orders in `ENVIANDO` and the orders in `ENVIADO_AO_ERP` whose ERP number no receivable mentions, skipping the order being checked. This is the RN-01 deviation approved by the PM on 2026-11-30 (ADR-0005).
+- `src/shared/credit/unpaid-receivables.ts`: the database queries of unpaid ERP receivables (moved from the `customers` and `orders` repositories, which had copies), unbilled order candidates, and invoiced ERP order numbers, one query per kind for a list of clients.
+- `src/shared/erp/erp-receivables.ts`: `parseParcela` and `erpDay` moved from `src/modules/sync/sync-titulos.service.ts`, which now imports them, and `toCreditReceivable`, which turns an ERP receivable into a credit receivable.
+- `src/modules/customers`: the client list and the client profile deduct the unbilled orders through the shared queries.
+- `src/modules/orders/orders.service.ts`:
+  - `conferirCredito(pedidoId, usuarioId)` reads the client and every page of its receivables (50 per page) from the ERP through an injected `ErpCreditReader`, and the unbilled orders from the database; it returns `{ podeEnviar, motivo, statusClienteErp, credito, totalCentavos, excedenteCentavos }` and throws `CreditoNaoConferidoError` when the ERP cannot be read;
+  - the order's credit deducts the unbilled orders, and `disponivelAposPedidoCentavos` deducts the order's own total only in `RASCUNHO` and `BLOQUEADO_POR_CREDITO`.
+- `src/app/create-app.ts` passes the ERP client to `OrdersService`.
+
+## Resulting behavior
+
+- The available credit is the credit limit minus the unpaid ERP receivables minus the unbilled orders, and may be negative. The client list, the client profile, and the order show the same number.
+- An order sent to the ERP counts as unbilled until a receivable mentions its ERP number, paid or not; then it counts once, as a receivable. An order in `ENVIANDO` also counts. Orders in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, `ERRO_DE_ENVIO`, `AGUARDANDO_FINANCEIRO`, `APROVADO`, and `RECUSADO` do not.
+- `disponivelAposPedidoCentavos` is the available credit minus the order total while the order is `RASCUNHO` or `BLOQUEADO_POR_CREDITO`, and the available credit itself in any other status.
+- The credit check uses the ERP limit, status, and receivables of the moment, never saves them, and does not deduct the order it checks:
+  - a client that is not `ATIVO` in the ERP, or that the ERP no longer has (404), gives `CLIENTE_NAO_ATIVO` with its status (`BLOQUEADO`, `INATIVO`, or `NAO_ENCONTRADO_NO_ERP`), without reading the receivables and without changing the order;
+  - a total less than or equal to the available credit can be sent, with an excess of 0;
+  - a greater total gives `CREDITO_INSUFICIENTE`, with the credit position, the total, and the excess;
+  - an unavailable ERP, its usage limit, or any other ERP refusal throws `CreditoNaoConferidoError`, and the order does not change.
+- Pending the PM's answer (task 1.2): the block of an order above the limit (`BLOQUEADO_POR_CREDITO` with a status history entry and the reason "Total acima do limite disponível").
+
+## Impact
+
+- API: `CreditPosition` gains `pedidosNaoFaturadosCentavos`, and its open and overdue amounts may be negative, in `GET /clientes/{id}` and every order response; the available credit in `GET /clientes`, `GET /clientes/{id}`, and the order may be lower than before, by the unbilled orders. No new route.
+- Database: no migration. The change reads `Pedido.status`, `Pedido.numeroErp`, `Pedido.totalCentavos`, and `Titulo.pedidoErp`.
+- ERP: each check makes one `getCliente` call and one `listTitulos` call per page of 50 receivables, sharing the usage limit with the hourly sync (RN-15). No call is made outside the check.
+- Code ownership: `src/modules/sync/` (import only), `src/modules/orders/`, and `src/shared/erp/` are in `CODEOWNERS`.
+- Downstream: BACK-08 calls `conferirCredito` and turns `CreditoNaoConferidoError` into 503 `CREDITO_NAO_CONFERIDO`; FRONT-05 shows `pedidosNaoFaturadosCentavos`.
+- Security: no logs were added; responses gain only an amount in cents.
+
+## Validations executed
+
+Run on 2026-12-01 on branch `feat/orderCreditCheck`:
+
+- Contract Red: `pnpm exec vitest run src/shared/credit` → 4 failed, 14 passed (the field did not exist); the credit note test failed on the minimum of 0. Contract Green: `pnpm test` → 61 files, 833 tests passed; `pnpm test:integration` → 7 files, 77 tests passed.
+- Implementation Red: `pnpm test` → 33 failed (`conferirCredito is not a function`, `somarPedidosNaoFaturados is not a function`, `Cannot find module './erp-receivables.js'`, and available credits without the deduction); `pnpm test:integration src/modules/orders/orders-credit.integration.test.ts` → 4 failed (`expected 2000000 to be 1700000`, `service.conferirCredito is not a function`).
+- Implementation Green: `pnpm test` → 63 files, 876 tests passed; `pnpm test:integration src/modules/orders/orders-credit.integration.test.ts` → 4 passed.
+- Refactor: no behavior change (shared types reused in `customers`), plus unit tests of the shared queries.
+- `pnpm format:check`: passed.
+- `pnpm verify` (typecheck, lint, tests, architecture, `openspec validate --all --strict`, `openapi:check`, skills check): passed; 63 files, 876 tests.
+- `pnpm test:coverage`: passed; 879 tests; `src/shared` 99.32% statements, 95.51% branches, 98.9% functions, 99.64% lines. A first run timed out on three unrelated tests (`create-app.test.ts` sign-in limit and `run-diagnosis.test.ts`) under load; the rerun passed.
+- `pnpm test:integration`: passed; 8 files, 81 tests.
+- `pnpm build`: passed.
+- `openspec validate add-order-credit-check --strict`: valid.
+- `pnpm test:container`: not applicable; no migration, Docker, or runtime delivery change.
+
+## Related artifacts
+
+- Proposal: `openspec/changes/add-order-credit-check/proposal.md`
+- Specifications: `openspec/changes/add-order-credit-check/specs/order-credit-check/spec.md`, `specs/customer-profile/spec.md`, and `specs/customer-search/spec.md`
+- Design: `openspec/changes/add-order-credit-check/design.md`
+- Tasks: `openspec/changes/add-order-credit-check/tasks.md`
+- ADR: `docs/adr/0005-available-credit-deducts-unbilled-orders.md`
+
+## Usage
+
+- Screens: `credito.pedidosNaoFaturadosCentavos` in `GET /clientes/{id}` and in the order shows how much the unbilled orders take from the limit.
+- BACK-08: `await ordersService.conferirCredito(pedidoId, usuarioId)` before sending; send only when `podeEnviar` is `true`; map `CreditoNaoConferidoError` to 503 `CREDITO_NAO_CONFERIDO`, and `CLIENTE_NAO_ATIVO` to the previous status of the order (RN-02).
+- Manual check: use clients synchronized from the ERP; the seed clients C9001 and C9002 are not in the ERP and become inactive after the first full sync.
+
+## Implementation notes
+
+- The rule of `disponivelAposPedidoCentavos` is recorded as an added requirement of `order-credit-check`, without editing the `add-order-assembly` (BACK-06) artifacts; the PM is asked how to reconcile both at archive time.
+- `orders-test-doubles.ts` (BACK-06) gained only the two new repository methods its tests need; the simulated ERP is in `orders-credit-test-doubles.ts`.
+- A receivable whose installment the ERP writes in an unknown form keeps installment 0 in the check: its amount still uses credit.
+- Orders in `ERRO_DE_ENVIO` are not deducted, as the PM's formula says; BACK-08 resends them with the same key (RN-07).
+- The check uses the saved order total (prices of the last item change); updating prices at sending is a question for BACK-08.
+- The row in `docs/changes/README.md` is added after the merge, as that index asks.
