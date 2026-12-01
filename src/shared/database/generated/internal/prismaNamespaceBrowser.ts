@@ -173,6 +173,7 @@ export type ContratoScalarFieldEnum = (typeof ContratoScalarFieldEnum)[keyof typ
 
 export const PedidoScalarFieldEnum = {
   id: 'id',
+  numero: 'numero',
   clienteId: 'clienteId',
   vendedorId: 'vendedorId',
   status: 'status',
@@ -195,7 +196,8 @@ export const ItemPedidoScalarFieldEnum = {
   produtoId: 'produtoId',
   quantidade: 'quantidade',
   precoUnitarioCentavos: 'precoUnitarioCentavos',
-  subtotalCentavos: 'subtotalCentavos'
+  subtotalCentavos: 'subtotalCentavos',
+  posicao: 'posicao'
 } as const
 
 export type ItemPedidoScalarFieldEnum = (typeof ItemPedidoScalarFieldEnum)[keyof typeof ItemPedidoScalarFieldEnum]

@@ -1,0 +1,258 @@
+import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type { StatusPedido } from "../../shared/database/generated/enums.js";
+import type {
+  OrderClientRecord,
+  OrderProductRecord,
+  OrderRecord,
+  OrdersRepository,
+  OrderUser,
+  PortfolioFilter,
+  ReplaceItemsInput,
+} from "./orders.service.js";
+
+// In-memory repository for the orders service: the database is an external
+// dependency. The service itself is real.
+
+export const patricia: OrderUser = {
+  id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b01",
+  papel: "VENDEDOR",
+  codigoVendedor: "Patrícia Lins",
+};
+export const juliana: OrderUser = {
+  id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b02",
+  papel: "VENDEDOR",
+  codigoVendedor: "Juliana Freitas",
+};
+export const gerente: OrderUser = {
+  id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b03",
+  papel: "GERENTE",
+  codigoVendedor: null,
+};
+export const financeiro: OrderUser = {
+  id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b04",
+  papel: "FINANCEIRO",
+  codigoVendedor: null,
+};
+
+export const userNames = new Map([
+  [patricia.id, "Patrícia"],
+  [juliana.id, "Juliana Freitas"],
+  [gerente.id, "Renata"],
+  [financeiro.id, "Sérgio"],
+]);
+
+function client(
+  index: number,
+  overrides: Partial<OrderClientRecord>,
+): OrderClientRecord {
+  return {
+    id: `6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f${String(index).padStart(4, "0")}`,
+    codigoErp: `C${String(9000 + index)}`,
+    razaoSocial: `Cliente ${String(index)}`,
+    status: "ATIVO",
+    codigoVendedor: "Patrícia Lins",
+    limiteCreditoCentavos: 2_000_000,
+    ...overrides,
+  };
+}
+
+export const c9001 = client(1, { razaoSocial: "Construtora Exemplo Ltda" });
+export const c9002 = client(2, { status: "BLOQUEADO" });
+export const c9003 = client(3, { status: "INATIVO" });
+export const c9101 = client(101, { codigoVendedor: "Juliana Freitas" });
+export const semVendedor = client(102, { codigoVendedor: "Vendedor Antigo" });
+
+export function product(
+  index: number,
+  overrides: Partial<OrderProductRecord> = {},
+): OrderProductRecord {
+  return {
+    id: `7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a${String(index).padStart(4, "0")}`,
+    codigoErp: `P${String(9000 + index)}`,
+    descricao: `Produto ${String(index)}`,
+    unidade: "un",
+    precoTabelaCentavos: 1_000,
+    ativo: true,
+    ...overrides,
+  };
+}
+
+export const p9001 = product(1, {
+  descricao: "Cabo flexível 2,5 mm² 100 m",
+  unidade: "rolo",
+  precoTabelaCentavos: 28_990,
+});
+export const p9002 = product(2, { precoTabelaCentavos: 4_750 });
+export const inativo = product(99, { ativo: false });
+/** 60 more active products, for the line limit. */
+export const manyProducts = Array.from({ length: 60 }, (_, index) =>
+  product(100 + index),
+);
+
+type StoredOrder = Omit<OrderRecord, "cliente"> & { clienteId: string };
+
+export class InMemoryOrdersRepository implements OrdersRepository {
+  readonly clients = new Map(
+    [c9001, c9002, c9003, c9101, semVendedor].map((row) => [row.id, row]),
+  );
+  readonly products = new Map(
+    [p9001, p9002, inativo, ...manyProducts].map((row) => [row.id, row]),
+  );
+  readonly orders = new Map<string, StoredOrder>();
+  readonly receivables = new Map<string, CreditReceivable[]>();
+  readonly salespersonNames = new Map([
+    ["Patrícia Lins", "Patrícia"],
+    ["Juliana Freitas", "Juliana Freitas"],
+  ]);
+  /** Runs between the service's read and the locked write of the items. */
+  beforeReplace: (() => void) | undefined;
+
+  private nextNumber = 1;
+  private clock = Date.parse("2026-11-30T12:00:00.000Z");
+
+  private tick(): Date {
+    this.clock += 1_000;
+    return new Date(this.clock);
+  }
+
+  private userRef(id: string) {
+    return { id, nome: userNames.get(id) ?? "?" };
+  }
+
+  findClient(
+    id: string,
+    filter: PortfolioFilter,
+  ): Promise<OrderClientRecord | null> {
+    const row = this.clients.get(id);
+    const inPortfolio =
+      row !== undefined &&
+      (filter.codigoVendedor === undefined ||
+        filter.codigoVendedor === row.codigoVendedor);
+    return Promise.resolve(inPortfolio ? { ...row } : null);
+  }
+
+  findOrCreateDraft(
+    clienteId: string,
+    usuarioId: string,
+  ): Promise<{ id: string; created: boolean }> {
+    const draft = [...this.orders.values()].find(
+      (order) =>
+        order.clienteId === clienteId &&
+        order.criadoPor.id === usuarioId &&
+        (order.status === "RASCUNHO" ||
+          order.status === "BLOQUEADO_POR_CREDITO"),
+    );
+    if (draft !== undefined) {
+      return Promise.resolve({ id: draft.id, created: false });
+    }
+    const id = this.addOrder(clienteId, usuarioId, "RASCUNHO");
+    return Promise.resolve({ id, created: true });
+  }
+
+  /** Stores an order as if it had been opened and then reached `status`. */
+  addOrder(clienteId: string, usuarioId: string, status: StatusPedido): string {
+    const number = this.nextNumber++;
+    const id = `5c3d2e1f-0a9b-4c8d-8e7f-6a5b4c3d${String(number).padStart(4, "0")}`;
+    const opened = this.tick();
+    const historico: StoredOrder["historico"] = [
+      {
+        de: null,
+        para: "RASCUNHO",
+        usuario: this.userRef(usuarioId),
+        motivo: null,
+        em: opened,
+      },
+    ];
+    if (status !== "RASCUNHO") {
+      historico.push({
+        de: "RASCUNHO",
+        para: status,
+        usuario: this.userRef(usuarioId),
+        motivo: null,
+        em: this.tick(),
+      });
+    }
+    this.orders.set(id, {
+      id,
+      numero: number,
+      status,
+      totalCentavos: 0,
+      numeroErp: null,
+      criadoEm: opened,
+      atualizadoEm: opened,
+      clienteId,
+      criadoPor: this.userRef(usuarioId),
+      itens: [],
+      historico,
+    });
+    return id;
+  }
+
+  setStatus(id: string, status: StatusPedido): void {
+    const order = this.orders.get(id);
+    if (order !== undefined) order.status = status;
+  }
+
+  findOrder(id: string): Promise<OrderRecord | null> {
+    const order = this.orders.get(id);
+    const cliente =
+      order === undefined ? undefined : this.clients.get(order.clienteId);
+    if (order === undefined || cliente === undefined) {
+      return Promise.resolve(null);
+    }
+    // Stored oldest first: the service decides the order of the history.
+    return Promise.resolve({
+      ...structuredClone(order),
+      cliente: { ...cliente },
+    });
+  }
+
+  findProducts(ids: string[]): Promise<OrderProductRecord[]> {
+    return Promise.resolve(
+      ids.flatMap((id) => {
+        const row = this.products.get(id);
+        return row === undefined ? [] : [{ ...row }];
+      }),
+    );
+  }
+
+  replaceItems(input: ReplaceItemsInput): Promise<"replaced" | "not-editable"> {
+    this.beforeReplace?.();
+    const order = this.orders.get(input.orderId);
+    if (order === undefined) return Promise.resolve("not-editable");
+    const next = input.nextStatus(order.status);
+    if (next === null) return Promise.resolve("not-editable");
+
+    order.itens = input.lines.map((line) => {
+      const row = this.products.get(line.produtoId);
+      if (row === undefined) throw new Error("Unknown product in a line.");
+      return {
+        ...line,
+        codigoErp: row.codigoErp,
+        descricao: row.descricao,
+        unidade: row.unidade,
+      };
+    });
+    order.totalCentavos = input.totalCentavos;
+    order.atualizadoEm = this.tick();
+    if (next !== order.status) {
+      order.historico.push({
+        de: order.status,
+        para: next,
+        usuario: this.userRef(input.usuarioId),
+        motivo: null,
+        em: order.atualizadoEm,
+      });
+      order.status = next;
+    }
+    return Promise.resolve("replaced");
+  }
+
+  findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
+    return Promise.resolve(this.receivables.get(clienteId) ?? []);
+  }
+
+  findSalespersonName(codigoVendedor: string): Promise<string | null> {
+    return Promise.resolve(this.salespersonNames.get(codigoVendedor) ?? null);
+  }
+}

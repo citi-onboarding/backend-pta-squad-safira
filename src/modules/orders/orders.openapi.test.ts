@@ -68,6 +68,15 @@ describe("orders OpenAPI contract", () => {
     expect(put?.["422"]).toMatchObject({ content: problemRef });
   });
 
+  it("describes the items in the order the user entered them", () => {
+    const order = document.components?.schemas?.Order as
+      { properties?: Record<string, { description?: string }> } | undefined;
+
+    expect(order?.properties?.itens?.description).toMatch(
+      /^In the order each product first appeared/,
+    );
+  });
+
   it("describes the history as newest first", () => {
     const order = document.components?.schemas?.Order as
       { properties?: Record<string, { description?: string }> } | undefined;
