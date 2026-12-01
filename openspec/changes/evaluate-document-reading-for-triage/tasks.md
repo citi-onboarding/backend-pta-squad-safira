@@ -175,3 +175,8 @@
 
 - [x] 25.1 Requester has no Anthropic key with credit; record Claude Haiku 5.5 as the provisional model, Sonnet 5.5 as the fallback, and the switch criterion in ADR 0004, the results report, the proposal, the design, and the change summary.
 - [ ] 25.2 With a key with credit, run `AGENT_SPIKE_PROVIDER=anthropic` with `--models claude-haiku-5-5` (and Sonnet 5.5 if Haiku misses the target), record the results, and accept or supersede ADR 0004.
+
+## 26. Claude run (2026-12-01)
+
+- [x] 26.1 First Haiku attempt (`pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-haiku-5-5`) stopped at the 18th request. The Anthropic provider used `messages.parse`, and the SDK threw when an answer broke a rule of the Zod schema (a contract without an end date and without its duration and base date) instead of returning it. The 17 saved requests were all valid and cost 14,907 µ$ (about US$ 0.015). The 18th request was billed (about US$ 0.001) but is not in that sum, because the process stopped before saving it.
+- [x] 26.2 Developer writes provider tests: an answer that breaks a schema rule comes back as an answer, and a text that is not JSON comes back as `parsed_output` null, both counted invalid by the runner, with their usage. Red (2026-12-01): 3 failed (the provider rejected with "Failed to parse structured output", and `create` was not called), 3 passed. Green: the provider calls `messages.create` (non-streaming, same structured-output format) and parses the text itself, as the Gemini provider does; the runner validates it. 122 spike tests passed.

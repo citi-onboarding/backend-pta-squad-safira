@@ -172,6 +172,8 @@ progress file.
 
 ## Implementation notes
 
+- **Claude run bug (2026-12-01):** the Anthropic provider called `messages.parse`, and the SDK throws when an answer is not JSON or breaks a rule of the Zod schema, such as a contract without an end date and without its duration and base date. The first Haiku attempt stopped at its 18th request. The provider now calls `messages.create` and parses the text itself, as the Gemini provider does, so such an answer counts as invalid with its usage kept (`scripts/agent-spike/providers/anthropic-provider.ts`, tested in `anthropic-provider.test.ts`). The 18th request of that attempt was billed (about US$ 0.001) but is not in the summed cost, because the process stopped before saving it.
+
 - Gemini free tier: 20 requests per day for `gemini-3.8-flash`, with frequent
   503 bursts, so its run stopped at 22 of 37. The requester moved the full run
   to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute), which ran
