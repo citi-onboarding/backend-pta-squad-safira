@@ -82,6 +82,17 @@ Integration tests with PostgreSQL (`products.integration.test.ts`, `orders.integ
 | Reopened draft keeps the line order (P9002 before P9001)            | "reopens the draft with the lines in the order the user entered them"                                                       |
 | Total above the database limit → 422, not 500                       | "answers 422, not 500, when the total would pass the database limit"                                                        |
 
+## How to test
+
+1. Run `pnpm db:migrate` and `pnpm db:seed`. The seed needs `SEED_PASSWORD` (see `.env.example`); the seed users sign in with it.
+2. If the ERP sync has already run, run `pnpm db:seed` again. A full sync makes clients and products that are not in the ERP inactive (`deactivateClientesExcept` and `deactivateProdutosExcept` in `sync.repository.ts`), including C9001, C9002, P9001, and P9002, and the flow below would answer `CLIENTE_INATIVO`. The seed upserts them back with their seed status.
+3. Sign in as Patrícia (`POST /auth/login`) and follow the flow:
+   - `POST /pedidos` with the id of C9001 answers `201` with a `RASCUNHO`;
+   - `PUT /pedidos/{id}/itens` with 2 of P9001 and 10 of P9002 answers `200`;
+   - `GET /pedidos/{id}` shows the two lines and the total 105480;
+   - `POST /pedidos` for C9001 again answers `200` with the same draft;
+   - `POST /pedidos` with the id of C9002 answers `422` with `codigo` `CLIENTE_BLOQUEADO`.
+
 ## Impact
 
 - **API:** four new routes; no existing route changes. The `CreditPosition` component and the client profile response are unchanged.

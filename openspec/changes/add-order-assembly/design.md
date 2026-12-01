@@ -141,6 +141,7 @@ Beyond the task's list, and why:
 - [The table price changes after a line was added] → The line keeps the price of its last `PUT`. Whether sending refreshes prices is for the credit check (BACK-07) and the submission to the ERP (BACK-08) to decide.
 - [Advisory lock keys collide] → The key is a hash of the client id and user id; a collision only makes two unrelated `POST`s wait for each other briefly.
 - [A sales manager edits a salesperson's draft] → Allowed: the manager reaches every portfolio (BACK-01). The history records who changed the status.
+- [`disponivelAposPedidoCentavos` subtracts `totalCentavos` in any status] → After an order is sent and becomes a receivable in the ERP, its amount is also in `emAbertoCentavos`, so it would be counted twice. Today no order leaves `RASCUNHO` or `BLOQUEADO_POR_CREDITO`, so this does not happen; BACK-07 and BACK-08 must compute it only in those two statuses (review of PR #29, 2026-11-30). The code and the contract do not change in this change.
 
 ## Migration Plan
 
