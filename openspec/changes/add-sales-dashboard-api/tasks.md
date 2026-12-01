@@ -54,4 +54,4 @@
 - [x] 8.1 Update the design: revenue by salesperson and state in one query that always adds up to the total, the latest churn risk with `DISTINCT ON` and no parameter per client, and the overdue summary counted in the database; the shared helpers are a separate task.
 - [x] 8.2 Red: developer writes a PostgreSQL test with 33,000 clients with a churn risk, unit tests for the summary built from salesperson and state rows and from the overdue summary, and runs them to see them fail.
 - [x] 8.3 Green: implement the three queries and remove the per-client placement and the duplicated trim.
-- [ ] 8.4 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-sales-dashboard-api --strict` again, and update the change summary.
+- [x] 8.4 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-sales-dashboard-api --strict` again, and update the change summary.

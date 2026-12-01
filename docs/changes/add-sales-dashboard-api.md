@@ -19,7 +19,11 @@ Replace the weekly report the sales manager builds by hand: the revenue of the w
 - `src/modules/dashboard` (generated with `pnpm gen:module dashboard`; router, repository, and OpenAPI written by hand):
   - `dashboard.schemas.ts` and `dashboard.openapi.ts`: the contract, published first in its own pull request (#28) so MOB-01 could start with a mock. In the review of #28 the PM removed the minimum of the money fields, because a credit note can make a sum zero or negative and the response parse would fail with 500; after that review the variation became `null` for a zero or negative previous week.
   - `dashboard.service.ts`: the week (`weekContaining`), the variation (`variacaoPercentual`), the split by salesperson and by state, the ordering, and the overdue list. The clock is injected.
-  - `dashboard.repository.ts`: Prisma queries only. Revenue is summed per client with `titulo.groupBy` (at most one row per client), the previous week with `titulo.aggregate`, and overdue receivables per client with `titulo.groupBy` (`_sum` and `_min` of the due date) with the salesperson filter inside the query. Churn risk takes each client's latest row (`riscoChurn.groupBy` with `_max.calculadoEm`) and counts the bands of those rows.
+  - `dashboard.repository.ts`: database queries only.
+    - Revenue of the week: one `$queryRaw` that joins `Titulo` and `Cliente` and sums by the client's `codigoVendedor` and `uf`; the week's total and both lists come from those rows, so they always add up. The previous week: `titulo.aggregate`.
+    - Overdue: per client with `titulo.groupBy` (`_sum` and `_min` of the due date), with the salesperson filter inside the query, for the list; for the weekly summary, one `$queryRaw` with `COUNT(DISTINCT "clienteId")` and `SUM("valorCentavos")`.
+    - Churn risk: one `$queryRaw` that takes each client's latest row with `DISTINCT ON ("clienteId")` and counts the `ALTO` and `MEDIO` bands and the latest time.
+    - No query takes a parameter per client except the overdue list, which loads only the overdue clients.
   - `dashboard.router.ts`: session, `requireRole("GERENTE", "FINANCEIRO")`, query validation, and response parsing.
 - `src/app/create-app.ts` mounts the router at `/painel`; `scripts/generate-openapi.ts` and `scripts/check-openapi.ts` import the dashboard contract; `openapi.json` is regenerated.
 
@@ -41,7 +45,7 @@ Replace the weekly report the sales manager builds by hand: the revenue of the w
 - API: two new read-only routes under `/painel`, documented in `openapi.json`. No existing route changes.
 - Database and migrations: none. The change reads `Titulo`, `Cliente`, `Usuario`, `RiscoChurn`, and `RegistroSincronizacao`.
 - Security: only the sales manager and finance see the dashboard. The query parameters hold no personal data, and the module writes no log line.
-- Performance: sums run in the database. The service only adds the client rows (at most one per client) by salesperson and state.
+- Performance: sums and counts run in the database. The service only adds the rows by salesperson and state (one per pair). With 33,000 clients with a churn risk, `GET /painel/semana` answers normally (PostgreSQL test).
 - Downstream: MOB-01 (this sprint) and FRONT-07 (Sprint 3) consume the contract.
 
 ## Validations executed
@@ -57,6 +61,12 @@ Run on 2026-11-30 on branch `feat/salesDashboardApi`:
 - `pnpm build`: passed; `dist/` holds no test file.
 - `openspec validate add-sales-dashboard-api --strict`: valid.
 - After the PM review of #28 (2026-12-01, branch updated with `develop`, which now has BACK-06): Red `pnpm exec vitest run src/modules/dashboard/dashboard.test.ts` → 1 failed ("expected -300 to be null"), 21 passed; Green → 3 files, 43 dashboard unit tests passed. Then `pnpm format:check` passed; `pnpm verify` passed (60 files, 813 tests; OpenSpec 13 passed, 0 failed); `pnpm test:coverage` passed (`src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (8 files, 91 tests); `pnpm build` passed; `openspec validate add-sales-dashboard-api --strict` is valid.
+
+After the PM review of #31 (2026-12-01):
+
+- Red: `pnpm exec vitest run src/modules/dashboard --exclude '**/*.integration.test.ts'` → 8 failed, 36 passed (`this.repository.revenueByClient is not a function`); `pnpm test:integration src/modules/dashboard` → 1 failed, 14 passed ("counts the latest risk of 33,000 more clients": expected 200, got 500).
+- Green: the same unit command → 3 files, 44 tests passed; `pnpm test:integration src/modules/dashboard` → 15 tests passed.
+- `pnpm format:check`: passed. `pnpm verify`: passed; 60 files, 814 tests. `pnpm test:coverage`: passed; 814 tests; `src/shared` 99.28% statements, 95.23% branches (a first run timed out on the unrelated `run-diagnosis.test.ts` under load; the rerun passed). `pnpm test:integration`: 8 files, 92 tests passed. `pnpm build`: passed. `openspec validate add-sales-dashboard-api --strict`: valid.
 
 ### Check with real data (task 6.4)
 
@@ -85,5 +95,6 @@ On 30/11/2026 the API ran locally after `pnpm db:seed`, and its first sync again
 
 - Revenue by salesperson uses the client's current salesperson, because a receivable does not keep its salesperson; moving a client moves its past revenue.
 - Until DATA-03 runs, a spreadsheet copy of an ERP receivable with a different number or installment would count twice; with the same key it counts once.
-- `day` and `toDateOnly` are small date helpers repeated from the `customers` repository; modules do not import each other, and moving them to `src/shared` was left out of this change.
+- `day` and `toDateOnly`, the day arithmetic (`addDays`), `findSalespersonNames`, and `lastCompleteReceivablesSync` repeat code of the `customers` module and `src/shared/credit`; modules do not import each other. Moving them to `src/shared` touches other members' modules, so it is a separate task, as the PM review of #31 allows.
+- PM review of #31: the first version summed revenue per client and loaded the clients' salesperson and state in a second query (the lists could miss a client and the query took one parameter per client), and counted the latest risk with an `OR` per client (PostgreSQL's limit of 65,535 parameters, above about 32 thousand clients) and `Math.max(...rows)` (stack overflow with very many rows). Both were replaced by the single queries above.
 - `clientesEmRisco` is ready for DATA-06; no risk is calculated yet.
