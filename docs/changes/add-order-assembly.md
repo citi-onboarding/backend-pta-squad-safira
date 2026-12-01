@@ -32,7 +32,7 @@ Let a salesperson build an order for a client of their portfolio in the portal: 
 - Patrícia opens an order for C9001 (`201`), sets 2 × P9001 and 10 × P9002, and reopens it with both lines and total 105480. Opening C9001 again returns the same draft (`200`). C9002, which is `BLOQUEADO`, answers `422` `CLIENTE_BLOQUEADO`.
 - A salesperson gets `404` for clients and orders of another portfolio; the sales manager reaches every portfolio; finance only reads orders; the administrator has no access.
 - Concurrent `POST`s for the same client and user leave one draft; concurrent `PUT`s leave the complete list of one request.
-- A `BLOQUEADO_POR_CREDITO` order with an existing draft: `POST` creates a new draft, and `PUT` on the blocked order brings it back to `RASCUNHO`.
+- A `BLOQUEADO_POR_CREDITO` order: `POST` returns it with `200` instead of creating a new draft, and `PUT` on it brings it back to `RASCUNHO`.
 - A draft whose client became `BLOQUEADO` after it was opened still accepts items; the credit check (BACK-07) blocks it when the salesperson sends it (US-006).
 
 ### Checklist and the test of each item
@@ -54,7 +54,7 @@ Unit tests of the service (`src/modules/orders/orders.test.ts`):
 | `POST` reuses the `RASCUNHO` of the same client and user (200) | "returns the RASCUNHO of the same client and user instead of creating one"; "does not reuse another user's draft"                                                                                       |
 | `BLOQUEADO`/`INATIVO` client → 422 with its code               | "refuses a client that is not ATIVO (%s) with %s"; "refuses a blocked client before reusing its old draft"                                                                                              |
 | `disponivelAposPedidoCentavos`                                 | "shows the credit left after the order"; "shows a negative credit after an order above the available credit"                                                                                            |
-| Decision: `POST` with a blocked order creates another          | "creates a new draft when the user's order for the client is BLOQUEADO_POR_CREDITO"                                                                                                                     |
+| Decision: `POST` with a blocked order returns it               | "returns the user's BLOQUEADO_POR_CREDITO order for the client instead of creating one"                                                                                                                 |
 | Decision: `PUT` accepted with a client blocked after the draft | "accepts changes when the client became BLOQUEADO after the draft"                                                                                                                                      |
 | History newest first                                           | "lists the history newest first"                                                                                                                                                                        |
 

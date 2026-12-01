@@ -76,12 +76,12 @@ The decisions below follow task BACK-06, RN-01, RN-06, RN-08, and RN-13, and the
 
 ### Order of the `POST` checks: 404, 422, reuse, create
 
-- The client is looked up with the user's portfolio filter: outside it, `404`. Then a client that is not `ATIVO` answers `422`. Then an existing `RASCUNHO` of the same client and user is returned with `200`. Only then is a draft created with `201`.
+- The client is looked up with the user's portfolio filter: outside it, `404`. Then a client that is not `ATIVO` answers `422`. Then an existing `RASCUNHO` or `BLOQUEADO_POR_CREDITO` order of the same client and user is returned with `200`. Only then is a draft created with `201`.
 - Reason: `404` first keeps a client of another portfolio indistinguishable from a missing one, as in BACK-05, so its status is never revealed. `422` before the reuse means a blocked or inactive client never gets a draft back through this route, even an old one; the old draft can still be read by its id.
 
 ### Only `RASCUNHO` is reused
 
-- `POST /pedidos` with an existing `BLOQUEADO_POR_CREDITO` order of the same client and user creates a new draft. Only `RASCUNHO` is reused, as the task says.
+- `POST /pedidos` with an existing `BLOQUEADO_POR_CREDITO` order of the same client and user returns that order with `200`. Creating a new draft there would leave two `RASCUNHO` orders once the blocked one is edited back to `RASCUNHO` (PM review of PR #29, 2026-12-01).
 - Reason: the blocked order is a submission attempt with its own history; it stays editable through `PUT`, which brings it back to `RASCUNHO`. Reusing it from `POST` would silently change its status without the user touching its items.
 
 ### Item changes stay accepted when the client stopped being `ATIVO`

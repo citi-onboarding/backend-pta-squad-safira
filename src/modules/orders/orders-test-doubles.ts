@@ -139,7 +139,8 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       (order) =>
         order.clienteId === clienteId &&
         order.criadoPor.id === usuarioId &&
-        order.status === "RASCUNHO",
+        (order.status === "RASCUNHO" ||
+          order.status === "BLOQUEADO_POR_CREDITO"),
     );
     if (draft !== undefined) {
       return Promise.resolve({ id: draft.id, created: false });

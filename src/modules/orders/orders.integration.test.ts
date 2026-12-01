@@ -375,6 +375,12 @@ describe("order assembly with PostgreSQL", () => {
       },
     });
 
+    const reopened = await patricia
+      .post("/pedidos")
+      .send({ clienteId: clientIds.C9001 })
+      .expect(200);
+    expect((reopened.body as OrderBody).id).toBe(orderId);
+
     const changed = await patricia
       .put(`/pedidos/${orderId}/itens`)
       .send(items(["P9002", 1]))

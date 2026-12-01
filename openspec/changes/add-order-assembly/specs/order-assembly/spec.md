@@ -45,7 +45,7 @@ The system SHALL let a salesperson open drafts, read orders, and change items on
 
 ### Requirement: Opening an order draft
 
-The system SHALL open an order for a client with status `RASCUNHO`, no items, a total of 0, the next order number, the signed-in user as its creator, and one status history entry from no status to `RASCUNHO` by that user. It SHALL answer `201` with the order. The checks SHALL run in this order: a client outside the portfolio answers `404`; a client that is not `ATIVO` answers `422` with code `CLIENTE_BLOQUEADO` or `CLIENTE_INATIVO`; an existing `RASCUNHO` order of the same client created by the same user is returned with `200` and no new order; otherwise a new draft is created. Only an order in `RASCUNHO` SHALL be reused. Two requests at the same time for the same client and user MUST leave a single draft.
+The system SHALL open an order for a client with status `RASCUNHO`, no items, a total of 0, the next order number, the signed-in user as its creator, and one status history entry from no status to `RASCUNHO` by that user. It SHALL answer `201` with the order. The checks SHALL run in this order: a client outside the portfolio answers `404`; a client that is not `ATIVO` answers `422` with code `CLIENTE_BLOQUEADO` or `CLIENTE_INATIVO`; an existing `RASCUNHO` or `BLOQUEADO_POR_CREDITO` order of the same client created by the same user is returned with `200` and no new order; otherwise a new draft is created. Only an order in `RASCUNHO` or `BLOQUEADO_POR_CREDITO` SHALL be reused, so a client and a user never have two open orders. Two requests at the same time for the same client and user MUST leave a single draft.
 
 #### Scenario: New draft
 
@@ -62,10 +62,10 @@ The system SHALL open an order for a client with status `RASCUNHO`, no items, a 
 - **WHEN** a sales manager opens a draft for C9001 and only Patrícia has a `RASCUNHO` order for it
 - **THEN** the system responds 201 with a new draft created by the sales manager
 
-#### Scenario: Order blocked by credit is not reused
+#### Scenario: Order blocked by credit is reused
 
 - **WHEN** Patrícia opens a draft for C9001 and her only order for C9001 is `BLOQUEADO_POR_CREDITO`
-- **THEN** the system responds 201 with a new draft, and the blocked order does not change
+- **THEN** the system responds 200 with that order, still `BLOQUEADO_POR_CREDITO`, and no order is created
 
 #### Scenario: Blocked client
 

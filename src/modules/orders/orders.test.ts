@@ -105,7 +105,7 @@ describe("opening an order draft", () => {
     expect(repository.orders.size).toBe(2);
   });
 
-  it("creates a new draft when the user's order for the client is BLOQUEADO_POR_CREDITO", async () => {
+  it("returns the user's BLOQUEADO_POR_CREDITO order for the client instead of creating one", async () => {
     const { repository, service } = setup();
     const blocked = repository.addOrder(
       c9001.id,
@@ -115,11 +115,10 @@ describe("opening an order draft", () => {
 
     const { order, created } = await service.openDraft(patricia, c9001.id);
 
-    expect(created).toBe(true);
-    expect(order.id).not.toBe(blocked);
-    expect(repository.orders.get(blocked)?.status).toBe(
-      "BLOQUEADO_POR_CREDITO",
-    );
+    expect(created).toBe(false);
+    expect(order.id).toBe(blocked);
+    expect(order.status).toBe("BLOQUEADO_POR_CREDITO");
+    expect(repository.orders.size).toBe(1);
   });
 
   it.each([

@@ -49,7 +49,11 @@ export class PrismaOrdersRepository implements OrdersRepository {
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 
       const draft = await transaction.pedido.findFirst({
-        where: { clienteId, vendedorId: usuarioId, status: "RASCUNHO" },
+        where: {
+          clienteId,
+          vendedorId: usuarioId,
+          status: { in: ["RASCUNHO", "BLOQUEADO_POR_CREDITO"] },
+        },
         orderBy: { criadoEm: "asc" },
         select: { id: true },
       });
