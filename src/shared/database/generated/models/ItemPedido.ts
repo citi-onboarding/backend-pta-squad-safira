@@ -30,12 +30,14 @@ export type ItemPedidoAvgAggregateOutputType = {
   quantidade: number | null
   precoUnitarioCentavos: number | null
   subtotalCentavos: number | null
+  posicao: number | null
 }
 
 export type ItemPedidoSumAggregateOutputType = {
   quantidade: number | null
   precoUnitarioCentavos: number | null
   subtotalCentavos: number | null
+  posicao: number | null
 }
 
 export type ItemPedidoMinAggregateOutputType = {
@@ -45,6 +47,7 @@ export type ItemPedidoMinAggregateOutputType = {
   quantidade: number | null
   precoUnitarioCentavos: number | null
   subtotalCentavos: number | null
+  posicao: number | null
 }
 
 export type ItemPedidoMaxAggregateOutputType = {
@@ -54,6 +57,7 @@ export type ItemPedidoMaxAggregateOutputType = {
   quantidade: number | null
   precoUnitarioCentavos: number | null
   subtotalCentavos: number | null
+  posicao: number | null
 }
 
 export type ItemPedidoCountAggregateOutputType = {
@@ -63,6 +67,7 @@ export type ItemPedidoCountAggregateOutputType = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao: number
   _all: number
 }
 
@@ -71,12 +76,14 @@ export type ItemPedidoAvgAggregateInputType = {
   quantidade?: true
   precoUnitarioCentavos?: true
   subtotalCentavos?: true
+  posicao?: true
 }
 
 export type ItemPedidoSumAggregateInputType = {
   quantidade?: true
   precoUnitarioCentavos?: true
   subtotalCentavos?: true
+  posicao?: true
 }
 
 export type ItemPedidoMinAggregateInputType = {
@@ -86,6 +93,7 @@ export type ItemPedidoMinAggregateInputType = {
   quantidade?: true
   precoUnitarioCentavos?: true
   subtotalCentavos?: true
+  posicao?: true
 }
 
 export type ItemPedidoMaxAggregateInputType = {
@@ -95,6 +103,7 @@ export type ItemPedidoMaxAggregateInputType = {
   quantidade?: true
   precoUnitarioCentavos?: true
   subtotalCentavos?: true
+  posicao?: true
 }
 
 export type ItemPedidoCountAggregateInputType = {
@@ -104,6 +113,7 @@ export type ItemPedidoCountAggregateInputType = {
   quantidade?: true
   precoUnitarioCentavos?: true
   subtotalCentavos?: true
+  posicao?: true
   _all?: true
 }
 
@@ -200,6 +210,7 @@ export type ItemPedidoGroupByOutputType = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao: number
   _count: ItemPedidoCountAggregateOutputType | null
   _avg: ItemPedidoAvgAggregateOutputType | null
   _sum: ItemPedidoSumAggregateOutputType | null
@@ -232,6 +243,7 @@ export type ItemPedidoWhereInput = {
   quantidade?: Prisma.IntFilter<"ItemPedido"> | number
   precoUnitarioCentavos?: Prisma.IntFilter<"ItemPedido"> | number
   subtotalCentavos?: Prisma.IntFilter<"ItemPedido"> | number
+  posicao?: Prisma.IntFilter<"ItemPedido"> | number
   pedido?: Prisma.XOR<Prisma.PedidoScalarRelationFilter, Prisma.PedidoWhereInput>
   produto?: Prisma.XOR<Prisma.ProdutoScalarRelationFilter, Prisma.ProdutoWhereInput>
 }
@@ -243,6 +255,7 @@ export type ItemPedidoOrderByWithRelationInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
   pedido?: Prisma.PedidoOrderByWithRelationInput
   produto?: Prisma.ProdutoOrderByWithRelationInput
 }
@@ -258,6 +271,7 @@ export type ItemPedidoWhereUniqueInput = Prisma.AtLeast<{
   quantidade?: Prisma.IntFilter<"ItemPedido"> | number
   precoUnitarioCentavos?: Prisma.IntFilter<"ItemPedido"> | number
   subtotalCentavos?: Prisma.IntFilter<"ItemPedido"> | number
+  posicao?: Prisma.IntFilter<"ItemPedido"> | number
   pedido?: Prisma.XOR<Prisma.PedidoScalarRelationFilter, Prisma.PedidoWhereInput>
   produto?: Prisma.XOR<Prisma.ProdutoScalarRelationFilter, Prisma.ProdutoWhereInput>
 }, "id" | "pedidoId_produtoId">
@@ -269,6 +283,7 @@ export type ItemPedidoOrderByWithAggregationInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
   _count?: Prisma.ItemPedidoCountOrderByAggregateInput
   _avg?: Prisma.ItemPedidoAvgOrderByAggregateInput
   _max?: Prisma.ItemPedidoMaxOrderByAggregateInput
@@ -286,6 +301,7 @@ export type ItemPedidoScalarWhereWithAggregatesInput = {
   quantidade?: Prisma.IntWithAggregatesFilter<"ItemPedido"> | number
   precoUnitarioCentavos?: Prisma.IntWithAggregatesFilter<"ItemPedido"> | number
   subtotalCentavos?: Prisma.IntWithAggregatesFilter<"ItemPedido"> | number
+  posicao?: Prisma.IntWithAggregatesFilter<"ItemPedido"> | number
 }
 
 export type ItemPedidoCreateInput = {
@@ -293,6 +309,7 @@ export type ItemPedidoCreateInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
   pedido: Prisma.PedidoCreateNestedOneWithoutItensInput
   produto: Prisma.ProdutoCreateNestedOneWithoutItensInput
 }
@@ -304,6 +321,7 @@ export type ItemPedidoUncheckedCreateInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoUpdateInput = {
@@ -311,6 +329,7 @@ export type ItemPedidoUpdateInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
   pedido?: Prisma.PedidoUpdateOneRequiredWithoutItensNestedInput
   produto?: Prisma.ProdutoUpdateOneRequiredWithoutItensNestedInput
 }
@@ -322,6 +341,7 @@ export type ItemPedidoUncheckedUpdateInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoCreateManyInput = {
@@ -331,6 +351,7 @@ export type ItemPedidoCreateManyInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoUpdateManyMutationInput = {
@@ -338,6 +359,7 @@ export type ItemPedidoUpdateManyMutationInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoUncheckedUpdateManyInput = {
@@ -347,6 +369,7 @@ export type ItemPedidoUncheckedUpdateManyInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoListRelationFilter = {
@@ -371,12 +394,14 @@ export type ItemPedidoCountOrderByAggregateInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
 }
 
 export type ItemPedidoAvgOrderByAggregateInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
 }
 
 export type ItemPedidoMaxOrderByAggregateInput = {
@@ -386,6 +411,7 @@ export type ItemPedidoMaxOrderByAggregateInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
 }
 
 export type ItemPedidoMinOrderByAggregateInput = {
@@ -395,12 +421,14 @@ export type ItemPedidoMinOrderByAggregateInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
 }
 
 export type ItemPedidoSumOrderByAggregateInput = {
   quantidade?: Prisma.SortOrder
   precoUnitarioCentavos?: Prisma.SortOrder
   subtotalCentavos?: Prisma.SortOrder
+  posicao?: Prisma.SortOrder
 }
 
 export type ItemPedidoCreateNestedManyWithoutProdutoInput = {
@@ -492,6 +520,7 @@ export type ItemPedidoCreateWithoutProdutoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
   pedido: Prisma.PedidoCreateNestedOneWithoutItensInput
 }
 
@@ -501,6 +530,7 @@ export type ItemPedidoUncheckedCreateWithoutProdutoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoCreateOrConnectWithoutProdutoInput = {
@@ -539,6 +569,7 @@ export type ItemPedidoScalarWhereInput = {
   quantidade?: Prisma.IntFilter<"ItemPedido"> | number
   precoUnitarioCentavos?: Prisma.IntFilter<"ItemPedido"> | number
   subtotalCentavos?: Prisma.IntFilter<"ItemPedido"> | number
+  posicao?: Prisma.IntFilter<"ItemPedido"> | number
 }
 
 export type ItemPedidoCreateWithoutPedidoInput = {
@@ -546,6 +577,7 @@ export type ItemPedidoCreateWithoutPedidoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
   produto: Prisma.ProdutoCreateNestedOneWithoutItensInput
 }
 
@@ -555,6 +587,7 @@ export type ItemPedidoUncheckedCreateWithoutPedidoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoCreateOrConnectWithoutPedidoInput = {
@@ -589,6 +622,7 @@ export type ItemPedidoCreateManyProdutoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoUpdateWithoutProdutoInput = {
@@ -596,6 +630,7 @@ export type ItemPedidoUpdateWithoutProdutoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
   pedido?: Prisma.PedidoUpdateOneRequiredWithoutItensNestedInput
 }
 
@@ -605,6 +640,7 @@ export type ItemPedidoUncheckedUpdateWithoutProdutoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoUncheckedUpdateManyWithoutProdutoInput = {
@@ -613,6 +649,7 @@ export type ItemPedidoUncheckedUpdateManyWithoutProdutoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoCreateManyPedidoInput = {
@@ -621,6 +658,7 @@ export type ItemPedidoCreateManyPedidoInput = {
   quantidade: number
   precoUnitarioCentavos: number
   subtotalCentavos: number
+  posicao?: number
 }
 
 export type ItemPedidoUpdateWithoutPedidoInput = {
@@ -628,6 +666,7 @@ export type ItemPedidoUpdateWithoutPedidoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
   produto?: Prisma.ProdutoUpdateOneRequiredWithoutItensNestedInput
 }
 
@@ -637,6 +676,7 @@ export type ItemPedidoUncheckedUpdateWithoutPedidoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type ItemPedidoUncheckedUpdateManyWithoutPedidoInput = {
@@ -645,6 +685,7 @@ export type ItemPedidoUncheckedUpdateManyWithoutPedidoInput = {
   quantidade?: Prisma.IntFieldUpdateOperationsInput | number
   precoUnitarioCentavos?: Prisma.IntFieldUpdateOperationsInput | number
   subtotalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
+  posicao?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 
@@ -656,6 +697,7 @@ export type ItemPedidoSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   quantidade?: boolean
   precoUnitarioCentavos?: boolean
   subtotalCentavos?: boolean
+  posicao?: boolean
   pedido?: boolean | Prisma.PedidoDefaultArgs<ExtArgs>
   produto?: boolean | Prisma.ProdutoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["itemPedido"]>
@@ -667,6 +709,7 @@ export type ItemPedidoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   quantidade?: boolean
   precoUnitarioCentavos?: boolean
   subtotalCentavos?: boolean
+  posicao?: boolean
   pedido?: boolean | Prisma.PedidoDefaultArgs<ExtArgs>
   produto?: boolean | Prisma.ProdutoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["itemPedido"]>
@@ -678,6 +721,7 @@ export type ItemPedidoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   quantidade?: boolean
   precoUnitarioCentavos?: boolean
   subtotalCentavos?: boolean
+  posicao?: boolean
   pedido?: boolean | Prisma.PedidoDefaultArgs<ExtArgs>
   produto?: boolean | Prisma.ProdutoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["itemPedido"]>
@@ -689,9 +733,10 @@ export type ItemPedidoSelectScalar = {
   quantidade?: boolean
   precoUnitarioCentavos?: boolean
   subtotalCentavos?: boolean
+  posicao?: boolean
 }
 
-export type ItemPedidoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "pedidoId" | "produtoId" | "quantidade" | "precoUnitarioCentavos" | "subtotalCentavos", ExtArgs["result"]["itemPedido"]>
+export type ItemPedidoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "pedidoId" | "produtoId" | "quantidade" | "precoUnitarioCentavos" | "subtotalCentavos" | "posicao", ExtArgs["result"]["itemPedido"]>
 export type ItemPedidoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   pedido?: boolean | Prisma.PedidoDefaultArgs<ExtArgs>
   produto?: boolean | Prisma.ProdutoDefaultArgs<ExtArgs>
@@ -718,6 +763,7 @@ export type $ItemPedidoPayload<ExtArgs extends runtime.Types.Extensions.Internal
     quantidade: number
     precoUnitarioCentavos: number
     subtotalCentavos: number
+    posicao: number
   }, ExtArgs["result"]["itemPedido"]>
   composites: {}
 }
@@ -1149,6 +1195,7 @@ export interface ItemPedidoFieldRefs {
   readonly quantidade: Prisma.FieldRef<"ItemPedido", 'Int'>
   readonly precoUnitarioCentavos: Prisma.FieldRef<"ItemPedido", 'Int'>
   readonly subtotalCentavos: Prisma.FieldRef<"ItemPedido", 'Int'>
+  readonly posicao: Prisma.FieldRef<"ItemPedido", 'Int'>
 }
     
 
