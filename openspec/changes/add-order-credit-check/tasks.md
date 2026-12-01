@@ -49,4 +49,6 @@
 
 - [x] 9.1 Update the specs and the design: `AGUARDANDO_FINANCEIRO` deducts the order's own total; the text of the other statuses no longer says they are deducted; any saved receivable, of any client, releases an order; ERP numbers compared as decimal text; an order in `ENVIADO_AO_ERP` without an ERP number counts; the never-invoiced order as a risk with its owner.
 - [x] 9.2 Run `pnpm test:coverage` on the contract and record it in the pull request.
-- [ ] 9.3 Red and Green in the implementation: `AGUARDANDO_FINANCEIRO` deducts its own total; the invoiced numbers come from any client's saved receivables; an order in `ENVIADO_AO_ERP` without an ERP number counts.
+- [x] 9.4 Limit the release to ERP receivables (a spreadsheet receivable with the same order number does not release an order), and record the order approved by finance as an open question for the PM.
+- [ ] 9.5 Record the PM's answer on the order approved by finance in the specs.
+- [ ] 9.3 Red and Green in the implementation: `AGUARDANDO_FINANCEIRO` deducts its own total; the invoiced numbers come from any client's saved ERP receivables; an order in `ENVIADO_AO_ERP` without an ERP number counts; the approved order as the PM answers.
