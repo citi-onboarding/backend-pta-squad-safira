@@ -47,4 +47,4 @@
 - [x] 7.1 Update the spec and the design: a revenue sum may be zero or negative (credit notes), and the variation is `null` when the previous week is zero or negative.
 - [x] 7.2 Red: developer writes unit tests for a negative previous week and runs them to see them fail.
 - [x] 7.3 Green: return `null` when the previous week is zero or negative, and update the schema description and `openapi.json`.
-- [ ] 7.4 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-sales-dashboard-api --strict` again.
+- [x] 7.4 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-sales-dashboard-api --strict` again.

@@ -17,7 +17,7 @@ Replace the weekly report the sales manager builds by hand: the revenue of the w
 ## Change made
 
 - `src/modules/dashboard` (generated with `pnpm gen:module dashboard`; router, repository, and OpenAPI written by hand):
-  - `dashboard.schemas.ts` and `dashboard.openapi.ts`: the contract, published first in its own pull request (#28) so MOB-01 could start with a mock.
+  - `dashboard.schemas.ts` and `dashboard.openapi.ts`: the contract, published first in its own pull request (#28) so MOB-01 could start with a mock. In the review of #28 the PM removed the minimum of the money fields, because a credit note can make a sum zero or negative and the response parse would fail with 500; after that review the variation became `null` for a zero or negative previous week.
   - `dashboard.service.ts`: the week (`weekContaining`), the variation (`variacaoPercentual`), the split by salesperson and by state, the ordering, and the overdue list. The clock is injected.
   - `dashboard.repository.ts`: Prisma queries only. Revenue is summed per client with `titulo.groupBy` (at most one row per client), the previous week with `titulo.aggregate`, and overdue receivables per client with `titulo.groupBy` (`_sum` and `_min` of the due date) with the salesperson filter inside the query. Churn risk takes each client's latest row (`riscoChurn.groupBy` with `_max.calculadoEm`) and counts the bands of those rows.
   - `dashboard.router.ts`: session, `requireRole("GERENTE", "FINANCEIRO")`, query validation, and response parsing.
@@ -27,9 +27,10 @@ Replace the weekly report the sales manager builds by hand: the revenue of the w
 
 - `GET /painel/semana?data=YYYY-MM-DD` answers the Monday-to-Sunday week (America/Recife) that contains the date; without a date, or with an empty one, the current week. An impossible date or another format answers 400.
 - Revenue is the sum of every receivable issued in the week, from the ERP or the spreadsheet, paid or not (RN-17). A receivable counts once, because `numero + parcela` is unique and BACK-04 rewrites a spreadsheet receivable with the ERP one.
-- `variacaoPercentual` is rounded to one decimal place half away from zero, and `null` when the previous week had no revenue.
-- `porVendedor` and `porUf` list only salespeople and states with revenue, largest first, and add up to the week's revenue. Revenue follows the client's current salesperson. `vendedorNome` is the name of the active `VENDEDOR` user with that code, or `null`.
-- Overdue clients are clients with unpaid ERP receivables due before today in Recife, the same rule as the client profile, always relative to today.
+- Revenue sums may be zero or negative, because a credit note is a receivable with a negative value; the response schemas set no minimum on money fields.
+- `variacaoPercentual` is rounded to one decimal place half away from zero, and `null` when the previous week's revenue is zero or negative (dividing by a negative week would invert the sign).
+- `porVendedor` and `porUf` list only salespeople and states with receivables issued in the week, largest first, and add up to the week's revenue. Revenue follows the client's current salesperson. `vendedorNome` is the name of the active `VENDEDOR` user with that code, or `null`.
+- Overdue clients are clients with unpaid ERP receivables due before today in Recife, the same rule as the client profile, always relative to today. An overdue credit note counts, so an overdue amount may be zero or negative.
 - `GET /painel/clientes-em-atraso?vendedor=` lists them from the largest delay to the smallest, then by the largest overdue amount, then by company name, without paging. An empty filter lists every client, and a code without overdue clients answers an empty list.
 - `clientesEmRisco` counts the `ALTO` and `MEDIO` bands of each client's latest calculation; until DATA-06 it is `0`, `0`, and `null`.
 - `ultimaSincronizacao.titulosEm` is the end of the last receivables sync that ended `SUCESSO` or `PARCIAL`.
@@ -55,6 +56,7 @@ Run on 2026-11-30 on branch `feat/salesDashboardApi`:
 - `pnpm test:integration`: 6 files, 74 tests passed.
 - `pnpm build`: passed; `dist/` holds no test file.
 - `openspec validate add-sales-dashboard-api --strict`: valid.
+- After the PM review of #28 (2026-12-01, branch updated with `develop`, which now has BACK-06): Red `pnpm exec vitest run src/modules/dashboard/dashboard.test.ts` → 1 failed ("expected -300 to be null"), 21 passed; Green → 3 files, 43 dashboard unit tests passed. Then `pnpm format:check` passed; `pnpm verify` passed (60 files, 813 tests; OpenSpec 13 passed, 0 failed); `pnpm test:coverage` passed (`src/shared` 99.28% statements, 95.23% branches); `pnpm test:integration` passed (8 files, 91 tests); `pnpm build` passed; `openspec validate add-sales-dashboard-api --strict` is valid.
 
 ### Check with real data (task 6.4)
 
