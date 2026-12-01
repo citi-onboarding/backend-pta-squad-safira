@@ -30,6 +30,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
       calcularLimiteDisponivel({
         limiteCreditoCentavos: 2_000_000,
         titulos: [],
+        pedidosNaoFaturadosCentavos: 0,
         hoje: today,
       }),
     ).toEqual({
@@ -53,6 +54,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
             status: "VENCIDO",
           }),
         ],
+        pedidosNaoFaturadosCentavos: 0,
         hoje: today,
       }),
     ).toEqual({
@@ -68,6 +70,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
     const position = calcularLimiteDisponivel({
       limiteCreditoCentavos: 2_000_000,
       titulos: [receivable({ valorCentavos: 500_000, status: "PAGO" })],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -85,6 +88,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
           vencimento: "2026-01-10",
         }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -103,6 +107,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
         receivable({ valorCentavos: 950_000 }),
         receivable({ valorCentavos: 300_000, vencimento: "2026-11-17" }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -113,6 +118,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
     const position = calcularLimiteDisponivel({
       limiteCreditoCentavos: 1_000_000,
       titulos: [receivable({ valorCentavos: 200_000, vencimento: today })],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -132,6 +138,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
           status: "EM_ABERTO",
         }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 

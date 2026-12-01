@@ -1,4 +1,12 @@
-import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "../../shared/credit/available-credit.js";
+import {
+  findInvoicedOrderNumbers,
+  findUnbilledOrderCandidates,
+  findUnpaidReceivables,
+} from "../../shared/credit/unpaid-receivables.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
@@ -18,10 +26,6 @@ const clientFields = {
   codigoVendedor: true,
   limiteCreditoCentavos: true,
 } as const;
-
-function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
@@ -182,22 +186,18 @@ export class PrismaOrdersRepository implements OrdersRepository {
     });
   }
 
-  async findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
-    const receivables = await this.database.titulo.findMany({
-      where: { clienteId, status: { not: "PAGO" }, origem: "ERP" },
-      select: {
-        numero: true,
-        parcela: true,
-        valorCentavos: true,
-        vencimento: true,
-        status: true,
-        origem: true,
-      },
-    });
-    return receivables.map((receivable) => ({
-      ...receivable,
-      vencimento: toDateOnly(receivable.vencimento),
-    }));
+  findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
+    return findUnpaidReceivables(this.database, [clienteId]);
+  }
+
+  findUnbilledOrderCandidates(
+    clienteId: string,
+  ): Promise<UnbilledOrderCandidate[]> {
+    return findUnbilledOrderCandidates(this.database, [clienteId]);
+  }
+
+  findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
+    return findInvoicedOrderNumbers(this.database, [clienteId]);
   }
 
   async findSalespersonName(codigoVendedor: string): Promise<string | null> {

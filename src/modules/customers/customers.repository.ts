@@ -1,3 +1,8 @@
+import {
+  findInvoicedOrderNumbers,
+  findUnbilledOrderCandidates,
+  findUnpaidReceivables,
+} from "../../shared/credit/unpaid-receivables.js";
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { TipoRegistro } from "../../shared/database/generated/enums.js";
@@ -8,6 +13,7 @@ import type {
   LastCompleteSyncs,
   PortfolioFilter,
   ReceivableRecord,
+  UnbilledOrderRecord,
 } from "./customers.service.js";
 
 const customerFields = {
@@ -22,10 +28,6 @@ const customerFields = {
   codigoVendedor: true,
   limiteCreditoCentavos: true,
 } as const;
-
-function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
 
 function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
   if (texto === undefined) {
@@ -75,29 +77,18 @@ export class PrismaCustomersRepository implements CustomersRepository {
     });
   }
 
-  async findUnpaidReceivables(
+  findUnpaidReceivables(customerIds: string[]): Promise<ReceivableRecord[]> {
+    return findUnpaidReceivables(this.database, customerIds);
+  }
+
+  findUnbilledOrderCandidates(
     customerIds: string[],
-  ): Promise<ReceivableRecord[]> {
-    const receivables = await this.database.titulo.findMany({
-      where: {
-        clienteId: { in: customerIds },
-        status: { not: "PAGO" },
-        origem: "ERP",
-      },
-      select: {
-        clienteId: true,
-        numero: true,
-        parcela: true,
-        valorCentavos: true,
-        vencimento: true,
-        status: true,
-        origem: true,
-      },
-    });
-    return receivables.map((receivable) => ({
-      ...receivable,
-      vencimento: toDateOnly(receivable.vencimento),
-    }));
+  ): Promise<UnbilledOrderRecord[]> {
+    return findUnbilledOrderCandidates(this.database, customerIds);
+  }
+
+  findInvoicedOrderNumbers(customerIds: string[]): Promise<string[]> {
+    return findInvoicedOrderNumbers(this.database, customerIds);
   }
 
   async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {

@@ -180,6 +180,7 @@ export function createApp({
       ordersService: new OrdersService(
         new PrismaOrdersRepository(database),
         () => new Date(),
+        erpClient,
       ),
       authenticate,
     }),

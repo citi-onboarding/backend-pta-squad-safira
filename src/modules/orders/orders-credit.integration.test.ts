@@ -198,6 +198,15 @@ describe("order credit with PostgreSQL", () => {
 
   it("shows the same available credit in the client list, the client profile, and the order", async () => {
     const clienteId = await createClient("C8001");
+    const agent = await signIn();
+    // The draft is opened first: POST /pedidos would reuse Patrícia's order
+    // blocked by credit (BACK-06).
+    const opened = await agent.post("/pedidos").send({ clienteId }).expect(201);
+    const orderId = (opened.body as { id: string }).id;
+    await agent
+      .put(`/pedidos/${orderId}/itens`)
+      .send({ itens: [{ produtoId: productId, quantidade: 2 }] })
+      .expect(200);
     await createReceivable(clienteId, 500_000, "4000");
     // Sent and not invoiced: deducted.
     await createOrder(clienteId, "ENVIADO_AO_ERP", 300_000, "5001");
@@ -209,14 +218,6 @@ describe("order credit with PostgreSQL", () => {
     // Statuses that do not use credit.
     await createOrder(clienteId, "ERRO_DE_ENVIO", 400_000);
     await createOrder(clienteId, "BLOQUEADO_POR_CREDITO", 400_000);
-    const agent = await signIn();
-
-    const opened = await agent.post("/pedidos").send({ clienteId }).expect(201);
-    const orderId = (opened.body as { id: string }).id;
-    await agent
-      .put(`/pedidos/${orderId}/itens`)
-      .send({ itens: [{ produtoId: productId, quantidade: 2 }] })
-      .expect(200);
 
     const order = (await agent.get(`/pedidos/${orderId}`).expect(200)).body as {
       credito: Credit;

@@ -24,13 +24,16 @@ import {
   product,
   semVendedor,
 } from "./orders-test-doubles.js";
+import { FakeErpCreditReader } from "./orders-credit-test-doubles.js";
 
 // 2026-11-30 12:00 in Recife.
 const now = () => new Date("2026-11-30T15:00:00.000Z");
 
 function setup() {
   const repository = new InMemoryOrdersRepository();
-  const service = new OrdersService(repository, now);
+  // The credit check is tested in orders-credit.test.ts; these tests never
+  // reach the ERP.
+  const service = new OrdersService(repository, now, new FakeErpCreditReader());
   return { repository, service };
 }
 

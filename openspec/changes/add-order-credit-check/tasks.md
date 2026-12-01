@@ -25,13 +25,14 @@
 
 ## 4. Green
 
-- [ ] 4.1 Move `parseParcela` and `erpDay` to `src/shared/erp/erp-receivables.ts`, add `toCreditReceivable`, and make `sync-titulos.service.ts` import them.
-- [ ] 4.2 Extend `calcularLimiteDisponivel` with the unbilled orders and add `somarPedidosNaoFaturados` in `available-credit.ts`.
-- [ ] 4.3 Create `src/shared/credit/unpaid-receivables.ts` with `findUnpaidReceivables`, `findUnbilledOrderCandidates`, and `findInvoicedOrderNumbers`, and use them in `customers.repository.ts` and `orders.repository.ts`, removing the copies.
-- [ ] 4.4 Pass the unbilled orders to both calls of `calcularLimiteDisponivel` in `customers.service.ts` and to the order credit in `orders.service.ts`.
-- [ ] 4.5 Implement `conferirCredito`, `CreditoNaoConferidoError`, and the block with its history in `orders.service.ts` and `orders.repository.ts`, and inject the ERP client in `src/app/create-app.ts`.
-- [ ] 4.6 Return `disponivelAposPedidoCentavos` by status in `orders.service.ts`.
-- [ ] 4.7 Run the tests until they pass.
+- [x] 4.1 Move `parseParcela` and `erpDay` to `src/shared/erp/erp-receivables.ts`, add `toCreditReceivable`, and make `sync-titulos.service.ts` import them.
+- [x] 4.2 Extend `calcularLimiteDisponivel` with the unbilled orders and add `somarPedidosNaoFaturados` in `available-credit.ts`.
+- [x] 4.3 Create `src/shared/credit/unpaid-receivables.ts` with `findUnpaidReceivables`, `findUnbilledOrderCandidates`, and `findInvoicedOrderNumbers`, and use them in `customers.repository.ts` and `orders.repository.ts`, removing the copies.
+- [x] 4.4 Pass the unbilled orders to both calls of `calcularLimiteDisponivel` in `customers.service.ts` and to the order credit in `orders.service.ts`.
+- [x] 4.5 Implement `conferirCredito` and `CreditoNaoConferidoError` in `orders.service.ts`, and inject the ERP client in `src/app/create-app.ts`.
+- [ ] 4.8 Implement the block by credit with its history in `orders.service.ts` and `orders.repository.ts`, after task 1.2.
+- [x] 4.6 Return `disponivelAposPedidoCentavos` by status in `orders.service.ts`.
+- [x] 4.7 Run the tests until they pass.
 
 ## 5. Refactor
 
