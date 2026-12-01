@@ -30,7 +30,7 @@ Every row ends in exactly one place: clean (with or without corrections), discar
 
 1. **Blank rows** (9 in the clients file) are not counted as read; the summary shows them on a separate line, so the count still matches the diagnosis (129 content rows).
 2. **Repeated clients** (6 rows): two client rows are the same client when they share the normalized code or the 14-digit CNPJ, as the diagnosis proposes. The first row is kept; the others are discarded as duplicates.
-3. **Divergent duplicates in the count:** the kept row counts as clean and is marked `divergente`; the other copies count as discarded with the reason "divergent duplicate". DATA-04 takes the ERP version when it exists, otherwise sends the kept row to the pending list.
+3. **Divergent duplicates in the count:** the kept row counts as clean and is marked `divergente`; the other copies count as discarded with the reason "divergent duplicate". DATA-04 takes the ERP version when it exists, otherwise sends the record to the pending list. So that pending record still shows both versions, each "divergent duplicate" discard carries `duplicataDe` (file and row of the kept row) and its original cells, in memory only, like `Pendencia.celulas` (squad manager's review of PR #27, 2026-12-01; 9 receivables in the real files).
 
 ## Rules
 
@@ -50,8 +50,8 @@ Output: ISO day text `yyyy-mm-dd` (no time or time zone), the same for every fil
 Output: integer cents (RN-13), never a float.
 
 - Number cell: `Math.round(value * 100)` (the real prices have at most two decimals; the float noise is below 1e-10).
-- Text: trim, remove `R$`, keep the minus sign. A comma is the decimal separator, and dots before it separate thousands. Without a comma, a dot followed by groups of exactly three digits separates thousands (`12.000` is 1,200,000 cents), and a dot followed by one or two digits is the decimal point (`1234.56` is 123,456 cents). Digits are turned into cents with integer arithmetic, never through a float.
-- Anything else (words, two commas): pending, reason "value written with words".
+- Text: trim, remove `R$`, keep the minus sign, before or after `R$` (`-R$ 100` and `R$ -100` are both -10,000 cents). A comma is the decimal separator, and dots before it separate thousands. Without a comma, a dot followed by groups of exactly three digits separates thousands (`12.000` is 1,200,000 cents), and a dot followed by one or two digits is the decimal point (`1234.56` is 123,456 cents). Digits are turned into cents with integer arithmetic, never through a float.
+- Anything else goes to the pending list, with the reason that helps whoever sorts it: "missing value" for an empty cell, "value written with words" when the text has letters, and "unreadable value" for anything else (`1.2345`, two commas). The real files have 0 rows with these reasons; before the review, an empty or unreadable value was reported as "value written with words", which was misleading (squad manager's review of PR #27).
 - Corrections: "values with a decimal comma", "values written with a dot", and "currency symbol removed".
 
 ### Statuses
@@ -105,7 +105,7 @@ The number before `/` or `de` (`1/2`, `10/12`, `1 de 2` → 1, 10, 1). Anything 
 | Orders  | `Nº Pedido` + normalized `Produto` | quantity and unit price in cents |
 | Titulos | `id_titulo` + installment number   | value in cents                   |
 
-The first row by row number is kept. Copies that are equal in the compared values are discarded with the reason "duplicate"; when any copy differs, the kept row is marked `divergente` and the others are discarded with the reason "divergent duplicate".
+The first row by row number is kept. Copies that are equal in the compared values are discarded with the reason "duplicate"; when any copy differs, the kept row is marked `divergente` and the others are discarded with the reason "divergent duplicate". A "divergent duplicate" discard also carries `duplicataDe` and `celulas` (see decision 3); "duplicate" discards do not, because the kept row already has the same values.
 
 ### Other pending reasons
 
@@ -119,7 +119,7 @@ interface CleanResult {
   pedidos: PedidoItemLimpo[]; // numero, linha, data, clienteCodigo | null, clienteNome | null, vendedorNome, produto, quantidade, unidadeEscrita | null, precoUnitarioCentavos, totalCentavos, cancelado, divergente
   titulos: TituloLimpo[]; // numero, clienteCodigo | null, pedidoErp, parcela, valorCentavos, emissao, vencimento, pagamento | null, status, divergente
   correcoes: Correcao[]; // file, row, problem
-  descartes: Descarte[]; // file, row, reason
+  descartes: Descarte[]; // file, row, reason; a "divergent duplicate" also has duplicataDe (file and row of the kept row) and original cells (in memory only)
   pendencias: Pendencia[]; // file, row, reasons, original cells (in memory only)
 }
 ```

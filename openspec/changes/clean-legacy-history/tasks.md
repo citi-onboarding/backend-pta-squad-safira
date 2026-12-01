@@ -36,3 +36,10 @@
 - [x] 6.2 Red: a test that runs `cleanSpreadsheets` twice on rows of all three files and compares the whole `CleanResult` and the input rows; tests for `x12` in the three files. Confirm that the code tests fail for the expected reason.
 - [x] 6.3 Green: accept only `C` in `normalizeClientCode`, and send a code-shaped `Cliente` with another letter to the pending list in the orders file.
 - [x] 6.4 Consolidation: run `pnpm verify` and `pnpm data:clean` on the real files and confirm that the counts did not change (120/7/3, 14,969/27/363, 7,964/349/0); update `docs/changes/clean-legacy-history.md`.
+
+## 7. Review (squad manager's adjustments, 2026-12-01)
+
+- [x] 7.1 SDD: in the spec and the design, keep `duplicataDe` and the original cells in a "divergent duplicate" discard, accept the minus sign after `R$`, and split the money pending reasons into "missing value", "value written with words", and "unreadable value".
+- [ ] 7.2 Red: tests for the divergent receivable discard with `duplicataDe` and cells, an equal duplicate without them, `R$ -100`, an empty value, and `1.2345`. Confirm that they fail for the expected reason.
+- [ ] 7.3 Green: implement the `Descarte` fields for divergent duplicates and the new money rules in `scripts/data/clean-spreadsheets.ts`.
+- [ ] 7.4 Consolidation: run the gates and `pnpm data:clean` on the real files (the counts must not change; 9 divergent receivables), confirm that the summary still shows counts only, update `docs/changes/clean-legacy-history.md`, and update the pull request body with the current test counts.

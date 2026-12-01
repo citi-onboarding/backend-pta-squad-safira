@@ -68,7 +68,7 @@ Every date SHALL be converted to a calendar day in one format. Recognized forms:
 
 ### Requirement: Money in integer cents
 
-Every money value SHALL become integer cents (RN-13): `R$` removed, the minus sign kept, a comma read as the decimal separator with dots before it as thousands separators, and, without a comma, a dot followed by groups of exactly three digits read as a thousands separator and a dot followed by one or two digits read as the decimal point. A value written with words MUST send the row to the pending list.
+Every money value SHALL become integer cents (RN-13): `R$` removed, the minus sign kept whether it comes before or after `R$`, a comma read as the decimal separator with dots before it as thousands separators, and, without a comma, a dot followed by groups of exactly three digits read as a thousands separator and a dot followed by one or two digits read as the decimal point. A value that cannot be read MUST send the row to the pending list with a reason that says why: "missing value" when the cell is empty, "value written with words" when it has letters, and "unreadable value" otherwise (for example, `1.2345` or two commas).
 
 #### Scenario: Thousands dot
 
@@ -89,6 +89,21 @@ Every money value SHALL become integer cents (RN-13): `R$` removed, the minus si
 
 - **WHEN** a sample value is `1200 reais`
 - **THEN** the row goes to the pending list with the reason "value written with words"
+
+#### Scenario: Minus sign after the currency symbol
+
+- **WHEN** a sample value is `R$ -100`
+- **THEN** it becomes -10,000 cents
+
+#### Scenario: Missing value
+
+- **WHEN** a sample receivable has an empty value
+- **THEN** the row goes to the pending list with the reason "missing value"
+
+#### Scenario: Unreadable value
+
+- **WHEN** a sample value is `1.2345`
+- **THEN** the row goes to the pending list with the reason "unreadable value"
 
 ### Requirement: Portal statuses
 
@@ -178,7 +193,7 @@ An order item SHALL have a positive whole quantity; a quantity written with a un
 
 ### Requirement: Duplicates removed by key
 
-After cleaning, the cleaning SHALL keep one clean row per key: a client by normalized code or 14-digit CNPJ, an order item by order number and product, and a receivable by `id_titulo` and installment number. The first row is kept. Copies equal in the compared values (quantity and unit price for items, value for receivables) SHALL be discarded with the reason "duplicate"; when the copies differ, the kept row SHALL be marked as a divergent duplicate and the other copies discarded with the reason "divergent duplicate".
+After cleaning, the cleaning SHALL keep one clean row per key: a client by normalized code or 14-digit CNPJ, an order item by order number and product, and a receivable by `id_titulo` and installment number. The first row is kept. Copies equal in the compared values (quantity and unit price for items, value for receivables) SHALL be discarded with the reason "duplicate"; when the copies differ, the kept row SHALL be marked as a divergent duplicate and the other copies discarded with the reason "divergent duplicate". A "divergent duplicate" discard SHALL carry the file and row of the kept row (`duplicataDe`) and its own original cells, kept in memory only like the cells of a pending row, so DATA-04 still has both versions when the ERP does not have the record.
 
 #### Scenario: Equal duplicate
 
@@ -189,6 +204,11 @@ After cleaning, the cleaning SHALL keep one clean row per key: a client by norma
 
 - **WHEN** two sample order items have the same order number and product and different quantities
 - **THEN** the first is kept and marked as a divergent duplicate, and the second is discarded with the reason "divergent duplicate"
+
+#### Scenario: Divergent duplicate keeps the discarded version
+
+- **WHEN** two sample receivables have the same `id_titulo` and installment and different values
+- **THEN** the second is discarded with the reason "divergent duplicate", the file and row of the first as `duplicataDe`, and its own original cells, including its value
 
 #### Scenario: Repeated client
 
