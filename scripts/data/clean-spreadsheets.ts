@@ -36,7 +36,9 @@ export type MotivoDescarte =
 
 export type MotivoPendencia =
   | "unknown date format"
+  | "missing value"
   | "value written with words"
+  | "unreadable value"
   | "unknown status"
   | "paid without payment date"
   | "invalid CNPJ"
@@ -99,8 +101,22 @@ export interface Correcao extends Origem {
   problema: ProblemaCorrigido;
 }
 
-export interface Descarte extends Origem {
-  motivo: MotivoDescarte;
+export type Descarte = DescarteSimples | DescarteDivergente;
+
+export interface DescarteSimples extends Origem {
+  motivo: Exclude<MotivoDescarte, "divergent duplicate">;
+}
+
+/**
+ * A copy that differs from the kept row of its key. It keeps its own cells so
+ * DATA-04 still has both versions when the ERP does not have the record.
+ */
+export interface DescarteDivergente extends Origem {
+  motivo: "divergent duplicate";
+  /** The kept row of the same key. */
+  duplicataDe: Origem;
+  /** The original cells, kept in memory only; never print or save them. */
+  celulas: Record<string, Cell>;
 }
 
 export interface Pendencia extends Origem {
@@ -224,10 +240,7 @@ function toCents(whole: string, fraction: string): number {
 export function parseMoney(cell: Cell): number | null {
   if (cell.kind === "number") return Math.round(cell.value * 100);
   if (cell.kind !== "text") return null;
-  let value = cell.value.trim();
-  const negative = value.startsWith("-");
-  if (negative) value = value.slice(1).trim();
-  value = value.replace(CURRENCY, "");
+  const { negative, value } = moneyText(cell.value);
 
   let cents: number | null = null;
   const comma = DECIMAL_COMMA.exec(value);
@@ -241,6 +254,29 @@ export function parseMoney(cell: Cell): number | null {
   }
   if (cents === null) return null;
   return negative ? -cents : cents;
+}
+
+/** The text without `R$` and the minus sign, written before or after `R$`. */
+function moneyText(written: string): { negative: boolean; value: string } {
+  let value = written.trim();
+  let negative = value.startsWith("-");
+  if (negative) value = value.slice(1).trim();
+  value = value.replace(CURRENCY, "");
+  if (!negative && value.startsWith("-")) {
+    negative = true;
+    value = value.slice(1).trim();
+  }
+  return { negative, value };
+}
+
+/** Why a money value that `parseMoney` cannot read goes to the pending list. */
+function moneyPendingReason(cell: Cell): MotivoPendencia {
+  if (cell.kind !== "text") {
+    return cell.kind === "date" ? "unreadable value" : "missing value";
+  }
+  const { value } = moneyText(cell.value);
+  if (value === "") return "missing value";
+  return /\p{L}/u.test(value) ? "value written with words" : "unreadable value";
 }
 
 function moneyProblems(cell: Cell | undefined): ProblemaCorrigido[] {
@@ -372,7 +408,7 @@ function quantityProblems(cell: Cell | undefined): ProblemaCorrigido[] {
 
 type Outcome<T> =
   | { kind: "clean"; value: T; problems: ProblemaCorrigido[] }
-  | { kind: "discard"; motivo: MotivoDescarte }
+  | { kind: "discard"; motivo: DescarteSimples["motivo"] }
   | { kind: "pending"; motivos: MotivoPendencia[] };
 
 class Problems<T extends string> {
@@ -480,7 +516,9 @@ function cleanOrderItem(row: SheetRow): Outcome<CleanItem> {
 
   const priceCell = row.cells["Preço Unit."] ?? EMPTY;
   const precoUnitarioCentavos = parseMoney(priceCell);
-  if (precoUnitarioCentavos === null) pending.add("value written with words");
+  if (precoUnitarioCentavos === null) {
+    pending.add(moneyPendingReason(priceCell));
+  }
   problems.add(...moneyProblems(priceCell));
 
   const cancelado = orderCancelled(text(row.cells.Status));
@@ -562,7 +600,7 @@ function cleanReceivable(row: SheetRow): Outcome<CleanReceivable> {
 
   const valueCell = row.cells.valor ?? EMPTY;
   const valorCentavos = parseMoney(valueCell);
-  if (valorCentavos === null) pending.add("value written with words");
+  if (valorCentavos === null) pending.add(moneyPendingReason(valueCell));
   problems.add(...moneyProblems(valueCell));
 
   const dueCell = row.cells.data_vencimento ?? EMPTY;
@@ -622,6 +660,8 @@ interface Cleaned<T> {
   origem: Origem;
   value: T;
   problems: ProblemaCorrigido[];
+  /** In memory only, for the copy discarded as a divergent duplicate. */
+  celulas: Record<string, Cell>;
 }
 
 interface Collector {
@@ -657,6 +697,7 @@ function cleanSheet<T>(
         origem,
         value: outcome.value,
         problems: outcome.problems,
+        celulas: { ...row.cells },
       });
     }
   }
@@ -665,7 +706,8 @@ function cleanSheet<T>(
 
 /**
  * Keeps the first clean row of each key. Copies equal in `compare` are
- * discarded as duplicates; when any copy differs, the kept row is divergent.
+ * discarded as duplicates; when any copy differs, the kept row is divergent
+ * and the differing copy is discarded with the kept row and its own cells.
  */
 function removeDuplicates<T>(
   rows: Cleaned<T>[],
@@ -680,11 +722,16 @@ function removeDuplicates<T>(
       kept.set(key(row.value), { ...row, divergente: false });
       continue;
     }
-    const divergent = compare(first.value) !== compare(row.value);
-    if (divergent) first.divergente = true;
+    if (compare(first.value) === compare(row.value)) {
+      collector.descartes.push({ ...row.origem, motivo: "duplicate" });
+      continue;
+    }
+    first.divergente = true;
     collector.descartes.push({
       ...row.origem,
-      motivo: divergent ? "divergent duplicate" : "duplicate",
+      motivo: "divergent duplicate",
+      duplicataDe: first.origem,
+      celulas: row.celulas,
     });
   }
   return [...kept.values()];
