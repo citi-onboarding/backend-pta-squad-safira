@@ -4,6 +4,14 @@ import path from "node:path";
 
 import ExcelJS from "exceljs";
 
+import {
+  type Cell,
+  type Sheet,
+  SPREADSHEETS,
+  type SpreadsheetName,
+  type Spreadsheets,
+} from "../read-spreadsheets.js";
+
 // Small invented spreadsheets with the same layout as the real ones: title
 // rows above the header, the same column names, and a `;`-separated CSV.
 // No real client data is used in the tests.
@@ -187,4 +195,108 @@ export async function writeFixtures(
   }
 
   return folder;
+}
+
+// In-memory sheets for the cleaning tests (DATA-03): the same cells that
+// `readSpreadsheets` returns, without writing files. Every value is invented.
+
+/** One row by column name; `null` stands for a blank row. */
+export type RowInput = Partial<Record<string, CellInput>>;
+
+export function cellOf(value: CellInput | undefined): Cell {
+  if (value === null || value === undefined) {
+    return { kind: "empty" };
+  }
+  if (value instanceof Date) {
+    return { kind: "date", value };
+  }
+  if (typeof value === "number") {
+    return { kind: "number", value };
+  }
+  if (typeof value === "string") {
+    return value.trim() === "" ? { kind: "empty" } : { kind: "text", value };
+  }
+  return { kind: "formula" };
+}
+
+/** Builds a sheet whose first content row is `firstRow`, as Excel numbers it. */
+export function sheetOf(
+  name: SpreadsheetName,
+  rows: (RowInput | null)[],
+  firstRow = 2,
+): Sheet {
+  const { file, columns } = SPREADSHEETS[name];
+  return {
+    file,
+    headerRow: firstRow - 1,
+    columns: [...columns],
+    rows: rows.map((row, index) => ({
+      rowNumber: firstRow + index,
+      cells: Object.fromEntries(
+        columns.map((column) => [column, cellOf(row?.[column])]),
+      ),
+    })),
+  };
+}
+
+export function sheetsOf(
+  parts: Partial<Record<SpreadsheetName, (RowInput | null)[]>>,
+): Spreadsheets {
+  return {
+    clientes: sheetOf("clientes", parts.clientes ?? []),
+    pedidos: sheetOf("pedidos", parts.pedidos ?? []),
+    titulos: sheetOf("titulos", parts.titulos ?? []),
+  };
+}
+
+/** A client row with nothing to clean; pass the cells a test changes. */
+export function clientRow(overrides: RowInput = {}): RowInput {
+  return {
+    "Cód.": "C0001",
+    "Razão Social": "Construtora Exemplo Ltda",
+    CNPJ: "11.222.333/0001-81",
+    "Cidade/UF": "Recife/PE",
+    Segmento: "Construtora",
+    Vendedor: "Paty",
+    Limite: 50000,
+    Situação: "Ativo",
+    Contato: "Ana Exemplo",
+    Telefone: "(81) 90000-0001",
+    "Últ. atualização": new Date(Date.UTC(2026, 0, 10)),
+    ...overrides,
+  };
+}
+
+/** An order item row with nothing to clean; pass the cells a test changes. */
+export function orderRow(overrides: RowInput = {}): RowInput {
+  return {
+    "Nº Pedido": 1001,
+    Data: new Date(Date.UTC(2025, 1, 3)),
+    Cliente: "C0001",
+    Vendedor: "Paty",
+    Produto: "P00010",
+    Descrição: "Cabo flexível 2,5mm",
+    Qtd: 10,
+    Un: "M",
+    "Preço Unit.": 2.5,
+    Total: { formula: "G5*I5" },
+    Status: "Faturado",
+    ...overrides,
+  };
+}
+
+/** A receivable row written as the CSV is read (text only). */
+export function receivableRow(overrides: RowInput = {}): RowInput {
+  return {
+    id_titulo: "100001",
+    id_cliente: "C0001",
+    num_pedido: "1001",
+    parcela: "1/1",
+    valor: "85,00",
+    data_emissao: "03/02/2025",
+    data_vencimento: "05/03/2025",
+    data_pagamento: "04/03/2025",
+    status: "Pago",
+    ...overrides,
+  };
 }
