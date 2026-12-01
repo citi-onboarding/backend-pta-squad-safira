@@ -16,7 +16,7 @@ superseded_by: null
 > the spike on Claude Haiku 5.5 and Sonnet 5.5 (74 requests each, effort
 > `medium`, fictitious data). Haiku 5.5 with approach B met the switch
 > criterion (see "Model"), so the decision keeps **approach B** and **Claude
-> Haiku 5.5**, with Sonnet 5.5 as the fallback. The PM accepts this ADR.
+> Haiku 5.5**, with Sonnet 5.5 as the fallback. Accepting it is the PM's decision.
 
 ## Context
 
