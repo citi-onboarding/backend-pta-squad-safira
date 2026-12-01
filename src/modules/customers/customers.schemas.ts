@@ -1,4 +1,5 @@
 import { StatusCliente } from "../../shared/database/generated/enums.js";
+import { creditPositionSchema } from "../../shared/credit/credit-position.schemas.js";
 import { z } from "../../shared/http/openapi-zod.js";
 
 // Each search page has at most this many clients; the screen asks the user
@@ -65,22 +66,6 @@ export const customerPageSchema = z
   })
   .openapi("CustomerPage");
 
-export const creditPositionSchema = z
-  .strictObject({
-    limiteCreditoCentavos: z.int(),
-    emAbertoCentavos: z.int().min(0).openapi({
-      description: "Unpaid ERP receivables due today or later.",
-    }),
-    vencidoCentavos: z.int().min(0).openapi({
-      description: "Unpaid ERP receivables due before today.",
-    }),
-    limiteDisponivelCentavos: z.int().openapi({
-      description:
-        "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos (RN-01). May be negative.",
-    }),
-  })
-  .openapi("CreditPosition");
-
 export const overdueReceivableSchema = z
   .strictObject({
     numero: z.string(),
@@ -124,6 +109,5 @@ export const customerProfileSchema = z
 export type CustomerSearchQuery = z.infer<typeof customerSearchQuerySchema>;
 export type CustomerListItem = z.infer<typeof customerListItemSchema>;
 export type CustomerPage = z.infer<typeof customerPageSchema>;
-export type CreditPosition = z.infer<typeof creditPositionSchema>;
 export type OverdueReceivable = z.infer<typeof overdueReceivableSchema>;
 export type CustomerProfile = z.infer<typeof customerProfileSchema>;
