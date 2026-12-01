@@ -112,7 +112,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
             em: true,
             usuario: { select: { id: true, nome: true } },
           },
-          orderBy: { em: "desc" },
+          // The service sorts the history newest first, in one place.
         },
       },
     });

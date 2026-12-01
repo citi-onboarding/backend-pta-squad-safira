@@ -118,6 +118,8 @@ All on 2026-11-30, on branch `feat/orderAssembly`:
 
 - After the line position (`ItemPedido.posicao`, 2026-11-30): `pnpm format:check` passed; `pnpm verify` passed (57 files, 770 tests); `pnpm test:coverage` passed (770 tests; `src/shared` 99.28% statements, 95.23% branches, 98.73% functions, 99.62% lines); `pnpm test:integration` passed (7 files, 77 tests); `pnpm build` passed; `pnpm test:container` passed ("Production container smoke test passed.", the three migrations applied, including `20261130120000_add_item_position`).
 
+- After the review (Luana), 2026-11-30, with the history sorted only in the service: `pnpm format:check` passed; `pnpm verify` passed (57 files, 770 tests); `pnpm test:integration` passed (7 files, 77 tests), including "brings an order blocked by credit back to RASCUNHO and records it newest first"; `pnpm build` passed. `pnpm test:container` was not run: no migration changed.
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/add-order-assembly/proposal.md`
