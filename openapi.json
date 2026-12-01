@@ -687,6 +687,461 @@
           "detalhe"
         ],
         "additionalProperties": false
+      },
+      "ProductPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of active products that match the search."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              20
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false
+      },
+      "ProductListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string",
+            "example": "P9001"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "categoria": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string",
+            "example": "rolo"
+          },
+          "precoTabelaCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Table price in cents (RN-13).",
+            "example": 28990
+          }
+        },
+        "required": [
+          "id",
+          "codigoErp",
+          "descricao",
+          "categoria",
+          "unidade",
+          "precoTabelaCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens.",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ATIVO",
+                  "BLOQUEADO",
+                  "INATIVO"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "numeroErp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ERP order number; null until the order is sent."
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "disponivelAposPedidoCentavos": {
+            "type": "integer",
+            "description": "credito.limiteDisponivelCentavos − totalCentavos. May be negative."
+          },
+          "historico": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusChange"
+            },
+            "description": "Newest first, as the order timeline shows it."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "status",
+          "cliente",
+          "vendedor",
+          "criadoPor",
+          "itens",
+          "totalCentavos",
+          "numeroErp",
+          "credito",
+          "disponivelAposPedidoCentavos",
+          "historico",
+          "criadoEm",
+          "atualizadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "OrderItem": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string",
+            "example": "P9001"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "precoUnitarioCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Product table price when the line was last set."
+          },
+          "subtotalCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "quantidade × precoUnitarioCentavos."
+          }
+        },
+        "required": [
+          "produtoId",
+          "codigoErp",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "precoUnitarioCentavos",
+          "subtotalCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OrderStatusChange": {
+        "type": "object",
+        "properties": {
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO",
+              null
+            ],
+            "description": "Null for the entry that opened the order."
+          },
+          "para": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "usuario": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "em": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "de",
+          "para",
+          "usuario",
+          "motivo",
+          "em"
+        ],
+        "additionalProperties": false
+      },
+      "OrderProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CLIENTE_BLOQUEADO",
+              "CLIENTE_INATIVO",
+              "QUANTIDADE_INVALIDA",
+              "LIMITE_DE_ITENS",
+              "PRODUTO_INATIVO",
+              "PRODUTO_NAO_ENCONTRADO",
+              "VALOR_ACIMA_DO_PERMITIDO",
+              "STATUS_NAO_EDITAVEL"
+            ],
+            "description": "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422."
+          },
+          "produtoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, PRODUTO_NAO_ENCONTRADO, and VALOR_ACIMA_DO_PERMITIDO when a line's subtotal is too large)."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OpenOrderDraft": {
+        "type": "object",
+        "properties": {
+          "clienteId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "clienteId"
+        ],
+        "additionalProperties": false
+      },
+      "SetOrderItems": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemLine"
+            },
+            "description": "Replaces every item. Lines of the same product are summed; at most 50 lines after the sum (RN-06). Prices come from the product table."
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "OrderItemLine": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantidade": {
+            "type": "number",
+            "description": "Whole number from 1 to 9999; checked by the server (422).",
+            "example": 2
+          }
+        },
+        "required": [
+          "produtoId",
+          "quantidade"
+        ]
       }
     },
     "parameters": {}
@@ -1578,6 +2033,242 @@
           },
           "503": {
             "description": "The ERP is unavailable or its usage limit was reached"
+          }
+        }
+      }
+    },
+    "/produtos": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Search active products to add to an order",
+        "description": "Matches part of the description or the ERP code, ignoring letter case; % and _ are plain characters. Only active products. At most 20 products per page, ordered by description.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the description or the ERP code. Empty returns every active product.",
+              "example": "cabo flex"
+            },
+            "required": false,
+            "description": "Part of the description or the ERP code. Empty returns every active product.",
+            "name": "busca",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "description": "Page number, from 1 to 10000.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, from 1 to 10000.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching active products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page or search term"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role has no access to products (finance or administrator)"
+          }
+        }
+      }
+    },
+    "/pedidos": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Open an order draft for a client",
+        "description": "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenOrderDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The user's existing draft for this client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body or client id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot open orders (finance, administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          },
+          "422": {
+            "description": "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get an order with its items, credit position, and history",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed order id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot read orders (administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}/itens": {
+      "put": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Replace an order's items",
+        "description": "Sums lines of the same product, uses the product table price, and recomputes subtotals and the total. A BLOQUEADO_POR_CREDITO order goes back to RASCUNHO.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOrderItems"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order with its new items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed order id or body (no item list, a line without a valid produtoId, or a quantity that is not a number)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot change orders (finance, administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          },
+          "409": {
+            "description": "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do): codigo STATUS_NAO_EDITAVEL",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), PRODUTO_INATIVO (an inactive product), PRODUTO_NAO_ENCONTRADO (a product that does not exist), or VALOR_ACIMA_DO_PERMITIDO (a subtotal or the order total above 2147483647 cents, the database limit). QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO carry the produtoId of the line; VALOR_ACIMA_DO_PERMITIDO carries it only when a line's subtotal is too large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
           }
         }
       }
