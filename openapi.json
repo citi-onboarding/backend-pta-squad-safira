@@ -377,7 +377,6 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "minimum": 0,
             "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
           },
           "semanaAnterior": {
@@ -397,7 +396,6 @@
               },
               "faturamentoCentavos": {
                 "type": "integer",
-                "minimum": 0,
                 "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
               }
             },
@@ -438,8 +436,7 @@
                 "minimum": 0
               },
               "vencidoCentavos": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               }
             },
             "required": [
@@ -524,7 +521,6 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "minimum": 0,
             "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
           }
         },
@@ -546,7 +542,6 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "minimum": 0,
             "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
           }
         },
@@ -606,7 +601,6 @@
           },
           "vencidoCentavos": {
             "type": "integer",
-            "minimum": 1,
             "description": "Unpaid ERP receivables due before today, in cents."
           },
           "maiorAtrasoDias": {

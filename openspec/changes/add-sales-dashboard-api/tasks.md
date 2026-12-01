@@ -11,7 +11,7 @@
 - [x] 2.2 Write the request and response schemas in `dashboard.schemas.ts`: week query, overdue clients query, weekly summary, revenue by salesperson and by state, overdue and risk counts, receivables freshness, and overdue client item.
 - [x] 2.3 Register `GET /painel/semana` and `GET /painel/clientes-em-atraso` in `dashboard.openapi.ts`, with the 200, 400, 401, and 403 responses, and import it in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`.
 - [x] 2.4 Developer writes a test that the OpenAPI document contains both paths and their responses, and runs it.
-- [ ] 2.5 Regenerate `openapi.json` with `pnpm openapi:generate`, run the gates, and open the contract pull request to `develop` so MOB-01 can use it.
+- [x] 2.5 Regenerate `openapi.json` with `pnpm openapi:generate`, run the gates, and open the contract pull request to `develop` so MOB-01 can use it.
 
 ## 3. Red
 

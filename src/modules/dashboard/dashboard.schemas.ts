@@ -29,7 +29,7 @@ const weekRangeFields = {
   }),
 };
 
-const revenueCents = z.int().min(0).openapi({
+const revenueCents = z.int().openapi({
   description:
     "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17).",
 });
@@ -78,7 +78,7 @@ export const weeklySummarySchema = z
     clientesEmAtraso: z
       .strictObject({
         quantidade: z.int().min(0),
-        vencidoCentavos: z.int().min(0),
+        vencidoCentavos: z.int(),
       })
       .openapi({
         description:
@@ -114,7 +114,7 @@ export const overdueClientSchema = z
       razaoSocial: z.string(),
     }),
     vendedorNome: salespersonName,
-    vencidoCentavos: z.int().min(1).openapi({
+    vencidoCentavos: z.int().openapi({
       description: "Unpaid ERP receivables due before today, in cents.",
     }),
     maiorAtrasoDias: z.int().min(1).openapi({
