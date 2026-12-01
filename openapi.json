@@ -350,6 +350,273 @@
         ],
         "additionalProperties": false
       },
+      "WeeklySummary": {
+        "type": "object",
+        "properties": {
+          "semana": {
+            "type": "object",
+            "properties": {
+              "inicio": {
+                "type": "string",
+                "format": "date",
+                "description": "Monday of the week.",
+                "example": "2026-11-23"
+              },
+              "fim": {
+                "type": "string",
+                "format": "date",
+                "description": "Sunday of the week.",
+                "example": "2026-11-29"
+              }
+            },
+            "required": [
+              "inicio",
+              "fim"
+            ],
+            "additionalProperties": false
+          },
+          "faturamentoCentavos": {
+            "type": "integer",
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+          },
+          "semanaAnterior": {
+            "type": "object",
+            "properties": {
+              "inicio": {
+                "type": "string",
+                "format": "date",
+                "description": "Monday of the week.",
+                "example": "2026-11-23"
+              },
+              "fim": {
+                "type": "string",
+                "format": "date",
+                "description": "Sunday of the week.",
+                "example": "2026-11-29"
+              },
+              "faturamentoCentavos": {
+                "type": "integer",
+                "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+              }
+            },
+            "required": [
+              "inicio",
+              "fim",
+              "faturamentoCentavos"
+            ],
+            "additionalProperties": false
+          },
+          "variacaoPercentual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week had no revenue.",
+            "example": 12.5
+          },
+          "porVendedor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalespersonRevenue"
+            },
+            "description": "Revenue by the client's current salesperson, only salespeople with revenue, largest first. Adds up to faturamentoCentavos."
+          },
+          "porUf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateRevenue"
+            },
+            "description": "Revenue by the client's state, only states with revenue, largest first. Adds up to faturamentoCentavos."
+          },
+          "clientesEmAtraso": {
+            "type": "object",
+            "properties": {
+              "quantidade": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vencidoCentavos": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "quantidade",
+              "vencidoCentavos"
+            ],
+            "additionalProperties": false,
+            "description": "Clients with unpaid ERP receivables due before today (America/Recife), whatever the week asked for."
+          },
+          "clientesEmRisco": {
+            "type": "object",
+            "properties": {
+              "alto": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "medio": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "calculadoEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Most recent churn-risk calculation. Null until a risk is calculated (DATA-06)."
+              }
+            },
+            "required": [
+              "alto",
+              "medio",
+              "calculadoEm"
+            ],
+            "additionalProperties": false,
+            "description": "Clients in the high and medium churn-risk bands, by each client's latest calculation."
+          },
+          "ultimaSincronizacao": {
+            "type": "object",
+            "properties": {
+              "titulosEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "End time of the last complete receivables sync (SUCESSO or PARCIAL)."
+              }
+            },
+            "required": [
+              "titulosEm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "semana",
+          "faturamentoCentavos",
+          "semanaAnterior",
+          "variacaoPercentual",
+          "porVendedor",
+          "porUf",
+          "clientesEmAtraso",
+          "clientesEmRisco",
+          "ultimaSincronizacao"
+        ],
+        "additionalProperties": false
+      },
+      "SalespersonRevenue": {
+        "type": "object",
+        "properties": {
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "faturamentoCentavos": {
+            "type": "integer",
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+          }
+        },
+        "required": [
+          "codigoVendedor",
+          "vendedorNome",
+          "faturamentoCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "StateRevenue": {
+        "type": "object",
+        "properties": {
+          "uf": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "example": "PE"
+          },
+          "faturamentoCentavos": {
+            "type": "integer",
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+          }
+        },
+        "required": [
+          "uf",
+          "faturamentoCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OverdueClientList": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverdueClient"
+            },
+            "description": "Largest delay first, then largest overdue amount, then company name."
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "OverdueClient": {
+        "type": "object",
+        "properties": {
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C0116"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "vencidoCentavos": {
+            "type": "integer",
+            "description": "Unpaid ERP receivables due before today, in cents."
+          },
+          "maiorAtrasoDias": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Days since the oldest overdue due date."
+          }
+        },
+        "required": [
+          "cliente",
+          "vendedorNome",
+          "vencidoCentavos",
+          "maiorAtrasoDias"
+        ],
+        "additionalProperties": false
+      },
       "SyncRunPage": {
         "type": "object",
         "properties": {
@@ -1114,6 +1381,94 @@
           },
           "404": {
             "description": "Client not found in the user's portfolio"
+          }
+        }
+      }
+    },
+    "/painel/semana": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Weekly sales summary",
+        "description": "Revenue of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state (RN-17), plus the overdue clients, the churn-risk counts, and the last receivables sync.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
+              "example": "2026-11-26"
+            },
+            "required": false,
+            "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
+            "name": "data",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Weekly summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager and the finance role see the dashboard (salesperson and administrator do not)"
+          }
+        }
+      }
+    },
+    "/painel/clientes-em-atraso": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Clients with overdue receivables",
+        "description": "Clients with unpaid ERP receivables due before today (America/Recife), the same rule as the client profile, largest delay first (US-014).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
+              "example": "Patrícia Lins"
+            },
+            "required": false,
+            "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
+            "name": "vendedor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Overdue clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverdueClientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid salesperson code"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager and the finance role see the dashboard (salesperson and administrator do not)"
           }
         }
       }
