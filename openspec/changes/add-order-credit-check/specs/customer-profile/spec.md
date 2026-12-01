@@ -1,0 +1,60 @@
+## MODIFIED Requirements
+
+### Requirement: Credit position
+
+The system SHALL show, in cents, the credit limit, the open amount (unpaid ERP receivables not yet due), the overdue amount (unpaid ERP receivables whose due date is before today in the America/Recife time zone), the unbilled orders amount, and the available credit, which is the credit limit minus the open amount minus the overdue amount minus the unbilled orders amount (RN-01, RN-13). Paid receivables and receivables loaded from the old spreadsheet MUST NOT count in the open or overdue amounts. The unbilled orders amount SHALL be the sum of the totals of the client's portal orders in `ENVIADO_AO_ERP` whose ERP order number appears in none of the client's receivables, whatever their status or origin, plus the totals of the client's portal orders in `ENVIANDO`; orders in any other status MUST NOT count. This deduction is a deviation from RN-01 approved by the PM on 2026-11-30, so that two orders that fit the limit one at a time cannot pass it together. The available credit MAY be negative.
+
+#### Scenario: Client without receivables
+
+- **WHEN** a client with a credit limit of 2,000,000 cents has no receivables and no orders
+- **THEN** the open amount is 0, the overdue amount is 0, the unbilled orders amount is 0, and the available credit is 2,000,000 cents
+
+#### Scenario: Client with open and overdue receivables
+
+- **WHEN** a client with a credit limit of 2,000,000 cents has an unpaid receivable of 500,000 cents due tomorrow and an unpaid receivable of 300,000 cents due yesterday
+- **THEN** the open amount is 500,000, the overdue amount is 300,000, and the available credit is 1,200,000 cents
+
+#### Scenario: Paid receivable
+
+- **WHEN** a client with a credit limit of 2,000,000 cents has only a paid receivable of 500,000 cents
+- **THEN** the available credit is 2,000,000 cents
+
+#### Scenario: Spreadsheet receivable
+
+- **WHEN** a client has an unpaid receivable of 400,000 cents loaded from the old spreadsheet
+- **THEN** that receivable does not change the open amount, the overdue amount, or the available credit
+
+#### Scenario: Unpaid receivables above the limit
+
+- **WHEN** a client with a credit limit of 1,000,000 cents has unpaid ERP receivables of 1,250,000 cents
+- **THEN** the available credit is -250,000 cents
+
+#### Scenario: Receivable due today
+
+- **WHEN** an unpaid receivable is due today
+- **THEN** it counts in the open amount and not in the overdue amount
+
+#### Scenario: Order sent and not invoiced
+
+- **WHEN** a client with a credit limit of 2,000,000 cents has no receivables and one portal order of 300,000 cents in `ENVIADO_AO_ERP` with ERP number 5001, and no receivable has ERP order number 5001
+- **THEN** the unbilled orders amount is 300,000 and the available credit is 1,700,000 cents
+
+#### Scenario: Order already invoiced
+
+- **WHEN** the ERP invoiced that order, so the client has an unpaid ERP receivable of 300,000 cents due tomorrow with ERP order number 5001
+- **THEN** the open amount is 300,000, the unbilled orders amount is 0, and the available credit is 1,700,000 cents, so the order counts once
+
+#### Scenario: Invoiced order already paid
+
+- **WHEN** the only receivable with ERP order number 5001 is paid
+- **THEN** the order does not count in the unbilled orders amount
+
+#### Scenario: Order being sent
+
+- **WHEN** a client has a portal order of 200,000 cents in `ENVIANDO`
+- **THEN** the unbilled orders amount includes 200,000 cents
+
+#### Scenario: Orders that do not use credit
+
+- **WHEN** a client has portal orders in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `ERRO_DE_ENVIO`
+- **THEN** none of them changes the unbilled orders amount or the available credit

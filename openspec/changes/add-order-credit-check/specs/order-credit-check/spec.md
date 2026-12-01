@@ -1,0 +1,114 @@
+## Purpose
+
+Checks, right before an order is sent to the ERP, whether the client is still active and whether the order fits the available credit with the ERP data of that moment, so that no order goes above the credit limit (PRD 3.1, US-006).
+
+## ADDED Requirements
+
+### Requirement: Credit check with the ERP data of the moment
+
+The credit check of an order SHALL read the client's status, credit limit, and receivables from the ERP at the moment of the check, reading every page of the client's receivables, and SHALL NOT save them; the hourly sync saves ERP data. The unbilled orders SHALL come from the portal database. The available credit SHALL follow the rule of the client profile's credit position, with these differences: the open and overdue amounts come from the ERP receivables of the moment, an order counts as invoiced when its ERP number appears in any of those receivables whatever their status, and the order being checked MUST NOT count in the unbilled orders. A receivable is overdue when its due date is before today in the America/Recife time zone, whatever its ERP status. The check SHALL use the order total saved by the last item change.
+
+#### Scenario: Receivable issued after the last sync
+
+- **WHEN** the ERP has an unpaid receivable of 400,000 cents for the client that the portal database does not have yet
+- **THEN** the check deducts it from the available credit
+
+#### Scenario: Receivables on more than one page
+
+- **WHEN** the client has 120 receivables in the ERP, which the ERP returns in 3 pages
+- **THEN** the check reads the 3 pages and counts every unpaid receivable
+
+#### Scenario: ERP data is not saved
+
+- **WHEN** the check reads a client whose limit changed in the ERP since the last sync
+- **THEN** the client's limit in the portal database does not change
+
+#### Scenario: Order invoiced after the last sync
+
+- **WHEN** a portal order of 300,000 cents in `ENVIADO_AO_ERP` with ERP number 5001 has an ERP receivable with ERP order number 5001 that the portal database does not have yet
+- **THEN** the check counts that amount once, as a receivable, and not as an unbilled order
+
+#### Scenario: The checked order does not deduct itself
+
+- **WHEN** the order being checked is in `ENVIANDO`
+- **THEN** its total is not part of the unbilled orders amount used by its own check
+
+### Requirement: Client no longer active
+
+The check SHALL refuse the sending, with reason `CLIENTE_NAO_ATIVO` and the client's ERP status, when the client's status in the ERP is not `ATIVO`, and with the status "not found in the ERP" when the ERP no longer has the client. The check MUST NOT change the order's status or write a status history entry for this reason.
+
+#### Scenario: Client blocked after the draft
+
+- **WHEN** a client was `ATIVO` when the draft was opened and is `BLOQUEADO` in the ERP at the moment of the check
+- **THEN** the result cannot send, with reason `CLIENTE_NAO_ATIVO` and status `BLOQUEADO`, and the order's status and history do not change
+
+#### Scenario: Inactive client
+
+- **WHEN** the client is `INATIVO` in the ERP at the moment of the check
+- **THEN** the result cannot send, with reason `CLIENTE_NAO_ATIVO` and status `INATIVO`
+
+#### Scenario: Client removed from the ERP
+
+- **WHEN** the ERP answers that the client does not exist
+- **THEN** the result cannot send, with reason `CLIENTE_NAO_ATIVO` and the status "not found in the ERP"
+
+### Requirement: Order within the available credit
+
+The check SHALL let the order be sent when the client is `ATIVO` in the ERP and the order total is less than or equal to the available credit (US-006). The result SHALL carry the credit position used, the order total, and an excess of 0, and the order's status MUST NOT change.
+
+#### Scenario: Total equal to the available credit
+
+- **WHEN** an order of 500,000 cents is checked for a client with 500,000 cents of available credit
+- **THEN** the result can send, with an excess of 0
+
+#### Scenario: Total below the available credit
+
+- **WHEN** an order of 100,000 cents is checked for a client with 500,000 cents of available credit
+- **THEN** the result can send, and the order keeps its status
+
+### Requirement: Order above the available credit
+
+The check SHALL refuse the sending, with reason `CREDITO_INSUFICIENTE`, when the order total is greater than the available credit. The result SHALL carry the credit position used, the order total, and the excess, which is the total minus the available credit, in cents.
+
+#### Scenario: One cent above the available credit
+
+- **WHEN** an order of 500,001 cents is checked for a client with 500,000 cents of available credit
+- **THEN** the result cannot send, with reason `CREDITO_INSUFICIENTE`, an available credit of 500,000, a total of 500,001, and an excess of 1
+
+#### Scenario: Two orders that pass the limit together
+
+- **WHEN** a client with 1,000,000 cents of available credit has a first order of 600,000 cents sent to the ERP and not invoiced, and a second order of 600,000 cents is checked
+- **THEN** the second check deducts the first order, and the result cannot send, with an available credit of 400,000 and an excess of 200,000
+
+#### Scenario: Available credit already negative
+
+- **WHEN** an order of 100,000 cents is checked for a client whose available credit is -50,000 cents
+- **THEN** the result cannot send, with an excess of 150,000
+
+### Requirement: Credit after the order by status
+
+When an order is read, its credit after the order SHALL be the available credit minus the order total only while the order is `RASCUNHO` or `BLOQUEADO_POR_CREDITO`. In any other status, the credit after the order SHALL be the available credit itself, because the order is already deducted as an unbilled order or as receivables.
+
+#### Scenario: Draft
+
+- **WHEN** a user reads a `RASCUNHO` order of 105,480 cents whose client has 500,000 cents of available credit
+- **THEN** the credit after the order is 394,520 cents
+
+#### Scenario: Order sent and not invoiced
+
+- **WHEN** a user reads an order of 300,000 cents in `ENVIADO_AO_ERP` that no receivable mentions, whose client has a credit limit of 1,000,000 cents and nothing else
+- **THEN** the available credit is 700,000 cents and the credit after the order is also 700,000 cents, not 400,000
+
+### Requirement: ERP unavailable during the check
+
+When the ERP is unavailable or its usage limit is reached while the check reads the client or its receivables, the check SHALL fail with an error of its own that tells that credit could not be checked, and MUST NOT change the order or write a status history entry. Without a completed check, the order MUST NOT be sent.
+
+#### Scenario: ERP down
+
+- **WHEN** the ERP does not answer while the check reads the client's receivables
+- **THEN** the check fails with its credit-not-checked error, and the order's status and history do not change
+
+#### Scenario: ERP usage limit
+
+- **WHEN** the ERP answers that its usage limit was reached
+- **THEN** the check fails with its credit-not-checked error, and the order's status and history do not change

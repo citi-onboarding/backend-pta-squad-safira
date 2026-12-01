@@ -1,0 +1,45 @@
+# Tasks
+
+## 1. SDD
+
+- [x] 1.1 Write the proposal, the specs (`customer-profile`, `customer-search`, `order-credit-check`), and the design, with the task owner's answers of 2026-12-01 (contract first on the same branch, orders in `ERRO_DE_ENVIO` not deducted, saved total).
+- [ ] 1.2 Record the PM's answer on the order's status when the check runs, and complete the requirement "Order above the available credit" with the block and its history.
+- [ ] 1.3 Run `openspec validate add-order-credit-check --strict`.
+
+## 2. Contract (first pull request)
+
+- [ ] 2.1 Red: developer writes a test that `CreditPosition` in the OpenAPI document has `pedidosNaoFaturadosCentavos`, and a unit test that `calcularLimiteDisponivel` returns it, and runs them to see them fail.
+- [ ] 2.2 Green: add `pedidosNaoFaturadosCentavos` to `credit-position.schemas.ts` and to `CreditPosition`, returned as `0` with no deduction yet, and regenerate `openapi.json`.
+- [ ] 2.3 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop` so FRONT-05 can use it.
+
+## 3. Red
+
+- [ ] 3.1 Developer writes unit tests for the rule: unbilled orders deducted, invoiced order counted once (paid or not), orders in `ENVIANDO` deducted, the checked order skipped, and `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `ERRO_DE_ENVIO` not deducted.
+- [ ] 3.2 Developer writes unit tests for `parseParcela`, `erpDay`, and `toCreditReceivable` in `src/shared/erp/erp-receivables.test.ts`.
+- [ ] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP: total equal to the available credit passes and one cent above blocks; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
+- [ ] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
+- [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP: the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
+- [ ] 3.6 Run the tests and confirm that they fail for the expected reason.
+
+## 4. Green
+
+- [ ] 4.1 Move `parseParcela` and `erpDay` to `src/shared/erp/erp-receivables.ts`, add `toCreditReceivable`, and make `sync-titulos.service.ts` import them.
+- [ ] 4.2 Extend `calcularLimiteDisponivel` with the unbilled orders and add `somarPedidosNaoFaturados` in `available-credit.ts`.
+- [ ] 4.3 Create `src/shared/credit/unpaid-receivables.ts` with `findUnpaidReceivables`, `findUnbilledOrderCandidates`, and `findInvoicedOrderNumbers`, and use them in `customers.repository.ts` and `orders.repository.ts`, removing the copies.
+- [ ] 4.4 Pass the unbilled orders to both calls of `calcularLimiteDisponivel` in `customers.service.ts` and to the order credit in `orders.service.ts`.
+- [ ] 4.5 Implement `conferirCredito`, `CreditoNaoConferidoError`, and the block with its history in `orders.service.ts` and `orders.repository.ts`, and inject the ERP client in `src/app/create-app.ts`.
+- [ ] 4.6 Return `disponivelAposPedidoCentavos` by status in `orders.service.ts`.
+- [ ] 4.7 Run the tests until they pass.
+
+## 5. Refactor
+
+- [ ] 5.1 Review names, duplication, and logs (no client data in logs).
+- [ ] 5.2 Run the tests again after refactoring.
+
+## 6. Consolidation
+
+- [ ] 6.1 Write the ADR of the RN-01 deviation in `docs/adr/` with `docs/templates/adr.md`, and `docs/changes/add-order-credit-check.md` with `docs/templates/change.md`.
+- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
+- [ ] 6.3 Run `openspec validate add-order-credit-check --strict`.
+- [ ] 6.4 With real clients synchronized from the ERP (the seed clients are not in the ERP), check that the client profile and an order show the same available credit.
+- [ ] 6.5 Write the handoff for BACK-08, FRONT-05, IA-03, and FRONT-16 (and a note to the author of BACK-06 about the `disponivelAposPedidoCentavos` rule), and open the implementation pull request to `develop`.
