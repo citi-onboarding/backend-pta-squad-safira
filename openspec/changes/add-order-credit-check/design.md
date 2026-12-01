@@ -29,7 +29,7 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 
 ### Contract first, two pull requests
 
-- Following the Sprint 2 planning, the first pull request carries the OpenSpec change, `pedidosNaoFaturadosCentavos` in `credit-position.schemas.ts`, the regenerated `openapi.json`, and a test that the field is in the `CreditPosition` component. It holds no logic.
+- Following the Sprint 2 planning, the first pull request carries the OpenSpec change, `pedidosNaoFaturadosCentavos` in `credit-position.schemas.ts`, the regenerated `openapi.json`, and a test that the field is in the `CreditPosition` component. It also removes the minimum of 0 from `emAbertoCentavos` and `vencidoCentavos`, with a test, because an unpaid ERP credit note is a negative receivable and the strict response parse would answer 500 (the PM's decision for the dashboard sums in the review of #28).
 - Unlike BACK-09, the routes that return `CreditPosition` already exist and parse their responses with a strict schema, so a required field that no code fills would make them answer 500. The contract pull request therefore also makes `calcularLimiteDisponivel` return `pedidosNaoFaturadosCentavos: 0`, with a unit test, and deducts nothing yet: the available credit does not change until the implementation pull request.
 - After it is merged into `develop`, the same branch continues with the TDD cycle; the second pull request carries the implementation and its tests.
 

@@ -5,7 +5,7 @@ The first business goal of the portal is that no order goes above the client's c
 ## What Changes
 
 - Available credit (RN-01) also deducts the orders the portal already sent and the ERP has not invoiced yet. This is a deviation from RN-01 approved by the PM on 2026-11-30: without it, two orders in a row that fit the limit one at a time pass it together. The formula becomes: credit limit − unpaid ERP receivables − portal orders in `ENVIADO_AO_ERP` whose ERP number appears in no receivable's ERP order number − portal orders in `ENVIANDO` (except the order being checked).
-- `CreditPosition` gains `pedidosNaoFaturadosCentavos`. The client list, the client profile, and the order show the same available credit, because all of them use the same rule and the same queries.
+- `CreditPosition` gains `pedidosNaoFaturadosCentavos`, and its open and overdue amounts lose their minimum of 0: an unpaid ERP credit note is a negative receivable, and the minimum would make the client profile and the order answer 500 (the PM's decision for the dashboard sums in the review of #28). The client list, the client profile, and the order show the same available credit, because all of them use the same rule and the same queries.
 - The query of unpaid ERP receivables, today copied in the `customers` and `orders` repositories, moves to `src/shared/credit/`, next to the new query of unbilled orders.
 - `disponivelAposPedidoCentavos` deducts the order's own total only while the order is `RASCUNHO` or `BLOQUEADO_POR_CREDITO`. After the order is sent, its value is already in the unbilled orders or in the receivables, and deducting it again would count it twice.
 - Add the credit check of the `orders` service (`conferirCredito`), with no route of its own; BACK-08 calls it before sending. It reads the client's status, limit, and receivables from the ERP at that moment (US-006), without saving them, and the unbilled orders from the database:
@@ -27,12 +27,12 @@ The first business goal of the portal is that no order goes above the client's c
 - `customer-profile`: the credit position also deducts the unbilled orders and shows their amount.
 - `customer-search`: the available credit of each client in the list also deducts the unbilled orders.
 
-The rule of `disponivelAposPedidoCentavos` belongs to the `order-assembly` capability of the active change `add-order-assembly` (BACK-06), which is not archived yet. How this change records it depends on when that change is archived (pending question to its author).
+The rule of `disponivelAposPedidoCentavos` belongs to the `order-assembly` capability of the active change `add-order-assembly` (BACK-06), which is not archived yet. This change does not edit that change's artifacts: it records the new rule as an added requirement of `order-credit-check`, and the PM is asked how to reconcile both at archive time (design, Open Questions).
 
 ## Impact
 
 - Business: an order above the limit, or for a client that stopped being `ATIVO`, cannot be sent (RN-02, RN-03); the client list, the profile, and the order agree on the available credit.
-- API: `CreditPosition` gains a required field, in the client profile and in the order (`GET /pedidos/{id}` and the other order routes). It is additive for readers. The available credit in the list, the profile, and the order may become lower than before, by the unbilled orders. No new route.
+- API: `CreditPosition` gains a required field, in the client profile and in the order (`GET /pedidos/{id}` and the other order routes), and its open and overdue amounts may be negative. Both are additive for readers. The available credit in the list, the profile, and the order may become lower than before, by the unbilled orders. No new route.
 - Database: no migration. The change reads `Titulo.pedidoErp`, `Pedido.numeroErp`, and `Pedido.status`, and writes `Pedido.status` and `HistoricoStatus` when it blocks an order.
 - ERP: one `getCliente` call and one `listTitulos` call per page (50 receivables) per check, sharing the usage limit with the hourly sync (RN-15).
 - Security: no new route and no new data in responses beyond an amount in cents. The ERP key stays in the ERP client (RN-14); no log line carries client data.

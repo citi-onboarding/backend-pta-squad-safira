@@ -8,9 +8,10 @@
 
 ## 2. Contract (first pull request)
 
-- [x] 2.1 Red: developer writes a test that `CreditPosition` in the OpenAPI document has `pedidosNaoFaturadosCentavos`, and a unit test that `calcularLimiteDisponivel` returns it, and runs them to see them fail.
-- [x] 2.2 Green: add `pedidosNaoFaturadosCentavos` to `credit-position.schemas.ts` and to `CreditPosition`, returned as `0` with no deduction yet, and regenerate `openapi.json`.
-- [x] 2.3 Run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop` so FRONT-05 can use it.
+- [x] 2.1 Red: developer writes a test that `CreditPosition` in the OpenAPI document has `pedidosNaoFaturadosCentavos`, a unit test that `calcularLimiteDisponivel` returns it, and a test that negative open and overdue amounts (credit notes) are accepted, and runs them to see them fail.
+- [x] 2.2 Green: add `pedidosNaoFaturadosCentavos` to `credit-position.schemas.ts` and to `CreditPosition`, returned as `0` with no deduction yet; remove the minimum of `emAbertoCentavos` and `vencidoCentavos`; add the field to the tests that compare the whole credit position; regenerate `openapi.json`.
+- [x] 2.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:integration`, and `pnpm build`, and write the contract pull request description.
+- [ ] 2.4 Open the contract pull request to `develop` so FRONT-05 can use it (the task owner opens it).
 
 ## 3. Red
 
