@@ -23,17 +23,20 @@ export interface WeekAndPrevious {
   semanaAnterior: WeekRange;
 }
 
-/** Revenue of one client in a week, summed in the database. */
-export interface ClientRevenueRecord {
-  clienteId: string;
+/**
+ * Revenue of a week for one salesperson and state of the client, summed in
+ * the database in one statement, so the rows always add up to the week.
+ */
+export interface PlacementRevenueRecord {
+  codigoVendedor: string;
+  uf: string;
   faturamentoCentavos: number;
 }
 
-/** Where a client's revenue goes: its current salesperson and its state. */
-export interface ClientPlacementRecord {
-  id: string;
-  codigoVendedor: string;
-  uf: string;
+/** Clients with overdue ERP receivables and their sum, counted in the database. */
+export interface OverdueSummaryRecord {
+  quantidade: number;
+  vencidoCentavos: number;
 }
 
 /** Overdue ERP receivables of one client, summed in the database. */
@@ -59,9 +62,8 @@ export interface RiskCountsRecord {
 }
 
 export interface DashboardRepository {
-  revenueByClient(week: WeekRange): Promise<ClientRevenueRecord[]>;
+  revenueByPlacement(week: WeekRange): Promise<PlacementRevenueRecord[]>;
   revenueTotal(week: WeekRange): Promise<number>;
-  findClientPlacements(ids: string[]): Promise<ClientPlacementRecord[]>;
   /** Names of active portal users with the VENDEDOR role, by their code. */
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   /** Unpaid ERP receivables due before `hoje`, grouped by client. */
@@ -69,6 +71,8 @@ export interface DashboardRepository {
     hoje: string,
     codigoVendedor?: string,
   ): Promise<OverdueGroupRecord[]>;
+  /** Number of clients with overdue ERP receivables and their sum. */
+  overdueSummary(hoje: string): Promise<OverdueSummaryRecord>;
   findOverdueClients(ids: string[]): Promise<OverdueClientRecord[]>;
   latestRiskCounts(): Promise<RiskCountsRecord>;
   /** End of the last receivables sync that ended SUCESSO or PARCIAL. */
@@ -142,14 +146,15 @@ export class DashboardService {
     const hoje = businessDate(this.now());
     const { semana, semanaAnterior } = weekContaining(query.data ?? hoje);
 
-    const [revenue, anteriorCentavos, overdue, risk, lastSync] =
+    const [revenue, anteriorCentavos, clientesEmAtraso, risk, lastSync] =
       await Promise.all([
-        this.repository.revenueByClient(semana),
+        this.repository.revenueByPlacement(semana),
         this.repository.revenueTotal(semanaAnterior),
-        this.repository.overdueByClient(hoje),
+        this.repository.overdueSummary(hoje),
         this.repository.latestRiskCounts(),
         this.repository.lastCompleteReceivablesSync(),
       ]);
+    // The same rows give the total and both lists, so they always add up.
     const faturamentoCentavos = revenue.reduce(
       (total, { faturamentoCentavos: cents }) => total + cents,
       0,
@@ -169,13 +174,7 @@ export class DashboardService {
       ),
       porVendedor,
       porUf,
-      clientesEmAtraso: {
-        quantidade: overdue.length,
-        vencidoCentavos: overdue.reduce(
-          (total, { vencidoCentavos }) => total + vencidoCentavos,
-          0,
-        ),
-      },
+      clientesEmAtraso,
       clientesEmRisco: {
         alto: risk.alto,
         medio: risk.medio,
@@ -187,9 +186,11 @@ export class DashboardService {
 
   async overdueClients(query: OverdueClientsQuery): Promise<OverdueClientList> {
     const hoje = businessDate(this.now());
-    // An empty filter means every salesperson.
-    const filter = query.vendedor?.trim();
-    const vendedor = filter === "" ? undefined : filter;
+    // The query schema trims the filter; an empty one means every salesperson.
+    const vendedor =
+      query.vendedor === undefined || query.vendedor === ""
+        ? undefined
+        : query.vendedor;
     const groups = await this.repository.overdueByClient(hoje, vendedor);
     if (groups.length === 0) {
       return { itens: [] };
@@ -231,26 +232,17 @@ export class DashboardService {
   }
 
   private async splitRevenue(
-    revenue: ClientRevenueRecord[],
+    revenue: PlacementRevenueRecord[],
   ): Promise<{ porVendedor: SalespersonRevenue[]; porUf: StateRevenue[] }> {
     if (revenue.length === 0) {
       return { porVendedor: [], porUf: [] };
     }
 
-    const placements = await this.repository.findClientPlacements(
-      revenue.map(({ clienteId }) => clienteId),
-    );
-    const placementById = new Map(
-      placements.map((placement) => [placement.id, placement]),
-    );
     const bySalesperson = new Map<string, number>();
     const byState = new Map<string, number>();
-    for (const { clienteId, faturamentoCentavos } of revenue) {
-      const placement = placementById.get(clienteId);
-      if (placement !== undefined) {
-        addTo(bySalesperson, placement.codigoVendedor, faturamentoCentavos);
-        addTo(byState, placement.uf, faturamentoCentavos);
-      }
+    for (const { codigoVendedor, uf, faturamentoCentavos } of revenue) {
+      addTo(bySalesperson, codigoVendedor, faturamentoCentavos);
+      addTo(byState, uf, faturamentoCentavos);
     }
     const names = await this.repository.findSalespersonNames([
       ...bySalesperson.keys(),

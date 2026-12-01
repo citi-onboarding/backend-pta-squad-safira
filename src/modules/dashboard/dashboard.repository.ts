@@ -1,10 +1,10 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type {
-  ClientPlacementRecord,
-  ClientRevenueRecord,
   DashboardRepository,
   OverdueClientRecord,
   OverdueGroupRecord,
+  OverdueSummaryRecord,
+  PlacementRevenueRecord,
   RiskCountsRecord,
   WeekRange,
 } from "./dashboard.service.js";
@@ -26,16 +26,23 @@ export class PrismaDashboardRepository implements DashboardRepository {
   constructor(private readonly database: Database) {}
 
   // RN-17: every receivable issued in the week counts, whatever its origin
-  // or status; numero + parcela is unique, so none counts twice.
-  async revenueByClient(week: WeekRange): Promise<ClientRevenueRecord[]> {
-    const groups = await this.database.titulo.groupBy({
-      by: ["clienteId"],
-      where: issuedIn(week),
-      _sum: { valorCentavos: true },
-    });
-    return groups.map(({ clienteId, _sum }) => ({
-      clienteId,
-      faturamentoCentavos: _sum.valorCentavos ?? 0,
+  // or status; numero + parcela is unique, so none counts twice. One statement
+  // sums by the client's current salesperson and state, so the rows read one
+  // snapshot and take no parameter per client (PM review of #31).
+  async revenueByPlacement(week: WeekRange): Promise<PlacementRevenueRecord[]> {
+    const rows = await this.database.$queryRaw<
+      { codigoVendedor: string; uf: string; faturamentoCentavos: bigint }[]
+    >`
+      SELECT c."codigoVendedor", c.uf,
+        SUM(t."valorCentavos")::bigint AS "faturamentoCentavos"
+      FROM "Titulo" t
+      JOIN "Cliente" c ON c.id = t."clienteId"
+      WHERE t.emissao BETWEEN ${day(week.inicio)}::date AND ${day(week.fim)}::date
+      GROUP BY c."codigoVendedor", c.uf`;
+    return rows.map(({ codigoVendedor, uf, faturamentoCentavos }) => ({
+      codigoVendedor,
+      uf,
+      faturamentoCentavos: Number(faturamentoCentavos),
     }));
   }
 
@@ -45,13 +52,6 @@ export class PrismaDashboardRepository implements DashboardRepository {
       _sum: { valorCentavos: true },
     });
     return _sum.valorCentavos ?? 0;
-  }
-
-  findClientPlacements(ids: string[]): Promise<ClientPlacementRecord[]> {
-    return this.database.cliente.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, codigoVendedor: true, uf: true },
-    });
   }
 
   async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {
@@ -98,6 +98,22 @@ export class PrismaDashboardRepository implements DashboardRepository {
     );
   }
 
+  // The same filter as overdueByClient, counted in the database: the weekly
+  // summary needs two numbers, not a row per client (PM review of #31).
+  async overdueSummary(hoje: string): Promise<OverdueSummaryRecord> {
+    const [row] = await this.database.$queryRaw<
+      { quantidade: number; vencidoCentavos: bigint | null }[]
+    >`
+      SELECT COUNT(DISTINCT "clienteId")::int AS quantidade,
+        SUM("valorCentavos")::bigint AS "vencidoCentavos"
+      FROM "Titulo"
+      WHERE origem = 'ERP' AND status <> 'PAGO' AND vencimento < ${day(hoje)}::date`;
+    return {
+      quantidade: row?.quantidade ?? 0,
+      vencidoCentavos: Number(row?.vencidoCentavos ?? 0),
+    };
+  }
+
   findOverdueClients(ids: string[]): Promise<OverdueClientRecord[]> {
     return this.database.cliente.findMany({
       where: { id: { in: ids } },
@@ -110,34 +126,26 @@ export class PrismaDashboardRepository implements DashboardRepository {
     });
   }
 
-  // Only each client's latest calculation counts.
+  // Only each client's latest calculation counts. DISTINCT ON picks it in the
+  // database, with no parameter per client and the maximum time computed
+  // there too (PM review of #31: an OR per client passed PostgreSQL's
+  // parameter limit, and Math.max(...rows) could overflow the stack).
   async latestRiskCounts(): Promise<RiskCountsRecord> {
-    const latest = await this.database.riscoChurn.groupBy({
-      by: ["clienteId"],
-      _max: { calculadoEm: true },
-    });
-    const latestRows = latest.flatMap(({ clienteId, _max }) =>
-      _max.calculadoEm === null
-        ? []
-        : [{ clienteId, calculadoEm: _max.calculadoEm }],
-    );
-    if (latestRows.length === 0) {
-      return { alto: 0, medio: 0, calculadoEm: null };
-    }
-
-    const bands = await this.database.riscoChurn.groupBy({
-      by: ["faixa"],
-      where: { OR: latestRows, faixa: { in: ["ALTO", "MEDIO"] } },
-      _count: { _all: true },
-    });
-    const countOf = (faixa: "ALTO" | "MEDIO") =>
-      bands.find((band) => band.faixa === faixa)?._count._all ?? 0;
+    const [row] = await this.database.$queryRaw<
+      { alto: number; medio: number; calculadoEm: Date | null }[]
+    >`
+      SELECT COUNT(*) FILTER (WHERE faixa = 'ALTO')::int AS alto,
+        COUNT(*) FILTER (WHERE faixa = 'MEDIO')::int AS medio,
+        MAX("calculadoEm") AS "calculadoEm"
+      FROM (
+        SELECT DISTINCT ON ("clienteId") faixa, "calculadoEm"
+        FROM "RiscoChurn"
+        ORDER BY "clienteId", "calculadoEm" DESC
+      ) latest`;
     return {
-      alto: countOf("ALTO"),
-      medio: countOf("MEDIO"),
-      calculadoEm: new Date(
-        Math.max(...latestRows.map(({ calculadoEm }) => calculadoEm.getTime())),
-      ),
+      alto: row?.alto ?? 0,
+      medio: row?.medio ?? 0,
+      calculadoEm: row?.calculadoEm ?? null,
     };
   }
 
