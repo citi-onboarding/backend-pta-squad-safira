@@ -98,6 +98,12 @@ describe("parseMoney", () => {
     expect(parseMoney(cellOf("1234"))).toBe(123_400);
   });
 
+  it("keeps the minus sign written before or after R$", () => {
+    expect(parseMoney(cellOf("R$ -100"))).toBe(-10_000);
+    expect(parseMoney(cellOf("-R$ 100"))).toBe(-10_000);
+    expect(parseMoney(cellOf("R$ -1.234,56"))).toBe(-123_456);
+  });
+
   it("converts a number cell to integer cents without float noise", () => {
     expect(parseMoney(cellOf(12.5))).toBe(1_250);
     expect(parseMoney(cellOf(0.29))).toBe(29);
@@ -454,6 +460,70 @@ describe("cleanSpreadsheets: receivables", () => {
   });
 });
 
+describe("cleanSpreadsheets: reason of a value that cannot be read", () => {
+  it("tells a missing, a worded, and an unreadable value apart", () => {
+    const sheets = sheetsOf({
+      titulos: [
+        receivableRow({ id_titulo: "100001", valor: null }),
+        receivableRow({ id_titulo: "100002", valor: "R$" }),
+        receivableRow({ id_titulo: "100003", valor: "1200 reais" }),
+        receivableRow({ id_titulo: "100004", valor: "1.2345" }),
+        receivableRow({ id_titulo: "100005", valor: "1,2,3" }),
+      ],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.pendencias).toHaveLength(5);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 2).pendencias).toEqual([
+      "missing value",
+    ]);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 3).pendencias).toEqual([
+      "missing value",
+    ]);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 4).pendencias).toEqual([
+      "value written with words",
+    ]);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 5).pendencias).toEqual([
+      "unreadable value",
+    ]);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 6).pendencias).toEqual([
+      "unreadable value",
+    ]);
+  });
+
+  it("uses the same reasons for the unit price of an order item", () => {
+    const sheets = sheetsOf({
+      pedidos: [
+        orderRow({ Produto: "P00010", "Preço Unit.": null }),
+        orderRow({ Produto: "P00011", "Preço Unit.": "1.2345" }),
+      ],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(reasonsAt(result, ORDERS_FILE, 2).pendencias).toEqual([
+      "missing value",
+    ]);
+    expect(reasonsAt(result, ORDERS_FILE, 3).pendencias).toEqual([
+      "unreadable value",
+    ]);
+  });
+
+  it("cleans a receivable written as R$ -100", () => {
+    const sheets = sheetsOf({
+      titulos: [receivableRow({ valor: "R$ -100" })],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.titulos[0]?.valorCentavos).toBe(-10_000);
+    expect(reasonsAt(result, RECEIVABLES_FILE, 2).correcoes).toContain(
+      "currency symbol removed",
+    );
+  });
+});
+
 describe("cleanSpreadsheets: clients", () => {
   it("returns the normalized code, the 14-digit CNPJ, and the name", () => {
     const sheets = sheetsOf({
@@ -737,6 +807,65 @@ describe("cleanSpreadsheets: duplicates by key", () => {
     });
     expect(reasonsAt(result, ORDERS_FILE, 3).descartes).toEqual([
       "divergent duplicate",
+    ]);
+  });
+
+  it("keeps the kept row and the cells of a divergent receivable copy", () => {
+    const sheets = sheetsOf({
+      titulos: [
+        receivableRow({ valor: "85,00" }),
+        receivableRow({ valor: "95,00" }),
+      ],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.descartes).toEqual([
+      {
+        arquivo: RECEIVABLES_FILE,
+        linhaPlanilha: 3,
+        motivo: "divergent duplicate",
+        duplicataDe: { arquivo: RECEIVABLES_FILE, linhaPlanilha: 2 },
+        celulas: expect.objectContaining({
+          id_titulo: { kind: "text", value: "100001" },
+          valor: { kind: "text", value: "95,00" },
+        }) as unknown,
+      },
+    ]);
+  });
+
+  it("keeps the kept row and the cells of a divergent order item copy", () => {
+    const sheets = sheetsOf({
+      pedidos: [orderRow({ Qtd: 10 }), orderRow({ Qtd: 12 })],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.descartes).toEqual([
+      {
+        arquivo: ORDERS_FILE,
+        linhaPlanilha: 3,
+        motivo: "divergent duplicate",
+        duplicataDe: { arquivo: ORDERS_FILE, linhaPlanilha: 2 },
+        celulas: expect.objectContaining({
+          Qtd: { kind: "number", value: 12 },
+        }) as unknown,
+      },
+    ]);
+  });
+
+  it("keeps only the file, row, and reason of an equal duplicate", () => {
+    const sheets = sheetsOf({
+      titulos: [
+        receivableRow({ valor: "85,00" }),
+        receivableRow({ valor: "85,00" }),
+      ],
+    });
+
+    const result = cleanSpreadsheets(sheets);
+
+    expect(result.descartes).toEqual([
+      { arquivo: RECEIVABLES_FILE, linhaPlanilha: 3, motivo: "duplicate" },
     ]);
   });
 

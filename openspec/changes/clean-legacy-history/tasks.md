@@ -40,6 +40,6 @@
 ## 7. Review (squad manager's adjustments, 2026-12-01)
 
 - [x] 7.1 SDD: in the spec and the design, keep `duplicataDe` and the original cells in a "divergent duplicate" discard, accept the minus sign after `R$`, and split the money pending reasons into "missing value", "value written with words", and "unreadable value".
-- [ ] 7.2 Red: tests for the divergent receivable discard with `duplicataDe` and cells, an equal duplicate without them, `R$ -100`, an empty value, and `1.2345`. Confirm that they fail for the expected reason.
+- [x] 7.2 Red: tests for the divergent receivable discard with `duplicataDe` and cells, an equal duplicate without them, `R$ -100`, an empty value, and `1.2345`. Confirm that they fail for the expected reason.
 - [ ] 7.3 Green: implement the `Descarte` fields for divergent duplicates and the new money rules in `scripts/data/clean-spreadsheets.ts`.
 - [ ] 7.4 Consolidation: run the gates and `pnpm data:clean` on the real files (the counts must not change; 9 divergent receivables), confirm that the summary still shows counts only, update `docs/changes/clean-legacy-history.md`, and update the pull request body with the current test counts.
