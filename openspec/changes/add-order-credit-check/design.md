@@ -37,14 +37,16 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 
 - `calcularLimiteDisponivel` gains the input `pedidosNaoFaturadosCentavos` (required, so no caller forgets it), and `CreditPosition` gains the same field: `limiteDisponivelCentavos = limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos`. Overdue is still decided by `vencimento < hoje`, not by the ERP status, and spreadsheet receivables still never count.
 - A pure function `somarPedidosNaoFaturados({ pedidos, pedidosFaturados, ignorarPedidoId })` adds the totals of the orders in `ENVIANDO`, and of the orders in `ENVIADO_AO_ERP` whose `numeroErp` is not in `pedidosFaturados`, skipping `ignorarPedidoId`. Both the database path and the check use it, so they cannot drift.
-- An order counts as invoiced when its ERP number appears in any receivable of the client, paid or not: a paid receivable still means the order was invoiced, and counting the order again would lower the credit for nothing.
+- An order counts as invoiced when its ERP number appears in any saved receivable, of any client, paid or not (the task's formula: "não aparece em nenhum `Titulo.pedidoErp`"). A paid receivable still means the order was invoiced, and the ERP order number identifies the order in the whole ERP, so a receivable under another client code also releases it (PM review of #33). The check also looks at the client's ERP receivables of the moment.
+- ERP order numbers are compared as text: the decimal text of the ERP integer, without leading zeros or spaces. The receivables sync already saves `Titulo.pedidoErp` as `String(pedidoErp)`; BACK-08 must save `Pedido.numeroErp` the same way (`String(numero)` of the ERP answer).
+- An order in `ENVIADO_AO_ERP` without an ERP number counts as unbilled: nothing can release it, and not counting it could let an order pass the limit.
 
 ### The queries in `src/shared/credit/unpaid-receivables.ts`
 
 - Functions that receive the `Database` and a list of client ids, called by the `customers` and `orders` repositories (the services keep depending on their repository interfaces):
   - `findUnpaidReceivables(database, clienteIds)`: unpaid ERP receivables as `CreditReceivable` with `clienteId` (the query and the `toDateOnly` moved from both repositories);
   - `findUnbilledOrderCandidates(database, clienteIds)`: the client's orders in `ENVIANDO` and `ENVIADO_AO_ERP`, with `id`, `clienteId`, `status`, `numeroErp`, and `totalCentavos`;
-  - `findInvoicedOrderNumbers(database, clienteIds)`: the distinct `Titulo.pedidoErp` of the clients, whatever their status or origin.
+  - `findInvoicedOrderNumbers(database, numerosErp)`: which of the given ERP order numbers appear in any saved receivable (distinct `Titulo.pedidoErp`, whatever the client, status, or origin), asked only for the numbers of the candidate orders.
 - One query per kind for a whole list page, never one per client.
 
 ### `src/shared/erp/erp-receivables.ts`
@@ -69,7 +71,7 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 
 ### `disponivelAposPedidoCentavos` by status
 
-- `orders.service.ts` deducts the order's own total only in `RASCUNHO` and `BLOQUEADO_POR_CREDITO`; in any other status it returns `limiteDisponivelCentavos`, because the order is already in the unbilled orders or in the receivables.
+- `orders.service.ts` deducts the order's own total in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `AGUARDANDO_FINANCEIRO` (the same order above the limit, waiting for finance; PM review of #33). In `ENVIANDO` and `ENVIADO_AO_ERP` it returns `limiteDisponivelCentavos`, because the order is already an unbilled order or receivables. In `ERRO_DE_ENVIO`, `APROVADO`, and `RECUSADO` it also returns `limiteDisponivelCentavos`, although the order is deducted nowhere (see Risks).
 - The rule is recorded as `MODIFIED Requirement: Reading an order` in this change's `specs/order-assembly/spec.md`, with the whole corrected text, without editing the `add-order-assembly` artifacts, which belong to BACK-06. `add-order-assembly` is archived first, and archiving this change then replaces the old requirement (PM decision of 2026-12-01). The author of BACK-06 is told so in the handoff.
 
 ### Tests
@@ -81,6 +83,8 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 ## Risks / Trade-offs
 
 - [An order in `ERRO_DE_ENVIO` may have reached the ERP and is not deducted] → The PM's formula leaves it out; counting it would also be wrong, because it has no ERP number and would be counted twice once it became a receivable. Recorded here and in the handoff to BACK-08, which resends it with the same key (RN-07).
+- [Orders deducted nowhere: `ERRO_DE_ENVIO` and `APROVADO`] → The credit after the order equals the available credit, and a later resend or sending uses credit that the screen did not show. `ERRO_DE_ENVIO` is the PM's decision; the check before every sending (BACK-08) still refuses an order above the limit, so the limit is never passed. Owner: PM.
+- [An order in `ENVIADO_AO_ERP` that never becomes a receivable] → It stays deducted until a receivable mentions its ERP number: when the ERP cancels the order, or the order was saved without an ERP number, the client's available credit stays lower in the list, the profile, and every check, and may refuse valid orders. Handled now: any client's receivable releases it, the numbers are compared in one format, and an order without a number counts (spec scenario). Not handled: a release rule for cancelled or never-invoiced orders (for example, BACK-08 reconciling sent orders with `consultarPedido`, or a deadline). Owner: PM, who decides the rule and the task that implements it; until then, finance can see the order in the client profile's unbilled amount.
 - [Two checks of the same client at the same time] → Both orders are already `ENVIANDO` when they are checked, so each check deducts the other; together they can never pass the limit (at worst both are blocked).
 - [A sending resumed while the check reads the ERP] → The block is a conditional change on `ENVIANDO`; when the order left that status, nothing is written and the check fails.
 - [The check and the hourly sync share the ERP usage limit] → One call for the client and one per page of 50 receivables; a usage-limit answer fails the check instead of waiting long.

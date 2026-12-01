@@ -2,7 +2,7 @@
 
 ### Requirement: Credit position
 
-The system SHALL show, in cents, the credit limit, the open amount (unpaid ERP receivables not yet due), the overdue amount (unpaid ERP receivables whose due date is before today in the America/Recife time zone), the unbilled orders amount, and the available credit, which is the credit limit minus the open amount minus the overdue amount minus the unbilled orders amount (RN-01, RN-13). Paid receivables and receivables loaded from the old spreadsheet MUST NOT count in the open or overdue amounts. The unbilled orders amount SHALL be the sum of the totals of the client's portal orders in `ENVIADO_AO_ERP` whose ERP order number appears in none of the client's receivables, whatever their status or origin, plus the totals of the client's portal orders in `ENVIANDO`; orders in any other status MUST NOT count. This deduction is a deviation from RN-01 approved by the PM on 2026-11-30, so that two orders that fit the limit one at a time cannot pass it together. An unpaid ERP credit note is a receivable with a negative value, so the open and overdue amounts MAY be negative, as the PM decided for the dashboard sums in the review of #28. The available credit MAY be negative.
+The system SHALL show, in cents, the credit limit, the open amount (unpaid ERP receivables not yet due), the overdue amount (unpaid ERP receivables whose due date is before today in the America/Recife time zone), the unbilled orders amount, and the available credit, which is the credit limit minus the open amount minus the overdue amount minus the unbilled orders amount (RN-01, RN-13). Paid receivables and receivables loaded from the old spreadsheet MUST NOT count in the open or overdue amounts. The unbilled orders amount SHALL be the sum of the totals of the client's portal orders in `ENVIADO_AO_ERP` whose ERP order number appears in no saved receivable, of any client, whatever its status or origin, plus the totals of the client's portal orders in `ENVIANDO`; orders in any other status MUST NOT count. The ERP order number identifies the order in the whole ERP, so a receivable of another client code also releases it. ERP order numbers SHALL be compared as the decimal text of the ERP's integer, without leading zeros or spaces, which is how the receivables sync saves `pedidoErp` and how the order's ERP number MUST be saved. An order in `ENVIADO_AO_ERP` without an ERP number SHALL count as unbilled, since no receivable can release it. This deduction is a deviation from RN-01 approved by the PM on 2026-11-30, so that two orders that fit the limit one at a time cannot pass it together. An unpaid ERP credit note is a receivable with a negative value, so the open and overdue amounts MAY be negative, as the PM decided for the dashboard sums in the review of #28. The available credit MAY be negative.
 
 #### Scenario: Client without receivables
 
@@ -43,6 +43,16 @@ The system SHALL show, in cents, the credit limit, the open amount (unpaid ERP r
 
 - **WHEN** the ERP invoiced that order, so the client has an unpaid ERP receivable of 300,000 cents due tomorrow with ERP order number 5001
 - **THEN** the open amount is 300,000, the unbilled orders amount is 0, and the available credit is 1,700,000 cents, so the order counts once
+
+#### Scenario: Order invoiced under another client code
+
+- **WHEN** the only receivable with ERP order number 5001 belongs to another client
+- **THEN** the order does not count in the unbilled orders amount
+
+#### Scenario: Sent order without an ERP number
+
+- **WHEN** a client has a portal order of 300,000 cents in `ENVIADO_AO_ERP` without an ERP number
+- **THEN** the unbilled orders amount includes 300,000 cents
 
 #### Scenario: Invoiced order already paid
 

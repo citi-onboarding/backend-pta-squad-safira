@@ -44,3 +44,9 @@
 - [ ] 6.3 Run `openspec validate add-order-credit-check --strict`.
 - [ ] 6.4 With real clients synchronized from the ERP (the seed clients are not in the ERP), check that the client profile and an order show the same available credit.
 - [ ] 6.5 Write the handoff for BACK-08, FRONT-05, IA-03, and FRONT-16 (and a note to the author of BACK-06 about the `disponivelAposPedidoCentavos` rule), and open the implementation pull request to `develop`.
+
+## 9. PM review of the contract (#33)
+
+- [x] 9.1 Update the specs and the design: `AGUARDANDO_FINANCEIRO` deducts the order's own total; the text of the other statuses no longer says they are deducted; any saved receivable, of any client, releases an order; ERP numbers compared as decimal text; an order in `ENVIADO_AO_ERP` without an ERP number counts; the never-invoiced order as a risk with its owner.
+- [x] 9.2 Run `pnpm test:coverage` on the contract and record it in the pull request.
+- [ ] 9.3 Red and Green in the implementation: `AGUARDANDO_FINANCEIRO` deducts its own total; the invoiced numbers come from any client's saved receivables; an order in `ENVIADO_AO_ERP` without an ERP number counts.
