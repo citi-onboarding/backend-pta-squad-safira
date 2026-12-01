@@ -2,9 +2,9 @@
 
 ## 1. SDD
 
-- [x] 1.1 Write the proposal, the specs (`customer-profile`, `customer-search`, `order-credit-check`), and the design, with the task owner's answers of 2026-12-01 (contract first on the same branch, orders in `ERRO_DE_ENVIO` not deducted, saved total).
-- [ ] 1.2 Record the PM's answer on the order's status when the check runs, and complete the requirement "Order above the available credit" with the block and its history.
-- [ ] 1.3 Run `openspec validate add-order-credit-check --strict`.
+- [x] 1.1 Write the proposal, the specs (`customer-profile`, `customer-search`, `order-credit-check`, `order-assembly`), and the design, with the task owner's answers of 2026-12-01 (contract first on the same branch, orders in `ERRO_DE_ENVIO` not deducted, saved total).
+- [x] 1.2 Record the PM's answers of 2026-12-01: the check runs only on an order in `ENVIANDO` and writes `ENVIANDO → BLOQUEADO_POR_CREDITO` itself, conditionally; `disponivelAposPedidoCentavos` as a `MODIFIED` delta of `order-assembly`.
+- [x] 1.3 Run `openspec validate add-order-credit-check --strict`.
 
 ## 2. Contract (first pull request)
 
@@ -17,7 +17,7 @@
 
 - [ ] 3.1 Developer writes unit tests for the rule: unbilled orders deducted, invoiced order counted once (paid or not), orders in `ENVIANDO` deducted, the checked order skipped, and `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `ERRO_DE_ENVIO` not deducted.
 - [ ] 3.2 Developer writes unit tests for `parseParcela`, `erpDay`, and `toCreditReceivable` in `src/shared/erp/erp-receivables.test.ts`.
-- [ ] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP: total equal to the available credit passes and one cent above blocks; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
+- [ ] 3.3 Developer writes unit tests for `conferirCredito` with a simulated ERP, with the checked order in `ENVIANDO`: any other status fails without calling the ERP; total equal to the available credit passes and one cent above blocks (`ENVIANDO → BLOQUEADO_POR_CREDITO` with history and reason); an order that left `ENVIANDO` during the check is not overwritten; client blocked, inactive, or removed from the ERP; two orders that pass the limit together; receivables on several pages; ERP down and usage limit throw the check's own error without changing the order; an order invoiced after the last sync counted once.
 - [ ] 3.4 Developer writes unit tests for `disponivelAposPedidoCentavos` by status, and updates the `customers` unit tests that assert the available credit.
 - [ ] 3.5 Developer writes PostgreSQL integration tests with a simulated ERP: the "done when" (an order above the limit becomes `BLOQUEADO_POR_CREDITO` with the excess and its history, and the client profile shows the same available credit as `GET /pedidos/{id}`), the shared queries, and the client list with an unbilled order.
 - [ ] 3.6 Run the tests and confirm that they fail for the expected reason.

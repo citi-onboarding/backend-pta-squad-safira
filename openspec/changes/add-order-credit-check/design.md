@@ -55,20 +55,22 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 ### The check: `conferirCredito` in `orders.service.ts`
 
 - `OrdersService` receives an `ErpCreditReader` (`getCliente` and `listTitulos` of `ErpClient`, from `src/shared/erp`), injected by `create-app.ts` with the existing `erpClient`. No route calls the check in this change; BACK-08 calls it.
-- Steps: load the order and its client from the database; `getCliente(codigoErp)`; when the status is not `ATIVO`, stop with `CLIENTE_NAO_ATIVO` and that status, without reading receivables (one call saved). Otherwise read `listTitulos({ cliente, tamanho: 50, pagina })` until `totalPaginas`, then the unbilled candidates from the database, and compute the credit with the ERP limit, the ERP receivables, and the ERP order numbers of the moment.
+- Steps: load the order and its client from the database; an order that is not `ENVIANDO` fails with `PedidoNaoEstaEnviandoError` before any ERP call (BACK-08 locks and reconciles the order in `ENVIANDO` before calling the check, PM decision of 2026-12-01); `getCliente(codigoErp)`; when the status is not `ATIVO`, stop with `CLIENTE_NAO_ATIVO` and that status, without reading receivables (one call saved). Otherwise read `listTitulos({ cliente, tamanho: 50, pagina })` until `totalPaginas`, then the unbilled candidates from the database, and compute the credit with the ERP limit, the ERP receivables, and the ERP order numbers of the moment.
 - `ErpRecusouError` with `erpStatus` 404 on `getCliente` means the client left the ERP: `CLIENTE_NAO_ATIVO` with status `NAO_ENCONTRADO_NO_ERP`. `ErpIndisponivelError`, `ErpLimiteDeUsoError`, and any other `ErpRecusouError` become `CreditoNaoConferidoError`, which BACK-08 turns into 503 `CREDITO_NAO_CONFERIDO`. The check never guesses: without a complete read, it does not answer.
 - Result: `{ podeEnviar, motivo: null | "CLIENTE_NAO_ATIVO" | "CREDITO_INSUFICIENTE", statusClienteErp, credito, totalCentavos, excedenteCentavos }`. `credito` and `excedenteCentavos` are `null` for `CLIENTE_NAO_ATIVO`, since no credit was computed; `excedenteCentavos` is `0` when the order can be sent and `totalCentavos − limiteDisponivelCentavos` when it cannot.
-- The total is the saved `Pedido.totalCentavos` (prices of the last item change); updating prices at sending is a question for BACK-08.
+- The total is the saved `Pedido.totalCentavos`. When prices change, BACK-08 saves the new prices on the items and answers `PRECOS_MUDARAM`; the next sending runs the check again with the new total.
 - Cost in the ERP: one `getCliente` and one `listTitulos` per page of 50, sharing the usage limit with the hourly sync (RN-15).
 
 ### Blocking an order above the limit
 
-- Pending the PM's answer on the order's status when the check runs (see Open Questions). Fixed so far: the order goes to `BLOQUEADO_POR_CREDITO` with one `HistoricoStatus` entry by the user and the reason "Total acima do limite disponível" (RN-03), in one transaction that locks the order row with `SELECT ... FOR UPDATE`, as BACK-06 does, and records at most one status change, so the timeline order stays defined.
+- On `CREDITO_INSUFICIENTE`, the check itself writes the block; BACK-08 only answers 422 (PM decision of 2026-12-01, which also corrected BACK-08).
+- One transaction in the repository (`blockForCredit`): a conditional `pedido.updateMany({ where: { id, status: "ENVIANDO" }, data: { status: "BLOQUEADO_POR_CREDITO" } })`, and only when it changed one row, a `HistoricoStatus` entry from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` by the sending user with the reason "Total acima do limite disponível" (RN-03). It is the only status change of the transaction, so the timeline order, which uses the database `now()`, stays defined.
+- The condition keeps the check from overwriting a sending that BACK-08 resumed after 3 minutes: when no row changed, the order left `ENVIANDO` during the check, nothing is written, and the check fails with `PedidoNaoEstaEnviandoError`. An order already `BLOQUEADO_POR_CREDITO` never reaches the check, because only `ENVIANDO` is accepted.
 
 ### `disponivelAposPedidoCentavos` by status
 
 - `orders.service.ts` deducts the order's own total only in `RASCUNHO` and `BLOQUEADO_POR_CREDITO`; in any other status it returns `limiteDisponivelCentavos`, because the order is already in the unbilled orders or in the receivables.
-- The rule is recorded as an added requirement of this change's `order-credit-check` capability, without editing the `add-order-assembly` artifacts, which belong to BACK-06; its author is told so in the handoff.
+- The rule is recorded as `MODIFIED Requirement: Reading an order` in this change's `specs/order-assembly/spec.md`, with the whole corrected text, without editing the `add-order-assembly` artifacts, which belong to BACK-06. `add-order-assembly` is archived first, and archiving this change then replaces the old requirement (PM decision of 2026-12-01). The author of BACK-06 is told so in the handoff.
 
 ### Tests
 
@@ -78,8 +80,9 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 
 ## Risks / Trade-offs
 
-- [An order in `ERRO_DE_ENVIO` may have reached the ERP and is not deducted] → The PM's formula leaves it out; recorded here and in the handoff to BACK-08, which resends it with the same key (RN-07).
-- [Two checks of the same client at the same time] → Each one deducts the other only if both orders are already `ENVIANDO`; this depends on the open question below.
+- [An order in `ERRO_DE_ENVIO` may have reached the ERP and is not deducted] → The PM's formula leaves it out; counting it would also be wrong, because it has no ERP number and would be counted twice once it became a receivable. Recorded here and in the handoff to BACK-08, which resends it with the same key (RN-07).
+- [Two checks of the same client at the same time] → Both orders are already `ENVIANDO` when they are checked, so each check deducts the other; together they can never pass the limit (at worst both are blocked).
+- [A sending resumed while the check reads the ERP] → The block is a conditional change on `ENVIANDO`; when the order left that status, nothing is written and the check fails.
 - [The check and the hourly sync share the ERP usage limit] → One call for the client and one per page of 50 receivables; a usage-limit answer fails the check instead of waiting long.
 - [Lower available credit on screens after the change] → Expected: the unbilled orders are deducted everywhere at once, so the list, the profile, and the order agree.
 - [An order invoiced after the last sync] → The profile still deducts it until the next sync brings its receivable; the check uses the ERP receivables of the moment, so it counts the order once.
@@ -90,5 +93,4 @@ The decisions below follow task BACK-07, the PM decisions of 2026-11-30 (unbille
 
 ## Open Questions
 
-- (PM) In which status is the order when the check runs, and from which status does the block record its history? Proposed: BACK-08 moves the order to `ENVIANDO` and then calls the check; the block records `ENVIANDO → BLOQUEADO_POR_CREDITO`; an order already `BLOQUEADO_POR_CREDITO` stays so without a new entry.
-- (PM) `disponivelAposPedidoCentavos` belongs to the BACK-06 capability `order-assembly`, which is not archived; this change records the new rule in its own capability. Is that acceptable for the archive order of both changes?
+None. The PM answered on 2026-12-01: the check runs on an order in `ENVIANDO` and fails in any other status; it writes `ENVIANDO → BLOQUEADO_POR_CREDITO` itself, conditionally; the case "already `BLOQUEADO_POR_CREDITO`" does not happen; `disponivelAposPedidoCentavos` is a `MODIFIED` delta of `order-assembly`, archived after `add-order-assembly`; orders in `ERRO_DE_ENVIO` are not deducted; the check uses the saved total.

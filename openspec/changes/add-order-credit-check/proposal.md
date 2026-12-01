@@ -8,9 +8,9 @@ The first business goal of the portal is that no order goes above the client's c
 - `CreditPosition` gains `pedidosNaoFaturadosCentavos`, and its open and overdue amounts lose their minimum of 0: an unpaid ERP credit note is a negative receivable, and the minimum would make the client profile and the order answer 500 (the PM's decision for the dashboard sums in the review of #28). The client list, the client profile, and the order show the same available credit, because all of them use the same rule and the same queries.
 - The query of unpaid ERP receivables, today copied in the `customers` and `orders` repositories, moves to `src/shared/credit/`, next to the new query of unbilled orders.
 - `disponivelAposPedidoCentavos` deducts the order's own total only while the order is `RASCUNHO` or `BLOQUEADO_POR_CREDITO`. After the order is sent, its value is already in the unbilled orders or in the receivables, and deducting it again would count it twice.
-- Add the credit check of the `orders` service (`conferirCredito`), with no route of its own; BACK-08 calls it before sending. It reads the client's status, limit, and receivables from the ERP at that moment (US-006), without saving them, and the unbilled orders from the database:
+- Add the credit check of the `orders` service (`conferirCredito`), with no route of its own; BACK-08 locks the order in `ENVIANDO`, reconciles it with the ERP, and then calls it. Any other status makes it fail. It reads the client's status, limit, and receivables from the ERP at that moment (US-006), without saving them, and the unbilled orders from the database:
   - a client that is not `ATIVO` in the ERP, or no longer exists there, cannot send (`CLIENTE_NAO_ATIVO`); the check does not change the order;
-  - an order whose total is above the available credit goes to `BLOQUEADO_POR_CREDITO`, with a status history entry and the reason "Total acima do limite disponível" (RN-03), and the result carries the available credit, the total, and the excess;
+  - an order whose total is above the available credit goes from `ENVIANDO` to `BLOQUEADO_POR_CREDITO`, written by the check itself with a status history entry and the reason "Total acima do limite disponível" (RN-03), only while the order is still `ENVIANDO`; the result carries the available credit, the total, and the excess, and BACK-08 only answers 422;
   - a total equal to the available credit can be sent ("menor ou igual", US-006);
   - an unavailable ERP, or its usage limit, makes the check throw its own error; without a check there is no sending.
 - `parseParcela` and `erpDay` move from `src/modules/sync/sync-titulos.service.ts` to `src/shared/erp/erp-receivables.ts`, so the check converts ERP receivables without the `orders` module importing the `sync` module.
@@ -26,8 +26,7 @@ The first business goal of the portal is that no order goes above the client's c
 
 - `customer-profile`: the credit position also deducts the unbilled orders and shows their amount.
 - `customer-search`: the available credit of each client in the list also deducts the unbilled orders.
-
-The rule of `disponivelAposPedidoCentavos` belongs to the `order-assembly` capability of the active change `add-order-assembly` (BACK-06), which is not archived yet. This change does not edit that change's artifacts: it records the new rule as an added requirement of `order-credit-check`, and the PM is asked how to reconcile both at archive time (design, Open Questions).
+- `order-assembly`: reading an order shows the unbilled orders in the credit position, and the credit after the order does not deduct the order's own total once it is sent. The capability comes from the active change `add-order-assembly` (BACK-06): this change does not edit its artifacts, and its delta replaces the requirement "Reading an order" when `add-order-assembly` is archived first (PM decision of 2026-12-01).
 
 ## Impact
 
@@ -52,6 +51,6 @@ The rule of `disponivelAposPedidoCentavos` belongs to the `order-assembly` capab
 - The sending route and the sending itself (`POST /pedidos/{id}/enviar`, BACK-08), including the 503 `CREDITO_NAO_CONFERIDO` answer.
 - Sending a blocked order to finance (US-008, FRONT-16).
 - Expiring a blocked order (open question in the PRD).
-- Updating prices when the order is sent: the check uses the total saved by the last item change.
-- Deducting orders in `ERRO_DE_ENVIO`: the formula approved by the PM does not include them (recorded as a known risk).
+- Updating prices when the order is sent: BACK-08 saves the new prices on the items and answers `PRECOS_MUDARAM`; on the next sending, the check runs again with the new total.
+- Deducting orders in `ERRO_DE_ENVIO`: the formula approved by the PM does not include them (recorded as a known risk). Such an order has no ERP number, so it would be counted twice if it became a receivable.
 - Saving the ERP data read by the check: the hourly sync saves it.
