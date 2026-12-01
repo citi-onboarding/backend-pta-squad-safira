@@ -63,6 +63,15 @@ Run on 2026-12-01 on branch `feat/orderCreditCheck`:
 - `openspec validate add-order-credit-check --strict`: valid.
 - `pnpm test:container`: not applicable; no migration, Docker, or runtime delivery change.
 
+### Check with real data (task 6.4)
+
+On 2026-12-01 the API ran locally against the ERP; its first sync ended `SUCESSO` for clients, products, and receivables. With an `ATIVO` client of Patrícia's portfolio that has open and overdue ERP receivables:
+
+- After Patrícia opened a draft and set one product, `GET /pedidos/{id}`, `GET /clientes/{id}`, and `GET /clientes` showed the same credit position (limit, open, overdue, no unbilled orders, and available credit), and `disponivelAposPedidoCentavos` was the available credit minus the total.
+- `conferirCredito` with the real ERP client answered `podeEnviar: true`, `CLIENTE_NAO_ATIVO` not raised, an excess of 0, and an available credit equal to the one saved by the sync.
+- With the same order marked `ENVIADO_AO_ERP` with an ERP number no receivable mentions (local database only), `pedidosNaoFaturadosCentavos` was the order total, the available credit dropped by exactly that total, and `disponivelAposPedidoCentavos` equaled the available credit. The order was then put back in `RASCUNHO`.
+- The block by credit was not checked: it waits for task 1.2.
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/add-order-credit-check/proposal.md`
