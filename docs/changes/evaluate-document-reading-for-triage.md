@@ -137,6 +137,19 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   "Production container smoke test passed." The image includes
   `src/modules/triage`, which is not wired to any route.
 - `pnpm test:integration`: not applicable. No database or migration change.
+- Claude run (2026-12-01), effort `medium`, approved by the PM:
+  - `pnpm exec tsx scripts/agent-spike/run.ts`: dry run, 148 planned requests
+    (74 per model);
+  - `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-haiku-5-5`:
+    74 requests (17 in the first attempt, which stopped on the provider bug,
+    and 57 after the fix);
+  - `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-sonnet-5-5`:
+    74 requests;
+  - result: Haiku 5.5 with approach B met the ADR 0004 switch criterion, so
+    the ADR keeps approach B and Haiku 5.5 (see `docs/agent/spike-resultados.md`);
+  - invalid answers: 1 per model, the scanned Palmares contract in approach A;
+  - cost: the runner itemizes 587,749 µ$ (about US$ 0.59): Haiku 5.5 44,867 µ$ (triage 36,852 + classification 8,015) and Sonnet 5.5 542,882 µ$ (triage 382,550 + classification 160,332). The 4 injection checks are not itemized by the runner, and the 18th request of the first Haiku attempt was billed but not saved, so the total spent is about US$ 0.61. Costs are computed with `scripts/agent-spike/pricing.ts`, not read from the bill.
+- Gates after the Claude run (2026-12-01): `pnpm format:check` passed; `pnpm verify` passed (60 test files, 830 tests; typecheck, lint, architecture, `openspec validate --all --strict`, OpenAPI, and skills checks clean).
 
 ## Related artifacts
 
