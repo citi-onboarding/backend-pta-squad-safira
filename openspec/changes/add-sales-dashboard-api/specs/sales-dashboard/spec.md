@@ -54,7 +54,7 @@ The weekly summary SHALL cover the Monday-to-Sunday week that contains the reque
 
 ### Requirement: Weekly revenue
 
-The revenue of a week SHALL be the sum, in cents, of the value of every receivable whose issue date falls in that week, from the ERP or from the spreadsheet history, whatever its status (RN-17, RN-13). A receivable MUST count once. The variation SHALL be the revenue of the week minus the revenue of the previous week, divided by the revenue of the previous week, times 100, rounded to one decimal place; it SHALL be `null` when the previous week had no revenue.
+The revenue of a week SHALL be the sum, in cents, of the value of every receivable whose issue date falls in that week, from the ERP or from the spreadsheet history, whatever its status (RN-17, RN-13). A receivable MUST count once. A credit note is a receivable with a negative value, so a revenue sum MAY be zero or negative. The variation SHALL be the revenue of the week minus the revenue of the previous week, divided by the revenue of the previous week, times 100, rounded to one decimal place; it SHALL be `null` when the revenue of the previous week is zero or negative, because dividing by it would give no meaningful percentage or would invert the sign.
 
 #### Scenario: Week that crosses 01/10/2026
 
@@ -85,6 +85,11 @@ The revenue of a week SHALL be the sum, in cents, of the value of every receivab
 
 - **WHEN** the previous week had no receivable issued
 - **THEN** the variation is `null`
+
+#### Scenario: Negative revenue in the previous week
+
+- **WHEN** the previous week had R$ -50,00, because a credit note was larger than the receivables issued, and the week has R$ 100,00
+- **THEN** the variation is `null`, not -300
 
 ### Requirement: Revenue by salesperson and by state
 

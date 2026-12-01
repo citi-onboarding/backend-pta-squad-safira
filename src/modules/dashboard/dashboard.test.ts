@@ -141,6 +141,12 @@ describe("variacaoPercentual", () => {
     expect(variacaoPercentual(5_000, 0)).toBeNull();
     expect(variacaoPercentual(0, 0)).toBeNull();
   });
+
+  it("returns null when a credit note made the previous week negative", () => {
+    // (10000 − (−5000)) ÷ (−5000) would give −300: growth shown as a fall.
+    expect(variacaoPercentual(10_000, -5_000)).toBeNull();
+    expect(variacaoPercentual(10_000, -1)).toBeNull();
+  });
 });
 
 describe("DashboardService.weeklySummary", () => {

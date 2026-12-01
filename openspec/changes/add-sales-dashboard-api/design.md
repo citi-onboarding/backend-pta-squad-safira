@@ -44,7 +44,7 @@ The decisions below follow task BACK-09, the Sprint 2 planning (contract first, 
 ### Week and variation
 
 - The service computes the week with pure functions: the reference date is `data` or `businessDate(now)` (America/Recife), and Monday is found from the UTC weekday of that calendar date, so the server's time zone never matters. The previous week is the seven days before Monday.
-- `variacaoPercentual = (week − previous) ÷ previous × 100`, rounded to one decimal place half away from zero (the task owner's choice), and `null` when the previous week is 0. `-0` becomes `0`.
+- `variacaoPercentual = (week − previous) ÷ previous × 100`, rounded to one decimal place half away from zero (the task owner's choice), and `null` when the previous week is 0 or negative (PM review of #28: a credit note can make a week negative, and dividing by a negative week inverts the sign). `-0` becomes `0`. Money sums have no minimum in the response schemas for the same reason.
 - Overdue clients and churn risk are always relative to today (`businessDate(now)`), whatever `data` is: they describe the situation now, not the week.
 - The clock is injected into the service, so tests are deterministic.
 
