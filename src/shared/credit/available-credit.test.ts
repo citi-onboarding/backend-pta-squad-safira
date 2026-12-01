@@ -135,6 +135,19 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
   });
 });
 
+describe("calcularLimiteDisponivel with the unbilled orders field (BACK-07 contract)", () => {
+  it("returns the unbilled orders amount as 0, without deducting anything yet", () => {
+    const position = calcularLimiteDisponivel({
+      limiteCreditoCentavos: 1_000_000,
+      titulos: [receivable({ valorCentavos: 300_000 })],
+      hoje: today,
+    });
+
+    expect(position.pedidosNaoFaturadosCentavos).toBe(0);
+    expect(position.limiteDisponivelCentavos).toBe(700_000);
+  });
+});
+
 describe("listOverdueReceivables", () => {
   it("lists unpaid ERP receivables due before today, oldest first, with days overdue", () => {
     expect(
