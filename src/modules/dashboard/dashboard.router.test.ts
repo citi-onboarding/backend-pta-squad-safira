@@ -187,6 +187,20 @@ describe("GET /painel/semana", () => {
 });
 
 describe("GET /painel/clientes-em-atraso", () => {
+  it("trims a blank salesperson filter before the service", async () => {
+    const { app, dashboardService } = createTestApp();
+
+    await request(app)
+      .get("/painel/clientes-em-atraso")
+      .query({ vendedor: "   " })
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(dashboardService.overdueClients).toHaveBeenCalledWith({
+      vendedor: "",
+    });
+  });
+
   it("passes the salesperson filter to the service and responds with the list", async () => {
     const { app, dashboardService } = createTestApp("FINANCEIRO");
 

@@ -6,11 +6,11 @@ import {
   weekContaining,
 } from "./dashboard.service.js";
 import type {
-  ClientPlacementRecord,
-  ClientRevenueRecord,
   DashboardRepository,
   OverdueClientRecord,
   OverdueGroupRecord,
+  OverdueSummaryRecord,
+  PlacementRevenueRecord,
   RiskCountsRecord,
   WeekRange,
 } from "./dashboard.service.js";
@@ -19,10 +19,11 @@ import type {
 const MONDAY_MORNING = new Date("2026-11-30T14:00:00.000Z");
 
 interface FakeData {
-  revenueByWeek?: Record<string, ClientRevenueRecord[]>;
-  placements?: ClientPlacementRecord[];
+  /** Revenue of each week by the client's salesperson and state. */
+  revenueByWeek?: Record<string, PlacementRevenueRecord[]>;
   names?: Record<string, string>;
   overdue?: OverdueGroupRecord[];
+  overdueSummary?: OverdueSummaryRecord;
   overdueClients?: OverdueClientRecord[];
   risk?: RiskCountsRecord;
   lastSync?: Date | null;
@@ -36,7 +37,7 @@ function fakeRepository(data: FakeData = {}) {
   const revenueOf = (week: WeekRange) =>
     data.revenueByWeek?.[weekKey(week)] ?? [];
   const repository = {
-    revenueByClient: vi.fn((week: WeekRange) =>
+    revenueByPlacement: vi.fn((week: WeekRange) =>
       Promise.resolve(revenueOf(week)),
     ),
     revenueTotal: vi.fn((week: WeekRange) =>
@@ -45,11 +46,6 @@ function fakeRepository(data: FakeData = {}) {
           (total, { faturamentoCentavos }) => total + faturamentoCentavos,
           0,
         ),
-      ),
-    ),
-    findClientPlacements: vi.fn((ids: string[]) =>
-      Promise.resolve(
-        (data.placements ?? []).filter(({ id }) => ids.includes(id)),
       ),
     ),
     findSalespersonNames: vi.fn((codes: string[]) =>
@@ -63,6 +59,11 @@ function fakeRepository(data: FakeData = {}) {
     ),
     overdueByClient: vi.fn((_hoje: string, _codigoVendedor?: string) =>
       Promise.resolve(data.overdue ?? []),
+    ),
+    overdueSummary: vi.fn((_hoje: string) =>
+      Promise.resolve(
+        data.overdueSummary ?? { quantidade: 0, vencidoCentavos: 0 },
+      ),
     ),
     findOverdueClients: vi.fn((ids: string[]) =>
       Promise.resolve(
@@ -166,7 +167,7 @@ describe("DashboardService.weeklySummary", () => {
       inicio: "2026-11-23",
       fim: "2026-11-29",
     });
-    expect(repository.revenueByClient).toHaveBeenCalledWith({
+    expect(repository.revenueByPlacement).toHaveBeenCalledWith({
       inicio: "2026-11-23",
       fim: "2026-11-29",
     });
@@ -176,19 +177,35 @@ describe("DashboardService.weeklySummary", () => {
     const { service } = serviceWith({
       revenueByWeek: {
         [week]: [
-          { clienteId: "c1", faturamentoCentavos: 100_000 },
-          { clienteId: "c2", faturamentoCentavos: 300_000 },
-          { clienteId: "c3", faturamentoCentavos: 300_000 },
-          { clienteId: "c4", faturamentoCentavos: 400_000 },
+          {
+            codigoVendedor: "Ana Souza",
+            uf: "PE",
+            faturamentoCentavos: 100_000,
+          },
+          {
+            codigoVendedor: "Bruno Lima",
+            uf: "BA",
+            faturamentoCentavos: 300_000,
+          },
+          {
+            codigoVendedor: "Ana Souza",
+            uf: "PB",
+            faturamentoCentavos: 300_000,
+          },
+          {
+            codigoVendedor: "Bruno Lima",
+            uf: "PB",
+            faturamentoCentavos: 400_000,
+          },
         ],
-        [previous]: [{ clienteId: "c1", faturamentoCentavos: 1_000_000 }],
+        [previous]: [
+          {
+            codigoVendedor: "Ana Souza",
+            uf: "PE",
+            faturamentoCentavos: 1_000_000,
+          },
+        ],
       },
-      placements: [
-        { id: "c1", codigoVendedor: "Ana Souza", uf: "PE" },
-        { id: "c2", codigoVendedor: "Bruno Lima", uf: "BA" },
-        { id: "c3", codigoVendedor: "Ana Souza", uf: "PB" },
-        { id: "c4", codigoVendedor: "Bruno Lima", uf: "PB" },
-      ],
       names: { "Ana Souza": "Ana Souza" },
     });
 
@@ -227,14 +244,10 @@ describe("DashboardService.weeklySummary", () => {
     const { service } = serviceWith({
       revenueByWeek: {
         [week]: [
-          { clienteId: "c1", faturamentoCentavos: 500 },
-          { clienteId: "c2", faturamentoCentavos: 500 },
+          { codigoVendedor: "Zeca", uf: "RN", faturamentoCentavos: 500 },
+          { codigoVendedor: "Alice", uf: "AL", faturamentoCentavos: 500 },
         ],
       },
-      placements: [
-        { id: "c1", codigoVendedor: "Zeca", uf: "RN" },
-        { id: "c2", codigoVendedor: "Alice", uf: "AL" },
-      ],
     });
 
     const summary = await service.weeklySummary({ data: "2026-11-26" });
@@ -246,8 +259,41 @@ describe("DashboardService.weeklySummary", () => {
     expect(summary.porUf.map((item) => item.uf)).toEqual(["AL", "RN"]);
   });
 
+  it("takes the week's revenue from the same rows as the lists, so they always add up to it", async () => {
+    const { service } = serviceWith({
+      revenueByWeek: {
+        [week]: [
+          {
+            codigoVendedor: "Ana Souza",
+            uf: "PE",
+            faturamentoCentavos: 250_000,
+          },
+          {
+            codigoVendedor: "Ana Souza",
+            uf: "BA",
+            faturamentoCentavos: 50_000,
+          },
+          // A credit note larger than the receivables of this pair.
+          {
+            codigoVendedor: "Bruno Lima",
+            uf: "PE",
+            faturamentoCentavos: -20_000,
+          },
+        ],
+      },
+    });
+
+    const summary = await service.weeklySummary({ data: "2026-11-26" });
+
+    const sum = (items: { faturamentoCentavos: number }[]) =>
+      items.reduce((total, item) => total + item.faturamentoCentavos, 0);
+    expect(summary.faturamentoCentavos).toBe(280_000);
+    expect(sum(summary.porVendedor)).toBe(280_000);
+    expect(sum(summary.porUf)).toBe(280_000);
+  });
+
   it("returns empty lists and no variation for a week without revenue", async () => {
-    const { service, repository } = serviceWith();
+    const { service } = serviceWith();
 
     const summary = await service.weeklySummary({ data: "2026-11-26" });
 
@@ -258,23 +304,11 @@ describe("DashboardService.weeklySummary", () => {
       porVendedor: [],
       porUf: [],
     });
-    expect(repository.findClientPlacements).not.toHaveBeenCalled();
   });
 
-  it("counts overdue clients as of today, whatever week is asked for", async () => {
+  it("counts overdue clients as of today, whatever week is asked for, in the database", async () => {
     const { service, repository } = serviceWith({
-      overdue: [
-        {
-          clienteId: "c1",
-          vencidoCentavos: 30_000,
-          vencimentoMaisAntigo: "2026-10-31",
-        },
-        {
-          clienteId: "c2",
-          vencidoCentavos: 40_000,
-          vencimentoMaisAntigo: "2026-11-29",
-        },
-      ],
+      overdueSummary: { quantidade: 2, vencidoCentavos: 70_000 },
     });
 
     const summary = await service.weeklySummary({ data: "2026-09-30" });
@@ -283,7 +317,9 @@ describe("DashboardService.weeklySummary", () => {
       quantidade: 2,
       vencidoCentavos: 70_000,
     });
-    expect(repository.overdueByClient).toHaveBeenCalledWith("2026-11-30");
+    expect(repository.overdueSummary).toHaveBeenCalledWith("2026-11-30");
+    // No row per overdue client just to count them.
+    expect(repository.overdueByClient).not.toHaveBeenCalled();
   });
 
   it("reports no risk and no sync before any was recorded", async () => {
@@ -420,7 +456,8 @@ describe("DashboardService.overdueClients", () => {
     );
   });
 
-  it.each(["", "   "])(
+  // The query schema trims the filter, so a blank one arrives here empty.
+  it.each([""])(
     "treats the salesperson filter %j as no filter",
     async (vendedor) => {
       const { service, repository } = serviceWith();

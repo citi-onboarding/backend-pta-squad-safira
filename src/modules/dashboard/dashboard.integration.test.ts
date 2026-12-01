@@ -706,5 +706,46 @@ describe("sales dashboard with PostgreSQL", () => {
         calculadoEm: "2026-11-27T06:00:00.000Z",
       });
     });
+
+    // PM review of #31: with one parameter pair per client, more than about
+    // 32 thousand clients pass PostgreSQL's limit of 65,535 parameters.
+    it("counts the latest risk of 33,000 more clients", async () => {
+      await database.$executeRaw`
+        INSERT INTO "Cliente" (id, "codigoErp", "razaoSocial", cnpj, cidade, uf,
+          segmento, "codigoVendedor", "limiteCreditoCentavos", status,
+          "atualizadoNoErpEm", "atualizadoEm")
+        SELECT gen_random_uuid(), 'S' || lpad(i::text, 6, '0'),
+          'Cliente em escala ' || i, '8' || lpad(i::text, 13, '0'), 'Recife',
+          'PE', 'Construtora', 'Carteira de escala', 100000,
+          'ATIVO'::"StatusCliente", now(), now()
+        FROM generate_series(1, 33000) AS i`;
+      // An old ALTO for each of them, and a newer MEDIO or BAIXO.
+      await database.$executeRaw`
+        INSERT INTO "RiscoChurn" (id, "clienteId", "calculadoEm", probabilidade,
+          faixa, "motivoPrincipal", "versaoModelo")
+        SELECT gen_random_uuid(), c.id, ts.calculado, 0.5,
+          (CASE
+            WHEN ts.antigo THEN 'ALTO'
+            WHEN substr(c."codigoErp", 2)::int % 2 = 0 THEN 'MEDIO'
+            ELSE 'BAIXO'
+          END)::"FaixaRisco",
+          'Sem compras recentes', 'test'
+        FROM "Cliente" c
+        CROSS JOIN (VALUES
+          (timestamptz '2026-11-01T06:00:00Z', true),
+          (timestamptz '2026-11-28T06:00:00Z', false)
+        ) AS ts(calculado, antigo)
+        WHERE c."codigoErp" LIKE 'S%'`;
+      const agent = await signInAs("fernanda");
+
+      const response = await agent.get("/painel/semana").expect(200);
+
+      // 16,500 of the new clients are MEDIO now; their old ALTO no longer counts.
+      expect(response.body.clientesEmRisco).toEqual({
+        alto: 1,
+        medio: 16_501,
+        calculadoEm: "2026-11-28T06:00:00.000Z",
+      });
+    });
   });
 });
