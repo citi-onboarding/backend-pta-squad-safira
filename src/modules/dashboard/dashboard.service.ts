@@ -98,13 +98,14 @@ export function weekContaining(date: string): WeekAndPrevious {
 
 /**
  * (week − previous) ÷ previous × 100, rounded to one decimal place half away
- * from zero; null when the previous week had no revenue.
+ * from zero; null when the previous week's revenue is zero or negative
+ * (a credit note can make it negative, and dividing by it inverts the sign).
  */
 export function variacaoPercentual(
   faturamentoCentavos: number,
   anteriorCentavos: number,
 ): number | null {
-  if (anteriorCentavos === 0) {
+  if (anteriorCentavos <= 0) {
     return null;
   }
   const difference = faturamentoCentavos - anteriorCentavos;

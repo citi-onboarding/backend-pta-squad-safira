@@ -377,7 +377,7 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
           },
           "semanaAnterior": {
             "type": "object",
@@ -396,7 +396,7 @@
               },
               "faturamentoCentavos": {
                 "type": "integer",
-                "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+                "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
               }
             },
             "required": [
@@ -411,7 +411,7 @@
               "number",
               "null"
             ],
-            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week had no revenue.",
+            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's revenue is zero or negative.",
             "example": 12.5
           },
           "porVendedor": {
@@ -419,14 +419,14 @@
             "items": {
               "$ref": "#/components/schemas/SalespersonRevenue"
             },
-            "description": "Revenue by the client's current salesperson, only salespeople with revenue, largest first. Adds up to faturamentoCentavos."
+            "description": "Revenue by the client's current salesperson, only salespeople with receivables issued in the week, largest first. Adds up to faturamentoCentavos."
           },
           "porUf": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StateRevenue"
             },
-            "description": "Revenue by the client's state, only states with revenue, largest first. Adds up to faturamentoCentavos."
+            "description": "Revenue by the client's state, only states with receivables issued in the week, largest first. Adds up to faturamentoCentavos."
           },
           "clientesEmAtraso": {
             "type": "object",
@@ -521,7 +521,7 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
           }
         },
         "required": [
@@ -542,7 +542,7 @@
           },
           "faturamentoCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17)."
+            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
           }
         },
         "required": [
@@ -601,7 +601,7 @@
           },
           "vencidoCentavos": {
             "type": "integer",
-            "description": "Unpaid ERP receivables due before today, in cents."
+            "description": "Unpaid ERP receivables due before today, in cents. May be zero or negative when an overdue credit note is larger than the receivables."
           },
           "maiorAtrasoDias": {
             "type": "integer",

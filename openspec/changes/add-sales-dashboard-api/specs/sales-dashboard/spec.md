@@ -93,7 +93,7 @@ The revenue of a week SHALL be the sum, in cents, of the value of every receivab
 
 ### Requirement: Revenue by salesperson and by state
 
-The revenue of the week SHALL also be split by the salesperson code and by the state (UF) of the receivable's client, as the client is now (the receivable does not keep its salesperson). Each salesperson entry SHALL carry the name of the active portal user with the `VENDEDOR` role and that code, or `null` when there is none. Only salespeople and states with revenue in the week SHALL be listed, from the largest revenue to the smallest, then by salesperson code or by state. The entries of each list MUST add up to the revenue of the week.
+The revenue of the week SHALL also be split by the salesperson code and by the state (UF) of the receivable's client, as the client is now (the receivable does not keep its salesperson). Each salesperson entry SHALL carry the name of the active portal user with the `VENDEDOR` role and that code, or `null` when there is none. Only salespeople and states with receivables issued in the week SHALL be listed, even when their sum is zero or negative because of a credit note, from the largest revenue to the smallest, then by salesperson code or by state. The entries of each list MUST add up to the revenue of the week.
 
 #### Scenario: Split by salesperson and by state
 
@@ -112,7 +112,7 @@ The revenue of the week SHALL also be split by the salesperson code and by the s
 
 ### Requirement: Overdue clients
 
-A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list, and an empty or blank code SHALL be treated as no filter.
+A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. An overdue credit note counts as such a receivable, so an overdue amount MAY be zero or negative. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list, and an empty or blank code SHALL be treated as no filter.
 
 #### Scenario: Due date decides, not the ERP status
 

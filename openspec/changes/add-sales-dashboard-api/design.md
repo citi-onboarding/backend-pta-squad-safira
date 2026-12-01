@@ -54,7 +54,7 @@ The decisions below follow task BACK-09, the Sprint 2 planning (contract first, 
 - The service then loads the `codigoVendedor` and `uf` of those clients (one query) and adds the client sums by salesperson and by state. Adding a hundred client rows in memory keeps the aggregation of thousands of receivables in the database while staying typed by Prisma.
 - The previous week only needs a total: `titulo.aggregate` with `_sum.valorCentavos`.
 - Alternative rejected: one `$queryRaw` SQL with a `JOIN` grouped by salesperson and state. It is a single query, but it loses Prisma's type checks, and only the PostgreSQL tests would catch a wrong column name (the task owner chose `groupBy`).
-- Order: by revenue, descending, then by salesperson code or state, so the order never changes between requests. Only salespeople and states with revenue appear (the task owner's choice).
+- Order: by revenue, descending, then by salesperson code or state, so the order never changes between requests. Only salespeople and states with receivables issued in the week appear, even when a credit note makes their sum zero or negative (the task owner's choice).
 - Salesperson names: one query on `Usuario` for active users with the `VENDEDOR` role and those codes, as the task says. A code without such a user gives `vendedorNome: null`, following the 29/11 decision in BACK-05.
 
 ### Overdue clients in the database
