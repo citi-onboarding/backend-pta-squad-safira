@@ -1,13 +1,13 @@
-import type {
-  CreditReceivable,
-  UnbilledOrderCandidate,
-} from "../../shared/credit/available-credit.js";
 import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
+import type {
+  ClientReceivable,
+  ClientUnbilledOrder,
+} from "../../shared/credit/unpaid-receivables.js";
 import type { StatusCliente } from "../../shared/database/generated/enums.js";
 import type { ClientPortfolioFilter } from "../../shared/http/require-role.js";
 import { CUSTOMER_PAGE_SIZE } from "./customers.schemas.js";
@@ -33,14 +33,11 @@ export interface CustomerRecord {
   limiteCreditoCentavos: number;
 }
 
-export interface ReceivableRecord extends CreditReceivable {
-  clienteId: string;
-}
+/** An unpaid ERP receivable of a client, as the shared query returns it. */
+export type ReceivableRecord = ClientReceivable;
 
 /** A client's order that may still use credit (BACK-07). */
-export interface UnbilledOrderRecord extends UnbilledOrderCandidate {
-  clienteId: string;
-}
+export type UnbilledOrderRecord = ClientUnbilledOrder;
 
 export interface CustomerSearchCriteria {
   filter: PortfolioFilter;
@@ -183,17 +180,19 @@ export class CustomersService {
       return null;
     }
 
-    const [{ receivables, unbilledOrders, invoicedOrderNumbers }, names] =
-      await Promise.all([
-        this.loadCreditData([customer.id]),
-        this.repository.findSalespersonNames([customer.codigoVendedor]),
-      ]);
+    const [
+      { receivables, unbilledOrders, invoicedOrderNumbers },
+      salespersonNames,
+    ] = await Promise.all([
+      this.loadCreditData([customer.id]),
+      this.repository.findSalespersonNames([customer.codigoVendedor]),
+    ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;
 
     return {
       ...registration,
-      vendedorNome: names.get(customer.codigoVendedor) ?? null,
+      vendedorNome: salespersonNames.get(customer.codigoVendedor) ?? null,
       credito: calcularLimiteDisponivel({
         limiteCreditoCentavos,
         titulos: receivables,

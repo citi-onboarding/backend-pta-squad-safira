@@ -36,8 +36,8 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, duplication, and logs (no client data in logs).
-- [ ] 5.2 Run the tests again after refactoring.
+- [x] 5.1 Review names, duplication, and logs (no client data in logs).
+- [x] 5.2 Run the tests again after refactoring.
 
 ## 6. Consolidation
 
