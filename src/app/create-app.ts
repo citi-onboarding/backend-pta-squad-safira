@@ -15,6 +15,12 @@ import { PrismaCustomersRepository } from "../modules/customers/customers.reposi
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
 import { AuthService } from "../modules/auth/auth.service.js";
+import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
+import { createOrdersRouter } from "../modules/orders/orders.router.js";
+import { OrdersService } from "../modules/orders/orders.service.js";
+import { PrismaProductsRepository } from "../modules/products/products.repository.js";
+import { createProductsRouter } from "../modules/products/products.router.js";
+import { ProductsService } from "../modules/products/products.service.js";
 import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
 import { createSyncRouter } from "../modules/sync/sync.router.js";
 import { startSyncSchedule } from "../modules/sync/sync.schedule.js";
@@ -154,6 +160,25 @@ export function createApp({
     createCustomersRouter({
       customersService: new CustomersService(
         new PrismaCustomersRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/produtos",
+    createProductsRouter({
+      productsService: new ProductsService(
+        new PrismaProductsRepository(database),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/pedidos",
+    createOrdersRouter({
+      ordersService: new OrdersService(
+        new PrismaOrdersRepository(database),
         () => new Date(),
       ),
       authenticate,

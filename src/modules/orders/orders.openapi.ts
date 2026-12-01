@@ -28,13 +28,14 @@ openApiRegistry.registerPath({
   tags: ["Orders"],
   summary: "Open an order draft for a client",
   description:
-    "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+    "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO or BLOQUEADO_POR_CREDITO order of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
   request: {
     body: { content: { "application/json": { schema: openDraftBodySchema } } },
   },
   responses: {
     200: {
-      description: "The user's existing draft for this client",
+      description:
+        "The user's open order for this client, in RASCUNHO or BLOQUEADO_POR_CREDITO",
       content: orderContent,
     },
     201: { description: "New draft", content: orderContent },

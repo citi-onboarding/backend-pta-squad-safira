@@ -27,15 +27,18 @@ export type AggregatePedido = {
 }
 
 export type PedidoAvgAggregateOutputType = {
+  numero: number | null
   totalCentavos: number | null
 }
 
 export type PedidoSumAggregateOutputType = {
+  numero: number | null
   totalCentavos: number | null
 }
 
 export type PedidoMinAggregateOutputType = {
   id: string | null
+  numero: number | null
   clienteId: string | null
   vendedorId: string | null
   status: $Enums.StatusPedido | null
@@ -51,6 +54,7 @@ export type PedidoMinAggregateOutputType = {
 
 export type PedidoMaxAggregateOutputType = {
   id: string | null
+  numero: number | null
   clienteId: string | null
   vendedorId: string | null
   status: $Enums.StatusPedido | null
@@ -66,6 +70,7 @@ export type PedidoMaxAggregateOutputType = {
 
 export type PedidoCountAggregateOutputType = {
   id: number
+  numero: number
   clienteId: number
   vendedorId: number
   status: number
@@ -82,15 +87,18 @@ export type PedidoCountAggregateOutputType = {
 
 
 export type PedidoAvgAggregateInputType = {
+  numero?: true
   totalCentavos?: true
 }
 
 export type PedidoSumAggregateInputType = {
+  numero?: true
   totalCentavos?: true
 }
 
 export type PedidoMinAggregateInputType = {
   id?: true
+  numero?: true
   clienteId?: true
   vendedorId?: true
   status?: true
@@ -106,6 +114,7 @@ export type PedidoMinAggregateInputType = {
 
 export type PedidoMaxAggregateInputType = {
   id?: true
+  numero?: true
   clienteId?: true
   vendedorId?: true
   status?: true
@@ -121,6 +130,7 @@ export type PedidoMaxAggregateInputType = {
 
 export type PedidoCountAggregateInputType = {
   id?: true
+  numero?: true
   clienteId?: true
   vendedorId?: true
   status?: true
@@ -223,6 +233,7 @@ export type PedidoGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalA
 
 export type PedidoGroupByOutputType = {
   id: string
+  numero: number
   clienteId: string
   vendedorId: string
   status: $Enums.StatusPedido
@@ -261,6 +272,7 @@ export type PedidoWhereInput = {
   OR?: Prisma.PedidoWhereInput[]
   NOT?: Prisma.PedidoWhereInput | Prisma.PedidoWhereInput[]
   id?: Prisma.StringFilter<"Pedido"> | string
+  numero?: Prisma.IntFilter<"Pedido"> | number
   clienteId?: Prisma.StringFilter<"Pedido"> | string
   vendedorId?: Prisma.StringFilter<"Pedido"> | string
   status?: Prisma.EnumStatusPedidoFilter<"Pedido"> | $Enums.StatusPedido
@@ -281,6 +293,7 @@ export type PedidoWhereInput = {
 
 export type PedidoOrderByWithRelationInput = {
   id?: Prisma.SortOrder
+  numero?: Prisma.SortOrder
   clienteId?: Prisma.SortOrder
   vendedorId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -301,6 +314,7 @@ export type PedidoOrderByWithRelationInput = {
 
 export type PedidoWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  numero?: number
   numeroErp?: string
   chaveEnvio?: string
   AND?: Prisma.PedidoWhereInput | Prisma.PedidoWhereInput[]
@@ -320,10 +334,11 @@ export type PedidoWhereUniqueInput = Prisma.AtLeast<{
   documento?: Prisma.XOR<Prisma.DocumentoNullableScalarRelationFilter, Prisma.DocumentoWhereInput> | null
   itens?: Prisma.ItemPedidoListRelationFilter
   historico?: Prisma.HistoricoStatusListRelationFilter
-}, "id" | "numeroErp" | "chaveEnvio">
+}, "id" | "numero" | "numeroErp" | "chaveEnvio">
 
 export type PedidoOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
+  numero?: Prisma.SortOrder
   clienteId?: Prisma.SortOrder
   vendedorId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -347,6 +362,7 @@ export type PedidoScalarWhereWithAggregatesInput = {
   OR?: Prisma.PedidoScalarWhereWithAggregatesInput[]
   NOT?: Prisma.PedidoScalarWhereWithAggregatesInput | Prisma.PedidoScalarWhereWithAggregatesInput[]
   id?: Prisma.StringWithAggregatesFilter<"Pedido"> | string
+  numero?: Prisma.IntWithAggregatesFilter<"Pedido"> | number
   clienteId?: Prisma.StringWithAggregatesFilter<"Pedido"> | string
   vendedorId?: Prisma.StringWithAggregatesFilter<"Pedido"> | string
   status?: Prisma.EnumStatusPedidoWithAggregatesFilter<"Pedido"> | $Enums.StatusPedido
@@ -362,6 +378,7 @@ export type PedidoScalarWhereWithAggregatesInput = {
 
 export type PedidoCreateInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -379,6 +396,7 @@ export type PedidoCreateInput = {
 
 export type PedidoUncheckedCreateInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -413,6 +431,7 @@ export type PedidoUpdateInput = {
 
 export type PedidoUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -430,6 +449,7 @@ export type PedidoUncheckedUpdateInput = {
 
 export type PedidoCreateManyInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -457,6 +477,7 @@ export type PedidoUpdateManyMutationInput = {
 
 export type PedidoUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -482,6 +503,7 @@ export type PedidoOrderByRelationAggregateInput = {
 
 export type PedidoCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  numero?: Prisma.SortOrder
   clienteId?: Prisma.SortOrder
   vendedorId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -496,11 +518,13 @@ export type PedidoCountOrderByAggregateInput = {
 }
 
 export type PedidoAvgOrderByAggregateInput = {
+  numero?: Prisma.SortOrder
   totalCentavos?: Prisma.SortOrder
 }
 
 export type PedidoMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  numero?: Prisma.SortOrder
   clienteId?: Prisma.SortOrder
   vendedorId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -516,6 +540,7 @@ export type PedidoMaxOrderByAggregateInput = {
 
 export type PedidoMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  numero?: Prisma.SortOrder
   clienteId?: Prisma.SortOrder
   vendedorId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -530,6 +555,7 @@ export type PedidoMinOrderByAggregateInput = {
 }
 
 export type PedidoSumOrderByAggregateInput = {
+  numero?: Prisma.SortOrder
   totalCentavos?: Prisma.SortOrder
 }
 
@@ -698,6 +724,7 @@ export type PedidoUncheckedUpdateManyWithoutDocumentoNestedInput = {
 
 export type PedidoCreateWithoutVendedorInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -714,6 +741,7 @@ export type PedidoCreateWithoutVendedorInput = {
 
 export type PedidoUncheckedCreateWithoutVendedorInput = {
   id?: string
+  numero?: number
   clienteId: string
   status?: $Enums.StatusPedido
   totalCentavos: number
@@ -759,6 +787,7 @@ export type PedidoScalarWhereInput = {
   OR?: Prisma.PedidoScalarWhereInput[]
   NOT?: Prisma.PedidoScalarWhereInput | Prisma.PedidoScalarWhereInput[]
   id?: Prisma.StringFilter<"Pedido"> | string
+  numero?: Prisma.IntFilter<"Pedido"> | number
   clienteId?: Prisma.StringFilter<"Pedido"> | string
   vendedorId?: Prisma.StringFilter<"Pedido"> | string
   status?: Prisma.EnumStatusPedidoFilter<"Pedido"> | $Enums.StatusPedido
@@ -774,6 +803,7 @@ export type PedidoScalarWhereInput = {
 
 export type PedidoCreateWithoutClienteInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -790,6 +820,7 @@ export type PedidoCreateWithoutClienteInput = {
 
 export type PedidoUncheckedCreateWithoutClienteInput = {
   id?: string
+  numero?: number
   vendedorId: string
   status?: $Enums.StatusPedido
   totalCentavos: number
@@ -832,6 +863,7 @@ export type PedidoUpdateManyWithWhereWithoutClienteInput = {
 
 export type PedidoCreateWithoutItensInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -848,6 +880,7 @@ export type PedidoCreateWithoutItensInput = {
 
 export type PedidoUncheckedCreateWithoutItensInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -896,6 +929,7 @@ export type PedidoUpdateWithoutItensInput = {
 
 export type PedidoUncheckedUpdateWithoutItensInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -912,6 +946,7 @@ export type PedidoUncheckedUpdateWithoutItensInput = {
 
 export type PedidoCreateWithoutHistoricoInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -928,6 +963,7 @@ export type PedidoCreateWithoutHistoricoInput = {
 
 export type PedidoUncheckedCreateWithoutHistoricoInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -976,6 +1012,7 @@ export type PedidoUpdateWithoutHistoricoInput = {
 
 export type PedidoUncheckedUpdateWithoutHistoricoInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -992,6 +1029,7 @@ export type PedidoUncheckedUpdateWithoutHistoricoInput = {
 
 export type PedidoCreateWithoutDocumentoInput = {
   id?: string
+  numero?: number
   status?: $Enums.StatusPedido
   totalCentavos: number
   numeroErp?: string | null
@@ -1008,6 +1046,7 @@ export type PedidoCreateWithoutDocumentoInput = {
 
 export type PedidoUncheckedCreateWithoutDocumentoInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -1050,6 +1089,7 @@ export type PedidoUpdateManyWithWhereWithoutDocumentoInput = {
 
 export type PedidoCreateManyVendedorInput = {
   id?: string
+  numero?: number
   clienteId: string
   status?: $Enums.StatusPedido
   totalCentavos: number
@@ -1080,6 +1120,7 @@ export type PedidoUpdateWithoutVendedorInput = {
 
 export type PedidoUncheckedUpdateWithoutVendedorInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
   totalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1096,6 +1137,7 @@ export type PedidoUncheckedUpdateWithoutVendedorInput = {
 
 export type PedidoUncheckedUpdateManyWithoutVendedorInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
   totalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1110,6 +1152,7 @@ export type PedidoUncheckedUpdateManyWithoutVendedorInput = {
 
 export type PedidoCreateManyClienteInput = {
   id?: string
+  numero?: number
   vendedorId: string
   status?: $Enums.StatusPedido
   totalCentavos: number
@@ -1140,6 +1183,7 @@ export type PedidoUpdateWithoutClienteInput = {
 
 export type PedidoUncheckedUpdateWithoutClienteInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
   totalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1156,6 +1200,7 @@ export type PedidoUncheckedUpdateWithoutClienteInput = {
 
 export type PedidoUncheckedUpdateManyWithoutClienteInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
   totalCentavos?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1170,6 +1215,7 @@ export type PedidoUncheckedUpdateManyWithoutClienteInput = {
 
 export type PedidoCreateManyDocumentoInput = {
   id?: string
+  numero?: number
   clienteId: string
   vendedorId: string
   status?: $Enums.StatusPedido
@@ -1200,6 +1246,7 @@ export type PedidoUpdateWithoutDocumentoInput = {
 
 export type PedidoUncheckedUpdateWithoutDocumentoInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -1216,6 +1263,7 @@ export type PedidoUncheckedUpdateWithoutDocumentoInput = {
 
 export type PedidoUncheckedUpdateManyWithoutDocumentoInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  numero?: Prisma.IntFieldUpdateOperationsInput | number
   clienteId?: Prisma.StringFieldUpdateOperationsInput | string
   vendedorId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumStatusPedidoFieldUpdateOperationsInput | $Enums.StatusPedido
@@ -1270,6 +1318,7 @@ export type PedidoCountOutputTypeCountHistoricoArgs<ExtArgs extends runtime.Type
 
 export type PedidoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  numero?: boolean
   clienteId?: boolean
   vendedorId?: boolean
   status?: boolean
@@ -1291,6 +1340,7 @@ export type PedidoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
 
 export type PedidoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  numero?: boolean
   clienteId?: boolean
   vendedorId?: boolean
   status?: boolean
@@ -1309,6 +1359,7 @@ export type PedidoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extens
 
 export type PedidoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  numero?: boolean
   clienteId?: boolean
   vendedorId?: boolean
   status?: boolean
@@ -1327,6 +1378,7 @@ export type PedidoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extens
 
 export type PedidoSelectScalar = {
   id?: boolean
+  numero?: boolean
   clienteId?: boolean
   vendedorId?: boolean
   status?: boolean
@@ -1340,7 +1392,7 @@ export type PedidoSelectScalar = {
   atualizadoEm?: boolean
 }
 
-export type PedidoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clienteId" | "vendedorId" | "status" | "totalCentavos" | "numeroErp" | "chaveEnvio" | "justificativa" | "motivoRecusa" | "documentoId" | "criadoEm" | "atualizadoEm", ExtArgs["result"]["pedido"]>
+export type PedidoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "numero" | "clienteId" | "vendedorId" | "status" | "totalCentavos" | "numeroErp" | "chaveEnvio" | "justificativa" | "motivoRecusa" | "documentoId" | "criadoEm" | "atualizadoEm", ExtArgs["result"]["pedido"]>
 export type PedidoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   vendedor?: boolean | Prisma.UsuarioDefaultArgs<ExtArgs>
@@ -1371,6 +1423,7 @@ export type $PedidoPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
+    numero: number
     clienteId: string
     vendedorId: string
     status: $Enums.StatusPedido
@@ -1811,6 +1864,7 @@ export interface Prisma__PedidoClient<T, Null = never, ExtArgs extends runtime.T
  */
 export interface PedidoFieldRefs {
   readonly id: Prisma.FieldRef<"Pedido", 'String'>
+  readonly numero: Prisma.FieldRef<"Pedido", 'Int'>
   readonly clienteId: Prisma.FieldRef<"Pedido", 'String'>
   readonly vendedorId: Prisma.FieldRef<"Pedido", 'String'>
   readonly status: Prisma.FieldRef<"Pedido", 'StatusPedido'>

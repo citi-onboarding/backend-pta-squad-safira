@@ -97,7 +97,10 @@ export const orderSchema = z
     criadoPor: userRefSchema.openapi({
       description: "The user who opened the draft.",
     }),
-    itens: z.array(orderItemSchema),
+    itens: z.array(orderItemSchema).openapi({
+      description:
+        "In the order each product first appeared in the request that set the items; repeated products are summed into the first line.",
+    }),
     totalCentavos: z.int().min(0),
     numeroErp: z.string().nullable().openapi({
       description: "ERP order number; null until the order is sent.",
