@@ -14,6 +14,9 @@ import { createAuthRouter } from "../modules/auth/auth.router.js";
 import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
+import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
+import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
+import { DashboardService } from "../modules/dashboard/dashboard.service.js";
 import { AuthService } from "../modules/auth/auth.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import { createOrdersRouter } from "../modules/orders/orders.router.js";
@@ -181,6 +184,16 @@ export function createApp({
         new PrismaOrdersRepository(database),
         () => new Date(),
         erpClient,
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/painel",
+    createDashboardRouter({
+      dashboardService: new DashboardService(
+        new PrismaDashboardRepository(database),
+        () => new Date(),
       ),
       authenticate,
     }),
