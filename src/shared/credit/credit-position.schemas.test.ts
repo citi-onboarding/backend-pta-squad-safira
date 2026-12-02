@@ -35,6 +35,17 @@ describe("CreditPosition contract (BACK-07)", () => {
     ).toContain("pedidosNaoFaturadosCentavos");
   });
 
+  it("tells the web client that the unbilled orders are not deducted yet in this version", () => {
+    const { properties } = creditPositionComponent();
+
+    expect(properties.pedidosNaoFaturadosCentavos?.description).toContain(
+      "Not deducted yet",
+    );
+    expect(properties.limiteDisponivelCentavos?.description).toContain(
+      "Not deducted yet",
+    );
+  });
+
   it("accepts negative open and overdue amounts from unpaid credit notes", () => {
     expect(
       creditPositionSchema.safeParse({
