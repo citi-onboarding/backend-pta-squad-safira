@@ -1,11 +1,17 @@
 import { z } from "../../shared/http/openapi-zod.js";
 
 export const weekQuerySchema = z.strictObject({
-  data: z.iso.date().optional().openapi({
-    description:
-      "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, the current week.",
-    example: "2026-11-26",
-  }),
+  // An empty value (data=) means no date, like a missing one.
+  data: z
+    .preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.iso.date().optional(),
+    )
+    .openapi({
+      description:
+        "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
+      example: "2026-11-26",
+    }),
 });
 
 export const overdueClientsQuerySchema = z.strictObject({
@@ -31,7 +37,7 @@ const weekRangeFields = {
 
 const revenueCents = z.int().openapi({
   description:
-    "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17).",
+    "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables.",
 });
 
 // Name of the active portal salesperson with this code, if there is one.
@@ -64,16 +70,16 @@ export const weeklySummarySchema = z
     }),
     variacaoPercentual: z.number().nullable().openapi({
       description:
-        "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week had no revenue.",
+        "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's revenue is zero or negative.",
       example: 12.5,
     }),
     porVendedor: z.array(salespersonRevenueSchema).openapi({
       description:
-        "Revenue by the client's current salesperson, only salespeople with revenue, largest first. Adds up to faturamentoCentavos.",
+        "Revenue by the client's current salesperson, only salespeople with receivables issued in the week, largest first. Adds up to faturamentoCentavos.",
     }),
     porUf: z.array(stateRevenueSchema).openapi({
       description:
-        "Revenue by the client's state, only states with revenue, largest first. Adds up to faturamentoCentavos.",
+        "Revenue by the client's state, only states with receivables issued in the week, largest first. Adds up to faturamentoCentavos.",
     }),
     clientesEmAtraso: z
       .strictObject({
@@ -115,7 +121,8 @@ export const overdueClientSchema = z
     }),
     vendedorNome: salespersonName,
     vencidoCentavos: z.int().openapi({
-      description: "Unpaid ERP receivables due before today, in cents.",
+      description:
+        "Unpaid ERP receivables due before today, in cents. May be zero or negative when an overdue credit note is larger than the receivables.",
     }),
     maiorAtrasoDias: z.int().min(1).openapi({
       description: "Days since the oldest overdue due date.",
