@@ -47,4 +47,15 @@ describe("customers OpenAPI contract", () => {
       ]),
     );
   });
+
+  it("describes CustomerListItem available credit with the unbilled orders notice", () => {
+    const schema = document.components?.schemas?.CustomerListItem as {
+      properties?: Record<string, { description?: string }>;
+    };
+    const description =
+      schema.properties?.limiteDisponivelCentavos?.description;
+
+    expect(description).toContain("pedidosNaoFaturadosCentavos");
+    expect(description).toContain("Not deducted yet");
+  });
 });

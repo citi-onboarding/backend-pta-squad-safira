@@ -18,7 +18,7 @@ export interface CreditPosition {
   limiteCreditoCentavos: number;
   emAbertoCentavos: number;
   vencidoCentavos: number;
-  /** Sent and not invoiced orders, plus orders being sent (BACK-07). */
+  /** Sent and not invoiced orders, plus ENVIANDO, AGUARDANDO_FINANCEIRO, and APROVADO (BACK-07). */
   pedidosNaoFaturadosCentavos: number;
   limiteDisponivelCentavos: number;
 }
