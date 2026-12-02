@@ -197,12 +197,13 @@ export class PrismaOrdersRepository implements OrdersRepository {
     return findUnbilledOrderCandidates(this.database, [clienteId]);
   }
 
-  findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
-    return findInvoicedOrderNumbers(this.database, [clienteId]);
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]> {
+    return findInvoicedOrderNumbers(this.database, numerosErp);
   }
 
   blockForCredit({
     orderId,
+    expectedUpdatedAt,
     usuarioId,
     motivo,
   }: BlockForCreditInput): Promise<boolean> {
@@ -211,7 +212,11 @@ export class PrismaOrdersRepository implements OrdersRepository {
       // The only status change of this transaction keeps the timeline order
       // defined, since HistoricoStatus.em is the transaction's now().
       const { count } = await transaction.pedido.updateMany({
-        where: { id: orderId, status: "ENVIANDO" },
+        where: {
+          id: orderId,
+          status: "ENVIANDO",
+          atualizadoEm: expectedUpdatedAt,
+        },
         data: { status: "BLOQUEADO_POR_CREDITO" },
       });
       if (count === 0) return false;

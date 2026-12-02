@@ -87,8 +87,8 @@ export class PrismaCustomersRepository implements CustomersRepository {
     return findUnbilledOrderCandidates(this.database, customerIds);
   }
 
-  findInvoicedOrderNumbers(customerIds: string[]): Promise<string[]> {
-    return findInvoicedOrderNumbers(this.database, customerIds);
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]> {
+    return findInvoicedOrderNumbers(this.database, numerosErp);
   }
 
   async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {

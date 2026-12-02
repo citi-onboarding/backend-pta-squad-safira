@@ -19,9 +19,9 @@ The available credit appears in three places that must agree: the client list (B
 ## Decision
 
 - The PM approved on 2026-11-30 a deviation from RN-01: available credit = credit limit − unpaid ERP receivables (open and overdue) − unbilled orders.
-- Unbilled orders are the client's portal orders in `ENVIADO_AO_ERP` whose ERP number no receivable of the client mentions, whatever the receivable's status or origin, plus the client's orders in `ENVIANDO`. The credit check leaves out the order it is checking. Orders in any other status, including `ERRO_DE_ENVIO`, do not count.
+- Unbilled orders are the client's portal orders in `ENVIADO_AO_ERP` whose number no saved ERP receivable mentions, including orders with no ERP number, plus orders in `ENVIANDO`, `AGUARDANDO_FINANCEIRO`, and `APROVADO`. The PM added the finance statuses on 2026-12-02. The ERP number is global, and paid ERP receivables also release reservations. The credit check leaves out the order it checks.
 - The rule lives once in `src/shared/credit/available-credit.ts` (`calcularLimiteDisponivel` with the required input `pedidosNaoFaturadosCentavos`, and `somarPedidosNaoFaturados`). The database queries live once in `src/shared/credit/unpaid-receivables.ts`, called by the `customers` and `orders` repositories. `CreditPosition` publishes `pedidosNaoFaturadosCentavos`.
-- The screens use the receivables saved by the hourly sync. The credit check uses the ERP receivables of the moment, both to sum the receivables and to tell which orders were invoiced, and never saves them.
+- The screens use the receivables saved by the hourly sync. The credit check uses the ERP receivables of the moment, to sum receivables. It recognizes invoices from the current ERP read and from saved ERP receivables. It never saves the current ERP read.
 - Any future change to what uses credit must change these two shared files, not a module.
 
 ## Consequences
@@ -29,7 +29,7 @@ The available credit appears in three places that must agree: the client list (B
 ### Positive
 
 - Two orders that pass the limit together cannot both be sent: the second check deducts the first.
-- The client list, the client profile, the order, and the credit check show the same number, because they share one rule and one set of queries.
+- The client list, client profile, order, and credit check share the same credit rule. The live ERP read can differ from the last sync. While an order awaits finance, its own screen applies its reservation in the after-order amount.
 - An invoiced order counts once: as a receivable, never also as an unbilled order, even when its receivable is already paid.
 
 ### Negative

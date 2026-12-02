@@ -5,6 +5,7 @@ import type {
 } from "../../shared/credit/available-credit.js";
 import {
   calcularLimiteDisponivel,
+  listSentErpOrderNumbers,
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
@@ -126,22 +127,22 @@ export interface OrdersRepository {
   findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]>;
   /** Name of the active salesperson user with this code, if there is one. */
   findSalespersonName(codigoVendedor: string): Promise<string | null>;
-  /** The client's orders in ENVIANDO or ENVIADO_AO_ERP (BACK-07). */
+  /** The client's orders that may reserve credit (BACK-07). */
   findUnbilledOrderCandidates(
     clienteId: string,
   ): Promise<UnbilledOrderCandidate[]>;
-  /** ERP order numbers that the client's saved receivables mention. */
-  findInvoicedOrderNumbers(clienteId: string): Promise<string[]>;
+  /** Order numbers found in saved ERP receivables. */
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]>;
   /**
-   * ENVIANDO → BLOQUEADO_POR_CREDITO with one history entry, in one
-   * transaction, only while the order is still ENVIANDO. False when it left
-   * ENVIANDO, and then nothing is written.
+   * Blocks an ENVIANDO order and writes its history in one transaction.
+   * Returns false without writing if the status or expected timestamp differs.
    */
   blockForCredit(input: BlockForCreditInput): Promise<boolean>;
 }
 
 export interface BlockForCreditInput {
   orderId: string;
+  expectedUpdatedAt: Date;
   usuarioId: string;
   motivo: string;
 }
@@ -165,10 +166,6 @@ export interface ConferenciaCredito {
   excedenteCentavos: number | null;
 }
 
-/**
- * The ERP could not be read completely, so credit was not checked and the
- * order must not be sent. BACK-08 answers it with 503 CREDITO_NAO_CONFERIDO.
- */
 export class PedidoNaoEstaEnviandoError extends Error {
   constructor() {
     super("The credit check runs only on an order in ENVIANDO.");
@@ -179,6 +176,10 @@ export class PedidoNaoEstaEnviandoError extends Error {
 /** Reason of the block by credit in the status history (RN-03). */
 export const MOTIVO_BLOQUEIO_POR_CREDITO = "Total acima do limite disponível";
 
+/**
+ * The ERP could not be read completely, so credit was not checked and the
+ * order must not be sent. BACK-08 answers it with 503 CREDITO_NAO_CONFERIDO.
+ */
 export class CreditoNaoConferidoError extends Error {
   constructor(options?: { cause: unknown }) {
     super(
@@ -192,11 +193,11 @@ export class CreditoNaoConferidoError extends Error {
 // Every page of the client's receivables, 50 at a time (the ERP's largest page).
 const ERP_PAGE_SIZE = 50;
 
-// Only a draft or an order blocked by credit still has its own total to
-// deduct; after sending, the order is an unbilled order or receivables.
+// These statuses apply the order total in the after-order amount.
 const STATUSES_WITH_OWN_TOTAL: readonly StatusPedido[] = [
   "RASCUNHO",
   "BLOQUEADO_POR_CREDITO",
+  "AGUARDANDO_FINANCEIRO",
 ];
 
 /** A client or order that does not exist or is outside the portfolio. */
@@ -449,16 +450,23 @@ export class OrdersService {
       };
     }
 
-    const [titulos, pedidos] = await Promise.all([
-      this.readErpReceivables(codigoErp),
-      this.repository.findUnbilledOrderCandidates(clienteId),
-    ]);
+    const pedidos =
+      await this.repository.findUnbilledOrderCandidates(clienteId);
+    const savedInvoicedOrderNumbers =
+      await this.repository.findInvoicedOrderNumbers(
+        listSentErpOrderNumbers(pedidos),
+      );
+    // Keep reservations when sync writes an invoice during the live read.
+    const titulos = await this.readErpReceivables(codigoErp);
     const credito = calcularLimiteDisponivel({
       limiteCreditoCentavos: erpCliente.limiteCreditoCentavos,
       titulos: titulos.map(toCreditReceivable),
       pedidosNaoFaturadosCentavos: somarPedidosNaoFaturados({
         pedidos,
-        pedidosFaturados: titulos.map(({ pedidoErp }) => String(pedidoErp)),
+        pedidosFaturados: [
+          ...savedInvoicedOrderNumbers,
+          ...titulos.map(({ pedidoErp }) => String(pedidoErp)),
+        ],
         ignorarPedidoId: order.id,
       }),
       hoje: businessDate(this.now()),
@@ -468,12 +476,26 @@ export class OrdersService {
       0,
       totalCentavos - credito.limiteDisponivelCentavos,
     );
+    let lastApproval = -Infinity;
+    let lastDraft = -Infinity;
+    for (const entry of order.historico) {
+      if (entry.para === "APROVADO") {
+        lastApproval = Math.max(lastApproval, entry.em.getTime());
+      } else if (entry.para === "RASCUNHO") {
+        lastDraft = Math.max(lastDraft, entry.em.getTime());
+      }
+    }
+    // TODO(US-008 / FRONT-16): The finance-approval backend must store and enforce the approved total.
+    const podeEnviar =
+      excedenteCentavos === 0 ||
+      (lastApproval !== -Infinity && lastApproval >= lastDraft);
     // The check writes the block itself; BACK-08 only answers 422 (RN-03).
     // The change is conditional, so a sending resumed meanwhile wins.
     if (
-      excedenteCentavos > 0 &&
+      !podeEnviar &&
       !(await this.repository.blockForCredit({
         orderId: order.id,
+        expectedUpdatedAt: order.atualizadoEm,
         usuarioId,
         motivo: MOTIVO_BLOQUEIO_POR_CREDITO,
       }))
@@ -481,8 +503,8 @@ export class OrdersService {
       throw new PedidoNaoEstaEnviandoError();
     }
     return {
-      podeEnviar: excedenteCentavos === 0,
-      motivo: excedenteCentavos === 0 ? null : "CREDITO_INSUFICIENTE",
+      podeEnviar,
+      motivo: podeEnviar ? null : "CREDITO_INSUFICIENTE",
       statusClienteErp: "ATIVO",
       credito,
       totalCentavos,
@@ -511,6 +533,7 @@ export class OrdersService {
     for (let pagina = 1; ; pagina += 1) {
       let page;
       try {
+        // Paid ERP receivables also identify invoiced orders.
         page = await this.erp.listTitulos({
           cliente: codigoErp,
           pagina,
@@ -526,18 +549,22 @@ export class OrdersService {
 
   private async toOrder(record: OrderRecord): Promise<Order> {
     const { cliente } = record;
-    const [receivables, nome, pedidos, pedidosFaturados] = await Promise.all([
+    const [receivables, nome, pedidos] = await Promise.all([
       this.repository.findUnpaidReceivables(cliente.id),
       this.repository.findSalespersonName(cliente.codigoVendedor),
       this.repository.findUnbilledOrderCandidates(cliente.id),
-      this.repository.findInvoicedOrderNumbers(cliente.id),
     ]);
+    const pedidosFaturados = await this.repository.findInvoicedOrderNumbers(
+      listSentErpOrderNumbers(pedidos),
+    );
     const credito = calcularLimiteDisponivel({
       limiteCreditoCentavos: cliente.limiteCreditoCentavos,
       titulos: receivables,
       pedidosNaoFaturadosCentavos: somarPedidosNaoFaturados({
         pedidos,
         pedidosFaturados,
+        ignorarPedidoId:
+          record.status === "AGUARDANDO_FINANCEIRO" ? record.id : undefined,
       }),
       hoje: businessDate(this.now()),
     });

@@ -65,7 +65,7 @@ describe("findUnpaidReceivables", () => {
 });
 
 describe("findUnbilledOrderCandidates", () => {
-  it("asks only for the clients' orders being sent or sent", async () => {
+  it("asks for the clients' orders that reserve credit", async () => {
     const order = {
       id: "pedido-1",
       clienteId: "cliente-1",
@@ -81,7 +81,14 @@ describe("findUnbilledOrderCandidates", () => {
       expect.objectContaining({
         where: {
           clienteId: { in: clienteIds },
-          status: { in: ["ENVIANDO", "ENVIADO_AO_ERP"] },
+          status: {
+            in: expect.arrayContaining([
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+            ]),
+          },
         },
       }),
     );
@@ -90,15 +97,15 @@ describe("findUnbilledOrderCandidates", () => {
 });
 
 describe("findInvoicedOrderNumbers", () => {
-  it("asks for every receivable of the clients, paid or not, once per ERP order", async () => {
+  it("asks for ERP receivables by order number regardless of client or payment status", async () => {
     const { database, titulo } = fakeDatabase({
       titulo: [{ pedidoErp: "5001" }, { pedidoErp: "5002" }],
     });
 
-    const numbers = await findInvoicedOrderNumbers(database, clienteIds);
+    const numbers = await findInvoicedOrderNumbers(database, ["5001", "5002"]);
 
     expect(titulo.findMany).toHaveBeenCalledWith({
-      where: { clienteId: { in: clienteIds } },
+      where: { origem: "ERP", pedidoErp: { in: ["5001", "5002"] } },
       select: { pedidoErp: true },
       distinct: ["pedidoErp"],
     });

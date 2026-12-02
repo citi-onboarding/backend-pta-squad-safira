@@ -19,7 +19,7 @@ import {
   FakeErpCreditReader,
 } from "./orders-credit-test-doubles.js";
 import { PrismaOrdersRepository } from "./orders.repository.js";
-import { OrdersService } from "./orders.service.js";
+import { OrdersService, PedidoNaoEstaEnviandoError } from "./orders.service.js";
 
 // BACK-07 with PostgreSQL: the shared queries of unpaid receivables and
 // unbilled orders, the same available credit in the client list, the client
@@ -321,6 +321,84 @@ describe("order credit with PostgreSQL", () => {
         .body as { credito: Credit };
       expect(order.credito).toEqual(profile.credito);
       expect(profile.credito.limiteDisponivelCentavos).toBe(1_400_000);
+    });
+
+    it("retains a reservation when sync records an invoice during the live ERP read", async () => {
+      const codigoErp = "C8005";
+      const clienteId = await createClient(codigoErp);
+      await createOrder(clienteId, "ENVIADO_AO_ERP", 600_000, "8101");
+      const orderId = await createOrder(clienteId, "ENVIANDO", 600_000);
+      const erp = new FakeErpCreditReader();
+      erp.clientes.set(codigoErp, erpCliente(codigoErp));
+      const service = new OrdersService(
+        new PrismaOrdersRepository(database),
+        now,
+        {
+          getCliente: erp.getCliente.bind(erp),
+          listTitulos: async (query) => {
+            const page = await erp.listTitulos(query);
+            await createReceivable(clienteId, 600_000, "8101");
+            return page;
+          },
+        },
+      );
+
+      const result = await service.conferirCredito(orderId, patriciaId);
+
+      expect(result).toMatchObject({
+        podeEnviar: false,
+        motivo: "CREDITO_INSUFICIENTE",
+        credito: {
+          emAbertoCentavos: 0,
+          pedidosNaoFaturadosCentavos: 600_000,
+          limiteDisponivelCentavos: 400_000,
+        },
+        excedenteCentavos: 200_000,
+      });
+    });
+
+    it("leaves a newer sending attempt and its history intact", async () => {
+      const codigoErp = "C8006";
+      const clienteId = await createClient(codigoErp);
+      const orderId = await createOrder(clienteId, "ENVIANDO", 1_200_000);
+      const where = { id: orderId };
+      const include = { historico: { orderBy: { em: "asc" } } } as const;
+      const original = await database.pedido.findUniqueOrThrow({
+        where,
+        include,
+      });
+      const resumedAt = new Date(original.atualizadoEm.getTime() + 180_001);
+      const erp = new FakeErpCreditReader();
+      erp.clientes.set(codigoErp, erpCliente(codigoErp));
+      const service = new OrdersService(
+        new PrismaOrdersRepository(database),
+        now,
+        {
+          getCliente: erp.getCliente.bind(erp),
+          listTitulos: async (query) => {
+            await database.pedido.update({
+              where,
+              data: { status: "ENVIANDO", atualizadoEm: resumedAt },
+            });
+            return erp.listTitulos(query);
+          },
+        },
+      );
+
+      const result = await service
+        .conferirCredito(orderId, patriciaId)
+        .catch((error: unknown) => error);
+      const resumed = await database.pedido.findUniqueOrThrow({
+        where,
+        include,
+      });
+
+      expect(resumed).toMatchObject({
+        status: "ENVIANDO",
+        atualizadoEm: resumedAt,
+        historico: original.historico,
+      });
+      expect(result).toBeInstanceOf(PedidoNaoEstaEnviandoError);
     });
 
     it("counts once an order the ERP invoiced after the last sync", async () => {

@@ -1,7 +1,8 @@
 import type { Database } from "../database/create-database.js";
-import type {
-  CreditReceivable,
-  UnbilledOrderCandidate,
+import {
+  type CreditReceivable,
+  type UnbilledOrderCandidate,
+  unbilledOrderStatuses,
 } from "./available-credit.js";
 
 // The database queries behind the available credit (BACK-07), in one place, so
@@ -47,7 +48,7 @@ export async function findUnpaidReceivables(
   }));
 }
 
-/** The clients' orders that may still use credit: being sent or sent. */
+/** The clients' orders that may still reserve credit. */
 export function findUnbilledOrderCandidates(
   database: Database,
   clienteIds: string[],
@@ -55,7 +56,9 @@ export function findUnbilledOrderCandidates(
   return database.pedido.findMany({
     where: {
       clienteId: { in: clienteIds },
-      status: { in: ["ENVIANDO", "ENVIADO_AO_ERP"] },
+      status: {
+        in: [...unbilledOrderStatuses],
+      },
     },
     select: {
       id: true,
@@ -68,15 +71,15 @@ export function findUnbilledOrderCandidates(
 }
 
 /**
- * ERP order numbers that the clients' receivables mention, whatever their
- * status or origin: a paid receivable still means the order was invoiced.
+ * Order numbers found in saved ERP receivables, including paid receivables.
  */
 export async function findInvoicedOrderNumbers(
   database: Database,
-  clienteIds: string[],
+  numerosErp: string[],
 ): Promise<string[]> {
+  if (numerosErp.length === 0) return [];
   const rows = await database.titulo.findMany({
-    where: { clienteId: { in: clienteIds } },
+    where: { origem: "ERP", pedidoErp: { in: numerosErp } },
     select: { pedidoErp: true },
     distinct: ["pedidoErp"],
   });

@@ -1,6 +1,7 @@
 import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
+  listSentErpOrderNumbers,
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
@@ -62,12 +63,12 @@ export interface CustomersRepository {
   findById(id: string, filter: PortfolioFilter): Promise<CustomerRecord | null>;
   /** ERP receivables that are not paid, of the given clients. */
   findUnpaidReceivables(customerIds: string[]): Promise<ReceivableRecord[]>;
-  /** Orders of the given clients in ENVIANDO or ENVIADO_AO_ERP. */
+  /** Orders that may reserve credit for the given clients. */
   findUnbilledOrderCandidates(
     customerIds: string[],
   ): Promise<UnbilledOrderRecord[]>;
-  /** ERP order numbers that the given clients' receivables mention. */
-  findInvoicedOrderNumbers(customerIds: string[]): Promise<string[]>;
+  /** Order numbers found in saved ERP receivables. */
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]>;
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   findLastCompleteSyncs(): Promise<LastCompleteSyncs>;
 }
@@ -213,12 +214,13 @@ export class CustomersService {
   }
 
   private async loadCreditData(customerIds: string[]): Promise<CreditData> {
-    const [receivables, unbilledOrders, invoicedOrderNumbers] =
-      await Promise.all([
-        this.repository.findUnpaidReceivables(customerIds),
-        this.repository.findUnbilledOrderCandidates(customerIds),
-        this.repository.findInvoicedOrderNumbers(customerIds),
-      ]);
+    const [receivables, unbilledOrders] = await Promise.all([
+      this.repository.findUnpaidReceivables(customerIds),
+      this.repository.findUnbilledOrderCandidates(customerIds),
+    ]);
+    const invoicedOrderNumbers = await this.repository.findInvoicedOrderNumbers(
+      listSentErpOrderNumbers(unbilledOrders),
+    );
     return { receivables, unbilledOrders, invoicedOrderNumbers };
   }
 }

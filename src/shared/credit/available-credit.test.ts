@@ -7,6 +7,7 @@ import type {
 import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
+  listSentErpOrderNumbers,
   somarPedidosNaoFaturados,
 } from "./available-credit.js";
 
@@ -241,6 +242,18 @@ describe("somarPedidosNaoFaturados", () => {
     ).toBe(300_000);
   });
 
+  it.each(["AGUARDANDO_FINANCEIRO", "APROVADO"] as const)(
+    "reserves the total of an order in %s",
+    (status) => {
+      expect(
+        somarPedidosNaoFaturados({
+          pedidos: [order({ status, totalCentavos: 200_000 })],
+          pedidosFaturados: [],
+        }),
+      ).toBe(200_000);
+    },
+  );
+
   it("skips orders that do not use credit", () => {
     expect(
       somarPedidosNaoFaturados({
@@ -249,8 +262,6 @@ describe("somarPedidosNaoFaturados", () => {
             "RASCUNHO",
             "BLOQUEADO_POR_CREDITO",
             "ERRO_DE_ENVIO",
-            "AGUARDANDO_FINANCEIRO",
-            "APROVADO",
             "RECUSADO",
           ] as const
         ).map((status, index) =>
@@ -329,5 +340,18 @@ describe("listOverdueReceivables", () => {
     expect(
       listOverdueReceivables([receivable({ vencimento: "2026-12-01" })], today),
     ).toEqual([]);
+  });
+});
+
+describe("listSentErpOrderNumbers", () => {
+  it("returns only order numbers of sent orders that have one", () => {
+    expect(
+      listSentErpOrderNumbers([
+        order({ status: "ENVIADO_AO_ERP", numeroErp: "5001" }),
+        order({ status: "ENVIADO_AO_ERP", numeroErp: null }),
+        order({ status: "ENVIANDO", numeroErp: "5002" }),
+        order({ status: "ERRO_DE_ENVIO", numeroErp: "5003" }),
+      ]),
+    ).toEqual(["5001"]);
   });
 });

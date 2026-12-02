@@ -19,7 +19,7 @@ export interface CreditPosition {
   limiteCreditoCentavos: number;
   emAbertoCentavos: number;
   vencidoCentavos: number;
-  /** Sent and not invoiced orders, plus orders being sent (BACK-07). */
+  /** Credit reserved by portal orders, including finance review and approval. */
   pedidosNaoFaturadosCentavos: number;
   limiteDisponivelCentavos: number;
 }
@@ -121,19 +121,30 @@ export function listOverdueReceivables(
     }));
 }
 
+export const unbilledOrderStatuses: readonly StatusPedido[] = [
+  "ENVIANDO",
+  "ENVIADO_AO_ERP",
+  "AGUARDANDO_FINANCEIRO",
+  "APROVADO",
+];
+
+export function listSentErpOrderNumbers(
+  pedidos: UnbilledOrderCandidate[],
+): string[] {
+  return pedidos.flatMap(({ status, numeroErp }) =>
+    status === "ENVIADO_AO_ERP" && numeroErp !== null ? [numeroErp] : [],
+  );
+}
+
 interface UnbilledOrdersInput {
   pedidos: UnbilledOrderCandidate[];
-  /** ERP order numbers that some receivable of the client mentions. */
+  /** ERP order numbers that an ERP receivable mentions. */
   pedidosFaturados: Iterable<string>;
   /** The order being checked, which must not deduct itself. */
   ignorarPedidoId?: string | undefined;
 }
 
-/**
- * Orders sent to the ERP that no receivable mentions yet, plus orders being
- * sent (BACK-07). An order counts as invoiced when any receivable mentions its
- * ERP number, paid or not: its amount is then a receivable, never counted twice.
- */
+/** Credit reserved by portal orders until an ERP receivable records the invoice. */
 export function somarPedidosNaoFaturados({
   pedidos,
   pedidosFaturados,
@@ -144,9 +155,10 @@ export function somarPedidosNaoFaturados({
     .filter(
       (pedido) =>
         pedido.id !== ignorarPedidoId &&
-        (pedido.status === "ENVIANDO" ||
-          (pedido.status === "ENVIADO_AO_ERP" &&
-            (pedido.numeroErp === null || !faturados.has(pedido.numeroErp)))),
+        unbilledOrderStatuses.includes(pedido.status) &&
+        (pedido.status !== "ENVIADO_AO_ERP" ||
+          pedido.numeroErp === null ||
+          !faturados.has(pedido.numeroErp)),
     )
     .reduce((total, pedido) => total + pedido.totalCentavos, 0);
 }

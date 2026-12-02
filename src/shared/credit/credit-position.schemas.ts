@@ -18,7 +18,7 @@ export const creditPositionSchema = z
     }),
     pedidosNaoFaturadosCentavos: z.int().openapi({
       description:
-        "Portal orders sent to the ERP (ENVIADO_AO_ERP) that no ERP receivable mentions yet, plus orders being sent (ENVIANDO). Deducted from the available credit (RN-01 deviation approved by the PM on 2026-11-30).",
+        "Portal orders sent to the ERP (ENVIADO_AO_ERP) that no ERP receivable mentions yet, plus orders in ENVIANDO, AGUARDANDO_FINANCEIRO, and APROVADO. Deducted from the available credit (RN-01 deviation approved by the PM on 2026-11-30).",
     }),
     limiteDisponivelCentavos: z.int().openapi({
       description:

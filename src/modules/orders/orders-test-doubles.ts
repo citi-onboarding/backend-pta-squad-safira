@@ -2,8 +2,10 @@ import type {
   CreditReceivable,
   UnbilledOrderCandidate,
 } from "../../shared/credit/available-credit.js";
+import { unbilledOrderStatuses } from "../../shared/credit/available-credit.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
+  BlockForCreditInput,
   OrderClientRecord,
   OrderProductRecord,
   OrderRecord,
@@ -271,7 +273,7 @@ export class InMemoryOrdersRepository implements OrdersRepository {
         .filter(
           (order) =>
             order.clienteId === clienteId &&
-            (order.status === "ENVIANDO" || order.status === "ENVIADO_AO_ERP"),
+            unbilledOrderStatuses.includes(order.status),
         )
         .map(({ id, status, numeroErp, totalCentavos }) => ({
           id,
@@ -282,18 +284,23 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     );
   }
 
-  findInvoicedOrderNumbers(clienteId: string): Promise<string[]> {
-    return Promise.resolve(this.invoicedOrderNumbers.get(clienteId) ?? []);
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]> {
+    return Promise.resolve(
+      Array.from(this.invoicedOrderNumbers.values())
+        .flat()
+        .filter((numeroErp) => numerosErp.includes(numeroErp)),
+    );
   }
 
   /** ENVIANDO → BLOQUEADO_POR_CREDITO only while the order is ENVIANDO. */
-  blockForCredit(input: {
-    orderId: string;
-    usuarioId: string;
-    motivo: string;
-  }): Promise<boolean> {
+  blockForCredit(input: BlockForCreditInput): Promise<boolean> {
     const order = this.orders.get(input.orderId);
-    if (order?.status !== "ENVIANDO") return Promise.resolve(false);
+    if (
+      order?.status !== "ENVIANDO" ||
+      order.atualizadoEm.getTime() !== input.expectedUpdatedAt.getTime()
+    ) {
+      return Promise.resolve(false);
+    }
     order.status = "BLOQUEADO_POR_CREDITO";
     order.atualizadoEm = this.tick();
     order.historico.push({

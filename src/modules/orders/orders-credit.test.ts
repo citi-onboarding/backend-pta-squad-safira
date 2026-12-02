@@ -19,6 +19,7 @@ import {
 } from "./orders-credit-test-doubles.js";
 import {
   c9001,
+  c9002,
   InMemoryOrdersRepository,
   patricia,
 } from "./orders-test-doubles.js";
@@ -502,7 +503,7 @@ describe("credit of an order with unbilled orders", () => {
     expect(read.disponivelAposPedidoCentavos).toBe(1_700_000);
   });
 
-  it.each(["ENVIANDO", "ERRO_DE_ENVIO", "AGUARDANDO_FINANCEIRO"] as const)(
+  it.each(["ENVIANDO", "ERRO_DE_ENVIO", "APROVADO"] as const)(
     "returns the available credit itself while the order is %s",
     async (status) => {
       const { service, order } = setup();
@@ -515,4 +516,134 @@ describe("credit of an order with unbilled orders", () => {
       );
     },
   );
+});
+
+describe("conferirCredito: reservations by client", () => {
+  it("ignores a failed sending for another client", async () => {
+    const { repository, service, order } = setup();
+    const otherOrder = repository.orders.get(
+      repository.addOrder(c9002.id, patricia.id, "ERRO_DE_ENVIO"),
+    );
+    if (otherOrder === undefined) throw new Error("Order not stored.");
+    otherOrder.totalCentavos = 900_000;
+    const id = order("ENVIANDO", 1_000_000);
+
+    const result = await service.conferirCredito(id, patricia.id);
+
+    expect(result).toMatchObject({
+      podeEnviar: true,
+      credito: {
+        pedidosNaoFaturadosCentavos: 0,
+        limiteDisponivelCentavos: 1_000_000,
+      },
+    });
+  });
+});
+
+describe("conferirCredito: saved ERP invoices", () => {
+  it("releases the reservation when a saved ERP invoice is linked to another client code", async () => {
+    const { repository, service, order } = setup();
+    order("ENVIADO_AO_ERP", 300_000, "5001");
+    repository.invoicedOrderNumbers.set("another-client", ["5001"]);
+    const id = order("ENVIANDO", 800_000);
+
+    const result = await service.conferirCredito(id, patricia.id);
+
+    expect(result).toMatchObject({
+      podeEnviar: true,
+      credito: {
+        pedidosNaoFaturadosCentavos: 0,
+        limiteDisponivelCentavos: 1_000_000,
+      },
+      excedenteCentavos: 0,
+    });
+  });
+});
+
+describe("conferirCredito: finance approval", () => {
+  it.each([
+    {
+      name: "approved and being sent",
+      laterStatus: "ENVIANDO",
+      clientStatus: "ATIVO",
+      expected: { podeEnviar: true, motivo: null, excedenteCentavos: 200_000 },
+      finalStatus: "ENVIANDO",
+    },
+    {
+      name: "retried after a sending error",
+      laterStatus: "ERRO_DE_ENVIO",
+      clientStatus: "ATIVO",
+      expected: { podeEnviar: true, motivo: null, excedenteCentavos: 200_000 },
+      finalStatus: "ENVIANDO",
+    },
+    {
+      name: "edited after approval",
+      laterStatus: "RASCUNHO",
+      clientStatus: "ATIVO",
+      expected: {
+        podeEnviar: false,
+        motivo: "CREDITO_INSUFICIENTE",
+        excedenteCentavos: 200_000,
+      },
+      finalStatus: "BLOQUEADO_POR_CREDITO",
+    },
+    {
+      name: "client blocked after approval",
+      laterStatus: "ENVIANDO",
+      clientStatus: "BLOQUEADO",
+      expected: {
+        podeEnviar: false,
+        motivo: "CLIENTE_NAO_ATIVO",
+        statusClienteErp: "BLOQUEADO",
+      },
+      finalStatus: "ENVIANDO",
+    },
+  ] as const)(
+    "checks an order $name",
+    async ({ laterStatus, clientStatus, expected, finalStatus }) => {
+      const { repository, erp, service, order } = setup();
+      const id = order("ENVIANDO", 1_200_000);
+      const stored = repository.orders.get(id);
+      if (stored === undefined) throw new Error("Order not stored.");
+      const statuses: StatusPedido[] =
+        laterStatus === "ENVIANDO"
+          ? ["APROVADO", "ENVIANDO"]
+          : ["APROVADO", "ENVIANDO", laterStatus, "ENVIANDO"];
+      stored.historico = statuses.map((para, index) => ({
+        de: statuses[index - 1] ?? "AGUARDANDO_FINANCEIRO",
+        para,
+        usuario: { id: patricia.id, nome: "Salesperson" },
+        motivo: null,
+        em: new Date(now().getTime() + index * 1_000),
+      }));
+      erp.clientes.set(
+        c9001.codigoErp,
+        erpCliente(c9001.codigoErp, { status: clientStatus }),
+      );
+
+      const result = await service.conferirCredito(id, patricia.id);
+
+      expect(result).toMatchObject(expected);
+      expect(repository.orders.get(id)).toMatchObject({ status: finalStatus });
+      expect(repository.orders.get(id)?.historico).toHaveLength(
+        statuses.length + (finalStatus === "BLOQUEADO_POR_CREDITO" ? 1 : 0),
+      );
+    },
+  );
+});
+
+describe("credit of an order awaiting finance", () => {
+  it("excludes its own reservation from the credit position and deducts it once after the order", async () => {
+    const { service, order } = setup();
+    order("APROVADO", 200_000);
+    const id = order("AGUARDANDO_FINANCEIRO", 300_000);
+
+    const result = await service.getOrder(patricia, id);
+
+    expect(result.credito).toMatchObject({
+      pedidosNaoFaturadosCentavos: 200_000,
+      limiteDisponivelCentavos: 1_800_000,
+    });
+    expect(result.disponivelAposPedidoCentavos).toBe(1_500_000);
+  });
 });

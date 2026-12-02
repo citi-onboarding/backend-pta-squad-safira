@@ -20,7 +20,7 @@ The credit check SHALL run only on an order in `ENVIANDO`: BACK-08 locks the ord
 
 ### Requirement: Credit check with the ERP data of the moment
 
-The credit check of an order SHALL read the client's status, credit limit, and receivables from the ERP at the moment of the check, reading every page of the client's receivables, and SHALL NOT save them; the hourly sync saves ERP data. The unbilled orders SHALL come from the portal database. The available credit SHALL follow the rule of the client profile's credit position, with these differences: the open and overdue amounts come from the ERP receivables of the moment, an order counts as invoiced when its ERP number appears in any of those receivables, whatever their status, or in any saved ERP receivable, as in the client profile, and the order being checked MUST NOT count in the unbilled orders. A receivable is overdue when its due date is before today in the America/Recife time zone, whatever its ERP status. The check SHALL use the order total saved on the order; when BACK-08 finds new prices, it saves them on the items and the check runs again with the new total.
+The credit check of an order SHALL read the client's status, credit limit, and receivables from the ERP at the moment of the check, reading every page of the client's receivables, and SHALL NOT save them; the hourly sync saves ERP data. The unbilled orders SHALL come from the portal database (`ENVIADO_AO_ERP`, `ENVIANDO`, `AGUARDANDO_FINANCEIRO`, and `APROVADO`). The check SHALL finish reading the candidate orders and their saved ERP invoice numbers before requesting the first ERP receivables page. The available credit SHALL follow the rule of the client profile's credit position, with these differences: the open and overdue amounts come from the ERP receivables of the moment, an order counts as invoiced when its ERP number appears in any of those receivables, whatever their status, or in any saved ERP receivable, as in the client profile, and the order being checked MUST NOT count in the unbilled orders. A receivable is overdue when its due date is before today in the America/Recife time zone, whatever its ERP status. The check SHALL use the order total saved on the order; when BACK-08 finds new prices, it saves them on the items and the check runs again with the new total.
 
 #### Scenario: Receivable issued after the last sync
 
@@ -46,6 +46,11 @@ The credit check of an order SHALL read the client's status, credit limit, and r
 
 - **WHEN** the order being checked is in `ENVIANDO`
 - **THEN** its total is not part of the unbilled orders amount used by its own check
+
+#### Scenario: Sync records an invoice during the ERP read
+
+- **WHEN** the check finds a sent order with no saved ERP invoice, the live ERP read does not return that invoice, and the sync saves it during the live read
+- **THEN** the check still deducts the sent order as a reservation
 
 ### Requirement: Client no longer active
 
@@ -82,7 +87,7 @@ The check SHALL let the order be sent when the client is `ATIVO` in the ERP and 
 
 ### Requirement: Order above the available credit
 
-The check SHALL refuse the sending, with reason `CREDITO_INSUFICIENTE`, when the order total is greater than the available credit. The result SHALL carry the credit position used, the order total, and the excess, which is the total minus the available credit, in cents. The check SHALL move the order from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` and record one status history entry from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` by the user who sends it, with the reason "Total acima do limite disponível" (RN-03), as the only status change of its transaction. The change MUST apply only while the order is still `ENVIANDO`: when the order left `ENVIANDO` during the check (for example, a sending resumed by BACK-08 after 3 minutes), the check MUST NOT change it or write a history entry, and SHALL fail with its not-being-sent error. BACK-08 only answers 422 and does not write the block. Editing the items of the blocked order brings it back to `RASCUNHO` (BACK-06).
+The check SHALL refuse the sending, with reason `CREDITO_INSUFICIENTE`, when the order total is greater than the available credit and the order does not have a valid finance approval covering its total. The result SHALL carry the credit position used, the order total, and the excess, which is the total minus the available credit, in cents. The check SHALL move the order from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` and record one status history entry from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` by the user who sends it, with the reason "Total acima do limite disponível" (RN-03), as the only status change of its transaction. The change MUST apply only while both the order status remains `ENVIANDO` and `atualizadoEm` matches the timestamp initially read by the check. BACK-08 MUST advance that timestamp when starting or resuming an attempt. If either condition fails, the check SHALL fail with its not-being-sent error and leave status and history intact. In particular, when the order left `ENVIANDO` during the check (for example, a sending resumed by BACK-08 after 3 minutes), the check MUST NOT change it or write a history entry, and SHALL fail with its not-being-sent error. BACK-08 only answers 422 and does not write the block. Editing the items of the blocked order brings it back to `RASCUNHO` (BACK-06).
 
 #### Scenario: One cent above the available credit
 
@@ -103,6 +108,35 @@ The check SHALL refuse the sending, with reason `CREDITO_INSUFICIENTE`, when the
 
 - **WHEN** an order of 100,000 cents is checked for a client whose available credit is -50,000 cents
 - **THEN** the result cannot send, with an excess of 150,000
+
+#### Scenario: A newer attempt is already sending when the old check finishes
+
+- **WHEN** the check finds insufficient credit after BACK-08 resumes the order in ENVIANDO with a newer atualizadoEm
+- **THEN** the old check fails with its not-being-sent error and leaves the newer attempt and status history unchanged
+
+### Requirement: Order approved by finance
+
+When an order in `ENVIANDO` has a valid finance approval — a status history entry to `APROVADO` with no later entry to `RASCUNHO` — and the client is `ATIVO` in the ERP, the check SHALL NOT block the order for credit even when its total exceeds the available credit (RN-03), provided its total does not exceed the approved total. The result SHALL carry `podeEnviar` true, `motivo` null, the computed credit position, `totalCentavos`, and `excedenteCentavos` (total minus available credit, or 0 when it fits), and the order MUST stay in `ENVIANDO` without changing status or history. If the order returned to `RASCUNHO` after the approval, or once the finance-approval flow stores the approved total and the order total exceeds it (for example after price updates), the approval SHALL NOT cover the sending and the normal credit check SHALL block the order. A client that is not `ATIVO` MUST still be refused with `CLIENTE_NAO_ATIVO` (RN-02).
+
+#### Scenario: Order with valid finance approval above the available credit
+
+- **WHEN** an order of 1,500,000 cents in `ENVIANDO` has a status history entry to `APROVADO` with no later entry to `RASCUNHO`, and the client is `ATIVO` in the ERP with 500,000 cents of available credit
+- **THEN** the result can send (`podeEnviar` true, `motivo` null) with `excedenteCentavos` 1,000,000 and the computed credit position, and the order stays in `ENVIANDO` without a new history entry
+
+#### Scenario: Approved order retried after a sending error
+
+- **WHEN** an order of 1,500,000 cents in `ENVIANDO` went through `APROVADO`, `ENVIANDO`, and `ERRO_DE_ENVIO` back to `ENVIANDO` without returning to `RASCUNHO`, and the client is `ATIVO` with 500,000 cents of available credit
+- **THEN** the approval is still valid and the result can send with `excedenteCentavos` 1,000,000
+
+#### Scenario: Approval revoked after editing back to draft
+
+- **WHEN** an order of 1,500,000 cents in `ENVIANDO` had a status history entry to `APROVADO` followed later by an entry to `RASCUNHO`, and the client has 500,000 cents of available credit
+- **THEN** the result cannot send with reason `CREDITO_INSUFICIENTE`, and the order moves to `BLOQUEADO_POR_CREDITO`
+
+#### Scenario: Approved order for a client no longer active
+
+- **WHEN** an order with a valid finance approval belongs to a client that is `BLOQUEADO` in the ERP
+- **THEN** the result cannot send with reason `CLIENTE_NAO_ATIVO` and status `BLOQUEADO`
 
 ### Requirement: ERP unavailable during the check
 

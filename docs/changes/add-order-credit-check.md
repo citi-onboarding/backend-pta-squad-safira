@@ -1,6 +1,6 @@
 ---
 change_id: add-order-credit-check
-date: 2026-12-01
+date: 2026-12-02
 status: in-progress
 owners: [Luana Allatta Guerra]
 tags: [credit, orders, customers, erp]
@@ -17,27 +17,33 @@ No order may go above the client's credit limit (PRD 3.1, US-006). This change m
 ## Change made
 
 - `src/shared/credit/credit-position.schemas.ts`: `CreditPosition` gains `pedidosNaoFaturadosCentavos`; `emAbertoCentavos` and `vencidoCentavos` lose their minimum of 0, because an unpaid ERP credit note is a negative receivable (the PM's decision for the dashboard sums in the review of #28). Published first, in the contract pull request.
-- `src/shared/credit/available-credit.ts`: `calcularLimiteDisponivel` takes the required input `pedidosNaoFaturadosCentavos` and deducts it; `somarPedidosNaoFaturados` adds the orders in `ENVIANDO` and the orders in `ENVIADO_AO_ERP` whose ERP number no receivable mentions, skipping the order being checked. This is the RN-01 deviation approved by the PM on 2026-11-30 (ADR-0005).
+- `src/shared/credit/available-credit.ts`: `calcularLimiteDisponivel` takes the required input `pedidosNaoFaturadosCentavos` and deducts it; `somarPedidosNaoFaturados` adds the orders in `ENVIANDO`, `AGUARDANDO_FINANCEIRO`, and `APROVADO` and the orders in `ENVIADO_AO_ERP` whose ERP number no ERP receivable mentions. The check skips the current order. This is the RN-01 deviation approved by the PM on 2026-11-30 (ADR-0005).
 - `src/shared/credit/unpaid-receivables.ts`: the database queries of unpaid ERP receivables (moved from the `customers` and `orders` repositories, which had copies), unbilled order candidates, and invoiced ERP order numbers, one query per kind for a list of clients.
 - `src/shared/erp/erp-receivables.ts`: `parseParcela` and `erpDay` moved from `src/modules/sync/sync-titulos.service.ts`, which now imports them, and `toCreditReceivable`, which turns an ERP receivable into a credit receivable.
 - `src/modules/customers`: the client list and the client profile deduct the unbilled orders through the shared queries.
 - `src/modules/orders/orders.service.ts`:
-  - `conferirCredito(pedidoId, usuarioId)` accepts only an order in `ENVIANDO` (`PedidoNaoEstaEnviandoError` otherwise, before any ERP call), reads the client and every page of its receivables (50 per page) from the ERP through an injected `ErpCreditReader`, and the unbilled orders from the database; it returns `{ podeEnviar, motivo, statusClienteErp, credito, totalCentavos, excedenteCentavos }` and throws `CreditoNaoConferidoError` when the ERP cannot be read;
-  - on `CREDITO_INSUFICIENTE`, `orders.repository.ts` (`blockForCredit`) writes `ENVIANDO → BLOQUEADO_POR_CREDITO` in one transaction: a conditional `updateMany` on `status: "ENVIANDO"` and, only when it changed the order, one `HistoricoStatus` entry by the user with the reason "Total acima do limite disponível";
-  - the order's credit deducts the unbilled orders, and `disponivelAposPedidoCentavos` deducts the order's own total only in `RASCUNHO` and `BLOQUEADO_POR_CREDITO`.
+  - `conferirCredito(pedidoId, usuarioId)` accepts only an order in `ENVIANDO` (`PedidoNaoEstaEnviandoError` otherwise, before any ERP call), reads the client and every page of its receivables (50 per page) from the ERP through an injected `ErpCreditReader`, and the unbilled orders from the database. It reads candidate orders and saved invoice numbers before the first live ERP receivables page, so a sync during the ERP read cannot release a reservation based on a title missing from that response; it returns `{ podeEnviar, motivo, statusClienteErp, credito, totalCentavos, excedenteCentavos }` and throws `CreditoNaoConferidoError` when the ERP cannot be read;
+  - on `CREDITO_INSUFICIENTE`, `orders.repository.ts` (`blockForCredit`) writes `ENVIANDO → BLOQUEADO_POR_CREDITO` in one transaction: a conditional `updateMany` on `status: "ENVIANDO"` and the original `atualizadoEm` and, only when it changed the order, one `HistoricoStatus` entry by the user with the reason "Total acima do limite disponível";
+  - the order's credit deducts the unbilled orders, and `disponivelAposPedidoCentavos` deducts the order's own total in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `AGUARDANDO_FINANCEIRO`. The last status excludes the order from its own reserved amount.
 - `src/app/create-app.ts` passes the ERP client to `OrdersService`.
 
 ## Resulting behavior
 
-- The available credit is the credit limit minus the unpaid ERP receivables minus the unbilled orders, and may be negative. The client list, the client profile, and the order show the same number.
-- An order sent to the ERP counts as unbilled until a receivable mentions its ERP number, paid or not; then it counts once, as a receivable. An order in `ENVIANDO` also counts. Orders in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, `ERRO_DE_ENVIO`, `AGUARDANDO_FINANCEIRO`, `APROVADO`, and `RECUSADO` do not.
-- `disponivelAposPedidoCentavos` is the available credit minus the order total while the order is `RASCUNHO` or `BLOQUEADO_POR_CREDITO`, and the available credit itself in any other status.
+- The available credit is the credit limit minus the unpaid ERP receivables minus the unbilled orders, and may be negative. The client list and profile share the calculation with the order. While the order awaits finance, its own reservation is applied in the after-order amount.
+- A sent order counts as unbilled until a saved ERP receivable references its order number, regardless of the receivable's client or payment status. Sent orders without an ERP number continue to reserve credit. `ENVIANDO`, `AGUARDANDO_FINANCEIRO`, and `APROVADO` also reserve credit. The live check also uses ERP invoice numbers found in its current read.
+- `disponivelAposPedidoCentavos` is the available credit minus the order total in `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, and `AGUARDANDO_FINANCEIRO`. It equals available credit in the other statuses.
 - The credit check runs only on an order in `ENVIANDO`, which BACK-08 locks and reconciles first; any other status fails with `PedidoNaoEstaEnviandoError` without calling the ERP. It uses the ERP limit, status, and receivables of the moment, never saves them, and does not deduct the order it checks:
   - a client that is not `ATIVO` in the ERP, or that the ERP no longer has (404), gives `CLIENTE_NAO_ATIVO` with its status (`BLOQUEADO`, `INATIVO`, or `NAO_ENCONTRADO_NO_ERP`), without reading the receivables and without changing the order;
   - a total less than or equal to the available credit can be sent, with an excess of 0, and the order stays in `ENVIANDO`;
-  - a greater total gives `CREDITO_INSUFICIENTE`, with the credit position, the total, and the excess, and the check moves the order to `BLOQUEADO_POR_CREDITO` with one history entry from `ENVIANDO` by the user and the reason "Total acima do limite disponível" (RN-03); BACK-08 only answers 422;
-  - when the order left `ENVIANDO` while the ERP was read (a sending that BACK-08 resumed), nothing is written and the check fails with `PedidoNaoEstaEnviandoError`;
+  - with an active client and an approval newer than any draft transition, the order can send with positive excess and no new history entry. A sending retry preserves the approval. The US-008 flow owns persistence of the approved total;
+  - a greater total without valid finance approval gives `CREDITO_INSUFICIENTE`, with the credit position, the total, and the excess, and the check moves the order to `BLOQUEADO_POR_CREDITO` with one history entry from `ENVIANDO` by the user and the reason "Total acima do limite disponível" (RN-03); BACK-08 only answers 422;
+  - when the order leaves `ENVIANDO` or a new attempt changes `atualizadoEm` during the ERP read, the check raises `PedidoNaoEstaEnviandoError` and leaves status and history intact;
   - an unavailable ERP, its usage limit, or any other ERP refusal throws `CreditoNaoConferidoError`, and the order does not change.
+
+## Differences from the original task
+
+- The finance decision of 2026-12-02 reserves credit in AGUARDANDO_FINANCEIRO and APROVADO. For the order awaiting finance, the profile includes its reservation in available credit and the order screen applies it in disponivelAposPedidoCentavos. The order's credit position before its own total therefore differs from the profile by that reservation.
+- Finance approval is inferred from history. The US-008 backend owns persisting and enforcing the approved amount. Enable the finance send path only with that enforcement in place.
 
 ## Impact
 
@@ -65,6 +71,28 @@ Run on 2026-12-01 on branch `feat/orderCreditCheck`:
 - `pnpm test:container`: not applicable; no migration, Docker, or runtime delivery change.
 - After the PM's answers of 2026-12-01 (the check only on `ENVIANDO`, and the block): Red `pnpm exec vitest run src/modules/orders/orders-credit.test.ts` → 6 failed, 29 passed (`PedidoNaoEstaEnviandoError` did not exist; `expected 'ENVIANDO' to be 'BLOQUEADO_POR_CREDITO'`), and `pnpm test:integration src/modules/orders/orders-credit.integration.test.ts` → 1 failed, 3 passed. Green: `pnpm test` → 64 files, 886 tests passed; `pnpm test:integration` → 8 files, 81 tests passed. Then `pnpm format:check` passed; `pnpm verify` passed (64 files, 886 tests; OpenSpec 15 passed, 0 failed); `pnpm test:coverage` passed (886 tests; `src/shared` 99.32% statements, 95.51% branches, 98.9% functions, 99.64% lines); `pnpm build` passed; `openspec validate add-order-credit-check --strict` is valid.
 
+### PM review follow-up (2026-12-02)
+
+- First Red: `pnpm exec vitest run src/shared/credit/available-credit.test.ts src/shared/credit/unpaid-receivables.test.ts` → 4 failed, 18 passed. Green → 22 passed.
+- Second Red: `pnpm exec vitest run src/modules/orders/orders-credit.test.ts` → 4 failed, 37 passed. Green → 41 passed. After refactoring, the focused order and OpenAPI runs passed 50 tests.
+- `pnpm format:check` → all matched files use Prettier code style.
+- `pnpm verify` → 64 files and 896 tests passed, 3 architecture tests passed, 15 OpenSpec items passed, and the OpenAPI and agent skill checks passed.
+- `pnpm test:coverage` → 896 tests passed, with 99.65% line coverage in the configured coverage scope.
+- `pnpm build` → exit 0.
+- `pnpm test:integration` → 8 files and 81 tests passed with PostgreSQL, including the four BACK-07 tests with a simulated ERP.
+- The real ERP run below is historical evidence from the previous implementation revision.
+
+### Concurrency review follow-up
+
+- Red and Green used the same command: `pnpm test:integration src/modules/orders/orders-credit.integration.test.ts -t 'retains a reservation|leaves a newer sending attempt'`.
+- Red: both assertions failed. The sync timing cleared the reservation and authorized sending. The stale attempt wrote a block and added a history entry.
+- Green: both regressions passed, with four unrelated tests skipped by the filter. The new order timestamp and history remained intact.
+- `pnpm exec vitest run src/shared/credit/available-credit.test.ts src/modules/orders/orders-credit.test.ts` → 62 passed, including the sent order number selector and the unrelated client's failed sending.
+- `pnpm test:coverage` → 898 tests passed, with 99.65% line coverage in the configured coverage scope.
+
+- Final `pnpm format:check` and `pnpm build` passed. `pnpm verify` passed with 898 tests in 64 files, 3 architecture tests, 15 valid OpenSpec items, and the OpenAPI and agent skill checks.
+- Full `pnpm test:integration` → 83 passed in 8 files, including both concurrency regressions.
+
 ### Check with real data (task 6.4)
 
 On 2026-12-01 the API ran locally against the ERP; its first sync ended `SUCESSO` for clients, products, and receivables. With an `ATIVO` client of Patrícia's portfolio that has open and overdue ERP receivables:
@@ -89,6 +117,10 @@ On 2026-12-01 the API ran locally against the ERP; its first sync ended `SUCESSO
 - Manual check: use clients synchronized from the ERP; the seed clients C9001 and C9002 are not in the ERP and become inactive after the first full sync.
 
 ## Implementation notes
+
+- BACK-08 must advance atualizadoEm for every sending attempt, including a retry that remains in ENVIANDO, and store the ERP order number as String(numero). Its sending lock needs to accept APROVADO when US-008 is integrated.
+- The PM-approved global invoice number still releases an order when an ERP receivable is stored under a different client code. That receivable can be absent from the checked client's live ERP response.
+- FRONT-05 should clamp the usedPercent display to 0–100 and handle a zero credit limit.
 
 - The rule of `disponivelAposPedidoCentavos` is recorded as `MODIFIED Requirement: Reading an order` in `specs/order-assembly/spec.md`, without editing the `add-order-assembly` (BACK-06) artifacts; `add-order-assembly` is archived first, and this change's archive then replaces the requirement (PM decision of 2026-12-01).
 - `orders-test-doubles.ts` (BACK-06) gained only the three new repository methods (unbilled orders, invoiced order numbers, and the block); the simulated ERP is in `orders-credit-test-doubles.ts`.

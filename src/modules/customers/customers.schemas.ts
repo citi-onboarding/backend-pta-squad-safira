@@ -50,7 +50,7 @@ export const customerListItemSchema = z
     ...salespersonFields,
     limiteDisponivelCentavos: z.int().openapi({
       description:
-        "Credit limit minus unpaid ERP receivables (RN-01). May be negative.",
+        "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative.",
     }),
   })
   .openapi("CustomerListItem");

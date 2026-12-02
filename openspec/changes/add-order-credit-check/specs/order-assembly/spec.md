@@ -2,7 +2,7 @@
 
 ### Requirement: Reading an order
 
-The system SHALL return an order with its id, number, status, client (id, ERP code, company name, status), portfolio salesperson (the client's salesperson code and the name of the active salesperson user with that code, or no name), creator (id and name), items in the order each product first appeared in the request that set them, with repeated products summed into the first line (product id, ERP code, description, unit, quantity, unit price, subtotal), total, ERP number (none until it is sent), the client's credit position (limit, open, overdue, unbilled orders, and available amounts in cents, RN-01, with the unbilled orders deducted as in the client profile), the available credit after the order, the status history newest first (from, to, user id and name, reason, time), and its creation and update times. The available credit after the order SHALL be the available amount minus the order total, which may be negative, while the order is `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, or `AGUARDANDO_FINANCEIRO` (the same order above the limit, waiting for finance). In `ENVIANDO` and `ENVIADO_AO_ERP` it SHALL be the available amount itself, because the order is already deducted as an unbilled order or, once invoiced, as receivables, and MUST NOT be deducted twice. In `ERRO_DE_ENVIO`, `APROVADO`, and `RECUSADO` it SHALL also be the available amount itself, although the order is deducted nowhere: `ERRO_DE_ENVIO` is a known risk decided by the PM (an order resent or approved later uses credit that the screen did not show), and a `RECUSADO` order is not sent. A malformed order id MUST answer `400`, and an order that does not exist MUST answer `404`.
+The system SHALL return an order with its id, number, status, client (id, ERP code, company name, status), portfolio salesperson (the client's salesperson code and the name of the active salesperson user with that code, or no name), creator (id and name), items in the order each product first appeared in the request that set them, with repeated products summed into the first line (product id, ERP code, description, unit, quantity, unit price, subtotal), total, ERP number (none until it is sent), the client's credit position (limit, open, overdue, unbilled orders, and available amounts in cents, RN-01, with the unbilled orders deducted as in the client profile, except that an order in `AGUARDANDO_FINANCEIRO` is ignored in its own unbilled orders sum so its screen deducts its own total once in the credit after the order), the available credit after the order, the status history newest first (from, to, user id and name, reason, time), and its creation and update times. The available credit after the order SHALL be the available amount minus the order total, which may be negative, while the order is `RASCUNHO`, `BLOQUEADO_POR_CREDITO`, or `AGUARDANDO_FINANCEIRO` (the same order above the limit, waiting for finance). In `ENVIANDO`, `ENVIADO_AO_ERP`, and `APROVADO` it SHALL be the available amount itself, because the order is already deducted as an unbilled order or, once invoiced, as receivables, and MUST NOT be deducted twice. In `ERRO_DE_ENVIO` and `RECUSADO` it SHALL also be the available amount itself, although the order is deducted nowhere: `ERRO_DE_ENVIO` is a known risk decided by the PM (an order resent later uses credit that the screen did not show), and a `RECUSADO` order is not sent. A malformed order id MUST answer `400`, and an order that does not exist MUST answer `404`.
 
 #### Scenario: History newest first
 
@@ -26,8 +26,13 @@ The system SHALL return an order with its id, number, status, client (id, ERP co
 
 #### Scenario: Order waiting for finance
 
-- **WHEN** a user reads an order of 300000 in `AGUARDANDO_FINANCEIRO` whose client has 500000 of available credit
-- **THEN** the credit after the order is 200000, as for an order blocked by credit
+- **WHEN** a user reads an order of 300000 in `AGUARDANDO_FINANCEIRO` whose client has 500000 of available credit before that order
+- **THEN** the credit position does not include that order in unbilled orders (500000 available), and the credit after the order is 200000, deducting it once
+
+#### Scenario: Order approved by finance
+
+- **WHEN** a user reads an order of 300000 in `APROVADO` whose client has a credit limit of 1000000 and nothing else
+- **THEN** the credit position shows 300000 of unbilled orders and 700000 available, and the credit after the order is also 700000, not 400000
 
 #### Scenario: Order with a sending error
 
