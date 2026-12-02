@@ -102,7 +102,16 @@ On 2026-12-01 the API ran locally against the ERP; its first sync ended `SUCESSO
 - With the same order marked `ENVIADO_AO_ERP` with an ERP number no receivable mentions (local database only), `pedidosNaoFaturadosCentavos` was the order total, the available credit dropped by exactly that total, and `disponivelAposPedidoCentavos` equaled the available credit. The order was then put back in `RASCUNHO`.
 - The block, with the real ERP: the same order, put in `ENVIANDO` with a total one cent above its available credit (local database only), was checked with the real ERP client: `CREDITO_INSUFICIENTE` with an excess of 1, status `BLOQUEADO_POR_CREDITO`, and one history entry from `ENVIANDO` to `BLOQUEADO_POR_CREDITO` by the order's user with the reason "Total acima do limite disponível". The order and its history were then restored.
 
+### Verification after integrating develop
+
+- `pnpm format:check`, `pnpm build`, and `git diff --check` passed.
+- `pnpm verify` → 939 tests in 66 files, 3 architecture tests, 15 valid OpenSpec artifacts, and OpenAPI and agent skill checks passed.
+- `pnpm test:coverage` → 939 tests passed and 99.65% line coverage in the configured scope.
+- `pnpm test:integration` → 98 tests passed in 9 files, including all six BACK-07 PostgreSQL tests.
+
 ## Related artifacts
+
+- Implementation pull request: [#34](https://github.com/citi-onboarding/backend-pta-squad-safira/pull/34), open for review.
 
 - Proposal: `openspec/changes/add-order-credit-check/proposal.md`
 - Specifications: `openspec/changes/add-order-credit-check/specs/order-credit-check/spec.md`, `specs/customer-profile/spec.md`, `specs/customer-search/spec.md`, and `specs/order-assembly/spec.md` (MODIFIED "Reading an order")

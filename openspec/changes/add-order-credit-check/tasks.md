@@ -43,7 +43,7 @@
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
 - [x] 6.3 Run `openspec validate add-order-credit-check --strict`.
 - [x] 6.4 With real clients synchronized from the ERP (the seed clients are not in the ERP), check that the client profile and an order show the same available credit.
-- [ ] 6.5 Write the handoff for BACK-08, FRONT-05, IA-03, and FRONT-16 (and a note to the author of BACK-06 about the `disponivelAposPedidoCentavos` rule), and open the implementation pull request to `develop`.
+- [x] 6.5 Write the handoff for BACK-08, FRONT-05, IA-03, and FRONT-16 (and a note to the author of BACK-06 about the `disponivelAposPedidoCentavos` rule), and open the implementation pull request to `develop`.
 
 ## 9. PM review of the contract (#33)
 
