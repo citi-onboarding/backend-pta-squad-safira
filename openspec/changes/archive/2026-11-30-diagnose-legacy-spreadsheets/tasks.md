@@ -4,7 +4,7 @@
 
 - [x] Write the proposal, the `historical-data-load` spec, and the design; inspect the three files' structure without printing cell values.
 - [x] Add `exceljs@4.4.0` with `--save-exact` and record the audit finding in the design.
-- [ ] Confirm the provisional file paths, the `tests/` folder, and the volume difference with the squad manager.
+- [x] Confirm the provisional file paths, the `tests/` folder, and the volume difference with the squad manager: confirmed on 2026-11-30 in task DATA-03. The proposed cleaning rules are accepted; the real volumes are the reference (129 clients, 15,359 order items in 4,814 orders, and 8,313 receivables; the task numbers were estimates); the file paths of the task tree and the `scripts/data/tests/` folder stay.
 
 ## Red
 

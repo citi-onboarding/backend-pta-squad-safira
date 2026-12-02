@@ -79,6 +79,24 @@ export interface Sheet {
 
 export type Spreadsheets = Record<SpreadsheetName, Sheet>;
 
+export type RowKind = "content" | "blank" | "total";
+
+/**
+ * Classifies a row the same way for the diagnosis (DATA-02) and the cleaning
+ * (DATA-03), so their counts match: blank when every cell is empty, total
+ * when the first filled cell starts with "total" in any letter case.
+ */
+export function rowKind(sheet: Sheet, row: SheetRow): RowKind {
+  const first = sheet.columns
+    .map((column) => row.cells[column])
+    .find((cell): cell is Cell => cell !== undefined && cell.kind !== "empty");
+  if (first === undefined) return "blank";
+  if (first.kind === "text" && /^total/i.test(first.value.trim())) {
+    return "total";
+  }
+  return "content";
+}
+
 export class MissingFileError extends Error {
   constructor(readonly file: string) {
     super(`Missing file "${file}" in the input folder.`);

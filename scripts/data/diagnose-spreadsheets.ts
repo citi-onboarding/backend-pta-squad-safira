@@ -1,4 +1,4 @@
-import { SPREADSHEETS } from "./read-spreadsheets.js";
+import { rowKind, SPREADSHEETS } from "./read-spreadsheets.js";
 import type {
   Cell,
   Sheet,
@@ -403,20 +403,6 @@ function isValidCnpj(value: string): boolean {
 }
 
 // ---------- row classification ----------
-
-type RowKind = "content" | "blank" | "total";
-
-function rowKind(sheet: Sheet, row: SheetRow): RowKind {
-  const filled = sheet.columns
-    .map((column) => row.cells[column])
-    .filter((cell): cell is Cell => !isEmpty(cell));
-  const first = filled[0];
-  if (!first) return "blank";
-  if (first.kind === "text" && /^total/i.test(first.value.trim())) {
-    return "total";
-  }
-  return "content";
-}
 
 function contentRows(sheet: Sheet): SheetRow[] {
   return sheet.rows.filter((row) => rowKind(sheet, row) === "content");
