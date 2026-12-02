@@ -35,13 +35,13 @@ describe("CreditPosition contract (BACK-07)", () => {
     ).toContain("pedidosNaoFaturadosCentavos");
   });
 
-  it("tells the web client that the unbilled orders are not deducted yet in this version", () => {
+  it("tells the web client that the unbilled orders are deducted", () => {
     const { properties } = creditPositionComponent();
 
     expect(properties.pedidosNaoFaturadosCentavos?.description).toContain(
-      "Not deducted yet",
+      "Deducted from the available credit",
     );
-    expect(properties.limiteDisponivelCentavos?.description).toContain(
+    expect(properties.limiteDisponivelCentavos?.description).not.toContain(
       "Not deducted yet",
     );
   });
