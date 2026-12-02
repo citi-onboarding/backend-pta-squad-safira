@@ -25,7 +25,7 @@ The dashboard routes SHALL require a session and SHALL answer only to the sales 
 
 ### Requirement: Week of the summary
 
-The weekly summary SHALL cover the Monday-to-Sunday week that contains the requested date (`data`, `YYYY-MM-DD`), and the previous week SHALL be the seven days before it. Without a date, the week SHALL be the one that contains today in the America/Recife time zone. The response SHALL carry the first and last day of both weeks as `YYYY-MM-DD`. A date that is not a valid calendar date in that format MUST answer 400.
+The weekly summary SHALL cover the Monday-to-Sunday week that contains the requested date (`data`, `YYYY-MM-DD`), and the previous week SHALL be the seven days before it. Without a date, or with an empty one, the week SHALL be the one that contains today in the America/Recife time zone. The response SHALL carry the first and last day of both weeks as `YYYY-MM-DD`. A date that is not a valid calendar date in that format MUST answer 400.
 
 #### Scenario: Date in the middle of a week
 
@@ -42,6 +42,11 @@ The weekly summary SHALL cover the Monday-to-Sunday week that contains the reque
 - **WHEN** the summary is asked without a date at 2026-11-30T01:30:00Z, which is still Sunday 2026-11-29 in Recife
 - **THEN** the week runs from 2026-11-23 to 2026-11-29
 
+#### Scenario: Empty date
+
+- **WHEN** the summary is asked with an empty date (`data=`)
+- **THEN** the week is the one that contains today in Recife, as without a date
+
 #### Scenario: Invalid date
 
 - **WHEN** the summary is asked for `2026-02-30` or `30/11/2026`
@@ -49,7 +54,7 @@ The weekly summary SHALL cover the Monday-to-Sunday week that contains the reque
 
 ### Requirement: Weekly revenue
 
-The revenue of a week SHALL be the sum, in cents, of the value of every receivable whose issue date falls in that week, from the ERP or from the spreadsheet history, whatever its status (RN-17, RN-13). A receivable MUST count once. The variation SHALL be the revenue of the week minus the revenue of the previous week, divided by the revenue of the previous week, times 100, rounded to one decimal place; it SHALL be `null` when the previous week had no revenue.
+The revenue of a week SHALL be the sum, in cents, of the value of every receivable whose issue date falls in that week, from the ERP or from the spreadsheet history, whatever its status (RN-17, RN-13). A receivable MUST count once. A credit note is a receivable with a negative value, so a revenue sum MAY be zero or negative. The variation SHALL be the revenue of the week minus the revenue of the previous week, divided by the revenue of the previous week, times 100, rounded to one decimal place; it SHALL be `null` when the revenue of the previous week is zero or negative, because dividing by it would give no meaningful percentage or would invert the sign.
 
 #### Scenario: Week that crosses 01/10/2026
 
@@ -81,9 +86,14 @@ The revenue of a week SHALL be the sum, in cents, of the value of every receivab
 - **WHEN** the previous week had no receivable issued
 - **THEN** the variation is `null`
 
+#### Scenario: Negative revenue in the previous week
+
+- **WHEN** the previous week had R$ -50,00, because a credit note was larger than the receivables issued, and the week has R$ 100,00
+- **THEN** the variation is `null`, not -300
+
 ### Requirement: Revenue by salesperson and by state
 
-The revenue of the week SHALL also be split by the salesperson code and by the state (UF) of the receivable's client, as the client is now (the receivable does not keep its salesperson). Each salesperson entry SHALL carry the name of the active portal user with the `VENDEDOR` role and that code, or `null` when there is none. Only salespeople and states with revenue in the week SHALL be listed, from the largest revenue to the smallest, then by salesperson code or by state. The entries of each list MUST add up to the revenue of the week.
+The revenue of the week SHALL also be split by the salesperson code and by the state (UF) of the receivable's client, as the client is now (the receivable does not keep its salesperson). Each salesperson entry SHALL carry the name of the active portal user with the `VENDEDOR` role and that code, or `null` when there is none. Only salespeople and states with receivables issued in the week SHALL be listed, even when their sum is zero or negative because of a credit note, from the largest revenue to the smallest, then by salesperson code or by state. The entries of each list MUST add up to the revenue of the week.
 
 #### Scenario: Split by salesperson and by state
 
@@ -102,7 +112,7 @@ The revenue of the week SHALL also be split by the salesperson code and by the s
 
 ### Requirement: Overdue clients
 
-A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list, and an empty or blank code SHALL be treated as no filter.
+A client SHALL count as overdue when it has an unpaid ERP receivable whose due date is before today in the America/Recife time zone, the same rule as the client profile; receivables from the spreadsheet MUST NOT count. An overdue credit note counts as such a receivable, so an overdue amount MAY be zero or negative. The weekly summary SHALL carry the number of overdue clients and the sum, in cents, of their overdue receivables, always relative to today, whatever the requested week. The overdue clients route SHALL list each overdue client with its id, ERP code, company name, salesperson name (as in the revenue by salesperson), overdue amount, and largest delay in days, from the largest delay to the smallest, then by the largest overdue amount, then by company name. It SHALL accept an optional salesperson code (`vendedor`) and list only that salesperson's clients; a code without overdue clients SHALL answer an empty list, and an empty or blank code SHALL be treated as no filter.
 
 #### Scenario: Due date decides, not the ERP status
 
