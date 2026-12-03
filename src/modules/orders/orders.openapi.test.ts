@@ -308,3 +308,32 @@ it("documents stale confirmation with no individual price changes", () => {
     },
   });
 });
+
+it("documents the idempotent success for an already-sent order", () => {
+  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
+  const success = submit?.responses?.["200"] as
+    { description?: string } | undefined;
+
+  expect(success?.description).toMatch(
+    /submitted now.*reconciliation.*already sent/i,
+  );
+  expect(submit?.responses?.["200"]).toMatchObject({
+    content: {
+      "application/json": {
+        schema: { $ref: "#/components/schemas/Order" },
+        example: { status: "ENVIADO_AO_ERP", numeroErp: expect.any(String) },
+      },
+    },
+  });
+});
+
+it("documents the current states that can return JA_EM_ENVIO", () => {
+  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
+  const conflict = submit?.responses?.["409"] as
+    { description?: string } | undefined;
+
+  expect(conflict?.description).toMatch(
+    /ENVIANDO.*AGUARDANDO_FINANCEIRO.*APROVADO.*RECUSADO/,
+  );
+  expect(conflict?.description).toContain("ENVIADO_AO_ERP returns 200");
+});

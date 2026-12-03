@@ -13,6 +13,12 @@ The system SHALL accept POST /pedidos/{id}/enviar from VENDEDOR for orders in th
 - **WHEN** an authorized user submits an order and the ERP accepts it or reconciliation finds it
 - **THEN** the API responds 200 with the full Order representation used by GET /pedidos/{id}
 
+#### Scenario: Repeated request for an already-sent order
+
+- **WHEN** an authorized user requests submission of an order already in ENVIADO_AO_ERP
+- **THEN** the API responds 200 with the full Order and its existing numeroErp
+- **AND** the order is not sent to the ERP again
+
 #### Scenario: Missing session
 
 - **WHEN** the user does not have a valid session
@@ -39,7 +45,7 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Submission lock not acquired
 
-- **WHEN** the request cannot acquire the submission lock and does not resolve as a successful reconciliation
+- **WHEN** another submission owns the lock in ENVIANDO, or the current order status is AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
 - **THEN** the API responds 409 JA_EM_ENVIO with statusPedido set to the order's current status and numeric status 409
 
 #### Scenario: Insufficient credit
