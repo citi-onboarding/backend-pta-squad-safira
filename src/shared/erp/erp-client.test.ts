@@ -256,6 +256,20 @@ describe("ERP client", () => {
       expect(titulos.dados).toEqual([titulo]);
     });
 
+    it("reads a page of orders, as the submission reconciliation does", async () => {
+      const { client, fetch } = setup();
+      fetch.mockResolvedValueOnce(jsonResponse(page([pedido], 2, 50)));
+
+      const result = await client.listPedidos({ pagina: 2, tamanho: 50 });
+
+      const sent = sentRequest(fetch, 0);
+      expect(sent.method).toBe("GET");
+      expect(sent.url.pathname).toBe("/v1/pedidos");
+      expect(sent.url.searchParams.get("pagina")).toBe("2");
+      expect(sent.url.searchParams.get("tamanho")).toBe("50");
+      expect(result).toEqual(page([pedido], 2, 50));
+    });
+
     it("reads the receivables of one customer", async () => {
       const { client, fetch } = setup();
       fetch.mockResolvedValueOnce(jsonResponse(page([titulo], 1, 50)));
