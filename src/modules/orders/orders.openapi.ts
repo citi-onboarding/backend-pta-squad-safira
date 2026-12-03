@@ -224,7 +224,7 @@ openApiRegistry.registerPath({
   responses: {
     200: {
       description:
-        "The full order after submission or successful reconciliation",
+        "The full order, including numeroErp, when submitted now, found during reconciliation, or already sent (ENVIADO_AO_ERP). Repeating a successful request returns the same order without sending it again.",
       content: {
         "application/json": {
           schema: orderSchema,
@@ -279,7 +279,8 @@ openApiRegistry.registerPath({
         "Order not found or outside the user's portfolio (same response, RN-08)",
     },
     409: {
-      description: "JA_EM_ENVIO or PRECOS_MUDARAM",
+      description:
+        "JA_EM_ENVIO: another request is sending the order (ENVIANDO), or the lock excludes its current status (AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). statusPedido reports the current status. ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: a nonempty itens list reports individual ERP price changes against saved prices, with antesCentavos and agoraCentavos. An empty list means individual prices are unchanged but totalConfirmadoCentavos does not match the current total. In both cases, novoTotalCentavos is the amount to confirm.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
@@ -289,6 +290,14 @@ openApiRegistry.registerPath({
           examples: {
             alreadySending: { value: submissionExamples.JA_EM_ENVIO },
             pricesChanged: { value: submissionExamples.PRECOS_MUDARAM },
+            staleConfirmation: {
+              value: orderPricesChangedProblemSchema.parse({
+                ...submissionExamples.PRECOS_MUDARAM,
+                detail:
+                  "The confirmed total differs from the current order total.",
+                itens: [],
+              }),
+            },
           },
         },
       },

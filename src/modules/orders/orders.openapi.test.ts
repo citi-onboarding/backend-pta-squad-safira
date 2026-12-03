@@ -7,6 +7,7 @@ import {
   orderAlreadySendingProblemSchema,
   orderErpRejectedProblemSchema,
   orderInactiveCustomerProblemSchema,
+  orderPricesChangedProblemSchema,
   submitOrderBodySchema,
 } from "./orders.schemas.js";
 
@@ -272,4 +273,67 @@ describe("order submission schemas", () => {
       ).toBe(false);
     }
   });
+});
+
+it("documents stale confirmation with no individual price changes", () => {
+  const payload = {
+    type: "https://distrilux.dev/problems/order-prices-changed",
+    title: "Conflict",
+    status: 409,
+    detail: "The confirmed total differs from the current order total.",
+    instance: "/pedidos/example/enviar",
+    requestId: "test-request",
+    codigo: "PRECOS_MUDARAM",
+    itens: [],
+    totalAnteriorCentavos: 10000,
+    novoTotalCentavos: 12500,
+  };
+  expect(orderPricesChangedProblemSchema.parse(payload)).toEqual(payload);
+
+  const response =
+    createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post?.responses?.[
+      "409"
+    ];
+  expect(response).toMatchObject({
+    description: expect.stringContaining("empty list"),
+    content: {
+      "application/problem+json": {
+        examples: {
+          staleConfirmation: { value: { itens: [], novoTotalCentavos: 12500 } },
+          pricesChanged: {
+            value: { itens: [{ antesCentavos: 10000, agoraCentavos: 12500 }] },
+          },
+        },
+      },
+    },
+  });
+});
+
+it("documents the idempotent success for an already-sent order", () => {
+  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
+  const success = submit?.responses?.["200"] as
+    { description?: string } | undefined;
+
+  expect(success?.description).toMatch(
+    /submitted now.*reconciliation.*already sent/i,
+  );
+  expect(submit?.responses?.["200"]).toMatchObject({
+    content: {
+      "application/json": {
+        schema: { $ref: "#/components/schemas/Order" },
+        example: { status: "ENVIADO_AO_ERP", numeroErp: expect.any(String) },
+      },
+    },
+  });
+});
+
+it("documents the current states that can return JA_EM_ENVIO", () => {
+  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
+  const conflict = submit?.responses?.["409"] as
+    { description?: string } | undefined;
+
+  expect(conflict?.description).toMatch(
+    /ENVIANDO.*AGUARDANDO_FINANCEIRO.*APROVADO.*RECUSADO/,
+  );
+  expect(conflict?.description).toContain("ENVIADO_AO_ERP returns 200");
 });
