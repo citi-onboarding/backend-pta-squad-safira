@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { CreditReceivable } from "./available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "./available-credit.js";
 import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
+  listSentErpOrderNumbers,
+  somarPedidosNaoFaturados,
 } from "./available-credit.js";
 
 const today = "2026-11-27";
@@ -26,12 +31,14 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
       calcularLimiteDisponivel({
         limiteCreditoCentavos: 2_000_000,
         titulos: [],
+        pedidosNaoFaturadosCentavos: 0,
         hoje: today,
       }),
     ).toEqual({
       limiteCreditoCentavos: 2_000_000,
       emAbertoCentavos: 0,
       vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 2_000_000,
     });
   });
@@ -48,12 +55,14 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
             status: "VENCIDO",
           }),
         ],
+        pedidosNaoFaturadosCentavos: 0,
         hoje: today,
       }),
     ).toEqual({
       limiteCreditoCentavos: 2_000_000,
       emAbertoCentavos: 500_000,
       vencidoCentavos: 300_000,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 1_200_000,
     });
   });
@@ -62,6 +71,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
     const position = calcularLimiteDisponivel({
       limiteCreditoCentavos: 2_000_000,
       titulos: [receivable({ valorCentavos: 500_000, status: "PAGO" })],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -79,12 +89,14 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
           vencimento: "2026-01-10",
         }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
     expect(position).toMatchObject({
       emAbertoCentavos: 0,
       vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
       limiteDisponivelCentavos: 2_000_000,
     });
   });
@@ -96,6 +108,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
         receivable({ valorCentavos: 950_000 }),
         receivable({ valorCentavos: 300_000, vencimento: "2026-11-17" }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -106,6 +119,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
     const position = calcularLimiteDisponivel({
       limiteCreditoCentavos: 1_000_000,
       titulos: [receivable({ valorCentavos: 200_000, vencimento: today })],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -125,6 +139,7 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
           status: "EM_ABERTO",
         }),
       ],
+      pedidosNaoFaturadosCentavos: 0,
       hoje: today,
     });
 
@@ -132,6 +147,129 @@ describe("calcularLimiteDisponivel (RN-01)", () => {
       emAbertoCentavos: 0,
       vencidoCentavos: 100_000,
     });
+  });
+});
+
+describe("calcularLimiteDisponivel with unbilled orders (BACK-07)", () => {
+  it("deducts the unbilled orders from the available credit", () => {
+    expect(
+      calcularLimiteDisponivel({
+        limiteCreditoCentavos: 1_000_000,
+        titulos: [receivable({ valorCentavos: 300_000 })],
+        pedidosNaoFaturadosCentavos: 200_000,
+        hoje: today,
+      }),
+    ).toEqual({
+      limiteCreditoCentavos: 1_000_000,
+      emAbertoCentavos: 300_000,
+      vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 200_000,
+      limiteDisponivelCentavos: 500_000,
+    });
+  });
+
+  it("keeps the available credit when there are no unbilled orders", () => {
+    const position = calcularLimiteDisponivel({
+      limiteCreditoCentavos: 1_000_000,
+      titulos: [receivable({ valorCentavos: 300_000 })],
+      pedidosNaoFaturadosCentavos: 0,
+      hoje: today,
+    });
+
+    expect(position.pedidosNaoFaturadosCentavos).toBe(0);
+    expect(position.limiteDisponivelCentavos).toBe(700_000);
+  });
+});
+
+function order(
+  overrides: Partial<UnbilledOrderCandidate>,
+): UnbilledOrderCandidate {
+  return {
+    id: "pedido-1",
+    status: "ENVIADO_AO_ERP",
+    numeroErp: "5001",
+    totalCentavos: 300_000,
+    ...overrides,
+  };
+}
+
+describe("somarPedidosNaoFaturados", () => {
+  it("adds an order sent to the ERP that no receivable mentions", () => {
+    expect(
+      somarPedidosNaoFaturados({
+        pedidos: [order({})],
+        pedidosFaturados: [],
+      }),
+    ).toBe(300_000);
+  });
+
+  it("skips an order already invoiced, whatever the receivable's status", () => {
+    // The receivable's own amount is counted as a receivable, never twice.
+    expect(
+      somarPedidosNaoFaturados({
+        pedidos: [order({})],
+        pedidosFaturados: ["5001"],
+      }),
+    ).toBe(0);
+  });
+
+  it("adds an order being sent, which has no ERP number yet", () => {
+    expect(
+      somarPedidosNaoFaturados({
+        pedidos: [
+          order({ id: "pedido-2", status: "ENVIANDO", numeroErp: null }),
+        ],
+        pedidosFaturados: [],
+      }),
+    ).toBe(300_000);
+  });
+
+  it("skips the order being checked", () => {
+    expect(
+      somarPedidosNaoFaturados({
+        pedidos: [
+          order({ id: "pedido-1" }),
+          order({
+            id: "pedido-2",
+            status: "ENVIANDO",
+            numeroErp: null,
+            totalCentavos: 100_000,
+          }),
+        ],
+        pedidosFaturados: [],
+        ignorarPedidoId: "pedido-2",
+      }),
+    ).toBe(300_000);
+  });
+
+  it.each(["AGUARDANDO_FINANCEIRO", "APROVADO"] as const)(
+    "reserves the total of an order in %s",
+    (status) => {
+      expect(
+        somarPedidosNaoFaturados({
+          pedidos: [order({ status, totalCentavos: 200_000 })],
+          pedidosFaturados: [],
+        }),
+      ).toBe(200_000);
+    },
+  );
+
+  it("skips orders that do not use credit", () => {
+    expect(
+      somarPedidosNaoFaturados({
+        pedidos: (
+          [
+            "RASCUNHO",
+            "BLOQUEADO_POR_CREDITO",
+            "ERRO_DE_ENVIO",
+            "RECUSADO",
+          ] as const
+        ).map((status, index) =>
+          order({ id: `pedido-${String(index)}`, status }),
+        ),
+        pedidosFaturados: [],
+      }),
+    ).toBe(0);
   });
 });
 
@@ -202,5 +340,18 @@ describe("listOverdueReceivables", () => {
     expect(
       listOverdueReceivables([receivable({ vencimento: "2026-12-01" })], today),
     ).toEqual([]);
+  });
+});
+
+describe("listSentErpOrderNumbers", () => {
+  it("returns only order numbers of sent orders that have one", () => {
+    expect(
+      listSentErpOrderNumbers([
+        order({ status: "ENVIADO_AO_ERP", numeroErp: "5001" }),
+        order({ status: "ENVIADO_AO_ERP", numeroErp: null }),
+        order({ status: "ENVIANDO", numeroErp: "5002" }),
+        order({ status: "ERRO_DE_ENVIO", numeroErp: "5003" }),
+      ]),
+    ).toEqual(["5001"]);
   });
 });

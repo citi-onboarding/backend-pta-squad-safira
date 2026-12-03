@@ -50,6 +50,7 @@ const order: Order = {
     limiteCreditoCentavos: 2_000_000,
     emAbertoCentavos: 0,
     vencidoCentavos: 0,
+    pedidosNaoFaturadosCentavos: 0,
     limiteDisponivelCentavos: 2_000_000,
   },
   disponivelAposPedidoCentavos: 1_942_020,
