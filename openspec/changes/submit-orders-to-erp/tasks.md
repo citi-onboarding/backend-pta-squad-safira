@@ -45,3 +45,10 @@
 - [x] 6.1 Document the existing full Order response for repeat submissions, and the current states that return JA_EM_ENVIO.
 - [x] 6.2 Focused contract tests on 2026-12-03: Red had 22 passed and two expected failures. Green had 24 passed.
 - [x] 6.3 Final gates on 2026-12-03 with Node v26.13.1: format:check passed, verify passed (978 unit tests, 3 architecture tests, 17 strict OpenSpec validations), test:coverage passed (978 tests), and build passed.
+
+## 7. Part 1 — Review corrections and PM decisions (Luana, PR #37)
+
+- [x] 7.1 Red on 2026-12-03: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts` reported 10 expected assertion failures and 20 passing tests (30). The failures: the published motivo pattern, compiled from openapi.json, rejected its own example; the empty body was accepted and not required; the 200 used the generic Order; PRECOS_NAO_CONFERIDOS, PRODUTO_INDISPONIVEL, and ENVIO_NAO_PERMITIDO were missing; the 409 did not describe the price check; RASCUNHO had no answer in the status partition. Not-implemented skeletons kept the failures on assertions.
+- [x] 7.2 Green on 2026-12-03: the motivo regex without a flag, the required body and its examples, OrderSubmitted, JA_EM_ENVIO with statusPedido ENVIANDO, ENVIO_NAO_PERMITIDO with the three finance statuses, PRECOS_NAO_CONFERIDOS, PRODUTO_INDISPONIVEL, the price check in the 409, and openapi.json regenerated with `pnpm openapi:generate`. The same command reported 30 passed. Typecheck clean.
+- [x] 7.3 Design and spec: the response table, the status partition, the criticos.md note, the price check, the regex flag rule, and the open question on an order with no items (proposal 422 PEDIDO_SEM_ITENS, not implemented). The text that justified the wide JA_EM_ENVIO enum and the open question on the conflict code were removed.
+- [ ] 7.4 Final gates (format:check, verify, test:coverage, build), one at a time on a shared machine.

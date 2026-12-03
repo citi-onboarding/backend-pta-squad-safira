@@ -363,7 +363,8 @@ describe("order submission review corrections", () => {
       };
     };
     const motivo =
-      published.components.schemas.OrderErpRejectedProblem.properties.motivo;
+      published.components.schemas.OrderErpRejectedProblem?.properties.motivo;
+    if (!motivo) throw new Error("motivo is not published.");
     const pattern = new RegExp(motivo.pattern);
 
     expect(pattern.test(motivo.example)).toBe(true);
@@ -456,7 +457,7 @@ describe("order submission review corrections", () => {
     const statuses = Object.values(StatusPedido);
     for (const statusPedido of statuses) {
       const outcomes = [
-        SUBMISSION_LOCK_STATUSES.includes(statusPedido),
+        (SUBMISSION_LOCK_STATUSES as readonly string[]).includes(statusPedido),
         orderAlreadySendingProblemSchema.safeParse({
           ...problem,
           status: 409,

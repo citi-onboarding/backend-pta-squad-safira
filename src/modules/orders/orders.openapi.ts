@@ -9,6 +9,10 @@ import {
   orderPricesChangedProblemSchema,
   orderErpRejectedProblemSchema,
   orderSubmissionFailedProblemSchema,
+  orderSubmissionNotAllowedProblemSchema,
+  orderProductUnavailableProblemSchema,
+  orderPricesUnavailableProblemSchema,
+  orderSubmittedSchema,
   submitOrderBodySchema,
   orderIdSchema,
   orderProblemSchema,
@@ -189,6 +193,35 @@ const submissionExamples = {
     requestId: "example-request",
     codigo: "ERRO_DE_ENVIO",
   }),
+  ENVIO_NAO_PERMITIDO: orderSubmissionNotAllowedProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-submission-not-allowed",
+    title: "Conflict",
+    status: 409,
+    detail: "The order status does not allow a submission.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "ENVIO_NAO_PERMITIDO",
+    statusPedido: "AGUARDANDO_FINANCEIRO",
+  }),
+  PRODUTO_INDISPONIVEL: orderProductUnavailableProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-product-unavailable",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "A product is missing or inactive in the ERP.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "PRODUTO_INDISPONIVEL",
+    produtos: [{ produto: "P9001", descricao: "Cabo flexível" }],
+  }),
+  PRECOS_NAO_CONFERIDOS: orderPricesUnavailableProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-prices-unavailable",
+    title: "Service Unavailable",
+    status: 503,
+    detail: "The ERP is unavailable for the order price check.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "PRECOS_NAO_CONFERIDOS",
+  }),
   CREDITO_NAO_CONFERIDO: orderCreditUnavailableProblemSchema.parse({
     type: "https://distrilux.dev/problems/order-credit-unavailable",
     title: "Service Unavailable",
@@ -210,12 +243,21 @@ openApiRegistry.registerPath({
   request: {
     params: orderIdSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: submitOrderBodySchema,
           examples: {
-            submit: { value: {} },
-            confirmPrices: { value: { totalConfirmadoCentavos: 12500 } },
+            submit: {
+              value: submitOrderBodySchema.parse({
+                totalConfirmadoCentavos: 10000,
+              }),
+            },
+            confirmPrices: {
+              value: submitOrderBodySchema.parse({
+                totalConfirmadoCentavos: 12500,
+              }),
+            },
           },
         },
       },
@@ -227,8 +269,8 @@ openApiRegistry.registerPath({
         "The full order, including numeroErp, when submitted now, found during reconciliation, or already sent (ENVIADO_AO_ERP). Repeating a successful request returns the same order without sending it again.",
       content: {
         "application/json": {
-          schema: orderSchema,
-          example: orderSchema.parse({
+          schema: orderSubmittedSchema,
+          example: orderSubmittedSchema.parse({
             id: "019a0000-0000-7000-8000-000000000001",
             numero: 1,
             status: "ENVIADO_AO_ERP",
@@ -280,15 +322,17 @@ openApiRegistry.registerPath({
     },
     409: {
       description:
-        "JA_EM_ENVIO: another request is sending the order (ENVIANDO), or the lock excludes its current status (AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). statusPedido reports the current status. ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: a nonempty itens list reports individual ERP price changes against saved prices, with antesCentavos and agoraCentavos. An empty list means individual prices are unchanged but totalConfirmadoCentavos does not match the current total. In both cases, novoTotalCentavos is the amount to confirm.",
+        "JA_EM_ENVIO: another request is sending the order (statusPedido ENVIANDO). ENVIO_NAO_PERMITIDO: the order is with finance or decided (statusPedido AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO acquire the lock; ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: when the total computed with the current ERP prices differs from totalConfirmadoCentavos, the server saves the new prices and does not send. A nonempty itens list reports individual price changes, with antesCentavos and agoraCentavos; an empty list means individual prices are unchanged but totalConfirmadoCentavos is stale. The screen uses totalAnteriorCentavos and novoTotalCentavos, the amount to confirm. Reconciliation and an already-sent order skip the price check.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
             orderAlreadySendingProblemSchema,
+            orderSubmissionNotAllowedProblemSchema,
             orderPricesChangedProblemSchema,
           ]),
           examples: {
             alreadySending: { value: submissionExamples.JA_EM_ENVIO },
+            notAllowed: { value: submissionExamples.ENVIO_NAO_PERMITIDO },
             pricesChanged: { value: submissionExamples.PRECOS_MUDARAM },
             staleConfirmation: {
               value: orderPricesChangedProblemSchema.parse({
@@ -303,13 +347,15 @@ openApiRegistry.registerPath({
       },
     },
     422: {
-      description: "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, or ERP_RECUSOU",
+      description:
+        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, or PRODUTO_INDISPONIVEL. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio so the items can be changed.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
             orderInsufficientCreditProblemSchema,
             orderInactiveCustomerProblemSchema,
             orderErpRejectedProblemSchema,
+            orderProductUnavailableProblemSchema,
           ]),
           examples: {
             insufficientCredit: {
@@ -317,6 +363,9 @@ openApiRegistry.registerPath({
             },
             inactiveCustomer: { value: submissionExamples.CLIENTE_NAO_ATIVO },
             erpRejected: { value: submissionExamples.ERP_RECUSOU },
+            productUnavailable: {
+              value: submissionExamples.PRODUTO_INDISPONIVEL,
+            },
           },
         },
       },
@@ -335,13 +384,19 @@ openApiRegistry.registerPath({
     },
     503: {
       description:
-        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified",
+        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified. PRECOS_NAO_CONFERIDOS: the ERP failed while reading the current prices; the order goes back to its previous status. Neither carries extra fields.",
       content: {
         "application/problem+json": {
-          schema: orderCreditUnavailableProblemSchema,
+          schema: z.discriminatedUnion("codigo", [
+            orderCreditUnavailableProblemSchema,
+            orderPricesUnavailableProblemSchema,
+          ]),
           examples: {
             creditUnavailable: {
               value: submissionExamples.CREDITO_NAO_CONFERIDO,
+            },
+            pricesUnavailable: {
+              value: submissionExamples.PRECOS_NAO_CONFERIDOS,
             },
           },
         },
