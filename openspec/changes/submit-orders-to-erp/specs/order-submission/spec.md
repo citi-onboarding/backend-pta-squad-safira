@@ -6,18 +6,24 @@ Defines the public contract for submitting a portal order to the ERP and reporti
 
 ### Requirement: Authorized order submission
 
-The system SHALL accept POST /pedidos/{id}/enviar from VENDEDOR for orders in their portfolio and from GERENTE. The JSON body SHALL accept optional totalConfirmadoCentavos in nonnegative integer cents.
+The system SHALL accept POST /pedidos/{id}/enviar from VENDEDOR for orders in their portfolio and from GERENTE. The JSON body SHALL be required and SHALL carry a required totalConfirmadoCentavos in nonnegative integer cents.
+
+#### Scenario: Missing body or confirmed total
+
+- **WHEN** the request has no body, or a body without totalConfirmadoCentavos
+- **THEN** the API responds 400
 
 #### Scenario: Successful send or reconciliation
 
 - **WHEN** an authorized user submits an order and the ERP accepts it or reconciliation finds it
-- **THEN** the API responds 200 with the full Order representation used by GET /pedidos/{id}
+- **THEN** the API responds 200 with OrderSubmitted: the full order with status ENVIADO_AO_ERP and a required numeroErp
 
 #### Scenario: Repeated request for an already-sent order
 
 - **WHEN** an authorized user requests submission of an order already in ENVIADO_AO_ERP
-- **THEN** the API responds 200 with the full Order and its existing numeroErp
+- **THEN** the API responds 200 with OrderSubmitted and its existing numeroErp
 - **AND** the order is not sent to the ERP again
+- **AND** the price check does not run
 
 #### Scenario: Missing session
 
@@ -43,10 +49,31 @@ The system SHALL accept POST /pedidos/{id}/enviar from VENDEDOR for orders in th
 
 The API MUST return domain failures as application/problem+json with an English detail and stable codigo.
 
-#### Scenario: Submission lock not acquired
+#### Scenario: Statuses that acquire the lock
 
-- **WHEN** another submission owns the lock in ENVIANDO, or the current order status is AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
-- **THEN** the API responds 409 JA_EM_ENVIO with statusPedido set to the order's current status and numeric status 409
+- **WHEN** the order is in RASCUNHO, BLOQUEADO_POR_CREDITO, or ERRO_DE_ENVIO
+- **THEN** the submission acquires the lock and continues
+
+#### Scenario: Another submission is running
+
+- **WHEN** another submission owns the lock in ENVIANDO
+- **THEN** the API responds 409 JA_EM_ENVIO with statusPedido ENVIANDO and numeric status 409
+
+#### Scenario: Status that does not allow a submission
+
+- **WHEN** the order is in AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
+- **THEN** the API responds 409 ENVIO_NAO_PERMITIDO with statusPedido set to that status and numeric status 409
+
+#### Scenario: Order without items
+
+- **WHEN** an order in RASCUNHO, BLOQUEADO_POR_CREDITO, or ERRO_DE_ENVIO has no items
+- **THEN** the API responds 422 PEDIDO_SEM_ITENS with no extra fields, checked after the status is resolved and before the lock is acquired
+- **AND** the order stays in its status
+
+#### Scenario: Order without items in a status that does not acquire the lock
+
+- **WHEN** an order without items is in ENVIANDO, ENVIADO_AO_ERP, AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
+- **THEN** the API answers as for that status (409 JA_EM_ENVIO, 200, or 409 ENVIO_NAO_PERMITIDO), not PEDIDO_SEM_ITENS
 
 #### Scenario: Insufficient credit
 
@@ -63,10 +90,28 @@ The API MUST return domain failures as application/problem+json with an English 
 - **WHEN** the ERP is unavailable and credit cannot be verified
 - **THEN** the API responds 503 CREDITO_NAO_CONFERIDO
 
+#### Scenario: Prices unavailable
+
+- **WHEN** the ERP fails while the current prices are read
+- **THEN** the API responds 503 PRECOS_NAO_CONFERIDOS with no extra fields
+- **AND** the order goes back to its previous status
+
+#### Scenario: Product unavailable
+
+- **WHEN** a product of the order is missing or inactive in the ERP when the prices are read
+- **THEN** the API responds 422 PRODUTO_INDISPONIVEL with produtos listing produto and descricao of each one
+- **AND** the order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, which goes to RASCUNHO with a new chaveEnvio
+
 #### Scenario: Prices changed
 
-- **WHEN** the order requires confirmation of updated prices
-- **THEN** the API responds 409 PRECOS_MUDARAM with itens containing produto, antesCentavos, and agoraCentavos, plus totalAnteriorCentavos and novoTotalCentavos
+- **WHEN** the total computed with the current ERP prices differs from totalConfirmadoCentavos
+- **THEN** the server saves the new prices and does not send the order
+- **AND** the API responds 409 PRECOS_MUDARAM with itens containing produto, antesCentavos, and agoraCentavos, plus totalAnteriorCentavos and novoTotalCentavos
+
+#### Scenario: Reconciliation skips the price check
+
+- **WHEN** reconciliation finds the order in the ERP
+- **THEN** the API responds 200 without checking prices
 
 #### Scenario: Stale confirmation without individual price changes
 

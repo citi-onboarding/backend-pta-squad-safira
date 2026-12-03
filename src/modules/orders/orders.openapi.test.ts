@@ -1,15 +1,98 @@
+import { readFileSync } from "node:fs";
+
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
+import { StatusPedido } from "../../shared/database/generated/enums.js";
 import { createOpenApiDocument } from "../../shared/http/openapi.js";
 import "./orders.openapi.js";
 import {
   ORDER_PROBLEM_TYPES,
+  SUBMISSION_LOCK_STATUSES,
   orderAlreadySendingProblemSchema,
+  orderEmptyProblemSchema,
   orderErpRejectedProblemSchema,
   orderInactiveCustomerProblemSchema,
   orderPricesChangedProblemSchema,
+  orderPricesUnavailableProblemSchema,
+  orderProductUnavailableProblemSchema,
+  orderSubmissionNotAllowedProblemSchema,
+  orderSubmittedSchema,
   submitOrderBodySchema,
 } from "./orders.schemas.js";
+
+// The generated openapi.json, validated as clients will validate it: a schema
+// test needs a positive case here, because a schema that refuses everything
+// passes any battery of refusals (design: "Published schemas are tested").
+const publishedDocument = JSON.parse(
+  readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
+) as Record<string, unknown>;
+
+function publishedValidator() {
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  ajv.addFormat(
+    "uuid",
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  );
+  ajv.addFormat(
+    "date-time",
+    (value: string) => !Number.isNaN(Date.parse(value)),
+  );
+  ajv.addFormat("date", /^\d{4}-\d{2}-\d{2}$/);
+  ajv.addFormat("uri", /^[a-z][a-z0-9+.-]*:\S+$/i);
+  ajv.addFormat("email", /^[^\s@]+@[^\s@]+$/);
+  ajv.addSchema(publishedDocument, "openapi.json");
+  return (pointer: string[]) =>
+    ajv.compile({
+      $ref: `openapi.json#/${pointer
+        .map((part) =>
+          encodeURIComponent(part.replaceAll("~", "~0").replaceAll("/", "~1")),
+        )
+        .join("/")}`,
+    });
+}
+
+interface Example {
+  where: string;
+  schema: string[];
+  value: unknown;
+}
+
+// Every example in the document with the schema it documents: a media type's
+// example(s) against its schema, and a schema's own example against itself.
+function publishedExamples(
+  node: unknown,
+  path: string[] = [],
+  found: Example[] = [],
+): Example[] {
+  if (node === null || typeof node !== "object") return found;
+  const record = node as Record<string, unknown>;
+  if ("schema" in record && ("example" in record || "examples" in record)) {
+    if ("example" in record) {
+      found.push({
+        where: path.join("/"),
+        schema: [...path, "schema"],
+        value: record.example,
+      });
+    }
+    for (const [name, example] of Object.entries(
+      (record.examples ?? {}) as Record<string, { value?: unknown }>,
+    )) {
+      found.push({
+        where: `${path.join("/")}#${name}`,
+        schema: [...path, "schema"],
+        value: example.value,
+      });
+    }
+  } else if ("example" in record && !path.includes("examples")) {
+    found.push({ where: path.join("/"), schema: path, value: record.example });
+  }
+  for (const [key, child] of Object.entries(record)) {
+    if (key === "example" || key === "examples") continue;
+    publishedExamples(child, [...path, key], found);
+  }
+  return found;
+}
 
 function responseCodes(operation: { responses?: object } | undefined) {
   return Object.keys(operation?.responses ?? {}).sort();
@@ -131,7 +214,7 @@ describe("order submission OpenAPI contract", () => {
   const document = createOpenApiDocument();
   const submit = document.paths?.["/pedidos/{id}/enviar"]?.post;
 
-  it("publishes submission outcomes and reuses the full Order response", () => {
+  it("publishes submission outcomes and a dedicated submitted-order response", () => {
     expect(responseCodes(submit)).toEqual([
       "200",
       "400",
@@ -145,7 +228,9 @@ describe("order submission OpenAPI contract", () => {
     ]);
     expect(submit?.responses?.["200"]).toMatchObject({
       content: {
-        "application/json": { schema: { $ref: "#/components/schemas/Order" } },
+        "application/json": {
+          schema: { $ref: "#/components/schemas/OrderSubmitted" },
+        },
       },
     });
   });
@@ -199,8 +284,9 @@ describe("order submission schemas", () => {
     requestId: "test-request",
   };
 
-  it("accepts an empty request and an integer confirmation in cents", () => {
-    expect(submitOrderBodySchema.safeParse({}).success).toBe(true);
+  it("requires the confirmed total and accepts it only as integer cents", () => {
+    expect(submitOrderBodySchema.safeParse({}).success).toBe(false);
+    expect(submitOrderBodySchema.safeParse(undefined).success).toBe(false);
     expect(
       submitOrderBodySchema.safeParse({ totalConfirmadoCentavos: 12500 })
         .success,
@@ -218,7 +304,7 @@ describe("order submission schemas", () => {
       ...problem,
       status: 409,
       codigo: "JA_EM_ENVIO",
-      statusPedido: "AGUARDANDO_FINANCEIRO",
+      statusPedido: "ENVIANDO",
     };
     expect(orderAlreadySendingProblemSchema.safeParse(payload).success).toBe(
       true,
@@ -320,20 +406,249 @@ it("documents the idempotent success for an already-sent order", () => {
   expect(submit?.responses?.["200"]).toMatchObject({
     content: {
       "application/json": {
-        schema: { $ref: "#/components/schemas/Order" },
+        schema: { $ref: "#/components/schemas/OrderSubmitted" },
         example: { status: "ENVIADO_AO_ERP", numeroErp: expect.any(String) },
       },
     },
   });
 });
 
-it("documents the current states that can return JA_EM_ENVIO", () => {
-  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
-  const conflict = submit?.responses?.["409"] as
-    { description?: string } | undefined;
+describe("published openapi.json", () => {
+  const validatorAt = publishedValidator();
 
-  expect(conflict?.description).toMatch(
-    /ENVIANDO.*AGUARDANDO_FINANCEIRO.*APROVADO.*RECUSADO/,
-  );
-  expect(conflict?.description).toContain("ENVIADO_AO_ERP returns 200");
+  it("validates every published example against the schema it documents", () => {
+    const examples = publishedExamples(publishedDocument);
+    const failures = examples
+      .map((example) => {
+        const validate = validatorAt(example.schema);
+        return validate(example.value)
+          ? null
+          : { where: example.where, errors: validate.errors };
+      })
+      .filter(Boolean);
+
+    expect(examples.length).toBeGreaterThan(10);
+    expect(failures).toEqual([]);
+  });
+
+  it("accepts a sent order as OrderSubmitted and refuses the wrong ones", () => {
+    const validate = validatorAt(["components", "schemas", "OrderSubmitted"]);
+    const sent = (
+      submitResponse200() as {
+        content: { "application/json": { example: Record<string, unknown> } };
+      }
+    ).content["application/json"].example;
+
+    expect(validate(sent)).toBe(true);
+    for (const wrong of [
+      { ...sent, status: "RASCUNHO" },
+      { ...sent, numeroErp: null },
+      { ...sent, numeroErp: "" },
+      { ...sent, extra: true },
+    ]) {
+      expect(validate(wrong)).toBe(false);
+    }
+  });
+});
+
+function submitResponse200() {
+  return (
+    publishedDocument as {
+      paths: Record<
+        string,
+        { post: { responses: Record<string, unknown> } } | undefined
+      >;
+    }
+  ).paths["/pedidos/{id}/enviar"]?.post.responses["200"];
+}
+
+describe("order submission review corrections", () => {
+  const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;
+  const problem = {
+    type: "https://distrilux.dev/problems/example",
+    title: "Example",
+    detail: "Example detail.",
+    instance: "/pedidos/example/enviar",
+    requestId: "test-request",
+  };
+  const description = (status: string) =>
+    (submit?.responses?.[status] as { description?: string } | undefined)
+      ?.description ?? "";
+
+  it("publishes an ERP rejection pattern that matches the example and refuses an uppercase start", () => {
+    const published = JSON.parse(
+      readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
+    ) as {
+      components: {
+        schemas: Record<
+          string,
+          { properties: Record<string, { pattern: string; example: string }> }
+        >;
+      };
+    };
+    const motivo =
+      published.components.schemas.OrderErpRejectedProblem?.properties.motivo;
+    if (!motivo) throw new Error("motivo is not published.");
+    const pattern = new RegExp(motivo.pattern);
+
+    expect(pattern.test(motivo.example)).toBe(true);
+    expect(pattern.test("produto Cabo Flexível indisponível")).toBe(true);
+    expect(pattern.test("Produto indisponível")).toBe(false);
+  });
+
+  it("requires the submission body", () => {
+    expect(submit?.requestBody).toMatchObject({ required: true });
+    const examples = (
+      submit?.requestBody as
+        { content?: Record<string, { examples?: object }> } | undefined
+    )?.content?.["application/json"]?.examples;
+    for (const example of Object.values(examples ?? {})) {
+      expect(
+        submitOrderBodySchema.safeParse((example as { value: unknown }).value)
+          .success,
+      ).toBe(true);
+    }
+  });
+
+  it("accepts only a sent order with its ERP number as success", () => {
+    const sent = orderSubmittedSchema.parse(
+      (
+        submit?.responses?.["200"] as {
+          content: { "application/json": { example: object } };
+        }
+      ).content["application/json"].example,
+    );
+    expect(
+      orderSubmittedSchema.safeParse({ ...sent, status: "RASCUNHO" }).success,
+    ).toBe(false);
+    expect(
+      orderSubmittedSchema.safeParse({ ...sent, numeroErp: null }).success,
+    ).toBe(false);
+  });
+
+  it("publishes PRECOS_NAO_CONFERIDOS as a 503 without extra fields", () => {
+    const payload = {
+      ...problem,
+      status: 503,
+      codigo: "PRECOS_NAO_CONFERIDOS",
+    };
+    expect(orderPricesUnavailableProblemSchema.safeParse(payload).success).toBe(
+      true,
+    );
+    expect(
+      orderPricesUnavailableProblemSchema.safeParse({ ...payload, itens: [] })
+        .success,
+    ).toBe(false);
+    expect(description("503")).toContain("PRECOS_NAO_CONFERIDOS");
+    expect(JSON.stringify(submit?.responses?.["503"])).toContain(
+      '"codigo":"PRECOS_NAO_CONFERIDOS"',
+    );
+  });
+
+  it("publishes PRODUTO_INDISPONIVEL as a 422 naming the products to remove", () => {
+    const payload = {
+      ...problem,
+      status: 422,
+      codigo: "PRODUTO_INDISPONIVEL",
+      produtos: [{ produto: "P9001", descricao: "Cabo flexível" }],
+    };
+    expect(
+      orderProductUnavailableProblemSchema.safeParse(payload).success,
+    ).toBe(true);
+    expect(
+      orderProductUnavailableProblemSchema.safeParse({
+        ...payload,
+        produtos: [],
+      }).success,
+    ).toBe(false);
+    expect(description("422")).toContain("PRODUTO_INDISPONIVEL");
+    expect(description("422")).toMatch(/ERRO_DE_ENVIO.*RASCUNHO.*chaveEnvio/);
+    expect(JSON.stringify(submit?.responses?.["422"])).toContain(
+      '"codigo":"PRODUTO_INDISPONIVEL"',
+    );
+  });
+
+  it("publishes PEDIDO_SEM_ITENS as a 422 without extra fields", () => {
+    const payload = { ...problem, status: 422, codigo: "PEDIDO_SEM_ITENS" };
+    const validatePublished = publishedValidator()([
+      "components",
+      "schemas",
+      "OrderEmptyProblem",
+    ]);
+
+    expect(orderEmptyProblemSchema.safeParse(payload).success).toBe(true);
+    expect(validatePublished(payload)).toBe(true);
+    for (const wrong of [
+      { ...payload, itens: [] },
+      { ...payload, statusPedido: "RASCUNHO" },
+      { ...payload, status: 409 },
+    ]) {
+      expect(orderEmptyProblemSchema.safeParse(wrong).success).toBe(false);
+      expect(validatePublished(wrong)).toBe(false);
+    }
+    expect(JSON.stringify(submit?.responses?.["422"])).toContain(
+      '"codigo":"PEDIDO_SEM_ITENS"',
+    );
+  });
+
+  it("checks an order without items after the status and before the lock", () => {
+    const text = description("422");
+
+    expect(text).toMatch(
+      /^CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS\./,
+    );
+    expect(text).toMatch(
+      /PEDIDO_SEM_ITENS: .*after the status is resolved and before the lock is acquired/,
+    );
+    expect(text).toMatch(
+      /only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO.*stays in its status/,
+    );
+    expect(text).toMatch(
+      /ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO/,
+    );
+  });
+
+  it("documents the price check against the confirmed total and what skips it", () => {
+    expect(description("409")).toMatch(
+      /totalConfirmadoCentavos.*saves the new prices/,
+    );
+    expect(description("409")).toMatch(
+      /reconciliation and an already-sent order skip the price check/i,
+    );
+  });
+
+  it("answers every order status exactly once", () => {
+    const statuses = Object.values(StatusPedido);
+    for (const statusPedido of statuses) {
+      const outcomes = [
+        (SUBMISSION_LOCK_STATUSES as readonly string[]).includes(statusPedido),
+        orderAlreadySendingProblemSchema.safeParse({
+          ...problem,
+          status: 409,
+          codigo: "JA_EM_ENVIO",
+          statusPedido,
+        }).success,
+        orderSubmissionNotAllowedProblemSchema.safeParse({
+          ...problem,
+          status: 409,
+          codigo: "ENVIO_NAO_PERMITIDO",
+          statusPedido,
+        }).success,
+        orderSubmittedSchema.shape.status.safeParse(statusPedido).success,
+      ].filter(Boolean);
+      expect({ statusPedido, outcomes: outcomes.length }).toEqual({
+        statusPedido,
+        outcomes: 1,
+      });
+    }
+    expect([...SUBMISSION_LOCK_STATUSES].sort()).toEqual([
+      "BLOQUEADO_POR_CREDITO",
+      "ERRO_DE_ENVIO",
+      "RASCUNHO",
+    ]);
+    expect(description("409")).toContain("ENVIO_NAO_PERMITIDO");
+    expect(JSON.stringify(submit?.responses?.["409"])).toContain(
+      '"codigo":"ENVIO_NAO_PERMITIDO"',
+    );
+  });
 });

@@ -178,8 +178,9 @@ export type Order = z.infer<typeof orderSchema>;
 
 export const submitOrderBodySchema = z
   .strictObject({
-    totalConfirmadoCentavos: z.int().min(0).optional().openapi({
-      description: "The new total accepted by the user after a price change.",
+    totalConfirmadoCentavos: z.int().min(0).openapi({
+      description:
+        "The order total the user confirmed on screen. If the total computed with the current ERP prices differs, the order is not sent and PRECOS_MUDARAM answers.",
       example: 12500,
     }),
   })
@@ -197,12 +198,33 @@ export const orderAlreadySendingProblemSchema = submissionProblemSchema
   .extend({
     status: z.literal(409),
     codigo: z.literal("JA_EM_ENVIO"),
-    statusPedido: z.enum(StatusPedido).openapi({
-      description:
-        "The current status of the order when the submission lock is not acquired.",
+    statusPedido: z.literal("ENVIANDO").openapi({
+      description: "Another request is sending the order.",
     }),
   })
   .openapi("OrderAlreadySendingProblem");
+
+// Statuses that acquire the submission lock. ENVIANDO answers JA_EM_ENVIO,
+// ENVIADO_AO_ERP answers 200, and the finance statuses answer
+// ENVIO_NAO_PERMITIDO: every one of the eight statuses has one answer.
+export const SUBMISSION_LOCK_STATUSES = [
+  "RASCUNHO",
+  "BLOQUEADO_POR_CREDITO",
+  "ERRO_DE_ENVIO",
+] as const satisfies readonly (typeof StatusPedido)[keyof typeof StatusPedido][];
+
+export const orderSubmissionNotAllowedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("ENVIO_NAO_PERMITIDO"),
+    statusPedido: z
+      .enum(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"])
+      .openapi({
+        description:
+          "The order is already with finance or decided; it cannot be sent again.",
+      }),
+  })
+  .openapi("OrderSubmissionNotAllowedProblem");
 
 export const orderInsufficientCreditProblemSchema = submissionProblemSchema
   .extend({
@@ -259,7 +281,9 @@ export const orderErpRejectedProblemSchema = submissionProblemSchema
     motivo: z
       .string()
       .regex(
-        /^(?![\p{Lu}\p{Lt}])[\s\S]*[^.\s]$(?![\s\S])/u,
+        // No flag: zod-to-openapi copies a flag into the published pattern
+        // (design: "No regex flags in published schemas").
+        /^(?![A-ZÀ-ÖØ-Þ])[\s\S]*[^.\s]$/,
         "Do not start with an uppercase letter or end with a period or whitespace.",
       )
       .openapi({
@@ -269,6 +293,53 @@ export const orderErpRejectedProblemSchema = submissionProblemSchema
       }),
   })
   .openapi("OrderErpRejectedProblem");
+
+// The 200 of a submission: only a sent order with its ERP number. A flat
+// object, not orderSchema.extend: extending a registered strict object
+// publishes allOf [Order, delta] with additionalProperties: false on the
+// delta, which refuses every order (design: "Published schemas are tested").
+export const orderSubmittedSchema = z
+  .strictObject({
+    ...orderSchema.shape,
+    status: z.literal("ENVIADO_AO_ERP"),
+    numeroErp: z.string().min(1).openapi({ description: "ERP order number." }),
+  })
+  .openapi("OrderSubmitted");
+
+export const orderPricesUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(503),
+    codigo: z.literal("PRECOS_NAO_CONFERIDOS"),
+  })
+  .openapi("OrderPricesUnavailableProblem");
+
+// Provisional (review of PR #37): an order without items cannot go to the ERP,
+// whose new-order schema requires at least one item.
+export const orderEmptyProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("PEDIDO_SEM_ITENS"),
+  })
+  .openapi("OrderEmptyProblem");
+
+export const orderProductUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("PRODUTO_INDISPONIVEL"),
+    produtos: z
+      .array(
+        z.strictObject({
+          produto: z.string().min(1).openapi({ example: "P9001" }),
+          descricao: z.string().min(1),
+        }),
+      )
+      .min(1)
+      .openapi({
+        description:
+          "Products missing or inactive in the ERP; the user must remove them.",
+      }),
+  })
+  .openapi("OrderProductUnavailableProblem");
 
 export const orderSubmissionFailedProblemSchema = submissionProblemSchema
   .extend({
