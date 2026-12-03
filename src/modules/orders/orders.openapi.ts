@@ -384,7 +384,7 @@ openApiRegistry.registerPath({
     },
     502: {
       description:
-        "ERRO_DE_ENVIO: no response after three attempts, deadline exceeded, or failure after order creation in the ERP",
+        "ERRO_DE_ENVIO: no response after three attempts, deadline exceeded after the ERP create call, or failure after order creation in the ERP. The ERP may already have created the order. A deadline exceeded before the create call answers 503 CREDITO_NAO_CONFERIDO instead.",
       content: {
         "application/problem+json": {
           schema: orderSubmissionFailedProblemSchema,
@@ -396,7 +396,7 @@ openApiRegistry.registerPath({
     },
     503: {
       description:
-        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified. PRECOS_NAO_CONFERIDOS: the ERP failed while reading the current prices; the order goes back to its previous status. Neither carries extra fields.",
+        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified, or the submission deadline is exhausted before the ERP create call (during reconciliation or the credit check); nothing was created in the ERP. PRECOS_NAO_CONFERIDOS: the ERP failed while reading the current prices; the order goes back to its previous status. Neither carries extra fields.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [

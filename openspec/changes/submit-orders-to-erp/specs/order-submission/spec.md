@@ -125,8 +125,13 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Uncertain send outcome
 
-- **WHEN** no response arrives after three attempts, the deadline expires, or a failure occurs after ERP order creation
+- **WHEN** no response arrives after three attempts, the deadline expires after the ERP create call, or a failure occurs after ERP order creation
 - **THEN** the API responds 502 ERRO_DE_ENVIO
+
+#### Scenario: Deadline exhausted before the ERP create call
+
+- **WHEN** the submission deadline is exhausted during reconciliation or the credit check, before the ERP create call
+- **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and the order goes back to its previous status
 
 ### Requirement: Rotate the key when a reconciled retry becomes editable
 
