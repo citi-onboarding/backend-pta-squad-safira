@@ -209,8 +209,8 @@ progress file.
   printed in the PDF is US-025 (Could).
 - Items outside the catalog (`produto` null) are paired by line count, not by
   description (see `spike-resultados.md`).
-- Keep this change active until the Claude run confirms ADR 0004 and the
-  provisional Haiku choice against the switch criterion (PRD 9.1).
+- The Claude run confirmed ADR 0004 and the Haiku choice against the switch
+  criterion (PRD 9.1), and the PM accepted the ADR on 2026-12-03.
 - Findings for IA-02:
   - normalize the payment term in code;
   - tune the alerts;
