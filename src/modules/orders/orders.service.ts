@@ -616,32 +616,30 @@ export class OrdersService {
     const now = this.now();
     const prazoFinal = new Date(now.getTime() + 120_000);
     const options = { prazoFinal };
-    const initial = await this.accessible(user, id);
+    let initial = await this.accessible(user, id);
 
-    // 1. The status.
-    if (initial.status === "ENVIADO_AO_ERP") return this.toOrder(initial);
-    if (SUBMISSION_NOT_ALLOWED_STATUSES.includes(initial.status))
-      throw submissionConflict(initial.status);
+    // 1 and 2. The status and an order without items.
+    if (this.resolveSubmissionStatus(initial) === "sent")
+      return this.toOrder(initial);
 
-    // 2. An order without items, only where the lock would be acquired; the
-    // order stays in its status (provisional, waiting for the PM).
-    if (isSubmissionStartStatus(initial.status) && initial.itens.length === 0)
-      throw submissionProblem("PEDIDO_SEM_ITENS", "The order has no items.");
-
-    // 3. The lock. A send in progress keeps it (JA_EM_ENVIO); a stale
-    // ENVIANDO is taken over and reconciled.
+    // 3. The lock. A stale ENVIANDO is taken over and reconciled. When the
+    // conditional write fails, another request changed the order: read it
+    // once more and redo steps 1 and 2 with the current status, then try the
+    // lock one last time. No loop: a second failure answers JA_EM_ENVIO.
     const staleBefore = new Date(now.getTime() - 180_000);
-    if (
-      !(await this.repository.lockSubmission({
-        order: initial,
+    const lock = (order: OrderRecord) =>
+      this.repository.lockSubmission({
+        order,
         usuarioId: user.id,
         now,
         staleBefore,
-      }))
-    ) {
-      const current = await this.accessible(user, id);
-      if (current.status === "ENVIADO_AO_ERP") return this.toOrder(current);
-      throw submissionConflict(current.status);
+      });
+    if (!(await lock(initial))) {
+      initial = await this.accessible(user, id);
+      if (initial.status === "ENVIANDO") throw submissionConflict("ENVIANDO");
+      if (this.resolveSubmissionStatus(initial) === "sent")
+        return this.toOrder(initial);
+      if (!(await lock(initial))) throw submissionConflict("ENVIANDO");
     }
     const order = await this.load(id);
     if (
@@ -843,6 +841,21 @@ export class OrdersService {
         "The order submission could not be completed.",
       );
     }
+  }
+
+  /**
+   * Steps 1 and 2 of a submission: "sent" for an order already in the ERP,
+   * "lock" when the submission may take the lock; otherwise throws the
+   * conflict of the status or PEDIDO_SEM_ITENS (provisional, waiting for the
+   * PM), which leaves the order in its status.
+   */
+  private resolveSubmissionStatus(order: OrderRecord): "sent" | "lock" {
+    if (order.status === "ENVIADO_AO_ERP") return "sent";
+    if (SUBMISSION_NOT_ALLOWED_STATUSES.includes(order.status))
+      throw submissionConflict(order.status);
+    if (isSubmissionStartStatus(order.status) && order.itens.length === 0)
+      throw submissionProblem("PEDIDO_SEM_ITENS", "The order has no items.");
+    return "lock";
   }
 
   private async createOrderInErp(
