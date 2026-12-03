@@ -32,25 +32,33 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 - 503 PRECOS_NAO_CONFERIDOS, with no extra fields: the ERP failed while reading prices, and the order goes back to its previous status.
 - 422 PRODUTO_INDISPONIVEL, with produtos `[{ produto, descricao }]` (at least one): a product is missing or inactive in the ERP. Repeating does not help; the screen says which item to remove. Special rule: an order coming from ERRO_DE_ENVIO has its items locked, so it goes to RASCUNHO with a new chaveEnvio, under the rule already in the task; any other order goes back to its previous status.
 
+### Order without items (provisional decision)
+
+- BACK-06 allows a draft with an empty list, and erpNovoPedidoSchema requires at least one item, so sending such an order breaks with no defined answer (raised by Luana in the review of PR #37).
+- Adopted the 422 PEDIDO_SEM_ITENS proposed in Luana's review because the current behavior is undefined; waiting for the PM's confirmation, which may change the code's name.
+- No extra fields, like PRECOS_NAO_CONFERIDOS.
+- Order of the checks, which keeps the partition of the eight statuses: the status is resolved first, then the empty order is checked, then the lock is acquired. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. PEDIDO_SEM_ITENS reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and, being checked before the lock, leaves the order in its status.
+
 ### Responses of POST /pedidos/{id}/enviar
 
-| HTTP | codigo                | Extra fields                                                   |
-| ---- | --------------------- | -------------------------------------------------------------- |
-| 200  | —                     | OrderSubmitted (ENVIADO_AO_ERP, numeroErp)                     |
-| 400  | —                     | Malformed id or body                                           |
-| 401  | —                     | No valid session                                               |
-| 403  | —                     | Role or salesperson cannot submit                              |
-| 404  | —                     | Not found or outside the portfolio (RN-08)                     |
-| 409  | JA_EM_ENVIO           | statusPedido: ENVIANDO                                         |
-| 409  | ENVIO_NAO_PERMITIDO   | statusPedido: AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO     |
-| 409  | PRECOS_MUDARAM        | itens (may be empty), totalAnteriorCentavos, novoTotalCentavos |
-| 422  | CREDITO_INSUFICIENTE  | credito, totalCentavos, excedenteCentavos                      |
-| 422  | CLIENTE_NAO_ATIVO     | statusCliente: BLOQUEADO, INATIVO, or NAO_ENCONTRADO           |
-| 422  | ERP_RECUSOU           | motivo                                                         |
-| 422  | PRODUTO_INDISPONIVEL  | produtos: [{ produto, descricao }]                             |
-| 502  | ERRO_DE_ENVIO         | —                                                              |
-| 503  | CREDITO_NAO_CONFERIDO | —                                                              |
-| 503  | PRECOS_NAO_CONFERIDOS | —                                                              |
+| HTTP | codigo                         | Extra fields                                                   |
+| ---- | ------------------------------ | -------------------------------------------------------------- |
+| 200  | —                              | OrderSubmitted (ENVIADO_AO_ERP, numeroErp)                     |
+| 400  | —                              | Malformed id or body                                           |
+| 401  | —                              | No valid session                                               |
+| 403  | —                              | Role or salesperson cannot submit                              |
+| 404  | —                              | Not found or outside the portfolio (RN-08)                     |
+| 409  | JA_EM_ENVIO                    | statusPedido: ENVIANDO                                         |
+| 409  | ENVIO_NAO_PERMITIDO            | statusPedido: AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO     |
+| 409  | PRECOS_MUDARAM                 | itens (may be empty), totalAnteriorCentavos, novoTotalCentavos |
+| 422  | CREDITO_INSUFICIENTE           | credito, totalCentavos, excedenteCentavos                      |
+| 422  | CLIENTE_NAO_ATIVO              | statusCliente: BLOQUEADO, INATIVO, or NAO_ENCONTRADO           |
+| 422  | ERP_RECUSOU                    | motivo                                                         |
+| 422  | PRODUTO_INDISPONIVEL           | produtos: [{ produto, descricao }]                             |
+| 422  | PEDIDO_SEM_ITENS (provisional) | —                                                              |
+| 502  | ERRO_DE_ENVIO                  | —                                                              |
+| 503  | CREDITO_NAO_CONFERIDO          | —                                                              |
+| 503  | PRECOS_NAO_CONFERIDOS          | —                                                              |
 
 ### Published schemas are tested
 
@@ -69,7 +77,7 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 
 ## Open Questions
 
-- PM (raised by Luana in the review of PR #37): an order with no items. BACK-06 allows a draft with an empty list, and erpNovoPedidoSchema requires at least one item. Proposal, not implemented: 422 PEDIDO_SEM_ITENS, checked before the lock. Waiting for the PM.
+- Confirmation of the provisional 422 PEDIDO_SEM_ITENS (see "Order without items"): the PM may change the code's name.
 
 ## Risks / Trade-offs
 

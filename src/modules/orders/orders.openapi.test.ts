@@ -10,6 +10,7 @@ import {
   ORDER_PROBLEM_TYPES,
   SUBMISSION_LOCK_STATUSES,
   orderAlreadySendingProblemSchema,
+  orderEmptyProblemSchema,
   orderErpRejectedProblemSchema,
   orderInactiveCustomerProblemSchema,
   orderPricesChangedProblemSchema,
@@ -564,6 +565,46 @@ describe("order submission review corrections", () => {
     expect(description("422")).toMatch(/ERRO_DE_ENVIO.*RASCUNHO.*chaveEnvio/);
     expect(JSON.stringify(submit?.responses?.["422"])).toContain(
       '"codigo":"PRODUTO_INDISPONIVEL"',
+    );
+  });
+
+  it("publishes PEDIDO_SEM_ITENS as a 422 without extra fields", () => {
+    const payload = { ...problem, status: 422, codigo: "PEDIDO_SEM_ITENS" };
+    const validatePublished = publishedValidator()([
+      "components",
+      "schemas",
+      "OrderEmptyProblem",
+    ]);
+
+    expect(orderEmptyProblemSchema.safeParse(payload).success).toBe(true);
+    expect(validatePublished(payload)).toBe(true);
+    for (const wrong of [
+      { ...payload, itens: [] },
+      { ...payload, statusPedido: "RASCUNHO" },
+      { ...payload, status: 409 },
+    ]) {
+      expect(orderEmptyProblemSchema.safeParse(wrong).success).toBe(false);
+      expect(validatePublished(wrong)).toBe(false);
+    }
+    expect(JSON.stringify(submit?.responses?.["422"])).toContain(
+      '"codigo":"PEDIDO_SEM_ITENS"',
+    );
+  });
+
+  it("checks an order without items after the status and before the lock", () => {
+    const text = description("422");
+
+    expect(text).toMatch(
+      /^CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS\./,
+    );
+    expect(text).toMatch(
+      /PEDIDO_SEM_ITENS: .*after the status is resolved and before the lock is acquired/,
+    );
+    expect(text).toMatch(
+      /only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO.*stays in its status/,
+    );
+    expect(text).toMatch(
+      /ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO/,
     );
   });
 

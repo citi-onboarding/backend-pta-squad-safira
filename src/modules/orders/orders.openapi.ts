@@ -12,6 +12,7 @@ import {
   orderSubmissionNotAllowedProblemSchema,
   orderProductUnavailableProblemSchema,
   orderPricesUnavailableProblemSchema,
+  orderEmptyProblemSchema,
   orderSubmittedSchema,
   submitOrderBodySchema,
   orderIdSchema,
@@ -213,6 +214,15 @@ const submissionExamples = {
     codigo: "PRODUTO_INDISPONIVEL",
     produtos: [{ produto: "P9001", descricao: "Cabo flexível" }],
   }),
+  PEDIDO_SEM_ITENS: orderEmptyProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-without-items",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "The order has no items.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "PEDIDO_SEM_ITENS",
+  }),
   PRECOS_NAO_CONFERIDOS: orderPricesUnavailableProblemSchema.parse({
     type: "https://distrilux.dev/problems/order-prices-unavailable",
     title: "Service Unavailable",
@@ -348,7 +358,7 @@ openApiRegistry.registerPath({
     },
     422: {
       description:
-        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, or PRODUTO_INDISPONIVEL. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio so the items can be changed.",
+        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio so the items can be changed.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
@@ -356,6 +366,7 @@ openApiRegistry.registerPath({
             orderInactiveCustomerProblemSchema,
             orderErpRejectedProblemSchema,
             orderProductUnavailableProblemSchema,
+            orderEmptyProblemSchema,
           ]),
           examples: {
             insufficientCredit: {
@@ -366,6 +377,7 @@ openApiRegistry.registerPath({
             productUnavailable: {
               value: submissionExamples.PRODUTO_INDISPONIVEL,
             },
+            emptyOrder: { value: submissionExamples.PEDIDO_SEM_ITENS },
           },
         },
       },

@@ -64,6 +64,17 @@ The API MUST return domain failures as application/problem+json with an English 
 - **WHEN** the order is in AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
 - **THEN** the API responds 409 ENVIO_NAO_PERMITIDO with statusPedido set to that status and numeric status 409
 
+#### Scenario: Order without items
+
+- **WHEN** an order in RASCUNHO, BLOQUEADO_POR_CREDITO, or ERRO_DE_ENVIO has no items
+- **THEN** the API responds 422 PEDIDO_SEM_ITENS with no extra fields, checked after the status is resolved and before the lock is acquired
+- **AND** the order stays in its status
+
+#### Scenario: Order without items in a status that does not acquire the lock
+
+- **WHEN** an order without items is in ENVIANDO, ENVIADO_AO_ERP, AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO
+- **THEN** the API answers as for that status (409 JA_EM_ENVIO, 200, or 409 ENVIO_NAO_PERMITIDO), not PEDIDO_SEM_ITENS
+
 #### Scenario: Insufficient credit
 
 - **WHEN** the credit check finds insufficient credit
