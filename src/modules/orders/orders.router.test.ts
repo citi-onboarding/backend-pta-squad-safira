@@ -414,4 +414,15 @@ describe("order submission access", () => {
         .expect(403);
     },
   );
+
+  it.each([
+    ["no body", undefined],
+    ["no confirmed total", {}],
+  ] as const)("answers 400 with %s", async (_case, body) => {
+    const { app } = createTestApp();
+    const call = request(app)
+      .post(`/pedidos/${orderId}/enviar`)
+      .set("Cookie", await sessionCookie());
+    await (body === undefined ? call : call.send(body)).expect(400);
+  });
 });

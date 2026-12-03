@@ -19,13 +19,39 @@ A portal request or ERP response can time out after the ERP creates an order. RN
 - Acquire the local send lease conditionally and record the previous status in the history. A lease can be resumed after three minutes. Each invocation has a two-minute deadline propagated to ERP reads and creates. Any final write checks the lease timestamp.
 - Use the same stored submission key as the ERP idempotency key and send the portal order ID as referenciaPortal. The caller retries up to three eligible failures; the ERP client issues one create per call.
 - Reconcile an uncertain or stale send before checking credit, refreshing prices, or sending again. Scan at most five pages of 50 orders and match referenciaPortal. Finding the order completes the local record without another create. Repeating a successful request returns the saved full order and ERP number.
-- Restore the previous status after technical failures before calling ERP create and return 503. After create, an uncertain outcome is recorded as ERRO_DE_ENVIO and returns 502. A definitive ERP 422 returns the order to RASCUNHO with a new key. Credit blocking remains owned by BACK-07.
-- Keep APROVADO excluded from the lock until US-008 adds the finance approval flow.
+- Restore the previous status after technical failures before calling ERP create and return 503: CREDITO_NAO_CONFERIDO for reconciliation, the credit check, or a deadline exhausted before create; PRECOS_NAO_CONFERIDOS for a failed price read. After create, an uncertain outcome, including a deadline exhausted after the create call, is recorded as ERRO_DE_ENVIO and returns 502. A definitive ERP 422 returns the order to RASCUNHO with a new key. Credit blocking remains owned by BACK-07.
+- Run the checks in a fixed order: (1) resolve the status; (2) refuse an order without items, before the lock, so it stays in its status; (3) acquire the lock; (4) reconcile; (5) check credit on the saved total (BACK-07); (6) read the current ERP prices and compare the recomputed total with totalConfirmadoCentavos; (7) create in the ERP. Reconciliation and the 200 of an already-sent order skip the price check.
+- PM decisions, BACK-08 review on 2026-12-03:
+  - JA_EM_ENVIO is only for a send in progress (statusPedido ENVIANDO). AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO answer 409 ENVIO_NAO_PERMITIDO with statusPedido. Note from the squad's criticos.md, recalled by the PM: the submission must not accept APROVADO before the approved total is recorded, so APROVADO stays out of the lock until US-008 adds the finance approval flow.
+  - totalConfirmadoCentavos is required. A recomputed total different from it saves the new prices and answers 409 PRECOS_MUDARAM, with itens listing individual changes (empty when only the confirmed total is stale), totalAnteriorCentavos, and novoTotalCentavos.
+  - A failed price read answers 503 PRECOS_NAO_CONFERIDOS. A product missing or inactive in the ERP answers 422 PRODUTO_INDISPONIVEL with produtos; the order goes back to its previous status, except an order from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new submission key. This is a separate trigger from the rotation after a reconciliation miss.
+  - Provisional, waiting for the PM's confirmation of the name: an order without items answers 422 PEDIDO_SEM_ITENS (Luana's review of PR #37).
+- A stale ENVIANDO (lease older than three minutes) is still taken over by the lock and reconciled; JA_EM_ENVIO answers a send in progress.
 - The ERP documentation does not guarantee the ordering of GET /v1/pedidos. The implementation scans returned pages in ascending page number and assumes no sort key or sort direction. On 2026-12-03, two authenticated reads of pages 1 and 2 with tamanho=10 succeeded in the test ERP. Both returned zero orders. The sample cannot establish ordering within a page or across the page boundary.
+- The per-submission request budget assumes a product catalog of about two pages (60 products in the reference catalog). The number of price reads can grow with the catalog, against the RN-15 limit of 20 requests per window shared with hourly synchronization.
+
+### Responses of POST /pedidos/{id}/enviar
+
+| HTTP | codigo                         | When                                                                                 |
+| ---- | ------------------------------ | ------------------------------------------------------------------------------------ |
+| 200  | —                              | Sent now, found by reconciliation, or already ENVIADO_AO_ERP (OrderSubmitted)        |
+| 400  | —                              | Malformed id or body, or no totalConfirmadoCentavos                                  |
+| 401  | —                              | No valid session                                                                     |
+| 403  | —                              | Role or salesperson cannot submit                                                    |
+| 404  | —                              | Not found or outside the portfolio (RN-08)                                           |
+| 409  | JA_EM_ENVIO                    | A send in progress (statusPedido ENVIANDO)                                           |
+| 409  | ENVIO_NAO_PERMITIDO            | AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO                                         |
+| 409  | PRECOS_MUDARAM                 | Recomputed total differs from totalConfirmadoCentavos; new prices saved              |
+| 422  | PEDIDO_SEM_ITENS (provisional) | No items; checked before the lock                                                    |
+| 422  | CLIENTE_NAO_ATIVO              | Customer blocked, inactive, or missing in the ERP                                    |
+| 422  | CREDITO_INSUFICIENTE           | BACK-07 blocks by credit                                                             |
+| 422  | PRODUTO_INDISPONIVEL           | Product missing or inactive in the ERP                                               |
+| 422  | ERP_RECUSOU                    | Definitive ERP refusal; RASCUNHO with a new key                                      |
+| 502  | ERRO_DE_ENVIO                  | Uncertain outcome after the create call                                              |
+| 503  | CREDITO_NAO_CONFERIDO          | ERP unavailable or deadline exhausted before create (reconciliation or credit check) |
+| 503  | PRECOS_NAO_CONFERIDOS          | ERP failed while reading prices                                                      |
 
 Acceptance is reserved for the PM.
-
-- The per-submission request budget assumes a product catalog of about two pages (60 products in the reference catalog). The number of price reads can grow with the catalog, against the RN-15 limit of 20 requests per window shared with hourly synchronization.
 
 ## Consequences
 
@@ -38,6 +64,7 @@ Acceptance is reserved for the PM.
 ### Negative
 
 - The bounded scan can miss older orders. A retry then relies on the ERP recognizing the same idempotency key and payload.
+- An order with an unavailable product cannot be sent until the user removes it; repeating does not help, so the answer names each product.
 - Confirm ordering when the test ERP has enough orders to populate two adjacent pages. Compare timestamp and order-number ordering within and across those pages. The observation describes the test data and does not establish a contract guarantee.
 
 ## Alternatives considered

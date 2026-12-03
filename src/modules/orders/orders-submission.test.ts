@@ -435,7 +435,9 @@ describe("order submission: price phase", () => {
     async (_case, catalog) => {
       const { draft, erp, prices, page } = setup();
       const order = await draft("BLOQUEADO_POR_CREDITO");
-      erp.listProdutos.mockResolvedValue(page(catalog(prices)));
+      erp.listProdutos.mockResolvedValue(
+        page(catalog(prices) as (typeof prices)[]),
+      );
 
       await expect(order.send()).rejects.toMatchObject({
         status: 422,

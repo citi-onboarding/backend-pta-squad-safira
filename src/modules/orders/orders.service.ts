@@ -341,14 +341,30 @@ type SubmissionErp = Pick<
 >;
 type SubmissionCode =
   | "JA_EM_ENVIO"
+  | "ENVIO_NAO_PERMITIDO"
+  | "PEDIDO_SEM_ITENS"
   | "CLIENTE_NAO_ATIVO"
   | "CREDITO_INSUFICIENTE"
   | "PRECOS_MUDARAM"
+  | "PRODUTO_INDISPONIVEL"
   | "ERP_RECUSOU"
   | "ERRO_DE_ENVIO"
-  | "CREDITO_NAO_CONFERIDO";
+  | "CREDITO_NAO_CONFERIDO"
+  | "PRECOS_NAO_CONFERIDOS";
 const submissionProblems = {
   JA_EM_ENVIO: [409, "Conflict", "order-already-sending"],
+  ENVIO_NAO_PERMITIDO: [409, "Conflict", "order-submission-not-allowed"],
+  PEDIDO_SEM_ITENS: [422, "Unprocessable Content", "order-without-items"],
+  PRODUTO_INDISPONIVEL: [
+    422,
+    "Unprocessable Content",
+    "order-product-unavailable",
+  ],
+  PRECOS_NAO_CONFERIDOS: [
+    503,
+    "Service Unavailable",
+    "order-prices-unavailable",
+  ],
   CLIENTE_NAO_ATIVO: [
     422,
     "Unprocessable Content",
@@ -384,12 +400,41 @@ function submissionProblem(
   );
 }
 
-function alreadySending(statusPedido: StatusPedido) {
+// With finance or decided: never sent again (PM decision, 2026-12-03). The
+// squad's criticos.md: APROVADO must not be accepted before the approved total
+// is recorded.
+const SUBMISSION_NOT_ALLOWED_STATUSES: readonly StatusPedido[] = [
+  "AGUARDANDO_FINANCEIRO",
+  "APROVADO",
+  "RECUSADO",
+];
+
+/**
+ * The 409 for an order that cannot take the submission lock. JA_EM_ENVIO is
+ * only for a send in progress (statusPedido ENVIANDO); a concurrent change
+ * that wins the lock race is also another request working on the order.
+ */
+function submissionConflict(status: StatusPedido) {
+  if (SUBMISSION_NOT_ALLOWED_STATUSES.includes(status)) {
+    return submissionProblem(
+      "ENVIO_NAO_PERMITIDO",
+      "The order status does not allow a submission.",
+      { statusPedido: status },
+    );
+  }
   return submissionProblem(
     "JA_EM_ENVIO",
-    "The order cannot acquire the submission lock.",
-    { statusPedido },
+    "Another request is sending the order.",
+    { statusPedido: "ENVIANDO" },
   );
+}
+
+/** Products missing or inactive in the ERP price list (BACK-08). */
+class ProdutoIndisponivelError extends Error {
+  constructor(readonly produtos: { produto: string; descricao: string }[]) {
+    super("Order products are missing or inactive in the ERP.");
+    this.name = "ProdutoIndisponivelError";
+  }
 }
 
 function shouldRetrySubmission(
@@ -554,17 +599,37 @@ export class OrdersService {
     return this.toOrder(await this.load(order.id));
   }
 
-  /** Submits an accessible order or returns its existing ERP submission. */
+  /**
+   * Submits an accessible order or returns its existing ERP submission. The
+   * checks run in this order (design, "Order of the checks"):
+   * 1. the status: ENVIADO_AO_ERP returns the order, the finance statuses
+   *    answer ENVIO_NAO_PERMITIDO, a send in progress answers JA_EM_ENVIO;
+   * 2. an order without items answers PEDIDO_SEM_ITENS, before the lock;
+   * 3. the lock; 4. reconciliation; 5. credit on the saved total (BACK-07);
+   * 6. the current ERP prices against the confirmed total; 7. the ERP create.
+   */
   async submitOrder(
     user: OrderUser,
     id: string,
-    body: { totalConfirmadoCentavos?: number | undefined },
+    body: { totalConfirmadoCentavos: number },
   ): Promise<Order> {
     const now = this.now();
     const prazoFinal = new Date(now.getTime() + 120_000);
     const options = { prazoFinal };
     const initial = await this.accessible(user, id);
+
+    // 1. The status.
     if (initial.status === "ENVIADO_AO_ERP") return this.toOrder(initial);
+    if (SUBMISSION_NOT_ALLOWED_STATUSES.includes(initial.status))
+      throw submissionConflict(initial.status);
+
+    // 2. An order without items, only where the lock would be acquired; the
+    // order stays in its status (provisional, waiting for the PM).
+    if (isSubmissionStartStatus(initial.status) && initial.itens.length === 0)
+      throw submissionProblem("PEDIDO_SEM_ITENS", "The order has no items.");
+
+    // 3. The lock. A send in progress keeps it (JA_EM_ENVIO); a stale
+    // ENVIANDO is taken over and reconciled.
     const staleBefore = new Date(now.getTime() - 180_000);
     if (
       !(await this.repository.lockSubmission({
@@ -576,14 +641,14 @@ export class OrdersService {
     ) {
       const current = await this.accessible(user, id);
       if (current.status === "ENVIADO_AO_ERP") return this.toOrder(current);
-      throw alreadySending(current.status);
+      throw submissionConflict(current.status);
     }
     const order = await this.load(id);
     if (
       order.status !== "ENVIANDO" ||
       order.atualizadoEm.getTime() !== now.getTime()
     )
-      throw alreadySending(order.status);
+      throw submissionConflict(order.status);
 
     const restoreStatus = previousSubmissionStatus(order);
     let reconciledReplacementKey: string | undefined;
@@ -607,12 +672,14 @@ export class OrdersService {
         expectedUpdatedAt: now,
         usuarioId: user.id,
       });
-      if (!updated) throw alreadySending((await this.load(id)).status);
+      if (!updated) throw submissionConflict((await this.load(id)).status);
       finalized = true;
     };
+    let readingPrices = false;
 
     try {
       const erp = this.submissionErp();
+      // 4. Reconciliation.
       if (initial.status === "ERRO_DE_ENVIO" || initial.status === "ENVIANDO") {
         const found = await this.findOrderInErp(erp, id, options);
         if (found) {
@@ -622,6 +689,7 @@ export class OrdersService {
         reconciledReplacementKey = randomUUID();
       }
 
+      // 5. Credit, on the saved total.
       const credit = await this.conferirCredito(
         id,
         user.id,
@@ -655,16 +723,17 @@ export class OrdersService {
         );
       }
 
+      // 6. The current ERP prices against the confirmed total. A different
+      // total saves the new prices and asks for confirmation (PM decision).
+      readingPrices = true;
       const { prices, changes } = await this.refreshOrderPrices(
         erp,
         order,
         options,
       );
+      readingPrices = false;
       const confirmation = body.totalConfirmadoCentavos;
-      if (
-        (changes.length > 0 || confirmation !== undefined) &&
-        confirmation !== prices.totalCentavos
-      ) {
+      if (confirmation !== prices.totalCentavos) {
         await finish({
           status: restoreStatus,
           ...(changes.length === 0 ? {} : { prices }),
@@ -677,6 +746,7 @@ export class OrdersService {
         });
       }
 
+      // 7. The ERP create.
       const sent = await this.createOrderInErp(
         erp,
         order,
@@ -692,7 +762,8 @@ export class OrdersService {
       if (
         finalized ||
         (error instanceof HttpProblem &&
-          error.extensions.codigo === "JA_EM_ENVIO")
+          (error.extensions.codigo === "JA_EM_ENVIO" ||
+            error.extensions.codigo === "ENVIO_NAO_PERMITIDO"))
       ) {
         if (
           submission.calledCreate &&
@@ -707,7 +778,23 @@ export class OrdersService {
         throw error;
       }
       if (error instanceof PedidoNaoEstaEnviandoError)
-        throw alreadySending((await this.load(id)).status);
+        throw submissionConflict((await this.load(id)).status);
+      if (error instanceof ProdutoIndisponivelError) {
+        // Repeating does not help: the user must remove the items. An order
+        // from ERRO_DE_ENVIO has locked items, so it becomes an editable draft
+        // with a new key (PM decision, 2026-12-03). This trigger is separate
+        // from the rotation after a reconciliation miss.
+        await finish(
+          restoreStatus === "ERRO_DE_ENVIO"
+            ? { status: "RASCUNHO", chaveEnvio: randomUUID() }
+            : { status: restoreStatus },
+        );
+        throw submissionProblem(
+          "PRODUTO_INDISPONIVEL",
+          "Order products are missing or inactive in the ERP.",
+          { produtos: error.produtos },
+        );
+      }
       if (
         submission.calledCreate &&
         error instanceof ErpRecusouError &&
@@ -726,6 +813,14 @@ export class OrdersService {
       }
       if (!submission.calledCreate) {
         await finish({ status: restoreStatus });
+        if (readingPrices) {
+          throw submissionProblem(
+            "PRECOS_NAO_CONFERIDOS",
+            "The ERP could not be read for the current prices.",
+          );
+        }
+        // Reconciliation, the credit check, or a deadline exhausted before
+        // the create call: nothing was created in the ERP.
         throw submissionProblem(
           "CREDITO_NAO_CONFERIDO",
           "The ERP could not complete the pre-submission checks.",
@@ -773,7 +868,7 @@ export class OrdersService {
         current.status !== "ENVIANDO" ||
         current.atualizadoEm.getTime() !== lease.getTime()
       ) {
-        throw alreadySending(current.status);
+        throw submissionConflict(current.status);
       }
 
       try {
@@ -832,13 +927,21 @@ export class OrdersService {
         options,
       );
       for (const product of page.dados) {
-        if (remaining.delete(product.codigo))
+        // An inactive product stays in `remaining`: it cannot be sold.
+        if (product.ativo && remaining.delete(product.codigo))
           current.set(product.codigo, product.precoTabelaCentavos);
       }
       if (pagina >= page.totalPaginas) break;
     }
     if (remaining.size > 0)
-      throw new Error("Order product missing from the ERP price list.");
+      throw new ProdutoIndisponivelError(
+        order.itens
+          .filter((item) => remaining.has(item.codigoErp))
+          .map((item) => ({
+            produto: item.codigoErp,
+            descricao: item.descricao,
+          })),
+      );
 
     const changes = [];
     const lines = [];

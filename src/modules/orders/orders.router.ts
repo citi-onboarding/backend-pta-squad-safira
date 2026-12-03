@@ -11,6 +11,7 @@ import {
   openDraftBodySchema,
   orderIdSchema,
   orderSchema,
+  orderSubmittedSchema,
   setItemsBodySchema,
   submitOrderBodySchema,
 } from "./orders.schemas.js";
@@ -116,7 +117,9 @@ export function createOrdersRouter({
     const body = submitOrderBodySchema.parse(request.body ?? {});
     try {
       response.json(
-        orderSchema.parse(await ordersService.submitOrder(user, id, body)),
+        orderSubmittedSchema.parse(
+          await ordersService.submitOrder(user, id, body),
+        ),
       );
     } catch (error) {
       throw toProblem(error);

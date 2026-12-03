@@ -543,8 +543,12 @@ describe("order credit with PostgreSQL", () => {
         customerCode: client.codigoErp,
         erpNumber,
         read: () => database.pedido.findUniqueOrThrow({ where: { id } }),
-        submit: (body: { totalConfirmadoCentavos?: number } = {}) =>
-          agent.post(`/pedidos/${id}/enviar`).send(body),
+        // The screen sends the total it shows; the saved one here.
+        submit: (
+          body: { totalConfirmadoCentavos: number } = {
+            totalConfirmadoCentavos: 28_990,
+          },
+        ) => agent.post(`/pedidos/${id}/enviar`).send(body),
       };
     }
 
@@ -599,13 +603,13 @@ describe("order credit with PostgreSQL", () => {
     });
 
     it.each(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"] as const)(
-      "returns the actual status for orders in %s",
+      "answers ENVIO_NAO_PERMITIDO for orders in %s",
       async (status) => {
         const { id, submit, erp } = await fixture();
         await database.pedido.update({ where: { id }, data: { status } });
         const response = await submit().expect(409);
         expect(response.body).toMatchObject({
-          codigo: "JA_EM_ENVIO",
+          codigo: "ENVIO_NAO_PERMITIDO",
           statusPedido: status,
         });
         expect(erp.criarPedido).not.toHaveBeenCalled();
