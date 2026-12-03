@@ -174,7 +174,8 @@
 ## 25. Provisional Claude model
 
 - [x] 25.1 Requester has no Anthropic key with credit; record Claude Haiku 5.5 as the provisional model, Sonnet 5.5 as the fallback, and the switch criterion in ADR 0004, the results report, the proposal, the design, and the change summary.
-- [x] 25.2 With a key with credit, run `AGENT_SPIKE_PROVIDER=anthropic` with `--models claude-haiku-5-5` (and Sonnet 5.5 if Haiku misses the target), record the results, and accept or supersede ADR 0004.
+- [x] 25.2 With a key with credit, run `AGENT_SPIKE_PROVIDER=anthropic` with `--models claude-haiku-5-5` (and Sonnet 5.5 if Haiku misses the target) and record the results.
+- [ ] 25.3 PM accepts or supersedes ADR 0004.
 
 ## 26. Claude run (2026-12-01)
 
@@ -183,3 +184,10 @@
 - [x] 26.3 Run the Claude spike (2026-12-01), effort `medium`, with the PM's approval: `pnpm exec tsx scripts/agent-spike/run.ts` (dry run, 148 planned requests), `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-haiku-5-5` (resumed after the fix, 57 sent and 17 reused), and `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-sonnet-5-5` (74 sent). No rate-limit errors. Invalid: 1 per model, the scanned Palmares contract in approach A. Cost: the runner itemizes 587,749 µ$ (about US$ 0.59): Haiku 5.5 44,867 µ$ (triage 36,852 + classification 8,015) and Sonnet 5.5 542,882 µ$ (triage 382,550 + classification 160,332). The 4 injection checks are not itemized by the runner, and the 18th request of the first Haiku attempt was billed but not saved, so the total spent is about US$ 0.61. Costs are computed with `scripts/agent-spike/pricing.ts`, not read from the bill.
 - [x] 26.4 Record the Claude results in `docs/agent/spike-resultados.md` (per-document means), compare them with the ADR 0004 switch criterion, and update ADR 0004: Haiku 5.5 with approach B met it (18 of 18 types and customers, 65 of 66 items, 6 of 6 contract dates, injection check passed, at most 8 s per call). The ADR keeps approach B and Haiku 5.5, with Sonnet 5.5 as the fallback, and stays `proposed` for the PM to accept.
 - [x] 26.5 Gates after the Claude run (2026-12-01): `pnpm format:check` passed; `pnpm verify` passed (60 test files, 830 tests; typecheck, lint, architecture, `openspec validate --all --strict`, OpenAPI, and skills checks clean).
+
+## 27. Review before merge (PR #32)
+
+- [x] 27.1 Red: a runner test for a request the API rejects (HTTP 400, for example a PDF above its size limit), which stopped the whole run; a runner test that scores 0 a finished contract that breaks the Zod refinement and keeps its usage; a provider test with a truncated answer that leaves half a JSON. 2026-12-03: `vitest run scripts/agent-spike/spike-runner.test.ts` → 1 failed (the run rejected with "PDF too large"), 37 passed.
+- [x] 27.2 Green: the runner counts a rejected request (HTTP 400 or 413) as invalid with no usage and runs the other jobs; authentication and server errors still stop the run. The Anthropic provider returns no proposal when `stop_reason` is not `end_turn`. 2026-12-03: `vitest run scripts/agent-spike` → 128 passed.
+- [x] 27.3 Refactor: the two providers share `parseJsonOrNull` in `providers/triage-provider.ts`; the dead `parse` mock, the `parseFails` flag, and the `sentRequest` fallback are removed from the Anthropic provider tests.
+- [x] 27.4 Gates (2026-12-03): `pnpm format:check` passed; `pnpm verify` passed (62 test files, 877 tests; architecture 3; `openspec validate --all --strict` 14/14); `pnpm test:coverage` passed (877 tests; 99.28% statements, 95.23% branches); `pnpm build` passed.

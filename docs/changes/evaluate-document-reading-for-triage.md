@@ -218,6 +218,10 @@ progress file.
   - implement the read-only tools listed in ADR 0004;
   - move `@anthropic-ai/sdk` from `devDependencies` to `dependencies` when
     triage is wired to a route;
+  - call `messages.create` and validate the answer with the Zod schema, as
+    the spike provider does: `messages.parse` (through `zodOutputFormat` in
+    `triage-request.ts`) throws on an answer that breaks a refinement, which
+    would become a 500 instead of an invalid answer and a retry (US-023);
   - change rule 1 of the instructions ("you have no tools") when the agent
     gets tools;
   - show the reason for the classification (US-018);

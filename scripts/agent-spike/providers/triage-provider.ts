@@ -75,3 +75,21 @@ export function isRateLimited(error: unknown): boolean {
 export function isUnavailable(error: unknown): boolean {
   return hasStatus(error, 503);
 }
+
+/**
+ * True when the API refused the request itself (HTTP 400 or 413, for example
+ * a PDF above its size limit): sending it again cannot succeed.
+ */
+export function isRejectedRequest(error: unknown): boolean {
+  return hasStatus(error, 400) || hasStatus(error, 413);
+}
+
+/** The model's text as JSON, or null when it is not JSON (an invalid answer). */
+export function parseJsonOrNull(text: string | undefined): unknown {
+  if (text === undefined) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}

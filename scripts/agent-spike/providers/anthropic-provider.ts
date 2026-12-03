@@ -2,6 +2,7 @@ import {
   buildClassificationRequest,
   buildTriageRequest,
 } from "../../../src/modules/triage/triage-request.js";
+import { parseJsonOrNull } from "./triage-provider.js";
 import type { ProviderResponse, TriageProvider } from "./triage-provider.js";
 
 interface AnthropicResponse {
@@ -30,17 +31,16 @@ export interface AnthropicMessagesClient {
 // rule of the Zod schema (for example a contract without an end date and
 // without its duration), which stopped the 2026-12-01 run. The spike reads
 // the raw text instead, as the Gemini provider does, and the runner validates
-// it: such an answer counts as invalid, with its usage kept.
-function parseJson(content: AnthropicResponse["content"]): unknown {
-  const text = content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text ?? "")
-    .join("");
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
+// it: such an answer counts as invalid, with its usage kept. A refused or
+// truncated answer gives no proposal, so half a JSON is never saved.
+function proposalOf(response: AnthropicResponse): unknown {
+  if (response.stop_reason !== "end_turn") return null;
+  return parseJsonOrNull(
+    response.content
+      .filter((block) => block.type === "text")
+      .map((block) => block.text ?? "")
+      .join(""),
+  );
 }
 
 export function createAnthropicProvider(
@@ -49,7 +49,7 @@ export function createAnthropicProvider(
   async function send(params: AnthropicRequest): Promise<ProviderResponse> {
     const response = await client.messages.create(params);
     return {
-      parsed_output: parseJson(response.content),
+      parsed_output: proposalOf(response),
       completed: response.stop_reason === "end_turn",
       stopReason: response.stop_reason,
       usage: {

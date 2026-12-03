@@ -35,9 +35,7 @@ const usage = {
 };
 
 // `create` answers as the API does: content blocks with the model's text.
-// `parse` behaves like the SDK helper: it throws when the text is not JSON or
-// breaks a rule of the Zod schema, instead of returning the answer.
-function fakeClient(answer: FakeAnswer, parseFails = false) {
+function fakeClient(answer: FakeAnswer) {
   const raw = {
     content: [
       { type: "thinking", thinking: "…" },
@@ -49,26 +47,12 @@ function fakeClient(answer: FakeAnswer, parseFails = false) {
   return {
     messages: {
       create: vi.fn((_params: unknown) => Promise.resolve(raw)),
-      parse: vi.fn((_params: unknown) =>
-        parseFails
-          ? Promise.reject(
-              new Error("Failed to parse structured output: invalid answer"),
-            )
-          : Promise.resolve({
-              parsed_output: JSON.parse(answer.text) as unknown,
-              stop_reason: answer.stop_reason,
-              usage: answer.usage,
-            }),
-      ),
     },
   };
 }
 
 function sentRequest(client: ReturnType<typeof fakeClient>): unknown {
-  return (
-    client.messages.create.mock.calls[0]?.[0] ??
-    client.messages.parse.mock.calls[0]?.[0]
-  );
+  return client.messages.create.mock.calls[0]?.[0];
 }
 
 describe("createAnthropicProvider", () => {
@@ -114,25 +98,22 @@ describe("createAnthropicProvider", () => {
     });
   });
 
-  it("returns an answer that breaks a schema rule, so the run counts it as invalid", async () => {
+  it("returns an answer that breaks a schema rule instead of throwing", async () => {
     // Valid JSON in the requested shape, but a contract without an end date
     // and without its duration: the Zod refinement rejects it.
     const text =
       '{"tipo":"contrato","data_fim_vigencia":null,"vigencia_meses":null}';
     const provider = createAnthropicProvider(
-      fakeClient(
-        {
-          text,
-          stop_reason: "end_turn",
-          usage: {
-            input_tokens: 900,
-            output_tokens: 300,
-            cache_creation_input_tokens: null,
-            cache_read_input_tokens: 9_000,
-          },
+      fakeClient({
+        text,
+        stop_reason: "end_turn",
+        usage: {
+          input_tokens: 900,
+          output_tokens: 300,
+          cache_creation_input_tokens: null,
+          cache_read_input_tokens: 9_000,
         },
-        true,
-      ),
+      }),
     );
 
     await expect(provider.triage(input)).resolves.toEqual({
@@ -145,10 +126,11 @@ describe("createAnthropicProvider", () => {
 
   it("returns a null answer when the text is not JSON, as the Gemini provider does", async () => {
     const provider = createAnthropicProvider(
-      fakeClient(
-        { text: '{"numero_documento": "OC-', stop_reason: "end_turn", usage },
-        true,
-      ),
+      fakeClient({
+        text: '{"numero_documento": "OC-',
+        stop_reason: "end_turn",
+        usage,
+      }),
     );
 
     await expect(provider.triage(input)).resolves.toMatchObject({
@@ -158,10 +140,11 @@ describe("createAnthropicProvider", () => {
     });
   });
 
-  it("marks a truncated response as not completed and counts missing cache as zero", async () => {
+  it("marks a truncated response as not completed, with no proposal, and counts missing cache as zero", async () => {
+    // A max_tokens cut leaves half a JSON object.
     const provider = createAnthropicProvider(
       fakeClient({
-        text: "null",
+        text: '{"numero_documento": "OC-1", "itens": [',
         stop_reason: "max_tokens",
         usage: {
           input_tokens: 5,
@@ -172,7 +155,8 @@ describe("createAnthropicProvider", () => {
       }),
     );
 
-    await expect(provider.triage(input)).resolves.toMatchObject({
+    await expect(provider.triage(input)).resolves.toEqual({
+      parsed_output: null,
       completed: false,
       stopReason: "max_tokens",
       usage: { input: 5, output: 6, cacheWrite: 0, cacheRead: 0 },

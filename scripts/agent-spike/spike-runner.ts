@@ -25,6 +25,7 @@ import type { ContractScore, OrderScore } from "./grader.js";
 import { costOf } from "./pricing.js";
 import {
   isRateLimited,
+  isRejectedRequest,
   isUnavailable,
   PROVIDER_NAMES,
   PROVIDERS,
@@ -440,6 +441,18 @@ class RetriesExhaustedError extends Error {
   }
 }
 
+// A request the API refuses (for example a PDF above its size limit) counts as
+// an invalid answer with no usage, so one document does not stop the run.
+function rejectedResponse(error: unknown): ProviderResponse {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    parsed_output: null,
+    completed: false,
+    stopReason: `rejected: ${message}`,
+    usage: NO_USAGE,
+  };
+}
+
 /**
  * Sends one request, waiting and resending on a rate limit or an unavailable
  * answer. Latency is that of the attempt that succeeded, so waiting for quota
@@ -457,6 +470,13 @@ async function sendWithRetry(
       const response = await send();
       return { response, latencyMs: deps.now() - started };
     } catch (error) {
+      if (isRejectedRequest(error)) {
+        deps.log(`Request rejected; counted as invalid: ${String(error)}`);
+        return {
+          response: rejectedResponse(error),
+          latencyMs: deps.now() - started,
+        };
+      }
       const cause = retryCause(error);
       if (!cause) throw error;
       if (attempt + 1 >= MAX_ATTEMPTS) {
