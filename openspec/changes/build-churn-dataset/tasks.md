@@ -84,3 +84,15 @@
 - [x] 8.3 Green and Refactor: print the scope of partial history while preserving the counts and CSV, and rerun the targeted and full gates.
   - The same focused command reported `1 passed | 15 skipped (16)`. The disposable database reported partial history from 2025-01-02 and the expected PRD counts of 34 and 11.
   - `pnpm verify` reported 979 unit tests, 3 architecture tests, and 17 strict OpenSpec items passing. `pnpm test:coverage` reported 979 tests passing and 99.65% line coverage in the configured scope. `pnpm test:integration` reported 108 passing tests.
+
+## 9. Pull request review follow-up
+
+- [x] 9.1 SDD: specify that the CSV writes revenue variation with two decimal places and keeps undefined variation blank.
+- [x] 9.2 Red: add an export test for positive, negative, and undefined revenue variation.
+  - `pnpm test scripts/data/tests/build-churn-dataset.test.ts -t 'exports revenue variation'` reported `1 failed | 16 skipped (17)` because the positive and negative percentages had extra decimal places.
+- [x] 9.3 Green and Refactor: format the revenue percentage only at CSV serialization and keep the builder's arithmetic unchanged.
+  - The same focused test reported `1 passed | 16 skipped (17)`. The full DATA-05 unit file reported `17 passed (17)`.
+- [x] 9.4 Consolidation: confirm the final gates, reconcile the observed totals, and prepare the documentation fixes for the PR.
+  - The GitHub Markdown renderer returned all three tables. A read-only query measured 516 stored ERP titles, with 513 available through 2026-12-02 and three issued the following day.
+  - The regenerated CSV changed the formatting of 1,525 revenue percentages. All other columns, the 14 cutoffs, the 1,548 rows, and the PRD totals of 34 and 11 matched the previous export. Repeating the command produced identical bytes.
+  - `pnpm format:check`, `pnpm verify` (980 unit tests, 3 architecture tests, and 17 OpenSpec items), `pnpm build`, `pnpm test:coverage` (99.65% line coverage), and `pnpm test:integration` (108 tests) passed locally.

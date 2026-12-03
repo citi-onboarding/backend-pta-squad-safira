@@ -25,6 +25,7 @@ Added a TypeScript CLI, deterministic dataset builder, and tests for source boun
 - Every cutoff uses the segment and state available when the dataset is generated. Explicit inactive or blocked segment labels become `desconhecido`. The CSV contains an internal customer identifier, and the terminal shows aggregate counts.
 - The export requires a completed legacy load and a successful full ERP receivable synchronization. It refuses export after a later partial ERP run that reported skipped titles, even if a subsequent incremental sync succeeded.
 - The command revalidates the output path after reading the database and before creating directories.
+- The CSV reports `variacaoFaturamentoPct` to two decimal places and leaves undefined values blank.
 - The verified database yielded 1,548 rows and 81 positives across 14 cutoffs from 2025-07-31 through 2026-08-31. PRD checks returned 34 customers during the period and 11 on 2026-09-30, with a partial-history notice for the first observed issue on 2025-01-02.
 - The audit found 0 spreadsheet titles on or after 2026-10-01 and 0 earlier ERP titles. After the approved changes, segment and state populated 84 previously blank rows. The other fields matched the earlier export, and repeating the final export produced identical bytes.
 
@@ -40,10 +41,10 @@ The CSV is an operator-local training input for DATA-06. Database access is read
 - `pnpm format:check` reported `All matched files use Prettier code style!`.
 - The review follow-up fast-forwarded the branch to `origin/develop` at `24fe599` before validation.
 - The approved source and customer changes turned four focused unit failures and one PostgreSQL failure into passes. The earlier CLI also failed the partial PRD coverage test, which passed after the diagnostic was added. The OpenSpec tasks record each command and result.
-- `pnpm verify` completed typechecking and ESLint, with 979 passing unit tests in 69 files, 3 passing architecture tests, and 17 passing strict OpenSpec items. OpenAPI and skill checks completed successfully. An existing DATA-02 determinism test timed out on the first run. It passed in isolation and on the retry with fewer local Vitest workers.
+- `pnpm verify` completed typechecking and ESLint, with 980 passing unit tests in 69 files, 3 passing architecture tests, and 17 passing strict OpenSpec items. OpenAPI and skill checks completed successfully. An existing DATA-02 determinism test timed out during the initial implementation. It passed in isolation and on the retry with fewer local Vitest workers.
 - `pnpm build` completed typechecking and TypeScript compilation.
-- `pnpm test:coverage` reported 979 passing tests and 99.65% line coverage in the configured scope.
-- `pnpm test:integration` reported 108 passing tests in 11 files, including all four DATA-05 cases. The current GitHub Actions workflow runs the unit suite through `pnpm verify`.
+- `pnpm test:coverage` reported 980 passing tests and 99.65% line coverage in the configured scope.
+- `pnpm test:integration` reported 108 passing tests in 11 files, including all four DATA-05 PostgreSQL cases. This is a local gate. The GitHub Actions quality job runs formatting, `pnpm verify`, and build.
 - `pnpm data:churn-dataset -- --output data/churn-dataset` ran against the disposable PostgreSQL database populated from the live ERP and real legacy spreadsheets. The command reported the expected PRD counts and Git confirmed that the resulting file was ignored.
 
 Checklist coverage in [the dataset tests](../../scripts/data/tests/build-churn-dataset.test.ts):
@@ -53,6 +54,7 @@ Checklist coverage in [the dataset tests](../../scripts/data/tests/build-churn-d
 - Features as of each cutoff: `keeps future purchases, installments, and payments out of historical features`.
 - Churn and baseline: `uses the day-90 purchase boundary, the strict 60-day baseline, and historical eligibility`.
 - Export privacy and determinism: `writes a deterministic private CSV and prints aggregate counts`.
+- CSV revenue precision: `exports revenue variation with two decimal places and leaves it blank without prior revenue`.
 - PRD reference counts: `uses earlier known purchases to reconcile the benchmark period`, `reconciles unique churned and still inactive customers from the same history`, and `reports a partial PRD comparison when observation starts after the reference period begins`.
 
 The [PostgreSQL integration tests](../../scripts/data/tests/churn-dataset.integration.test.ts) cover:
@@ -78,7 +80,7 @@ Complete DATA-04 and BACK-04 in the intended local database, then run `pnpm data
 
 ### Review follow-up
 
-The local CITi review and a read-only `codex review` examined the diff against `origin/develop`. The follow-up aligned the guide with the approved source and customer rules, added the partial-history diagnostic, and documented private Windows destination permissions. The [design](../../openspec/changes/build-churn-dataset/design.md#review-decisions) records operational limits, including current receivable versions and recovery after incomplete ERP coverage.
+The local CITi review and a read-only `codex review` examined the diff against `origin/develop`. The follow-up aligned the guide with the approved source and customer rules, added the partial-history diagnostic, and documented private Windows destination permissions. The [design](../../openspec/changes/build-churn-dataset/design.md#review-decisions) records operational limits, including current receivable versions and recovery after incomplete ERP coverage. The PR follow-up clarified January coverage, reconciled the ERP audit total with the export, fixed the feature guide tables, and confirmed that formatting the revenue percentage changed only that CSV column.
 
 ### DATA-06 handoff
 

@@ -34,7 +34,7 @@ The dataset SHALL export at most one snapshot per customer and month-end cutoff 
 
 ### Requirement: Calculate purchase features as of each cutoff
 
-Each row SHALL contain `diasDesdeUltimaCompra`, `compras90Dias`, `compras180Dias`, `compras365Dias`, `variacaoFaturamentoPct`, `ticketMedioCentavos`, and `intervaloMedioDias`. Day windows SHALL include the cutoff and the preceding N minus one days. Revenue variation SHALL compare the sum of receivables issued in the three calendar months ending at the cutoff with the preceding three months. The percentage SHALL be empty when the earlier revenue is zero. Ticket and average gaps between consecutive purchases SHALL use the 365-day window. The ticket SHALL use observable installment value per included purchase, rounded to integer cents. An average gap SHALL be empty when fewer than two purchases are present in that window.
+Each row SHALL contain `diasDesdeUltimaCompra`, `compras90Dias`, `compras180Dias`, `compras365Dias`, `variacaoFaturamentoPct`, `ticketMedioCentavos`, and `intervaloMedioDias`. Day windows SHALL include the cutoff and the preceding N minus one days. Revenue variation SHALL compare the sum of receivables issued in the three calendar months ending at the cutoff with the preceding three months. The CSV SHALL serialize the percentage with two decimal places and leave it empty when the earlier revenue is zero. Ticket and average gaps between consecutive purchases SHALL use the 365-day window. The ticket SHALL use observable installment value per included purchase, rounded to integer cents. An average gap SHALL be empty when fewer than two purchases are present in that window.
 
 #### Scenario: No future purchase or installment leaks into features
 
@@ -45,6 +45,11 @@ Each row SHALL contain `diasDesdeUltimaCompra`, `compras90Dias`, `compras180Dias
 
 - **WHEN** a customer buys on the cutoff and on the first day of a feature window, and has no revenue in the prior three-month period
 - **THEN** both purchases count in that window and the revenue variation is empty
+
+#### Scenario: Revenue variation in the CSV
+
+- **WHEN** a cutoff has nonzero earlier revenue and the revenue change has more than two decimal places
+- **THEN** the CSV reports the percentage rounded to two decimal places
 
 ### Requirement: Reconstruct past payment and customer features
 

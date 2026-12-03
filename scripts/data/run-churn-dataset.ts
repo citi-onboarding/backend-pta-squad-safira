@@ -271,7 +271,11 @@ async function writeCsv(
       const lines = [
         COLUMNS.join(","),
         ...rows.map((row) =>
-          COLUMNS.map((column) => csvCell(row[column])).join(","),
+          COLUMNS.map((column) =>
+            column === "variacaoFaturamentoPct"
+              ? (row[column]?.toFixed(2) ?? "")
+              : csvCell(row[column]),
+          ).join(","),
         ),
       ];
       await handle.writeFile(lines.join("\n") + "\n", "utf8");

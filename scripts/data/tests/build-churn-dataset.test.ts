@@ -375,6 +375,49 @@ describe("churn dataset CSV command", () => {
     }
   });
 
+  it("exports revenue variation with two decimal places and leaves it blank without prior revenue", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "churn-dataset-"));
+    try {
+      const out = join(scratch, "data", "churn-dataset");
+      const source = input([
+        title("decrease", "prior", "2026-05-31", { valorCentavos: 300 }),
+        title("decrease", "current", "2026-08-31", { valorCentavos: 200 }),
+        title("increase", "prior", "2026-05-31", { valorCentavos: 300 }),
+        title("increase", "current", "2026-08-31", { valorCentavos: 400 }),
+        title("no-baseline", "current", "2026-08-31"),
+      ]);
+
+      expect(
+        await runChurnDataset({
+          args: ["--output", out],
+          repoRoot: scratch,
+          read: () => Promise.resolve(source),
+          print: () => undefined,
+          printError: () => undefined,
+        }),
+      ).toBe(0);
+
+      const csv = await readFile(join(out, "churn-dataset.csv"), "utf8");
+      const [header, ...lines] = csv
+        .trimEnd()
+        .split(/\r?\n/u)
+        .map((line) => line.split(","));
+      const column = header?.indexOf("variacaoFaturamentoPct") ?? -1;
+      expect(column).toBeGreaterThanOrEqual(0);
+      expect(
+        lines
+          .filter((cells) => cells[1] === "2026-08-31")
+          .map((cells) => [cells[0], cells[column]]),
+      ).toEqual([
+        ["decrease", "-33.33"],
+        ["increase", "33.33"],
+        ["no-baseline", ""],
+      ]);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
   it("reports a partial PRD comparison when observation starts after the reference period begins", async () => {
     const scratch = await mkdtemp(join(tmpdir(), "churn-dataset-"));
     try {

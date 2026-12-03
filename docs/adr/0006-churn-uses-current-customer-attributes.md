@@ -16,6 +16,8 @@ DATA-05 exports historical activity for DATA-06. ERP synchronization overwrites 
 
 ## Decision
 
+On 2026-12-03, project management confirmed the use of current segment and state for DATA-05. The ADR remains proposed pending formal acceptance.
+
 Read segment and state from the same current registration snapshot used to generate the dataset and copy them to each eligible cutoff. Map explicit blocked or inactive segment labels to `desconhecido`. DATA-06 needs the same interpretation of these fields when scoring. Purchases and payments retain their historical date boundaries, and DATA-05 applies the existing RN-18 rule to all rows.
 
 ## Consequences

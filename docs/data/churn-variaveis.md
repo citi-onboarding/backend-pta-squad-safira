@@ -32,21 +32,21 @@ Generate month-end cutoffs after six fully observed calendar months and with 90 
 
 ## Columns
 
-| Column | Definition |
-| --------------------------------------------------- |
-| `clienteId` | Internal customer identifier for joining and auditing. Exclude it from model inputs. |
-| `dataCorte` | Month-end snapshot date in `YYYY-MM-DD`. Use it for the temporal split. |
-| `diasDesdeUltimaCompra` | Calendar days from the latest purchase observed at the cutoff. A purchase on the cutoff yields 0. |
-| `compras90Dias`, `compras180Dias`, `compras365Dias` | Distinct purchases in the corresponding period. The cutoff and preceding N minus one days are included. |
-| `variacaoFaturamentoPct` | Percentage change from the prior three calendar months to the three months ending at the cutoff, using amounts by issue date. Blank when the earlier revenue is zero. |
-| `ticketMedioCentavos` | Sum of installments issued by the cutoff for purchases in the last 365 days, divided by the number of those purchases and rounded to integer cents. |
-| `intervaloMedioDias` | Mean calendar gap between consecutive purchases in the last 365 days. Blank when fewer than two purchases qualify. |
-| `percentualTitulosPagosComAtraso` | Percentage of recorded payments in the last 365 days that occurred after the due date. Blank when no recorded payments qualify. |
-| `diasMediosAtraso` | Average days after the due date for those late payments. Blank when none qualify. |
-| `valorVencidoCentavos` | Amount of accepted titles issued on or before the cutoff and due strictly before it, with no payment recorded by that day. |
-| `segmento`, `uf` | Customer segment and state from the registration available when the dataset is generated. Status-like segments are exported as `desconhecido`. |
-| `regraMaisDe60Dias` | Baseline comparison flag. It is 1 when recency exceeds 60 days and 0 otherwise. |
-| `rotulo` | RN-18 target. It is 1 when the customer makes no purchase after the cutoff through the 90th day after the latest observed purchase. A purchase on that deadline makes the target 0. |
+| Column                                              | Definition                                                                                                                                                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clienteId`                                         | Internal customer identifier for joining and auditing. Exclude it from model inputs.                                                                                                                                        |
+| `dataCorte`                                         | Month-end snapshot date in `YYYY-MM-DD`. Use it for the temporal split.                                                                                                                                                     |
+| `diasDesdeUltimaCompra`                             | Calendar days from the latest purchase observed at the cutoff. A purchase on the cutoff yields 0.                                                                                                                           |
+| `compras90Dias`, `compras180Dias`, `compras365Dias` | Distinct purchases in the corresponding period. The cutoff and preceding N minus one days are included.                                                                                                                     |
+| `variacaoFaturamentoPct`                            | Percentage change from the prior three calendar months to the three months ending at the cutoff, using amounts by issue date. The CSV rounds this percentage to two decimal places. Blank when the earlier revenue is zero. |
+| `ticketMedioCentavos`                               | Sum of installments issued by the cutoff for purchases in the last 365 days, divided by the number of those purchases and rounded to integer cents.                                                                         |
+| `intervaloMedioDias`                                | Mean calendar gap between consecutive purchases in the last 365 days. Blank when fewer than two purchases qualify.                                                                                                          |
+| `percentualTitulosPagosComAtraso`                   | Percentage of recorded payments in the last 365 days that occurred after the due date. Blank when no recorded payments qualify.                                                                                             |
+| `diasMediosAtraso`                                  | Average days after the due date for those late payments. Blank when none qualify.                                                                                                                                           |
+| `valorVencidoCentavos`                              | Amount of accepted titles issued on or before the cutoff and due strictly before it, with no payment recorded by that day.                                                                                                  |
+| `segmento`, `uf`                                    | Customer segment and state from the registration available when the dataset is generated. Status-like segments are exported as `desconhecido`.                                                                              |
+| `regraMaisDe60Dias`                                 | Baseline comparison flag. It is 1 when recency exceeds 60 days and 0 otherwise.                                                                                                                                             |
+| `rotulo`                                            | RN-18 target. It is 1 when the customer makes no purchase after the cutoff through the 90th day after the latest observed purchase. A purchase on that deadline makes the target 0.                                         |
 
 ## How the cutoff protects against leakage
 
@@ -60,11 +60,11 @@ Review distinct segments before training. The export replaces explicit Portugues
 
 ## Validated counts
 
-The first cutoff is 2025-07-31 because the first accepted issue is 2025-01-02, leaving January partially observed. February through July are the first six full calendar months. The last cutoff is 2026-08-31 because its 90-day horizon ends on 2026-11-29, within coverage through 2026-12-02. The following cutoff would require observations through 2026-12-29. This yields 14 cutoffs.
+The first cutoff is 2025-07-31 because the first accepted issue is 2025-01-02, leaving January partially observed. The holiday on January 1 provides no evidence about the start of the source extract. February through July are the first six full calendar months, so June 30 does not qualify as a cutoff. The last cutoff is 2026-08-31 because its 90-day horizon ends on 2026-11-29, within coverage through 2026-12-02. The following cutoff would require observations through 2026-12-29. This yields 14 cutoffs.
 
-The disposable PostgreSQL database used a successful full BACK-04 synchronization and the merged DATA-04 command. The export used 7,921 accepted spreadsheet titles dated 2025-01-02 through 2026-09-30 and 513 ERP titles dated 2026-10-01 through the last fully observed day, 2026-12-02. The legacy load reported 43 pending receivable rows. Its resulting accepted rows are the input to this comparison. A separate read-only count found 0 titles of ERP origin before 2026-10-01 in this validation database. The same audit found 0 spreadsheet titles issued on or after 2026-10-01. There were therefore no such titles to check for a different ERP number.
+The disposable PostgreSQL database used a successful full BACK-04 synchronization and the merged DATA-04 command. The export used 7,921 accepted spreadsheet titles dated 2025-01-02 through 2026-09-30 and 513 ERP titles dated 2026-10-01 through the last fully observed day, 2026-12-02. The database audit counted 516 ERP titles in total, including three issued on 2026-12-03 beyond the export boundary. The legacy load reported 43 pending receivable rows. Its resulting accepted rows are the input to this comparison. A separate read-only count found 0 titles of ERP origin before 2026-10-01 in this validation database. The same audit found 0 spreadsheet titles issued on or after 2026-10-01. There were therefore no such titles to check for a different ERP number.
 
-The validation database contained four current segments: `Construtora`, `Indústria`, `Instaladora`, and `Revenda`. None indicates that a customer is inactive or blocked. The regenerated export populated the 84 rows that previously lacked current segment and state. All 1,548 rows have both fields populated, and none required `desconhecido`. The remaining columns and the PRD totals matched the earlier export. A repeated export from the same snapshot was byte-identical.
+The validation database contained four current segments: `Construtora`, `Indústria`, `Instaladora`, and `Revenda`. None indicates that a customer is inactive or blocked. The regenerated export populated the 84 rows that previously lacked current segment and state. All 1,548 rows have both fields populated, and none required `desconhecido`. The other feature values and PRD totals matched the earlier export during the customer attribute follow-up. Revenue variation is now formatted to two decimal places in the CSV. Repeated exports from the same snapshot are byte-identical.
 
 | Cutoff     | Rows      | Positive labels | Baseline positives |
 | ---------- | --------- | --------------- | ------------------ |
@@ -84,10 +84,10 @@ The validation database contained four current segments: `Construtora`, `Indúst
 | 2026-08-31 | 108       | 5               | 7                  |
 | **Total**  | **1,548** | **81**          | **54**             |
 
-| PRD check | Expected | Observed |
-| --------------------------------------------------------------------------------- | -------: |
-| Distinct customers who reached 90 days during January 2025 through September 2026 | 34 | 34 |
-| Customers at least 90 days inactive on 2026-09-30 | 11 | 11 |
+| PRD check                                                                         | Expected | Observed |
+| --------------------------------------------------------------------------------- | -------: | -------: |
+| Distinct customers who reached 90 days during January 2025 through September 2026 |       34 |       34 |
+| Customers at least 90 days inactive on 2026-09-30                                 |       11 |       11 |
 
 The period comparison counts customers once. Known purchases before the reference period still contribute when their 90-day deadline falls within it or when they are the latest purchase known on the reference day. The September figure is a separate snapshot of the latest purchase known by that date. A purchase on the 90th day prevents the event. Counting that boundary as an event during preliminary verification produced 35 instead of 34. The CLI marks the reference comparison as partial when the first observed issue date is later than 2025-01-01. In this validation database the first issue is on 2025-01-02, so both PRD figures are counts from that partial history.
 
