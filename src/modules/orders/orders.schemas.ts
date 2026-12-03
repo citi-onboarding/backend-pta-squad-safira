@@ -270,6 +270,14 @@ export const orderErpRejectedProblemSchema = submissionProblemSchema
   })
   .openapi("OrderErpRejectedProblem");
 
+// Red skeletons (not implemented): replaced in Green.
+export const SUBMISSION_LOCK_STATUSES: readonly (typeof StatusPedido)[keyof typeof StatusPedido][] =
+  [];
+export const orderSubmittedSchema = orderSchema;
+export const orderPricesUnavailableProblemSchema = submissionProblemSchema;
+export const orderProductUnavailableProblemSchema = submissionProblemSchema;
+export const orderSubmissionNotAllowedProblemSchema = submissionProblemSchema;
+
 export const orderSubmissionFailedProblemSchema = submissionProblemSchema
   .extend({
     status: z.literal(502),
