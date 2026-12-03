@@ -4,6 +4,7 @@ import type {
 } from "../../shared/database/generated/enums.js";
 import type { ErpTitulo } from "../../shared/erp/erp-client.schemas.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
+import { erpDay, parseParcela } from "../../shared/erp/erp-receivables.js";
 import type {
   PreparedPage,
   SyncRepository,
@@ -30,12 +31,6 @@ export interface TituloData extends TituloKey {
   atualizadoNoErpEm: Date | null;
 }
 
-// The columns keep only a day (@db.Date): the day the ERP wrote, read before
-// any offset, so "2026-03-15T22:00:00-03:00" stays 2026-03-15.
-function erpDay(value: string): Date {
-  return new Date(value.slice(0, 10));
-}
-
 export function toTituloData(
   titulo: ErpTitulo,
   parcela: number,
@@ -54,15 +49,6 @@ export function toTituloData(
     origem: "ERP",
     atualizadoNoErpEm: new Date(titulo.atualizadoEm),
   };
-}
-
-// "1/3", "01/03", and "1 de 3" all give 1 (the spreadsheet diagnosis found
-// the last two forms); anything else has no installment number.
-const PARCELA = /^\s*(\d+)\s*(?:\/|de)\s*\d+\s*$/i;
-
-export function parseParcela(value: string): number | null {
-  const match = PARCELA.exec(value);
-  return match?.[1] === undefined ? null : Number(match[1]);
 }
 
 export function tituloKey(key: TituloKey): string {

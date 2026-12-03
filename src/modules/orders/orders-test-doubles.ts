@@ -1,6 +1,11 @@
-import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "../../shared/credit/available-credit.js";
+import { unbilledOrderStatuses } from "../../shared/credit/available-credit.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
+  BlockForCreditInput,
   OrderClientRecord,
   OrderProductRecord,
   OrderRecord,
@@ -254,5 +259,57 @@ export class InMemoryOrdersRepository implements OrdersRepository {
 
   findSalespersonName(codigoVendedor: string): Promise<string | null> {
     return Promise.resolve(this.salespersonNames.get(codigoVendedor) ?? null);
+  }
+
+  // BACK-07: the client's orders that may still use credit, and the ERP order
+  // numbers its receivables mention, as the shared queries return them.
+  readonly invoicedOrderNumbers = new Map<string, string[]>();
+
+  findUnbilledOrderCandidates(
+    clienteId: string,
+  ): Promise<UnbilledOrderCandidate[]> {
+    return Promise.resolve(
+      [...this.orders.values()]
+        .filter(
+          (order) =>
+            order.clienteId === clienteId &&
+            unbilledOrderStatuses.includes(order.status),
+        )
+        .map(({ id, status, numeroErp, totalCentavos }) => ({
+          id,
+          status,
+          numeroErp,
+          totalCentavos,
+        })),
+    );
+  }
+
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]> {
+    return Promise.resolve(
+      Array.from(this.invoicedOrderNumbers.values())
+        .flat()
+        .filter((numeroErp) => numerosErp.includes(numeroErp)),
+    );
+  }
+
+  /** ENVIANDO → BLOQUEADO_POR_CREDITO only while the order is ENVIANDO. */
+  blockForCredit(input: BlockForCreditInput): Promise<boolean> {
+    const order = this.orders.get(input.orderId);
+    if (
+      order?.status !== "ENVIANDO" ||
+      order.atualizadoEm.getTime() !== input.expectedUpdatedAt.getTime()
+    ) {
+      return Promise.resolve(false);
+    }
+    order.status = "BLOQUEADO_POR_CREDITO";
+    order.atualizadoEm = this.tick();
+    order.historico.push({
+      de: "ENVIANDO",
+      para: "BLOQUEADO_POR_CREDITO",
+      usuario: this.userRef(input.usuarioId),
+      motivo: input.motivo,
+      em: order.atualizadoEm,
+    });
+    return Promise.resolve(true);
   }
 }

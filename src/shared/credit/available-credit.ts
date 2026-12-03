@@ -1,5 +1,6 @@
 import type {
   OrigemTitulo,
+  StatusPedido,
   StatusTitulo,
 } from "../database/generated/enums.js";
 import { daysBetween } from "./business-date.js";
@@ -18,6 +19,8 @@ export interface CreditPosition {
   limiteCreditoCentavos: number;
   emAbertoCentavos: number;
   vencidoCentavos: number;
+  /** Credit reserved by portal orders, including finance review and approval. */
+  pedidosNaoFaturadosCentavos: number;
   limiteDisponivelCentavos: number;
 }
 
@@ -29,9 +32,19 @@ export interface OverdueReceivable {
   diasEmAtraso: number;
 }
 
+/** A portal order that may still use credit (BACK-07). */
+export interface UnbilledOrderCandidate {
+  id: string;
+  status: StatusPedido;
+  numeroErp: string | null;
+  totalCentavos: number;
+}
+
 interface AvailableCreditInput {
   limiteCreditoCentavos: number;
   titulos: CreditReceivable[];
+  /** From `somarPedidosNaoFaturados`. */
+  pedidosNaoFaturadosCentavos: number;
   /** Today, YYYY-MM-DD, in America/Recife. */
   hoje: string;
 }
@@ -49,12 +62,14 @@ function isOverdue(titulo: CreditReceivable, hoje: string): boolean {
 }
 
 /**
- * Available credit (RN-01) = credit limit − open − overdue, in cents (RN-13).
- * The result may be negative.
+ * Available credit (RN-01) = credit limit − open − overdue − unbilled orders,
+ * in cents (RN-13). Deducting the unbilled orders is a deviation from RN-01
+ * approved by the PM on 2026-11-30 (BACK-07). The result may be negative.
  */
 export function calcularLimiteDisponivel({
   limiteCreditoCentavos,
   titulos,
+  pedidosNaoFaturadosCentavos,
   hoje,
 }: AvailableCreditInput): CreditPosition {
   let emAbertoCentavos = 0;
@@ -72,8 +87,12 @@ export function calcularLimiteDisponivel({
     limiteCreditoCentavos,
     emAbertoCentavos,
     vencidoCentavos,
+    pedidosNaoFaturadosCentavos,
     limiteDisponivelCentavos:
-      limiteCreditoCentavos - emAbertoCentavos - vencidoCentavos,
+      limiteCreditoCentavos -
+      emAbertoCentavos -
+      vencidoCentavos -
+      pedidosNaoFaturadosCentavos,
   };
 }
 
@@ -100,4 +119,46 @@ export function listOverdueReceivables(
       vencimento,
       diasEmAtraso: daysBetween(vencimento, hoje),
     }));
+}
+
+export const unbilledOrderStatuses: readonly StatusPedido[] = [
+  "ENVIANDO",
+  "ENVIADO_AO_ERP",
+  "AGUARDANDO_FINANCEIRO",
+  "APROVADO",
+];
+
+export function listSentErpOrderNumbers(
+  pedidos: UnbilledOrderCandidate[],
+): string[] {
+  return pedidos.flatMap(({ status, numeroErp }) =>
+    status === "ENVIADO_AO_ERP" && numeroErp !== null ? [numeroErp] : [],
+  );
+}
+
+interface UnbilledOrdersInput {
+  pedidos: UnbilledOrderCandidate[];
+  /** ERP order numbers that an ERP receivable mentions. */
+  pedidosFaturados: Iterable<string>;
+  /** The order being checked, which must not deduct itself. */
+  ignorarPedidoId?: string | undefined;
+}
+
+/** Credit reserved by portal orders until an ERP receivable records the invoice. */
+export function somarPedidosNaoFaturados({
+  pedidos,
+  pedidosFaturados,
+  ignorarPedidoId,
+}: UnbilledOrdersInput): number {
+  const faturados = new Set(pedidosFaturados);
+  return pedidos
+    .filter(
+      (pedido) =>
+        pedido.id !== ignorarPedidoId &&
+        unbilledOrderStatuses.includes(pedido.status) &&
+        (pedido.status !== "ENVIADO_AO_ERP" ||
+          pedido.numeroErp === null ||
+          !faturados.has(pedido.numeroErp)),
+    )
+    .reduce((total, pedido) => total + pedido.totalCentavos, 0);
 }

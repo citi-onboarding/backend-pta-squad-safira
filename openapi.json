@@ -163,7 +163,7 @@
           },
           "limiteDisponivelCentavos": {
             "type": "integer",
-            "description": "Credit limit minus unpaid ERP receivables (RN-01). May be negative."
+            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative."
           }
         },
         "required": [
@@ -297,23 +297,26 @@
           },
           "emAbertoCentavos": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Unpaid ERP receivables due today or later."
+            "description": "Unpaid ERP receivables due today or later. May be negative when a credit note is larger than the receivables."
           },
           "vencidoCentavos": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Unpaid ERP receivables due before today."
+            "description": "Unpaid ERP receivables due before today. May be negative when a credit note is larger than the receivables."
+          },
+          "pedidosNaoFaturadosCentavos": {
+            "type": "integer",
+            "description": "Portal orders sent to the ERP (ENVIADO_AO_ERP) that no ERP receivable mentions yet, plus orders in ENVIANDO, AGUARDANDO_FINANCEIRO, and APROVADO. Deducted from the available credit (RN-01 deviation approved by the PM on 2026-11-30)."
           },
           "limiteDisponivelCentavos": {
             "type": "integer",
-            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos (RN-01). May be negative."
+            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative."
           }
         },
         "required": [
           "limiteCreditoCentavos",
           "emAbertoCentavos",
           "vencidoCentavos",
+          "pedidosNaoFaturadosCentavos",
           "limiteDisponivelCentavos"
         ],
         "additionalProperties": false
@@ -877,7 +880,7 @@
           },
           "disponivelAposPedidoCentavos": {
             "type": "integer",
-            "description": "credito.limiteDisponivelCentavos − totalCentavos. May be negative."
+            "description": "Available credit minus totalCentavos in RASCUNHO, BLOQUEADO_POR_CREDITO, or AGUARDANDO_FINANCEIRO. In other statuses it equals credito.limiteDisponivelCentavos. May be negative."
           },
           "historico": {
             "type": "array",

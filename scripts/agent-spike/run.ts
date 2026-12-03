@@ -118,7 +118,11 @@ const report = await runSpike(
       }
       const client = new Anthropic({ apiKey: key });
       return createAnthropicProvider({
-        messages: { parse: (params) => client.messages.parse(params) },
+        // Non-streaming call; the runner validates the answer itself.
+        messages: {
+          create: (params) =>
+            client.messages.create({ ...params, stream: false }),
+        },
       });
     },
     now: () => performance.now(),

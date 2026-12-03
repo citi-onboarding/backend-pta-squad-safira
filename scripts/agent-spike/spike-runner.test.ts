@@ -350,6 +350,68 @@ describe("runSpike", () => {
     });
   });
 
+  it("scores 0 a finished contract that breaks a schema rule and keeps its usage", async () => {
+    const contract: SpikeDocument = {
+      arquivo: "contrato.pdf",
+      tipo: "contrato",
+      pdfBase64: "JVBERi0xLjQK",
+      texto: "Contrato CF-1",
+      expected: {
+        arquivo: "contrato.pdf",
+        numero: "CF-1",
+        cliente: "C0001",
+        inicio: "2026-01-01",
+        fim: "2026-12-31",
+        aviso_previo_dias: 30,
+        renovacao_automatica: false,
+        prazo_pagamento: "30 dias",
+        volume_minimo_mensal_centavos: 0,
+        tem_aditivo: false,
+        data_limite_aviso: "2026-12-01",
+      },
+    };
+    // Every field in the requested shape, but no end date and no duration:
+    // only the Zod refinement rejects it.
+    const provider = fakeProvider(() => ({
+      parsed_output: {
+        numero: "CF-1",
+        cliente: "C0001",
+        nome_cliente_no_documento: null,
+        cnpj_no_documento: null,
+        inicio: "2026-01-01",
+        fim: null,
+        vigencia_meses: null,
+        data_base_vigencia: null,
+        aviso_previo_dias: 30,
+        renovacao_automatica: false,
+        prazo_pagamento: "30 dias",
+        volume_minimo_mensal_centavos: 0,
+        tem_aditivo: false,
+        alertas: [],
+      },
+      completed: true,
+      stopReason: "end_turn",
+      usage,
+    }));
+
+    const report = await runSpike(
+      executing({
+        provider: "anthropic",
+        apiKeys: { anthropic: "k" },
+        models: ["claude-haiku-5-5"],
+        approaches: ["pdf"],
+      }),
+      { ...deps(provider), loadDocuments: () => Promise.resolve([contract]) },
+    );
+
+    expect(report.results[0]).toMatchObject({
+      valid: false,
+      score: { cliente: 0, datas: 0, termos: 0 },
+      usage,
+    });
+    expect(report.results[0]?.custoEstimadoMicrodolares).toBeGreaterThan(0);
+  });
+
   it("counts a refused or truncated response as invalid", async () => {
     const provider = fakeProvider(() => ({
       parsed_output: proposal,
@@ -721,6 +783,32 @@ describe("rate limits and resumption", () => {
     expect(sleep.mock.calls.map((call) => call[0])).toEqual([
       5_000, 4_000, 4_000,
     ]);
+  });
+
+  it("counts a request the API rejects as invalid and runs the other documents", async () => {
+    const provider = fakeProvider();
+    provider.triage.mockImplementationOnce(() =>
+      Promise.reject(
+        Object.assign(new Error("PDF too large"), { status: 400 }),
+      ),
+    );
+    const dependencies = deps(provider);
+
+    const report = await runSpike(gemini(), dependencies);
+
+    expect(report.results).toHaveLength(2);
+    expect(report.results[0]).toMatchObject({
+      arquivo: "pedido.pdf",
+      valid: false,
+      usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
+      custoEstimadoMicrodolares: 0,
+    });
+    expect(report.results[0]?.stopReason).toContain("PDF too large");
+    expect(report.results[1]).toMatchObject({
+      arquivo: "outro.pdf",
+      valid: true,
+    });
+    expect(dependencies.sleep).not.toHaveBeenCalled();
   });
 
   it("stops at once on a failure that is not a rate limit", async () => {

@@ -22,6 +22,7 @@ import type {
   Effort,
   TriageRequestInput,
 } from "../../../src/modules/triage/triage-request.js";
+import { parseJsonOrNull } from "./triage-provider.js";
 import type { ProviderResponse, TriageProvider } from "./triage-provider.js";
 
 /** The part of the `@google/genai` client the spike uses. */
@@ -117,15 +118,6 @@ function geminiRequest(request: {
   };
 }
 
-function parseJson(text: string | undefined): unknown {
-  if (text === undefined) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 export function createGeminiProvider(
   client: GeminiModelsClient,
 ): TriageProvider {
@@ -137,7 +129,7 @@ export function createGeminiProvider(
     const metadata = response.usageMetadata;
     const cacheRead = metadata?.cachedContentTokenCount ?? 0;
     return {
-      parsed_output: parseJson(response.text),
+      parsed_output: parseJsonOrNull(response.text),
       completed: finishReason === FinishReason.STOP,
       stopReason: finishReason,
       usage: {
