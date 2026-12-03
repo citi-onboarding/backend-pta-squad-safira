@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
+| build-churn-dataset                  | Build the churn dataset (DATA-05)                             | in-progress | ADR-0006     |
 | add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
 | clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —            |
 | redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
