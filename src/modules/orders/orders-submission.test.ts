@@ -9,6 +9,10 @@ import {
   erpCliente,
   FakeErpCreditReader,
 } from "./orders-credit-test-doubles.js";
+import {
+  ERP_REFUSAL_MESSAGES,
+  translateErpRefusal,
+} from "./erp-refusal-messages.js";
 import { OrdersService } from "./orders.service.js";
 import {
   c9001,
@@ -209,16 +213,10 @@ describe("order submission service", () => {
 });
 
 describe("ERP refusal messages", () => {
-  it("translates a quantity refusal and retains the product name's case", async () => {
-    const load = import.meta.glob<{
-      translateErpRefusal: (
-        errors: { campo: string; mensagem: string }[],
-        products: Record<string, string>,
-      ) => string;
-    }>("./erp-refusal-message*.ts")["./erp-refusal-messages.ts"];
-    expect(load).toBeTypeOf("function");
-    if (!load) throw new Error("ERP refusal translator is missing.");
-    const { translateErpRefusal } = await load();
+  it("translates a quantity refusal and retains the product name's case", () => {
+    expect(ERP_REFUSAL_MESSAGES.quantityLimit.message.test("maximum")).toBe(
+      true,
+    );
     expect(
       translateErpRefusal(
         [

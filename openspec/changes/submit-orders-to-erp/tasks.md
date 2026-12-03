@@ -18,14 +18,19 @@
 
 ## 3. Part 2 — Runtime
 
-- [ ] 3.1 Add routing, role and portfolio enforcement, and request/response validation.
-- [ ] 3.2 Implement the submission lock, reconciliation, retry and deadline handling, ERP submission, and state transitions.
-- [ ] 3.3 Map statusClienteErp to the public statusCliente, including NAO_ENCONTRADO_NO_ERP to NAO_ENCONTRADO.
-- [ ] 3.4 Add runtime and integration coverage for the documented outcomes.
+- [x] 3.1 Add routing, role and portfolio enforcement, and request/response validation.
+- [x] 3.2 Implement the submission lock, reconciliation, retry and deadline handling, ERP submission, and state transitions.
+- [x] 3.3 Map statusClienteErp to the public statusCliente, including NAO_ENCONTRADO_NO_ERP to NAO_ENCONTRADO.
+- [x] 3.4 Add runtime and integration coverage for the documented outcomes.
 
 - Red (2026-12-03): strict OpenSpec validation passed. Router tests (`pnpm exec vitest run src/modules/orders/orders.router.test.ts`): 36 passed, 2 expected failures (404 instead of 403). Focused PostgreSQL integration tests (`pnpm exec vitest run --config vitest.integration.config.ts src/modules/orders/orders-credit.integration.test.ts -t "order submission with a simulated ERP"`): 5 expected failures because the submission route returned 404, 6 unrelated tests skipped. The ERP was simulated.
 
 - Extended unit Red (2026-12-03): `pnpm exec vitest run src/modules/orders/orders-submission.test.ts src/shared/erp/erp-client.test.ts` reported 63 passing tests and 13 expected failures. Nine submission scenarios failed at the missing submission entry point, the translation test failed at the missing translator, and three ERP client tests showed that expired deadlines or excessive Retry-After waits did not prevent calls. No production implementation was changed in this run.
+
+- Contract merge regression Red (2026-12-03): the focused PostgreSQL repeat-submission test failed as expected: the second POST returned 409 instead of 200. ERP traffic was simulated.
+
+- Green (2026-12-03): focused router, service, and ERP tests passed (114 tests). The focused PostgreSQL file passed (15 tests) after giving each simulated ERP order a distinct number. Repeating a completed send returned the full order without further ERP calls. An overlapping send returned 409 ENVIANDO and called the ERP only once.
+- Green gates on 2026-12-03 with Node v26.13.1: format:check, verify (994 unit tests and 3 architecture tests), test:coverage (994 tests), build, and test:integration (113 tests) passed. The first verify run identified obsolete test type assertions that were removed before the successful rerun. OpenAPI and the merged design and specification were unchanged. The Docker test:container also passed with Node v22.23.2, including image build, migrations, and the production smoke test.
 
 ## 4. Part 1 — Contract review corrections
 
@@ -49,3 +54,11 @@
 - [x] 6.1 Document the existing full Order response for repeat submissions, and the current states that return JA_EM_ENVIO.
 - [x] 6.2 Focused contract tests on 2026-12-03: Red had 22 passed and two expected failures. Green had 24 passed.
 - [x] 6.3 Final gates on 2026-12-03 with Node v26.13.1: format:check passed, verify passed (978 unit tests, 3 architecture tests, 17 strict OpenSpec validations), test:coverage passed (978 tests), and build passed.
+
+## 7. Part 2 — Refactor and consolidation
+
+- [x] 7.1 Separate retry attempts from ERP result persistence and recover the previous status through a single history lookup. On 2026-12-03, the focused Refactor suite passed (114 tests).
+- [x] 7.2 Write the change summary and propose ADR-0006, including the bounded reconciliation scan and the PM decision on acceptance.
+- [x] 7.3 Archive integrate-distrilux-erp on 2026-12-03, sync 11 ERP integration requirements and two monetary requirements, and mark the change shipped.
+- [ ] 7.4 Confirm the live order sort direction using populated pages. On 2026-12-03, two authenticated reads of GET /v1/pedidos (pages 1 and 2, size 10) returned zero orders. Sorting remains unverified.
+- [x] 7.5 Final gates on 2026-12-03: format:check passed; verify passed after correcting Refactor lint (994 unit tests, 3 architecture tests, 17 strict OpenSpec validations); test:coverage passed (994 tests); test:integration passed (113 tests); build passed; test:container passed (Node v22.23.2, migrations and production smoke test). Local gates used Node v26.13.1.

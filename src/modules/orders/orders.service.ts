@@ -402,6 +402,16 @@ function shouldRetrySubmission(
   );
 }
 
+function previousSubmissionStatus(order: OrderRecord): SubmissionStartStatus {
+  const history = [...order.historico].sort(
+    (a, b) => b.em.getTime() - a.em.getTime(),
+  );
+  for (const { de, para } of history) {
+    if (para === "ENVIANDO" && isSubmissionStartStatus(de)) return de;
+  }
+  return "ERRO_DE_ENVIO";
+}
+
 function erpSuccess(
   order: OrderRecord,
   sent: ErpPedido,
@@ -409,7 +419,7 @@ function erpSuccess(
   const sentItems = new Map(sent.itens.map((item) => [item.produto, item]));
   const lines = order.itens.map((item) => {
     const found = sentItems.get(item.codigoErp);
-    if (!found || found.quantidade !== item.quantidade)
+    if (found?.quantidade !== item.quantidade)
       throw new Error("ERP order items do not match the portal order.");
     return {
       produtoId: item.produtoId,
@@ -543,7 +553,7 @@ export class OrdersService {
     return this.toOrder(await this.load(order.id));
   }
 
-  /** The order, if it exists and its client is in the user's portfolio. */
+  /** Submits an accessible order or returns its existing ERP submission. */
   async submitOrder(
     user: OrderUser,
     id: string,
@@ -553,6 +563,7 @@ export class OrdersService {
     const prazoFinal = new Date(now.getTime() + 120_000);
     const options = { prazoFinal };
     const initial = await this.accessible(user, id);
+    if (initial.status === "ENVIADO_AO_ERP") return this.toOrder(initial);
     const staleBefore = new Date(now.getTime() - 180_000);
     if (
       !(await this.repository.lockSubmission({
@@ -562,7 +573,9 @@ export class OrdersService {
         staleBefore,
       }))
     ) {
-      throw alreadySending((await this.load(id)).status);
+      const current = await this.accessible(user, id);
+      if (current.status === "ENVIADO_AO_ERP") return this.toOrder(current);
+      throw alreadySending(current.status);
     }
     const order = await this.load(id);
     if (
@@ -571,16 +584,8 @@ export class OrdersService {
     )
       throw alreadySending(order.status);
 
-    const previous = [...order.historico]
-      .sort((a, b) => b.em.getTime() - a.em.getTime())
-      .find(
-        (entry) =>
-          entry.para === "ENVIANDO" && isSubmissionStartStatus(entry.de),
-      )?.de;
-    const restoreStatus = isSubmissionStartStatus(previous ?? null)
-      ? (previous as SubmissionStartStatus)
-      : "ERRO_DE_ENVIO";
-    let calledCreate = false;
+    const restoreStatus = previousSubmissionStatus(order);
+    const submission = { calledCreate: false };
     let finalized = false;
     const finish = async (
       data: Omit<
@@ -657,50 +662,28 @@ export class OrdersService {
         });
       }
 
-      const payload = {
-        cliente: order.cliente.codigoErp,
-        itens: order.itens.map(({ codigoErp, quantidade }) => ({
-          produto: codigoErp,
-          quantidade,
-        })),
-        referenciaPortal: id,
-      };
-      for (let attempt = 1; attempt <= 3; attempt += 1) {
-        if (this.now() >= prazoFinal) throw new ErpIndisponivelError();
-        const owned = await this.load(id);
-        if (
-          owned.status !== "ENVIANDO" ||
-          owned.atualizadoEm.getTime() !== now.getTime()
-        ) {
-          throw alreadySending(owned.status);
-        }
-        try {
-          calledCreate = true;
-          const sent = await erp.criarPedido(
-            payload,
-            order.chaveEnvio,
-            options,
-          );
-          await finish(erpSuccess(order, sent));
-          return await this.toOrder(await this.load(id));
-        } catch (error) {
-          if (!shouldRetrySubmission(error) || attempt === 3) throw error;
-          if (error.retryAfterSeconds) {
-            const delay = error.retryAfterSeconds * 1000;
-            if (this.now().getTime() + delay >= prazoFinal.getTime())
-              throw error;
-            await new Promise<void>((resolve) => setTimeout(resolve, delay));
-          }
-        }
-      }
-      throw new Error("The submission attempts were exhausted.");
+      const sent = await this.createOrderInErp(
+        erp,
+        order,
+        now,
+        prazoFinal,
+        () => {
+          submission.calledCreate = true;
+        },
+      );
+      await finish(erpSuccess(order, sent));
+      return await this.toOrder(await this.load(id));
     } catch (error) {
       if (
         finalized ||
         (error instanceof HttpProblem &&
           error.extensions.codigo === "JA_EM_ENVIO")
       ) {
-        if (calledCreate && finalized && !(error instanceof HttpProblem)) {
+        if (
+          submission.calledCreate &&
+          finalized &&
+          !(error instanceof HttpProblem)
+        ) {
           throw submissionProblem(
             "ERRO_DE_ENVIO",
             "The order submission could not be completed.",
@@ -711,7 +694,7 @@ export class OrdersService {
       if (error instanceof PedidoNaoEstaEnviandoError)
         throw alreadySending((await this.load(id)).status);
       if (
-        calledCreate &&
+        submission.calledCreate &&
         error instanceof ErpRecusouError &&
         error.erpStatus === 422
       ) {
@@ -726,7 +709,7 @@ export class OrdersService {
           motivo,
         });
       }
-      if (!calledCreate) {
+      if (!submission.calledCreate) {
         await finish({ status: restoreStatus });
         throw submissionProblem(
           "CREDITO_NAO_CONFERIDO",
@@ -749,6 +732,46 @@ export class OrdersService {
         "ERRO_DE_ENVIO",
         "The order submission could not be completed.",
       );
+    }
+  }
+
+  private async createOrderInErp(
+    erp: SubmissionErp,
+    order: OrderRecord,
+    lease: Date,
+    prazoFinal: Date,
+    beforeCreate: () => void,
+  ): Promise<ErpPedido> {
+    const payload = {
+      cliente: order.cliente.codigoErp,
+      itens: order.itens.map(({ codigoErp, quantidade }) => ({
+        produto: codigoErp,
+        quantidade,
+      })),
+      referenciaPortal: order.id,
+    };
+
+    for (let attempt = 1; ; attempt += 1) {
+      if (this.now() >= prazoFinal) throw new ErpIndisponivelError();
+      const current = await this.load(order.id);
+      if (
+        current.status !== "ENVIANDO" ||
+        current.atualizadoEm.getTime() !== lease.getTime()
+      ) {
+        throw alreadySending(current.status);
+      }
+
+      try {
+        beforeCreate();
+        return await erp.criarPedido(payload, order.chaveEnvio, { prazoFinal });
+      } catch (error) {
+        if (!shouldRetrySubmission(error) || attempt === 3) throw error;
+        if (error.retryAfterSeconds) {
+          const delay = error.retryAfterSeconds * 1000;
+          if (this.now().getTime() + delay >= prazoFinal.getTime()) throw error;
+          await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        }
+      }
     }
   }
 

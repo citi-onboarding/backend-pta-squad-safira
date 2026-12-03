@@ -1067,11 +1067,7 @@ describe("ERP request deadlines", () => {
     const { client, fetch } = setup();
     fetch.mockResolvedValueOnce(jsonResponse(page([produto])));
     const options = { prazoFinal: new Date(Date.now() - 1) };
-    const read = client.listProdutos as (
-      query: {},
-      options: { prazoFinal: Date },
-    ) => ReturnType<typeof client.listProdutos>;
-    await expect(read({}, options)).rejects.toBeInstanceOf(
+    await expect(client.listProdutos({}, options)).rejects.toBeInstanceOf(
       ErpIndisponivelError,
     );
     expect(fetch).not.toHaveBeenCalled();
@@ -1081,13 +1077,8 @@ describe("ERP request deadlines", () => {
     const { client, fetch } = setup();
     fetch.mockResolvedValueOnce(jsonResponse(pedido, 201));
     const options = { prazoFinal: new Date(Date.now() - 1) };
-    const create = client.criarPedido as (
-      body: typeof novoPedido,
-      key: string,
-      options: { prazoFinal: Date },
-    ) => ReturnType<typeof client.criarPedido>;
     await expect(
-      create(novoPedido, "deadline-key", options),
+      client.criarPedido(novoPedido, "deadline-key", options),
     ).rejects.toBeInstanceOf(ErpIndisponivelError);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -1098,11 +1089,7 @@ describe("ERP request deadlines", () => {
       .mockResolvedValueOnce(jsonResponse({}, 503, { "Retry-After": "1" }))
       .mockResolvedValueOnce(jsonResponse(page([produto])));
     const options = { prazoFinal: new Date(Date.now() + 500) };
-    const read = client.listProdutos as (
-      query: {},
-      options: { prazoFinal: Date },
-    ) => ReturnType<typeof client.listProdutos>;
-    await expect(read({}, options)).rejects.toBeInstanceOf(
+    await expect(client.listProdutos({}, options)).rejects.toBeInstanceOf(
       ErpIndisponivelError,
     );
     expect(fetch).toHaveBeenCalledTimes(1);

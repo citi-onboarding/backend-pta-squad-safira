@@ -1,15 +1,26 @@
 import type { ErpFieldError } from "../../shared/erp/erp-client.schemas.js";
 
+export const ERP_REFUSAL_MESSAGES = {
+  quantityLimit: {
+    field: /quantidade|quantity/i,
+    message: /m[aá]x|limit/i,
+    format: (product: string) =>
+      "a quantidade de " + product + " passa do máximo aceito por pedido",
+  },
+} as const;
+
 export function translateErpRefusal(
   errors: readonly ErpFieldError[],
   products: Record<string, string>,
 ): string {
   for (const { campo, mensagem } of errors) {
-    const text = mensagem.toLowerCase();
-    if (
-      /quantidade|quantity/.test(campo.toLowerCase() + " " + text) &&
-      /m[aá]x|limit/.test(text)
-    ) {
+    for (const rule of Object.values(ERP_REFUSAL_MESSAGES)) {
+      if (
+        !rule.field.test(campo + " " + mensagem) ||
+        !rule.message.test(mensagem)
+      )
+        continue;
+
       const code = Object.keys(products).find((candidate) =>
         mensagem.toUpperCase().includes(candidate.toUpperCase()),
       );
@@ -20,11 +31,8 @@ export function translateErpRefusal(
             ? undefined
             : Object.values(products)[Number(position)]
           : products[code];
-      return (
-        "a quantidade de " +
-        (name ?? "um produto") +
-        " passa do máximo aceito por pedido"
-      );
+
+      return rule.format(name ?? "um produto");
     }
   }
   return "o ERP recusou os dados do pedido";

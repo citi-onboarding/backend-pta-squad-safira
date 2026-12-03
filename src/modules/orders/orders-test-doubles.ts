@@ -267,10 +267,7 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     staleBefore,
   }: LockSubmissionInput): Promise<boolean> {
     const current = this.orders.get(order.id);
-    if (
-      !current ||
-      current.atualizadoEm.getTime() !== order.atualizadoEm.getTime()
-    )
+    if (current?.atualizadoEm.getTime() !== order.atualizadoEm.getTime())
       return Promise.resolve(false);
     const stale =
       current.status === "ENVIANDO" && current.atualizadoEm < staleBefore;
@@ -291,8 +288,7 @@ export class InMemoryOrdersRepository implements OrdersRepository {
   finishSubmission(input: FinishSubmissionInput): Promise<boolean> {
     const order = this.orders.get(input.orderId);
     if (
-      !order ||
-      order.status !== "ENVIANDO" ||
+      order?.status !== "ENVIANDO" ||
       order.atualizadoEm.getTime() !== input.expectedUpdatedAt.getTime()
     )
       return Promise.resolve(false);
