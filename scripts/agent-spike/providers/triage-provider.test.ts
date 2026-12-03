@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   isRateLimited,
+  isRejectedRequest,
   isUnavailable,
+  parseJsonOrNull,
   parseProvider,
   PROVIDERS,
 } from "./triage-provider.js";
@@ -71,5 +73,37 @@ describe("isUnavailable", () => {
     ).toBe(false);
     expect(isUnavailable(new Error("plain"))).toBe(false);
     expect(isUnavailable(undefined)).toBe(false);
+  });
+});
+
+describe("isRejectedRequest", () => {
+  it("recognizes an HTTP 400 or 413 error from either SDK", () => {
+    expect(
+      isRejectedRequest(Object.assign(new Error("bad"), { status: 400 })),
+    ).toBe(true);
+    expect(
+      isRejectedRequest(Object.assign(new Error("too large"), { status: 413 })),
+    ).toBe(true);
+  });
+
+  it("rejects an authentication error, a rate limit, and other values", () => {
+    expect(
+      isRejectedRequest(Object.assign(new Error("key"), { status: 401 })),
+    ).toBe(false);
+    expect(
+      isRejectedRequest(Object.assign(new Error("quota"), { status: 429 })),
+    ).toBe(false);
+    expect(isRejectedRequest(new Error("plain"))).toBe(false);
+  });
+});
+
+describe("parseJsonOrNull", () => {
+  it("parses JSON text", () => {
+    expect(parseJsonOrNull('{"tipo":"pedido"}')).toEqual({ tipo: "pedido" });
+  });
+
+  it("returns null for missing text or text that is not JSON", () => {
+    expect(parseJsonOrNull(undefined)).toBeNull();
+    expect(parseJsonOrNull('{"tipo": "ped')).toBeNull();
   });
 });

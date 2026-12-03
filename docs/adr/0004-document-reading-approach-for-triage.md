@@ -10,14 +10,13 @@ superseded_by: null
 
 # 0004: Document reading approach for the triage agent
 
-> **Proposed, provisional (Gemini).** The A × B comparison ran on
-> `gemini-3.5-flash-lite` (all 74 requests, 2026-11-28, free tier) while the
-> Anthropic key is pending, as authorized by the PM with fictitious data. The
-> partial `gemini-3.8-flash` run (22 of 37) is extra data. The numbers choose
-> the reading approach, not the model. The Claude model (PRD 9.1) is chosen
-> provisionally without a Claude run, because the team has no key with credit
-> yet: **Claude Haiku 5.5**, with Sonnet 5.5 as the fallback (see "Model").
-> The Claude run confirms or overturns both choices.
+> **Proposed. Confirmed by the Claude run (2026-12-01).** The A × B
+> comparison first ran on `gemini-3.5-flash-lite` (2026-11-28, free tier),
+> while the Anthropic key was pending. With the key, the PM approved running
+> the spike on Claude Haiku 5.5 and Sonnet 5.5 (74 requests each, effort
+> `medium`, fictitious data). Haiku 5.5 with approach B met the switch
+> criterion (see "Model"), so the decision keeps **approach B** and **Claude
+> Haiku 5.5**, with Sonnet 5.5 as the fallback. Accepting it is the PM's decision.
 
 ## Context
 
@@ -43,7 +42,7 @@ measures are accuracy per field, validity, latency, and cost. Method and
 contract: `openspec/changes/evaluate-document-reading-for-triage/`. Numbers:
 `docs/agent/spike-resultados.md`.
 
-Measured (provisional, Gemini 3.5 Flash-Lite, effort `medium`):
+Measured on Gemini 3.5 Flash-Lite (2026-11-28, effort `medium`):
 
 - **Text extraction** (`unpdf`, 2026-11-27): 3 of 18 documents yield no text at
   all — the scanned order, the WhatsApp photo, and the scanned Palmares
@@ -81,11 +80,29 @@ Measured (provisional, Gemini 3.5 Flash-Lite, effort `medium`):
 - **Prices are not measured.** The answer key has no prices, so the spike does
   not score them. Reading the price printed in the PDF is US-025 (Could).
 
+Measured with Claude (2026-12-01, effort `medium`, paid key; numbers in
+`docs/agent/spike-resultados.md`):
+
+- **Approach B (PDF):** on both Haiku 5.5 and Sonnet 5.5, 18 of 18 types and
+  customers, dates in 6 of 6 contracts, `termos` 0.83. Order items: Haiku
+  65 of 66 (`itens` 0.98), Sonnet 66 of 66. `alertas` 0.86 (Haiku) and
+  0.83 (Sonnet).
+- **Approach A (text):** the same pattern as Gemini. The three documents
+  without a text layer give empty or invalid proposals, so customers, items,
+  quantities, and dates score 0.83.
+- **Injection check:** passed in both approaches on both models.
+- **Cost per document** (triage, approach B): Haiku about 1,100 µ$, Sonnet
+  about 10,100–13,100 µ$. The reference block is read from the prompt cache.
+  On Claude, B costs more than A on orders (Haiku 1,083 against 803 µ$),
+  because a PDF counts as more input than its text.
+- **Latency:** Haiku p50 6 s, max 8 s per call in B; Sonnet p50 3–4 s, max
+  6 s.
+
 ## Decision
 
-**Provisional recommendation (Gemini): approach B. The triage agent reads the
-PDF itself, with no text-extraction step.** It stays provisional until the
-Claude run confirms it with the chosen Claude model.
+**Approach B. The triage agent reads the PDF itself, with no
+text-extraction step.** The Gemini run chose it, and the Claude run
+(2026-12-01) confirmed it on Haiku 5.5 and Sonnet 5.5.
 
 How the criteria decided it:
 
@@ -101,7 +118,9 @@ How the criteria decided it:
    contract's weight (0.17), so it is a tie.
 4. **Advisory fields:** tie. `alertas` 0.73 against 0.75; the `termos` gap
    comes from the one contract A could not read.
-5. **Cost:** tie. B is 1–3% cheaper per document.
+5. **Cost:** tie on Gemini (B 1–3% cheaper). On Claude, B costs more than A
+   on orders (Haiku 1,083 against 803 µ$), which does not change the result,
+   because coverage (criterion 2) decides first.
 6. **Latency:** tie, about 5 s in both.
 
 The hybrid is not recommended:
@@ -110,13 +129,13 @@ The hybrid is not recommended:
 - B is not more expensive than A;
 - the hybrid would add a second code path without a gain.
 
-### Model (provisional, not measured)
+### Model
 
 **Claude Haiku 5.5 (`claude-haiku-5-5`), with Claude Sonnet 5.5
 (`claude-sonnet-5-5`) as the fallback.** PRD 9.1 makes Claude the model of the
-triage agent and asks the team to choose the model and justify it here. No
-Claude run was possible: the team has no Anthropic key with credit yet. The
-choice rests on indirect evidence and is reversible:
+triage agent and asks the team to choose the model and justify it here. The
+choice was first made on indirect evidence, while the team had no Anthropic
+key with credit, and the Claude run of 2026-12-01 measured it:
 
 - **A small model is enough for this reading.** Gemini 3.5 Flash-Lite, a model
   of the same class as Haiku, met every PRD target the spike measures with
@@ -127,9 +146,10 @@ choice rests on indirect evidence and is reversible:
   limits the AI cost to the credit of the project key. As an order of
   magnitude only, the token counts measured with Flash-Lite on approach B
   (about 9,200 input and 1,700 output per order) priced at Claude rates give
-  about 1,800 µ$ per order with Haiku (150 × 1,800 µ$ ≈ US$ 0.27 per month)
-  and about 35,600 µ$ with Sonnet (≈ US$ 5.33 per month). Claude counts PDF
-  pages with its own tokenizer, so the real numbers come from the Claude run.
+  about 1,800 µ$ per order with Haiku and about 35,600 µ$ with Sonnet. The
+  Claude run measured less, because the reference block is read from the
+  prompt cache: 1,083 µ$ per order with Haiku and 10,113 µ$ with Sonnet in
+  approach B (see "Estimated monthly cost").
 - **Reversible.** The prompt, the Zod contract, and the grader are the same
   for both models. IA-02 takes the model ID from configuration, so switching to
   Sonnet changes one value, not the code.
@@ -141,6 +161,12 @@ customers, 90% or more of order items, dates in 5 of 6 contracts), passes the
 injection check, and stays within the PRD 8 time limit. Otherwise run Sonnet
 5.5 the same way and choose it if it meets the target. Record the result here
 and accept or supersede this ADR.
+
+**Result (2026-12-01).** Haiku 5.5 with approach B met every part of the
+criterion: 18 of 18 types and customers, 65 of 66 order items (98.5%), dates
+in 6 of 6 contracts, the injection check passed, and at most 8 s per call.
+Sonnet 5.5 also met it, with 66 of 66 items, at about 9 times the cost per
+order. **Haiku 5.5 stays the model, with Sonnet 5.5 as the fallback.**
 
 ### Decision criteria
 
@@ -175,16 +201,22 @@ only if:
 
 The criteria above rank the approaches. The PRD acceptance target says
 whether the chosen one is good enough to accept. It is a reference here, not a
-criterion: the spike measures reading with a provisional model, and the target
-is checked again with Claude.
+criterion: the Gemini run measured reading with a model that is not the
+product's, and the Claude run of 2026-12-01 checked the target again (below the
+table).
 
-| PRD target                                                 | Approach A (Gemini, provisional)        | Approach B (Gemini, provisional)      |
+| PRD target                                                 | Approach A (Gemini)                     | Approach B (Gemini)                   |
 | ---------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
 | 18 of 18 documents with the right type                     | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 18 of 18 documents with the right customer                 | 15 of 18 — not met                      | 18 of 18 — met                        |
 | 90% or more of order items right                           | 54 of 66 (81.8%) — not met              | 66 of 66 (100%) — met                 |
 | Dates right in 5 of 6 contracts                            | 5 of 6 — met                            | 6 of 6 — met                          |
 | PRD 8: triage of a document of up to 3 pages in under 60 s | About 5 s per call (p50 4–5 s, max 7 s) | About 5 s per call (p50 5 s, max 8 s) |
+
+With Claude (2026-12-01), approach B met every row on both models: Haiku
+5.5 with 65 of 66 items (98.5%) and Sonnet 5.5 with 66 of 66, at most 8 s per
+call. Approach A missed the same rows as on Gemini, for the same three
+documents.
 
 An order item counts as right when its product code and quantity match the
 answer key. Approach A misses the target only on the three documents without
@@ -198,20 +230,25 @@ invalid response, registry checks), so the 60 s limit must be checked again
 on the full flow. One call at about 5 s leaves room, but it does not prove the
 limit.
 
-### Estimated monthly cost (provisional, Gemini)
+### Estimated monthly cost
 
 PRD section 7.3 estimates about 150 orders per month. At the measured mean cost
 per order, paid tier, effort `medium`:
 
 | Model and approach                              | Through 2026-12-31                   | From 2027-01-01                      |
 | ----------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Claude Haiku 5.5, B (PDF)                       | 150 × 1,083 µ$ ≈ US$ 0.16 per month  | 150 × 1,083 µ$ ≈ US$ 0.16 per month  |
+| Claude Haiku 5.5, B (PDF) + classification      | 150 × 1,416 µ$ ≈ US$ 0.21 per month  | 150 × 1,416 µ$ ≈ US$ 0.21 per month  |
+| Claude Sonnet 5.5, B (PDF)                      | 150 × 10,113 µ$ ≈ US$ 1.52 per month | 150 × 10,113 µ$ ≈ US$ 1.52 per month |
+| Claude Sonnet 5.5, B (PDF) + classification     | 150 × 16,769 µ$ ≈ US$ 2.52 per month | 150 × 16,769 µ$ ≈ US$ 2.52 per month |
 | Gemini 3.5 Flash-Lite, B (PDF)                  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  | 150 × 7,059 µ$ ≈ US$ 1.06 per month  |
 | Gemini 3.5 Flash-Lite, B (PDF) + classification | 150 × 7,659 µ$ ≈ US$ 1.15 per month  | 150 × 7,659 µ$ ≈ US$ 1.15 per month  |
 | Gemini 3.5 Flash-Lite, A (text)                 | 150 × 7,115 µ$ ≈ US$ 1.07 per month  | 150 × 7,115 µ$ ≈ US$ 1.07 per month  |
 | Gemini 3.8 Flash, B (PDF), 4 orders             | 150 × 12,112 µ$ ≈ US$ 1.82 per month | 150 × 24,223 µ$ ≈ US$ 3.63 per month |
 | Gemini 3.8 Flash, A (text)                      | 150 × 11,962 µ$ ≈ US$ 1.79 per month | 150 × 23,925 µ$ ≈ US$ 3.59 per month |
 
-These are Gemini prices and provisional:
+Claude prices have one period here (checked on 2026-11-25), so both columns
+are equal. The Gemini rows are kept for comparison:
 
 - **This is the floor:** one triage call per document. The classification
   call adds about 600 µ$ per document in B, so B with classification is about
@@ -219,7 +256,9 @@ These are Gemini prices and provisional:
   retry after an invalid response (US-023) multiply this value.
   PRD 12.1 lists that as a cost risk, so IA-02 must measure the cost of the
   full flow.
-- They do not estimate the Claude cost, which is measured in the Claude run.
+- The Claude rows are measured on the 12 orders of the sample, with the
+  reference block read from the prompt cache. A month with fewer cache hits
+  costs more.
 - Flash-Lite has one price with no dated change. Gemini 3.8 Flash doubles on
   2027-01-01.
 - Contracts are left out, because 7.3 gives no monthly contract volume.
@@ -230,12 +269,12 @@ These are Gemini prices and provisional:
 Set from the sample and the PRD, as the task's support material asks
 ("Defina limites (tamanho, páginas, tempo)"):
 
-| Limit                  | Provisional value | Basis                                                                                                |
-| ---------------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
-| Pages per document     | 3                 | PRD 8 sets the time target for documents of up to 3 pages; the sample has at most 3 pages            |
-| File size              | 5 MB              | The largest sample file is 0.35 MB (the scanned contract); scans and phone photos can be much larger |
-| Time per model call    | 20 s              | The longest call measured was 7.6 s; 20 s leaves room for a retry within the PRD 8 limit of 60 s     |
-| Output tokens per call | 16,000            | `MAX_TOKENS` today; the largest output measured, thinking included, was 3,207 tokens                 |
+| Limit                  | Provisional value | Basis                                                                                                                                    |
+| ---------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages per document     | 3                 | PRD 8 sets the time target for documents of up to 3 pages; the sample has at most 3 pages                                                |
+| File size              | 5 MB              | The largest sample file is 0.35 MB (the scanned contract); scans and phone photos can be much larger                                     |
+| Time per model call    | 20 s              | The longest call measured was 7.6 s on Gemini and 8.5 s on Claude Haiku 5.5; 20 s leaves room for a retry within the PRD 8 limit of 60 s |
+| Output tokens per call | 16,000            | `MAX_TOKENS` today; the largest output measured, thinking included, was 3,207 tokens on Gemini and 1,885 on Claude                       |
 
 These values are provisional. IA-02 applies them in code, before and during
 the call. A document over the page or size limit, or a call over the time
@@ -330,16 +369,18 @@ registry.
 - The approach rests on measured coverage, accuracy, validity, cost, and
   latency per field and per document, under criteria fixed before B ran.
 - The same prompt, contract, and grader serve both providers. The Claude run
-  can confirm or overturn the result without new tooling.
+  confirmed the result without new tooling, apart from a fix in the Anthropic
+  provider that counts a schema-breaking answer as invalid.
 
 ### Negative
 
-- The recommendation is provisional (Gemini), and the Haiku choice is not
-  measured. The Claude run is still required, and it may change either
-  choice. It needs an Anthropic key with credit, an external dependency of the
-  project (PRD 12.2) not yet received on 2026-11-29. Without it, the PRD
-  acceptance target cannot be shown with Claude before homologation
-  (2026-12-12, PRD 12.3).
+- The choice rests on 18 fictitious documents. Haiku 5.5 missed one item of
+  the WhatsApp photo, which Sonnet 5.5 read. IA-02 must measure the full flow
+  with the client's real documents before homologation (2026-12-12, PRD 12.3),
+  and switch to Sonnet 5.5 if Haiku misses the PRD target there.
+- On Claude, approach B costs more than A on orders (a PDF counts as more input
+  than its text). The cost stays below US$ 0.25 per month for 150 orders with
+  Haiku.
 - The spike ran on the free tier of the Gemini API. On that tier, Google may
   use the data sent to improve its products. This was acceptable only because
   the sample documents and reference lists are fictitious. In production, the
@@ -385,8 +426,9 @@ plain text that is easy to log as a size and to neutralize. It cannot read
 documents without a text layer: 3 of 18 in the sample, all invalid. On the 15
 readable documents, customer, items, quantities, and dates were all correct.
 
-Rejected (provisional): it loses on coverage, the first criterion, and is no
-cheaper or faster than B.
+Rejected: it loses on coverage, the first criterion that separates the
+approaches, on Gemini and on Claude. On Claude it is cheaper than B on
+orders, but cost ranks below coverage.
 
 ### Approach B — PDF
 
@@ -396,7 +438,7 @@ It reads scans and photos and keeps the layout of printed spreadsheets. It
 depends on the provider's PDF input, which both Gemini and Claude support.
 Measured on the sample, it did not cost more input tokens than the text.
 
-Selected (provisional, Gemini).
+Selected (Gemini run, confirmed by the Claude run on 2026-12-01).
 
 ### Hybrid — text when extraction is good, PDF otherwise
 
@@ -405,15 +447,17 @@ approach per document. It would combine A on clean documents with B on scans,
 at the price of two code paths in IA-02 and a dependency on the extraction
 classifier.
 
-Rejected (provisional): B ties A on `good` and `scrambled` documents, wins on
-`empty` ones, and is not more expensive, so the hybrid adds complexity
-without a gain.
+Rejected: B ties A on `good` and `scrambled` documents and wins on `empty`
+ones, on Gemini and on Claude. On Claude the hybrid would be cheaper than B on
+orders, but the ADR recommends it only if neither approach wins on coverage
+and accuracy in every extraction class, and B does.
 
 ### Claude Sonnet 5.5 as the first choice
 
-Rejected for now: it costs 20 times Haiku per token, and the spike found no
-sign that the task needs a larger model. It stays the fallback if Haiku misses
-the PRD target in the Claude run.
+Rejected as the first choice: the Claude run measured it on 2026-12-01. It
+met the PRD target with 66 of 66 items, against Haiku's 65 of 66, at about 9
+times the cost per order and 20 times per classification. It stays the
+fallback if Haiku misses the target on real documents.
 
 ### Leaving the model pending
 
@@ -423,10 +467,10 @@ provisional choice cheap to reverse. Gemini is not an option for the product
 
 ## References
 
-- `docs/agent/spike-resultados.md` — spike results (provisional, Gemini).
+- `docs/agent/spike-resultados.md` — spike results (Gemini and Claude).
 - `docs/changes/evaluate-document-reading-for-triage.md` — change summary.
 - `openspec/changes/evaluate-document-reading-for-triage/` — proposal, design,
   specs, and tasks.
 - `scripts/agent-spike/` — runner, grader, pricing, and provider adapters.
 - PRD 3 (acceptance target), 7.3 (volume), 9.1 (triage agent and model
-  choice: Haiku 5.5, provisional), 12.3 (AI cost budget); RN-10, RN-11, RN-19.
+  choice: Haiku 5.5, confirmed by the Claude run), 12.3 (AI cost budget); RN-10, RN-11, RN-19.

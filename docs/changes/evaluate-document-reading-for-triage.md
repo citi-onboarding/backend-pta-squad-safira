@@ -137,6 +137,19 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
   "Production container smoke test passed." The image includes
   `src/modules/triage`, which is not wired to any route.
 - `pnpm test:integration`: not applicable. No database or migration change.
+- Claude run (2026-12-01), effort `medium`, approved by the PM:
+  - `pnpm exec tsx scripts/agent-spike/run.ts`: dry run, 148 planned requests
+    (74 per model);
+  - `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-haiku-5-5`:
+    74 requests (17 in the first attempt, which stopped on the provider bug,
+    and 57 after the fix);
+  - `pnpm exec tsx scripts/agent-spike/run.ts --execute --models claude-sonnet-5-5`:
+    74 requests;
+  - result: Haiku 5.5 with approach B met the ADR 0004 switch criterion, so
+    the ADR keeps approach B and Haiku 5.5 (see `docs/agent/spike-resultados.md`);
+  - invalid answers: 1 per model, the scanned Palmares contract in approach A;
+  - cost: the runner itemizes 587,749 µ$ (about US$ 0.59): Haiku 5.5 44,867 µ$ (triage 36,852 + classification 8,015) and Sonnet 5.5 542,882 µ$ (triage 382,550 + classification 160,332). The 4 injection checks are not itemized by the runner, and the 18th request of the first Haiku attempt was billed but not saved, so the total spent is about US$ 0.61. Costs are computed with `scripts/agent-spike/pricing.ts`, not read from the bill.
+- Gates after the Claude run (2026-12-01): `pnpm format:check` passed; `pnpm verify` passed (60 test files, 830 tests; typecheck, lint, architecture, `openspec validate --all --strict`, OpenAPI, and skills checks clean).
 
 ## Related artifacts
 
@@ -172,6 +185,8 @@ progress file.
 
 ## Implementation notes
 
+- **Claude run bug (2026-12-01):** the Anthropic provider called `messages.parse`, and the SDK throws when an answer is not JSON or breaks a rule of the Zod schema, such as a contract without an end date and without its duration and base date. The first Haiku attempt stopped at its 18th request. The provider now calls `messages.create` and parses the text itself, as the Gemini provider does, so such an answer counts as invalid with its usage kept (`scripts/agent-spike/providers/anthropic-provider.ts`, tested in `anthropic-provider.test.ts`). The 18th request of that attempt was billed (about US$ 0.001) but is not in the summed cost, because the process stopped before saving it.
+
 - Gemini free tier: 20 requests per day for `gemini-3.8-flash`, with frequent
   503 bursts, so its run stopped at 22 of 37. The requester moved the full run
   to `gemini-3.5-flash-lite` (500 requests per day, 15 per minute), which ran
@@ -203,6 +218,10 @@ progress file.
   - implement the read-only tools listed in ADR 0004;
   - move `@anthropic-ai/sdk` from `devDependencies` to `dependencies` when
     triage is wired to a route;
+  - call `messages.create` and validate the answer with the Zod schema, as
+    the spike provider does: `messages.parse` (through `zodOutputFormat` in
+    `triage-request.ts`) throws on an answer that breaks a refinement, which
+    would become a 500 instead of an invalid answer and a retry (US-023);
   - change rule 1 of the instructions ("you have no tools") when the agent
     gets tools;
   - show the reason for the classification (US-018);
