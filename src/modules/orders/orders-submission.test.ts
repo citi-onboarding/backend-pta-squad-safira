@@ -136,6 +136,49 @@ describe("order submission service", () => {
     expect(erp.criarPedido).not.toHaveBeenCalled();
   });
 
+  it("rotates the key when a reconciled retry is blocked by credit", async () => {
+    const { draft, credit, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    credit.clientes.set(
+      c9001.codigoErp,
+      erpCliente(c9001.codigoErp, { limiteCreditoCentavos: 0 }),
+    );
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "CREDITO_INSUFICIENTE" },
+    });
+    expect(erp.listPedidos).toHaveBeenCalledBefore(erp.getCliente);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    const stored = order.saved();
+    expect(stored?.status).toBe("BLOQUEADO_POR_CREDITO");
+    expect(
+      stored?.historico.filter(({ para }) => para === "BLOQUEADO_POR_CREDITO"),
+    ).toHaveLength(1);
+    expect(stored?.chaveEnvio).not.toBe(originalKey);
+  });
+
+  it("rotates the key when a reconciled stale send restores its editable history status", async () => {
+    const { draft, credit, erp } = setup();
+    const order = await draft("ENVIANDO");
+    order.stored.historico.push({
+      de: "BLOQUEADO_POR_CREDITO",
+      para: "ENVIANDO",
+      usuario: order.stored.criadoPor,
+      motivo: null,
+      em: order.stored.atualizadoEm,
+    });
+    credit.clientes.delete(c9001.codigoErp);
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "CLIENTE_NAO_ATIVO" },
+    });
+    expect(erp.listPedidos).toHaveBeenCalledBefore(erp.getCliente);
+    expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+    expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+  });
+
   it("restores the draft when credit cannot be checked", async () => {
     const { draft, credit, erp } = setup();
     const order = await draft();

@@ -612,6 +612,35 @@ describe("order credit with PostgreSQL", () => {
       },
     );
 
+    it("stores one credit block and a new key after a failed send is reconciled", async () => {
+      const { submit, erp, id, read, customerCode } = await fixture();
+      await database.pedido.update({
+        where: { id },
+        data: { status: "ERRO_DE_ENVIO" },
+      });
+      const previousKey = (await read()).chaveEnvio;
+      erp.getCliente.mockResolvedValue(
+        erpCliente(customerCode, { limiteCreditoCentavos: 0 }),
+      );
+
+      const result = await submit().expect(422);
+      expect(result.body).toMatchObject({ codigo: "CREDITO_INSUFICIENTE" });
+      const saved = await read();
+      expect(saved.status).toBe("BLOQUEADO_POR_CREDITO");
+      expect(saved.chaveEnvio).not.toBe(previousKey);
+      expect(
+        await database.historicoStatus.count({
+          where: {
+            pedidoId: id,
+            de: "ENVIANDO",
+            para: "BLOQUEADO_POR_CREDITO",
+          },
+        }),
+      ).toBe(1);
+      expect(erp.listPedidos).toHaveBeenCalledBefore(erp.getCliente);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    });
+
     it("reuses the submission key after three unconfirmed attempts", async () => {
       const { submit, erp, read } = await fixture();
       const key = (await read()).chaveEnvio;

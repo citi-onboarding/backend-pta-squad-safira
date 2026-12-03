@@ -25,6 +25,8 @@ A portal request or ERP response can time out after the ERP creates an order. RN
 
 Acceptance is reserved for the PM.
 
+- The per-submission request budget assumes a product catalog of about two pages (60 products in the reference catalog). The number of price reads can grow with the catalog, against the RN-15 limit of 20 requests per window shared with hourly synchronization.
+
 ## Consequences
 
 ### Positive

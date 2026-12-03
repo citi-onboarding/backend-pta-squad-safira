@@ -191,6 +191,7 @@ export interface BlockForCreditInput {
   expectedUpdatedAt: Date;
   usuarioId: string;
   motivo: string;
+  novaChaveEnvio?: string;
 }
 
 /** What the credit check reads from the ERP (BACK-07). */
@@ -585,6 +586,7 @@ export class OrdersService {
       throw alreadySending(order.status);
 
     const restoreStatus = previousSubmissionStatus(order);
+    let reconciledReplacementKey: string | undefined;
     const submission = { calledCreate: false };
     let finalized = false;
     const finish = async (
@@ -593,8 +595,14 @@ export class OrdersService {
         "orderId" | "expectedUpdatedAt" | "usuarioId"
       >,
     ) => {
+      const chaveEnvio =
+        data.chaveEnvio ??
+        (EDITABLE_STATUSES.includes(data.status)
+          ? reconciledReplacementKey
+          : undefined);
       const updated = await this.repository.finishSubmission({
         ...data,
+        ...(chaveEnvio === undefined ? {} : { chaveEnvio }),
         orderId: id,
         expectedUpdatedAt: now,
         usuarioId: user.id,
@@ -611,9 +619,16 @@ export class OrdersService {
           await finish(erpSuccess(order, found));
           return await this.toOrder(await this.load(id));
         }
+        reconciledReplacementKey = randomUUID();
       }
 
-      const credit = await this.conferirCredito(id, user.id, options, now);
+      const credit = await this.conferirCredito(
+        id,
+        user.id,
+        options,
+        now,
+        reconciledReplacementKey,
+      );
       if (!credit.podeEnviar) {
         if (credit.motivo === "CLIENTE_NAO_ATIVO") {
           await finish({ status: restoreStatus });
@@ -881,6 +896,7 @@ export class OrdersService {
     usuarioId: string,
     options?: ErpReadOptions,
     expectedUpdatedAt?: Date,
+    novaChaveEnvio?: string,
   ): Promise<ConferenciaCredito> {
     const order = await this.load(pedidoId);
     // BACK-08 locks and reconciles the order in ENVIANDO before the check
@@ -958,6 +974,7 @@ export class OrdersService {
         expectedUpdatedAt: order.atualizadoEm,
         usuarioId,
         motivo: MOTIVO_BLOQUEIO_POR_CREDITO,
+        ...(novaChaveEnvio === undefined ? {} : { novaChaveEnvio }),
       }))
     ) {
       throw new PedidoNaoEstaEnviandoError();

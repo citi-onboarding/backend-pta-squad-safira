@@ -62,3 +62,10 @@
 - [x] 7.3 Archive integrate-distrilux-erp on 2026-12-03, sync 11 ERP integration requirements and two monetary requirements, and mark the change shipped.
 - [ ] 7.4 Confirm the live order sort direction using populated pages. On 2026-12-03, two authenticated reads of GET /v1/pedidos (pages 1 and 2, size 10) returned zero orders. Sorting remains unverified.
 - [x] 7.5 Final gates on 2026-12-03: format:check passed; verify passed after correcting Refactor lint (994 unit tests, 3 architecture tests, 17 strict OpenSpec validations); test:coverage passed (994 tests); test:integration passed (113 tests); build passed; test:container passed (Node v22.23.2, migrations and production smoke test). Local gates used Node v26.13.1.
+
+## 8. Part 2 — Review corrections
+
+- [x] 8.1 Document key rotation and the pricing follow-ups. OpenSpec strict validation passed on 2026-12-03.
+- [x] 8.2 Record Red on 2026-12-03: pnpm exec vitest run src/modules/orders/orders-submission.test.ts produced 10 passing tests and one expected failure. A reconciled retry blocked by credit retained its original key.
+- [x] 8.3 Apply the rotation. On 2026-12-03, 54 focused submission and credit tests passed, including stale-lock restoration.
+- [x] 8.4 Final review gates on 2026-12-03: `pnpm format:check`, `pnpm verify` (996 unit tests, 3 architecture tests, 17 strict OpenSpec validations), `pnpm test:coverage` (996 tests), `pnpm test:integration` (114 tests), `pnpm build`, and `pnpm test:container` (Node v22.23.2) all passed. Local gates used Node v26.13.1.

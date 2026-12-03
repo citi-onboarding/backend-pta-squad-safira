@@ -18,6 +18,8 @@ Submit authorized orders with bounded retries and a recoverable outcome while gi
 
 The orders module implements the published submit endpoint. The database changes an order only while the caller owns its send lease. The service reconciles uncertain sends before credit and price checks, and owns retries. The shared ERP client provides paginated order reads and bounds its calls by the common deadline.
 
+A retry that becomes editable after reconciliation finds no matching order gets a fresh key. BACK-08 owns this decision. BACK-07 only accepts an optional replacement key and writes it atomically with its existing credit block and single history entry. Credit rules and callers that omit the key retain their behavior.
+
 ## Resulting behavior
 
 - New, reconciled, and already-sent orders return the complete Order with numeroErp.
@@ -38,7 +40,8 @@ FRONT-05 can use the published Order and Problem Details responses. Sync and sub
   3. An order created before the timeout is reconciled without another create — “reconciles an ERP order created before the timeout without sending again”.
   4. Updated prices are saved and stale confirmation is rejected — “stores changed prices and rejects a stale explicit confirmation”.
   5. A definitive 422 restores the draft and generates a new key — “rotates the key and restores the draft after an ERP 422 refusal”.
-- Final gates on 2026-12-03: `pnpm format:check` passed; `pnpm verify` passed (994 unit tests, 3 architecture tests, 17 strict OpenSpec validations); `pnpm test:coverage` passed (994 tests); `pnpm test:integration` passed (113 tests); `pnpm build` passed; and `pnpm test:container` passed (Node v22.23.2, migrations and production smoke test). The local gates used Node v26.13.1. Detailed evidence is recorded in [tasks.md](../../openspec/changes/submit-orders-to-erp/tasks.md).
+- Review regressions: 54 focused credit and submission tests passed. The PostgreSQL regression "stores one credit block and a new key after a failed send is reconciled" verifies the key, status and single history transition.
+- Final review gates on 2026-12-03: `pnpm format:check`, `pnpm verify` (996 unit tests, 3 architecture tests, 17 strict OpenSpec validations), `pnpm test:coverage` (996 tests), `pnpm test:integration` (114 tests), `pnpm build`, and `pnpm test:container` (Node v22.23.2) all passed. Local gates used Node v26.13.1. Detailed evidence is in [tasks.md](../../openspec/changes/submit-orders-to-erp/tasks.md).
 
 ## Related artifacts
 

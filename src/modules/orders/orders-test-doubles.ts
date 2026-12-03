@@ -363,6 +363,8 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       return Promise.resolve(false);
     }
     order.status = "BLOQUEADO_POR_CREDITO";
+    if (input.novaChaveEnvio !== undefined)
+      order.chaveEnvio = input.novaChaveEnvio;
     order.atualizadoEm = this.tick();
     order.historico.push({
       de: "ENVIANDO",

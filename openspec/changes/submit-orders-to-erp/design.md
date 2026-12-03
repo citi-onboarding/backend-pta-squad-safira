@@ -23,9 +23,14 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 
 - PRECOS_MUDARAM has two forms. A nonempty itens list contains changes between saved and ERP unit prices, with antesCentavos and agoraCentavos for each entry. An empty itens list means individual prices are unchanged, but the submitted totalConfirmadoCentavos is stale. In both cases, novoTotalCentavos is the current amount to confirm.
 
+- A retry from ERRO_DE_ENVIO or stale ENVIANDO can become editable only with a fresh submission key after reconciliation completes without finding the order. When BACK-07 blocks credit, BACK-08 supplies the replacement key to the existing conditional write so the status, key, and single history entry are committed together.
+
+- The BACK-07 credit calculation is unchanged. BACK-08 alone decides whether to supply an optional replacement key to conferirCredito, and the existing BACK-07 repository transaction persists it with the credit block and its history entry. Existing callers that omit the key retain their behavior.
+- A direct ERRO_DE_ENVIO retry restores ERRO_DE_ENVIO on inactive customer, changed prices, or pre-create failure. A stale ENVIANDO retry can restore RASCUNHO or BLOQUEADO_POR_CREDITO from its stored history for those same outcomes, so the shared finalization path also rotates the key for those editable destinations after a completed reconciliation miss. A reconciliation failure itself does not authorize rotation.
+
 ## Open Questions
 
-- PM: Should there be a dedicated code for ERP unavailability during the price read? The published contract currently reuses 503 CREDITO_NAO_CONFERIDO, whose name describes credit verification rather than price retrieval.
+- PM: Should there be a dedicated code for ERP unavailability during the price read? The published contract currently reuses 503 CREDITO_NAO_CONFERIDO, whose name describes credit verification rather than price retrieval. A missing catalog product is another reason for a distinct code: the same 503 repeats on every retry and gives the user no indication that the item must be removed.
 
 - PM: Should a subsequent request require confirmation after updated prices have been saved? Under the current task rule, a request without totalConfirmadoCentavos can proceed when ERP prices match the saved prices, despite the statement that the seller must confirm the new total. Part 2 follows the current rule without adding stored confirmation state or a migration.
 

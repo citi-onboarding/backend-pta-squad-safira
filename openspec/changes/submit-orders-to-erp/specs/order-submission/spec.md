@@ -83,6 +83,16 @@ The API MUST return domain failures as application/problem+json with an English 
 - **WHEN** no response arrives after three attempts, the deadline expires, or a failure occurs after ERP order creation
 - **THEN** the API responds 502 ERRO_DE_ENVIO
 
+### Requirement: Rotate the key when a reconciled retry becomes editable
+
+A retry from ERRO_DE_ENVIO or a stale ENVIANDO MUST get a fresh submission key when reconciliation completes without finding an ERP order and the order becomes editable again.
+
+#### Scenario: Retried order is blocked by credit after reconciliation
+
+- **WHEN** reconciliation finds no ERP order and the live credit check blocks a retry from ERRO_DE_ENVIO
+- **THEN** the portal records one transition to BLOQUEADO_POR_CREDITO and saves a fresh submission key
+- **AND** no ERP create is attempted
+
 ### Requirement: Submission payload stays stable
 
 PUT /pedidos/{id}/itens MUST preserve the payload associated with the submission key.

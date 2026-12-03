@@ -216,6 +216,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     expectedUpdatedAt,
     usuarioId,
     motivo,
+    novaChaveEnvio,
   }: BlockForCreditInput): Promise<boolean> {
     return this.database.$transaction(async (transaction) => {
       // Conditional, so a sending that BACK-08 resumed is never overwritten.
@@ -227,7 +228,12 @@ export class PrismaOrdersRepository implements OrdersRepository {
           status: "ENVIANDO",
           atualizadoEm: expectedUpdatedAt,
         },
-        data: { status: "BLOQUEADO_POR_CREDITO" },
+        data: {
+          status: "BLOQUEADO_POR_CREDITO",
+          ...(novaChaveEnvio === undefined
+            ? {}
+            : { chaveEnvio: novaChaveEnvio }),
+        },
       });
       if (count === 0) return false;
       await transaction.historicoStatus.create({
