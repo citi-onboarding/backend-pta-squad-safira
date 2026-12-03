@@ -243,7 +243,10 @@ export const orderPricesChangedProblemSchema = submissionProblemSchema
           agoraCentavos: z.int().min(0),
         }),
       )
-      .min(1),
+      .openapi({
+        description:
+          "Changed ERP prices with previous and current values. Empty if individual prices are unchanged and the submitted confirmation total is stale.",
+      }),
     totalAnteriorCentavos: z.int().min(0),
     novoTotalCentavos: z.int().min(0),
   })

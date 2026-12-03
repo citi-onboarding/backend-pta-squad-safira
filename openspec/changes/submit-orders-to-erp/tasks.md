@@ -33,3 +33,9 @@
   - `pnpm test:coverage`: passed (951 tests).
   - `pnpm build`: passed.
   - Generated OpenAPI scope against origin/feat/orderCreditCheck-impl: only the new submit POST, its eight referenced schemas, and the existing PUT 409 description differ.
+
+## 5. Part 1 — Stale price confirmation
+
+- [x] 5.1 Allow empty itens for stale total confirmation, document both response forms, and regenerate OpenAPI.
+- [x] 5.2 Focused regression on 2026-12-03: Red had 21 passed and one expected empty-list failure. Green had 22 passed.
+- [x] 5.3 Final gates on 2026-12-03 with Node v26.13.1: format:check passed, verify passed (976 unit tests, 3 architecture tests, 17 strict OpenSpec validations), test:coverage passed (976 tests), and build passed.

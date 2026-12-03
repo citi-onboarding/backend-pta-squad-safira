@@ -1268,7 +1268,7 @@
               ],
               "additionalProperties": false
             },
-            "minItems": 1
+            "description": "Changed ERP prices with previous and current values. Empty if individual prices are unchanged and the submitted confirmation total is stale."
           },
           "totalAnteriorCentavos": {
             "type": "integer",
@@ -2799,7 +2799,7 @@
             "description": "Order not found or outside the user's portfolio (same response, RN-08)"
           },
           "409": {
-            "description": "JA_EM_ENVIO or PRECOS_MUDARAM",
+            "description": "JA_EM_ENVIO: the order could not acquire the submission lock. PRECOS_MUDARAM: a nonempty itens list reports individual ERP price changes against saved prices, with antesCentavos and agoraCentavos. An empty list means individual prices are unchanged but totalConfirmadoCentavos does not match the current total. In both cases, novoTotalCentavos is the amount to confirm.",
             "content": {
               "application/problem+json": {
                 "examples": {
@@ -2831,6 +2831,20 @@
                           "agoraCentavos": 12500
                         }
                       ],
+                      "totalAnteriorCentavos": 10000,
+                      "novoTotalCentavos": 12500
+                    }
+                  },
+                  "staleConfirmation": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-prices-changed",
+                      "title": "Conflict",
+                      "detail": "The confirmed total differs from the current order total.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 409,
+                      "codigo": "PRECOS_MUDARAM",
+                      "itens": [],
                       "totalAnteriorCentavos": 10000,
                       "novoTotalCentavos": 12500
                     }

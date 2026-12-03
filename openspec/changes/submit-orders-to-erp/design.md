@@ -16,6 +16,8 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 - ERP_RECUSOU carries a safe Portuguese motivo whose first character is not uppercase and whose last character is neither a period nor whitespace. Capital letters inside names are allowed. The UI can render it as “Motivo: {motivo}.” The standard detail remains in English.
 - Keep the existing portfolio privacy convention: an order outside a salesperson's portfolio answers as an absent order.
 
+- PRECOS_MUDARAM has two forms. A nonempty itens list contains changes between saved and ERP unit prices, with antesCentavos and agoraCentavos for each entry. An empty itens list means individual prices are unchanged, but the submitted totalConfirmadoCentavos is stale. In both cases, novoTotalCentavos is the current amount to confirm.
+
 ## Risks / Trade-offs
 
 - The generated contract precedes the live route. FRONT-05 can use it for types and mocks while Part 2 is pending.

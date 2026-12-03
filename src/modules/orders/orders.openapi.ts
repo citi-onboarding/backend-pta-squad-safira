@@ -279,7 +279,8 @@ openApiRegistry.registerPath({
         "Order not found or outside the user's portfolio (same response, RN-08)",
     },
     409: {
-      description: "JA_EM_ENVIO or PRECOS_MUDARAM",
+      description:
+        "JA_EM_ENVIO: the order could not acquire the submission lock. PRECOS_MUDARAM: a nonempty itens list reports individual ERP price changes against saved prices, with antesCentavos and agoraCentavos. An empty list means individual prices are unchanged but totalConfirmadoCentavos does not match the current total. In both cases, novoTotalCentavos is the amount to confirm.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
@@ -289,6 +290,14 @@ openApiRegistry.registerPath({
           examples: {
             alreadySending: { value: submissionExamples.JA_EM_ENVIO },
             pricesChanged: { value: submissionExamples.PRECOS_MUDARAM },
+            staleConfirmation: {
+              value: orderPricesChangedProblemSchema.parse({
+                ...submissionExamples.PRECOS_MUDARAM,
+                detail:
+                  "The confirmed total differs from the current order total.",
+                itens: [],
+              }),
+            },
           },
         },
       },
