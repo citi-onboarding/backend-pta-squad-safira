@@ -97,6 +97,8 @@ export function createApp({
   app.use(
     cors({
       credentials: true,
+      // The portal measures how far its clock is from the server's.
+      exposedHeaders: ["Date"],
       origin(origin, callback) {
         callback(null, !origin || environment.corsOrigins.includes(origin));
       },

@@ -77,6 +77,17 @@ describe("createApp", () => {
     expect(response.headers["x-powered-by"]).toBeUndefined();
   });
 
+  it("lets the portal read the server's clock in the Date header", async () => {
+    const response = await request(
+      createApp({ database: createDatabaseDouble(), environment, erpClient }),
+    )
+      .get("/health/live")
+      .set("origin", "http://localhost:5173")
+      .expect(200);
+    expect(response.headers["access-control-expose-headers"]).toBe("Date");
+    expect(response.headers.date).toBeDefined();
+  });
+
   it("mounts the authentication routes and documents them", async () => {
     const app = createApp({
       database: createDatabaseDouble(),
