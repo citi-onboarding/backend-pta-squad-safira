@@ -40,10 +40,13 @@ spreadsheet conditions and persisted outcomes are in the
    cancellation flag. A portal draft or an ERP receivable's order number does not
    establish an authoritative ERP order item.
 4. **Commit in bounded write batches with the report.** Use the existing unique
-   keys `(numero, linha)` and `(numero, parcela)`. Protect ERP receivables at
-   write time with a conditional upsert that only updates an existing spreadsheet
-   version. When an ERP row wins during a concurrent write, count the affected
-   source row as discarded. Keep preflight file reads and ERP calls outside the
+   keys `(numero, linha)` and `(numero, parcela)`. Start the write transaction by
+   removing every `PedidoHistorico` row and every `Titulo` with origin
+   `PLANILHA`, then insert the current result. `PedidoHistorico` has no origin
+   column and only this load writes it, and no table references either model,
+   so the removal cannot cascade. Protect ERP receivables at write time with an
+   insert that skips a key already held by an ERP receivable. When an ERP row
+   wins during a concurrent write, count the affected source row as discarded. Keep preflight file reads and ERP calls outside the
    write transaction, and commit accepted history and the completed run record
    together. Independently committed chunks would leave an incomplete run after a
    later failure.
@@ -65,16 +68,21 @@ spreadsheet conditions and persisted outcomes are in the
 - A new input can change spreadsheet row ordering. Repeatability is defined for
   the same source files and the same ERP data, using the stable line numbering
   already defined by DATA-03.
-- Each report describes one execution. If a previously loaded row becomes
-  pending after the files or ERP data change, the load retains the earlier
-  history record and lists the row as pending in the current report.
+- Each run replaces the whole spreadsheet history. An upsert-only load kept a
+  row that later became pending, against US-011, and left the last line of an
+  order orphaned when an earlier item disappeared, which counted it twice
+  (RN-17). The project manager decided on 2026-12-03, in the PR #35 review, that
+  each load deletes the spreadsheet history and writes the current result in the
+  same transaction. A failed run rolls the deletion back, so the previous load
+  stays intact. ERP receivables are never removed.
 
 ## Migration Plan
 
 1. Deploy the existing schema and synchronize clients, products, and receivables.
 2. Run the load against the intended database using the original source folder.
 3. Verify the summary per file and the persisted run. Repeat the command to
-   confirm unchanged historical row counts.
+   confirm unchanged historical row counts. A later run with changed files or
+   ERP data replaces the earlier spreadsheet history.
 
 No schema migration is needed. To stop future loads, remove the command from
 operations. Accepted historical rows are retained under the existing data

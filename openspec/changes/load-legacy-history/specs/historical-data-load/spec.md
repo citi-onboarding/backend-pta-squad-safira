@@ -93,12 +93,27 @@ An ERP receivable with the same number and installment MUST remain unchanged, an
 
 ### Requirement: Persist repeatable historical results
 
-The load SHALL write order items by order number and line and spreadsheet receivables by number and installment. Spreadsheet receivables SHALL have origin `PLANILHA` and an empty ERP update timestamp. Cancelled order items SHALL remain marked as cancelled for exclusion from sales. The load MUST preserve ERP receivables even if ERP synchronization is concurrent, and write accepted history in transactional batches.
+The load SHALL write order items by order number and line and spreadsheet receivables by number and installment. Spreadsheet receivables SHALL have origin `PLANILHA` and an empty ERP update timestamp. Cancelled order items SHALL remain marked as cancelled for exclusion from sales. Each run SHALL replace the whole spreadsheet history: in the same transaction that writes the accepted rows, it MUST remove every historical order item and every receivable with origin `PLANILHA` before writing the current result. After a completed run, the stored spreadsheet history MUST hold exactly the rows that run counts as loaded. The load MUST preserve ERP receivables even if ERP synchronization is concurrent, and write accepted history in transactional batches.
 
 #### Scenario: Repeat the load against unchanged data
 
 - **WHEN** two runs use the same files and ERP data
 - **THEN** the second run has the same reconciliation totals and report detail, creates no duplicate order items or receivables, keeps cancelled flags, and records one separate history-load run
+
+#### Scenario: A loaded row becomes pending on a later run
+
+- **WHEN** a row loaded by an earlier run becomes pending after the files or the ERP data change, for example because a second ERP customer now has the same normalized name
+- **THEN** the later run removes the earlier history record and lists the row only as pending
+
+#### Scenario: A later file drops a row
+
+- **WHEN** a later run no longer has an order item or a spreadsheet receivable that an earlier run loaded, so the remaining items of that order get new line numbers
+- **THEN** no history record from the earlier run is left over, and the stored history matches the loaded counts of the later run
+
+#### Scenario: ERP receivables survive a replacement
+
+- **WHEN** a run replaces the spreadsheet history
+- **THEN** receivables with origin `ERP` stay unchanged
 
 #### Scenario: ERP synchronization writes the same receivable
 
@@ -108,7 +123,7 @@ The load SHALL write order items by order number and line and spreadsheet receiv
 #### Scenario: Technical failure
 
 - **WHEN** an ERP order lookup fails for a reason other than the order being absent, or a database write fails
-- **THEN** the command exits unsuccessfully with a safe diagnostic and the failed load leaves no partial history changes
+- **THEN** the command exits unsuccessfully with a safe diagnostic, the failed load leaves no partial history changes and no run record, and the history of the previous completed load stays intact
 
 ### Requirement: Reconcile and protect source data
 
