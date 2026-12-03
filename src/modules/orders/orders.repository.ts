@@ -1,4 +1,12 @@
-import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "../../shared/credit/available-credit.js";
+import {
+  findInvoicedOrderNumbers,
+  findUnbilledOrderCandidates,
+  findUnpaidReceivables,
+} from "../../shared/credit/unpaid-receivables.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
@@ -7,6 +15,7 @@ import type {
   OrderRecord,
   OrdersRepository,
   PortfolioFilter,
+  BlockForCreditInput,
   ReplaceItemsInput,
 } from "./orders.service.js";
 
@@ -18,10 +27,6 @@ const clientFields = {
   codigoVendedor: true,
   limiteCreditoCentavos: true,
 } as const;
-
-function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
@@ -182,22 +187,50 @@ export class PrismaOrdersRepository implements OrdersRepository {
     });
   }
 
-  async findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
-    const receivables = await this.database.titulo.findMany({
-      where: { clienteId, status: { not: "PAGO" }, origem: "ERP" },
-      select: {
-        numero: true,
-        parcela: true,
-        valorCentavos: true,
-        vencimento: true,
-        status: true,
-        origem: true,
-      },
+  findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
+    return findUnpaidReceivables(this.database, [clienteId]);
+  }
+
+  findUnbilledOrderCandidates(
+    clienteId: string,
+  ): Promise<UnbilledOrderCandidate[]> {
+    return findUnbilledOrderCandidates(this.database, [clienteId]);
+  }
+
+  findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]> {
+    return findInvoicedOrderNumbers(this.database, numerosErp);
+  }
+
+  blockForCredit({
+    orderId,
+    expectedUpdatedAt,
+    usuarioId,
+    motivo,
+  }: BlockForCreditInput): Promise<boolean> {
+    return this.database.$transaction(async (transaction) => {
+      // Conditional, so a sending that BACK-08 resumed is never overwritten.
+      // The only status change of this transaction keeps the timeline order
+      // defined, since HistoricoStatus.em is the transaction's now().
+      const { count } = await transaction.pedido.updateMany({
+        where: {
+          id: orderId,
+          status: "ENVIANDO",
+          atualizadoEm: expectedUpdatedAt,
+        },
+        data: { status: "BLOQUEADO_POR_CREDITO" },
+      });
+      if (count === 0) return false;
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: orderId,
+          de: "ENVIANDO",
+          para: "BLOQUEADO_POR_CREDITO",
+          usuarioId,
+          motivo,
+        },
+      });
+      return true;
     });
-    return receivables.map((receivable) => ({
-      ...receivable,
-      vencimento: toDateOnly(receivable.vencimento),
-    }));
   }
 
   async findSalespersonName(codigoVendedor: string): Promise<string | null> {

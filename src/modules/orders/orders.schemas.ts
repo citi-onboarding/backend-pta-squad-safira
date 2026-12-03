@@ -108,7 +108,7 @@ export const orderSchema = z
     credito: creditPositionSchema,
     disponivelAposPedidoCentavos: z.int().openapi({
       description:
-        "credito.limiteDisponivelCentavos − totalCentavos. May be negative.",
+        "Available credit minus totalCentavos in RASCUNHO, BLOQUEADO_POR_CREDITO, or AGUARDANDO_FINANCEIRO. In other statuses it equals credito.limiteDisponivelCentavos. May be negative.",
     }),
     historico: z.array(orderStatusChangeSchema).openapi({
       description: "Newest first, as the order timeline shows it.",
