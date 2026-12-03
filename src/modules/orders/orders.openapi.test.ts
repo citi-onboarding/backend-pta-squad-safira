@@ -608,6 +608,20 @@ describe("order submission review corrections", () => {
     );
   });
 
+  it("answers an exceeded deadline with 502 only after the ERP create call", () => {
+    expect(description("502")).toMatch(
+      /deadline exceeded after the ERP create call/,
+    );
+    // No deadline without saying on which side of the create call it is.
+    expect(description("502")).not.toMatch(
+      /deadline exceeded(?! (after|before) the)/,
+    );
+    expect(description("502")).toMatch(
+      /before the create call.*503 CREDITO_NAO_CONFERIDO/,
+    );
+    expect(description("503")).toMatch(/deadline.*before the ERP create call/);
+  });
+
   it("documents the price check against the confirmed total and what skips it", () => {
     expect(description("409")).toMatch(
       /totalConfirmadoCentavos.*saves the new prices/,
