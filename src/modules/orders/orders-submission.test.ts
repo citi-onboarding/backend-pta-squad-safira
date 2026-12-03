@@ -78,7 +78,7 @@ function setup(clock: () => Date = () => started) {
     };
   }
 
-  return { credit, erp, prices, page, draft };
+  return { credit, erp, prices, page, draft, repository };
 }
 
 describe("order submission service", () => {
@@ -531,6 +531,111 @@ describe("order submission: price phase", () => {
       status: "ENVIADO_AO_ERP",
     });
     expect(erp.listProdutos).not.toHaveBeenCalled();
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+});
+
+describe("order submission: lock race", () => {
+  // The conditional lock write fails once because another request changed
+  // the order between the read and the lock.
+  function raceOnce(
+    repository: ReturnType<typeof setup>["repository"],
+    change: (
+      stored: NonNullable<ReturnType<typeof repository.orders.get>>,
+    ) => void,
+  ) {
+    const lock = repository.lockSubmission.bind(repository);
+    return vi
+      .spyOn(repository, "lockSubmission")
+      .mockImplementationOnce(({ order }) => {
+        const stored = repository.orders.get(order.id);
+        if (!stored) throw new Error("Order was not stored.");
+        change(stored);
+        return Promise.resolve(false);
+      })
+      .mockImplementation(lock);
+  }
+
+  it("returns the sent order when a double click finds it already sent", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    const lock = raceOnce(repository, (stored) => {
+      Object.assign(stored, {
+        status: "ENVIADO_AO_ERP",
+        numeroErp: "1001",
+        atualizadoEm: new Date(started.getTime() + 1),
+      });
+    });
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      numeroErp: "1001",
+    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("answers JA_EM_ENVIO when the order is really being sent", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    const lock = raceOnce(repository, (stored) => {
+      Object.assign(stored, { status: "ENVIANDO", atualizadoEm: started });
+    });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("answers ENVIO_NAO_PERMITIDO when the order went to finance", async () => {
+    const { draft, repository } = setup();
+    const order = await draft();
+    raceOnce(repository, (stored) => {
+      Object.assign(stored, {
+        status: "AGUARDANDO_FINANCEIRO",
+        atualizadoEm: new Date(started.getTime() + 1),
+      });
+    });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 409,
+      extensions: {
+        codigo: "ENVIO_NAO_PERMITIDO",
+        statusPedido: "AGUARDANDO_FINANCEIRO",
+      },
+    });
+  });
+
+  it("tries the lock once more when the order is still a draft, and sends", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    erp.criarPedido.mockResolvedValueOnce(erpOrderFor(order.stored));
+    const lock = raceOnce(repository, (stored) => {
+      // A concurrent item save moved only the timestamp.
+      Object.assign(stored, { atualizadoEm: new Date(started.getTime() - 1) });
+    });
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(lock).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers JA_EM_ENVIO after the second lock fails, without a loop", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    const lock = vi
+      .spyOn(repository, "lockSubmission")
+      .mockResolvedValue(false);
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+    });
+    expect(lock).toHaveBeenCalledTimes(2);
     expect(erp.criarPedido).not.toHaveBeenCalled();
   });
 });
