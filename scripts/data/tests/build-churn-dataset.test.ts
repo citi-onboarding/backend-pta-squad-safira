@@ -204,7 +204,7 @@ describe("churn dataset features and labels", () => {
         {
           clientes: [
             customer("a", { segmento: "Construction", uf: "AL" }),
-            customer("b"),
+            customer("b", { segmento: " Revenda " }),
           ],
         },
       ),
@@ -219,7 +219,7 @@ describe("churn dataset features and labels", () => {
         segmento: "Construction",
         uf: "AL",
       },
-      { clienteId: "b", segmento: "Retail", uf: "PE", diasMediosAtraso: null },
+      { clienteId: "b", segmento: "Revenda", uf: "PE", diasMediosAtraso: null },
     ]);
   });
 

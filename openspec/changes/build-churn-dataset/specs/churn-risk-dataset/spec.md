@@ -53,7 +53,7 @@ Each row SHALL contain `diasDesdeUltimaCompra`, `compras90Dias`, `compras180Dias
 
 ### Requirement: Reconstruct past payment and customer features
 
-Each row SHALL contain `percentualTitulosPagosComAtraso`, `diasMediosAtraso`, `valorVencidoCentavos`, `segmento`, and `uf`. Payment metrics SHALL use accepted titles whose recorded payment occurred by the cutoff and falls in the 365-day window. The percentage SHALL be late paid titles divided by all paid titles in that window, multiplied by 100. Average late days SHALL use only late payments, and undefined payment averages or percentages SHALL be empty. Overdue value SHALL sum accepted titles issued by the cutoff, due strictly before it, and lacking a payment recorded by that day. Segment and state SHALL reflect the customer registration available when the dataset is generated for every cutoff. A segment that explicitly identifies a customer as inactive or blocked MUST be exported as `desconhecido`.
+Each row SHALL contain `percentualTitulosPagosComAtraso`, `diasMediosAtraso`, `valorVencidoCentavos`, `segmento`, and `uf`. Payment metrics SHALL use accepted titles whose recorded payment occurred by the cutoff and falls in the 365-day window. The percentage SHALL be late paid titles divided by all paid titles in that window, multiplied by 100. Average late days SHALL use only late payments, and undefined payment averages or percentages SHALL be empty. Overdue value SHALL sum accepted titles issued by the cutoff, due strictly before it, and lacking a payment recorded by that day. Segment and state SHALL reflect the customer registration available when the dataset is generated for every cutoff. The export MUST remove leading and trailing whitespace from segment values. A segment that explicitly identifies a customer as inactive or blocked MUST be exported as `desconhecido`.
 
 #### Scenario: Payment after the cutoff
 
@@ -74,6 +74,11 @@ Each row SHALL contain `percentualTitulosPagosComAtraso`, `diasMediosAtraso`, `v
 
 - **WHEN** the current segment is an explicit inactive or blocked customer status
 - **THEN** the export reports `desconhecido` as the segment and retains the current state
+
+#### Scenario: Customer segment has surrounding whitespace
+
+- **WHEN** the current segment begins or ends with whitespace
+- **THEN** the export uses the segment with that whitespace removed
 
 ### Requirement: Label churn and calculate the simple baseline
 

@@ -212,6 +212,7 @@ function snapshot(
 
   const next = history.purchases[index + 1];
   const visible = history.titles.filter(({ emissao }) => emissao <= cutoff);
+  const segmento = customer.segmento.trim();
 
   return {
     clienteId: customer.id,
@@ -219,9 +220,7 @@ function snapshot(
     diasDesdeUltimaCompra: recency,
     ...purchaseFeatures(visible, history.purchases.slice(0, index + 1), cutoff),
     ...paymentFeatures(visible, cutoff),
-    segmento: STATUS_SEGMENT.test(customer.segmento.trim())
-      ? "desconhecido"
-      : customer.segmento,
+    segmento: STATUS_SEGMENT.test(segmento) ? "desconhecido" : segmento,
     uf: customer.uf,
     regraMaisDe60Dias: Number(recency > BASELINE_DAYS),
     rotulo: Number(

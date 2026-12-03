@@ -22,7 +22,7 @@ Added a TypeScript CLI, deterministic dataset builder, and tests for source boun
 
 - The observed issue dates determine which titles are included across both origins. The database keeps one title per `(numero, parcela)` and the customer-order pair identifies one purchase.
 - Month-end snapshots contain as-of purchase and payment features, the 60-day rule, and the 90-day target for eligible purchasing customers.
-- Every cutoff uses the segment and state available when the dataset is generated. Explicit inactive or blocked segment labels become `desconhecido`. The CSV contains an internal customer identifier, and the terminal shows aggregate counts.
+- Every cutoff uses the segment and state available when the dataset is generated. Segment values are trimmed before export. Explicit inactive or blocked segment labels become `desconhecido`. The CSV contains an internal customer identifier, and the terminal shows aggregate counts.
 - The export requires a completed legacy load and a successful full ERP receivable synchronization. It refuses export after a later partial ERP run that reported skipped titles, even if a subsequent incremental sync succeeded.
 - The command revalidates the output path after reading the database and before creating directories.
 - The CSV reports `variacaoFaturamentoPct` to two decimal places and leaves undefined values blank.

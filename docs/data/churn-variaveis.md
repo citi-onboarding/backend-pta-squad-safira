@@ -10,7 +10,7 @@ pnpm data:churn-dataset -- --output "data/churn-dataset"
 
 The command reads PostgreSQL and writes `churn-dataset.csv` as UTF-8. Use the Git-ignored `data/churn-dataset/` directory in a private checkout or a private location outside the repository. On Windows, restrict access to the destination directory before export because created files inherit its access permissions. A successful export exits with code 0 and prints aggregate counts. Invalid arguments, insufficient coverage, and database or file failures exit with code 1 and a safe diagnostic.
 
-The CSV is sorted by `dataCorte` and `clienteId`. It contains the customer ID as its sole identifier. Blank cells represent undefined comparisons, insufficient observations for a feature, or unavailable customer attributes. CSV quoting preserves separators and quotes. Spreadsheet formula prefixes in text are escaped with an apostrophe.
+The CSV is sorted by `dataCorte` and `clienteId`. It contains the customer ID as its sole identifier. Blank cells represent undefined comparisons, insufficient observations for a feature, or unavailable customer attributes. CSV quoting preserves separators and quotes. Spreadsheet formula prefixes in text are escaped with an apostrophe. `variacaoFaturamentoPct` is written with two decimal places. `intervaloMedioDias`, `percentualTitulosPagosComAtraso`, and `diasMediosAtraso` retain their calculated precision.
 
 The coverage gate requires evidence of a successful full ERP receivable synchronization. A completed partial run with skipped titles after that baseline blocks export, even if a later incremental run succeeds. A new successful full synchronization establishes a fresh baseline. The skipped-title report omits issue dates, so the potential gap can affect any cutoff or label window.
 
@@ -54,9 +54,11 @@ Feature calculations include only titles issued by the cutoff and payments recor
 
 The database stores current versions. A later ERP correction to an earlier title can change the reconstructed revenue, ticket, overdue amount, late-payment percentage, and average days late. The prior amount and due date are unavailable. Treat this as a source limitation when evaluating the dataset.
 
+A receivable marked `PAGO` with a missing `pagamento` date is treated as unpaid. It contributes to `valorVencidoCentavos` at cutoffs after its due date, which can overstate the overdue balance. The read-only audit found zero such rows in the disposable validation database.
+
 **Customer attribute assumption.** `segmento` and `uf` come from the customer registration as of dataset generation and are copied to every eligible cutoff. The source has no history for these fields, so they can reflect changes after a cutoff or its label window. DATA-06 uses the current registration at scoring time as well. Keep segment available for evaluating how the 90-day rule performs across groups, including construction companies, and retain state for management reporting.
 
-Review distinct segments before training. The export replaces explicit Portuguese labels for inactive or blocked customers with `desconhecido`, for example `Inativo` and `Cliente Bloqueada`. Matching ignores case and surrounding whitespace. Preserve the same mapping at scoring time to keep status labels out of model inputs.
+Review distinct segments before training. The export replaces explicit Portuguese labels for inactive or blocked customers with `desconhecido`, for example `Inativo` and `Cliente Bloqueada`. The export trims leading and trailing whitespace from all segment values. Status matching is case-insensitive. Preserve the same normalization and mapping at scoring time to keep segment categories consistent and status labels out of model inputs.
 
 ## Validated counts
 

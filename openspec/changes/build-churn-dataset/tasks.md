@@ -96,3 +96,10 @@
   - The GitHub Markdown renderer returned all three tables. A read-only query measured 516 stored ERP titles, with 513 available through 2026-12-02 and three issued the following day.
   - The regenerated CSV changed the formatting of 1,525 revenue percentages. All other columns, the 14 cutoffs, the 1,548 rows, and the PRD totals of 34 and 11 matched the previous export. Repeating the command produced identical bytes.
   - `pnpm format:check`, `pnpm verify` (980 unit tests, 3 architecture tests, and 17 OpenSpec items), `pnpm build`, `pnpm test:coverage` (99.65% line coverage), and `pnpm test:integration` (108 tests) passed locally.
+
+## 10. Dataset review follow-up
+
+- [x] 10.1 Audit paid receivables without a payment date and document decimal precision. The read-only query found zero paid receivables without a payment date in the disposable database.
+- [x] 10.2 Specify segment whitespace handling and run the focused Red test. `pnpm test scripts/data/tests/build-churn-dataset.test.ts -t 'uses current customer attributes'` reported `1 failed | 16 skipped (17)` because the exported segment retained spaces.
+- [x] 10.3 Trim segments before status matching and export. `pnpm test scripts/data/tests/build-churn-dataset.test.ts` reported `17 passed (17)`. The disposable validation export remained byte-identical at 1,548 rows across 14 cutoffs, with reference counts of 34 and 11.
+- [x] 10.4 Verify the update. Formatting, `pnpm verify` (980 unit tests, 3 architecture tests, 17 OpenSpec items), `pnpm build`, `pnpm test:coverage` (99.65% line coverage), and the four focused PostgreSQL integration tests passed.
