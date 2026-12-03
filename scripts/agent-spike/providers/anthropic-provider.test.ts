@@ -6,11 +6,6 @@ import {
 } from "../../../src/modules/triage/triage-request.js";
 import type { TriageRequestInput } from "../../../src/modules/triage/triage-request.js";
 import { createAnthropicProvider } from "./anthropic-provider.js";
-import type { AnthropicMessagesClient } from "./anthropic-provider.js";
-
-type AnthropicResponse = Awaited<
-  ReturnType<AnthropicMessagesClient["messages"]["parse"]>
->;
 
 const input: TriageRequestInput = {
   tipo: "pedido",
@@ -20,37 +15,56 @@ const input: TriageRequestInput = {
   referencia: { clientes: [], produtos: [] },
 };
 
-function fakeClient(response: AnthropicResponse) {
+interface FakeAnswer {
+  /** The text the model wrote, as the API returns it. */
+  text: string;
+  stop_reason: string | null;
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+    cache_creation_input_tokens: number | null;
+    cache_read_input_tokens: number | null;
+  };
+}
+
+const usage = {
+  input_tokens: 1,
+  output_tokens: 1,
+  cache_creation_input_tokens: null,
+  cache_read_input_tokens: null,
+};
+
+// `create` answers as the API does: content blocks with the model's text.
+function fakeClient(answer: FakeAnswer) {
+  const raw = {
+    content: [
+      { type: "thinking", thinking: "…" },
+      { type: "text", text: answer.text },
+    ],
+    stop_reason: answer.stop_reason,
+    usage: answer.usage,
+  };
   return {
     messages: {
-      parse: vi.fn(
-        (
-          _params: Parameters<AnthropicMessagesClient["messages"]["parse"]>[0],
-        ) => Promise.resolve(response),
-      ),
+      create: vi.fn((_params: unknown) => Promise.resolve(raw)),
     },
   };
 }
 
+function sentRequest(client: ReturnType<typeof fakeClient>): unknown {
+  return client.messages.create.mock.calls[0]?.[0];
+}
+
 describe("createAnthropicProvider", () => {
   it("sends the triage request built for the document", async () => {
-    const client = fakeClient({
-      parsed_output: {},
-      stop_reason: "end_turn",
-      usage: {
-        input_tokens: 1,
-        output_tokens: 1,
-        cache_creation_input_tokens: null,
-        cache_read_input_tokens: null,
-      },
-    });
+    const client = fakeClient({ text: "{}", stop_reason: "end_turn", usage });
 
     await createAnthropicProvider(client).triage(input);
 
     // The output format carries functions, so compare its data fields.
-    const sent = client.messages.parse.mock.calls[0]?.[0];
     const built = buildTriageRequest(input);
-    expect(sent).toMatchObject({
+    expect(client.messages.create).toHaveBeenCalledTimes(1);
+    expect(sentRequest(client)).toMatchObject({
       model: built.model,
       max_tokens: built.max_tokens,
       system: built.system,
@@ -65,7 +79,7 @@ describe("createAnthropicProvider", () => {
   it("maps a finished response and its usage", async () => {
     const provider = createAnthropicProvider(
       fakeClient({
-        parsed_output: { numero_documento: "OC-1" },
+        text: '{"numero_documento":"OC-1"}',
         stop_reason: "end_turn",
         usage: {
           input_tokens: 10_000,
@@ -84,10 +98,53 @@ describe("createAnthropicProvider", () => {
     });
   });
 
-  it("marks a truncated response as not completed and counts missing cache as zero", async () => {
+  it("returns an answer that breaks a schema rule instead of throwing", async () => {
+    // Valid JSON in the requested shape, but a contract without an end date
+    // and without its duration: the Zod refinement rejects it.
+    const text =
+      '{"tipo":"contrato","data_fim_vigencia":null,"vigencia_meses":null}';
     const provider = createAnthropicProvider(
       fakeClient({
-        parsed_output: null,
+        text,
+        stop_reason: "end_turn",
+        usage: {
+          input_tokens: 900,
+          output_tokens: 300,
+          cache_creation_input_tokens: null,
+          cache_read_input_tokens: 9_000,
+        },
+      }),
+    );
+
+    await expect(provider.triage(input)).resolves.toEqual({
+      parsed_output: JSON.parse(text) as unknown,
+      completed: true,
+      stopReason: "end_turn",
+      usage: { input: 900, output: 300, cacheWrite: 0, cacheRead: 9_000 },
+    });
+  });
+
+  it("returns a null answer when the text is not JSON, as the Gemini provider does", async () => {
+    const provider = createAnthropicProvider(
+      fakeClient({
+        text: '{"numero_documento": "OC-',
+        stop_reason: "end_turn",
+        usage,
+      }),
+    );
+
+    await expect(provider.triage(input)).resolves.toMatchObject({
+      parsed_output: null,
+      completed: true,
+      usage: { input: 1, output: 1 },
+    });
+  });
+
+  it("marks a truncated response as not completed, with no proposal, and counts missing cache as zero", async () => {
+    // A max_tokens cut leaves half a JSON object.
+    const provider = createAnthropicProvider(
+      fakeClient({
+        text: '{"numero_documento": "OC-1", "itens": [',
         stop_reason: "max_tokens",
         usage: {
           input_tokens: 5,
@@ -98,7 +155,8 @@ describe("createAnthropicProvider", () => {
       }),
     );
 
-    await expect(provider.triage(input)).resolves.toMatchObject({
+    await expect(provider.triage(input)).resolves.toEqual({
+      parsed_output: null,
       completed: false,
       stopReason: "max_tokens",
       usage: { input: 5, output: 6, cacheWrite: 0, cacheRead: 0 },
@@ -109,7 +167,7 @@ describe("createAnthropicProvider", () => {
 describe("Anthropic classification", () => {
   it("sends the classification request and maps the answer", async () => {
     const client = fakeClient({
-      parsed_output: { tipo: "pedido" },
+      text: '{"tipo":"pedido"}',
       stop_reason: "end_turn",
       usage: {
         input_tokens: 800,
@@ -127,9 +185,8 @@ describe("Anthropic classification", () => {
     const answer =
       await createAnthropicProvider(client).classify(classifyInput);
 
-    const sent = client.messages.parse.mock.calls[0]?.[0];
     const built = buildClassificationRequest(classifyInput);
-    expect(sent).toMatchObject({
+    expect(sentRequest(client)).toMatchObject({
       model: built.model,
       system: built.system,
       messages: built.messages,
