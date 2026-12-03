@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
 import { StatusPedido } from "../../shared/database/generated/enums.js";
@@ -18,6 +19,79 @@ import {
   orderSubmittedSchema,
   submitOrderBodySchema,
 } from "./orders.schemas.js";
+
+// The generated openapi.json, validated as clients will validate it: a schema
+// test needs a positive case here, because a schema that refuses everything
+// passes any battery of refusals (design: "Published schemas are tested").
+const publishedDocument = JSON.parse(
+  readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
+) as Record<string, unknown>;
+
+function publishedValidator() {
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  ajv.addFormat(
+    "uuid",
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  );
+  ajv.addFormat(
+    "date-time",
+    (value: string) => !Number.isNaN(Date.parse(value)),
+  );
+  ajv.addFormat("date", /^\d{4}-\d{2}-\d{2}$/);
+  ajv.addFormat("uri", /^[a-z][a-z0-9+.-]*:\S+$/i);
+  ajv.addFormat("email", /^[^\s@]+@[^\s@]+$/);
+  ajv.addSchema(publishedDocument, "openapi.json");
+  return (pointer: string[]) =>
+    ajv.compile({
+      $ref: `openapi.json#/${pointer
+        .map((part) =>
+          encodeURIComponent(part.replaceAll("~", "~0").replaceAll("/", "~1")),
+        )
+        .join("/")}`,
+    });
+}
+
+interface Example {
+  where: string;
+  schema: string[];
+  value: unknown;
+}
+
+// Every example in the document with the schema it documents: a media type's
+// example(s) against its schema, and a schema's own example against itself.
+function publishedExamples(
+  node: unknown,
+  path: string[] = [],
+  found: Example[] = [],
+): Example[] {
+  if (node === null || typeof node !== "object") return found;
+  const record = node as Record<string, unknown>;
+  if ("schema" in record && ("example" in record || "examples" in record)) {
+    if ("example" in record) {
+      found.push({
+        where: path.join("/"),
+        schema: [...path, "schema"],
+        value: record.example,
+      });
+    }
+    for (const [name, example] of Object.entries(
+      (record.examples ?? {}) as Record<string, { value?: unknown }>,
+    )) {
+      found.push({
+        where: `${path.join("/")}#${name}`,
+        schema: [...path, "schema"],
+        value: example.value,
+      });
+    }
+  } else if ("example" in record && !path.includes("examples")) {
+    found.push({ where: path.join("/"), schema: path, value: record.example });
+  }
+  for (const [key, child] of Object.entries(record)) {
+    if (key === "example" || key === "examples") continue;
+    publishedExamples(child, [...path, key], found);
+  }
+  return found;
+}
 
 function responseCodes(operation: { responses?: object } | undefined) {
   return Object.keys(operation?.responses ?? {}).sort();
@@ -337,6 +411,55 @@ it("documents the idempotent success for an already-sent order", () => {
     },
   });
 });
+
+describe("published openapi.json", () => {
+  const validatorAt = publishedValidator();
+
+  it("validates every published example against the schema it documents", () => {
+    const examples = publishedExamples(publishedDocument);
+    const failures = examples
+      .map((example) => {
+        const validate = validatorAt(example.schema);
+        return validate(example.value)
+          ? null
+          : { where: example.where, errors: validate.errors };
+      })
+      .filter(Boolean);
+
+    expect(examples.length).toBeGreaterThan(10);
+    expect(failures).toEqual([]);
+  });
+
+  it("accepts a sent order as OrderSubmitted and refuses the wrong ones", () => {
+    const validate = validatorAt(["components", "schemas", "OrderSubmitted"]);
+    const sent = (
+      submitResponse200() as {
+        content: { "application/json": { example: Record<string, unknown> } };
+      }
+    ).content["application/json"].example;
+
+    expect(validate(sent)).toBe(true);
+    for (const wrong of [
+      { ...sent, status: "RASCUNHO" },
+      { ...sent, numeroErp: null },
+      { ...sent, numeroErp: "" },
+      { ...sent, extra: true },
+    ]) {
+      expect(validate(wrong)).toBe(false);
+    }
+  });
+});
+
+function submitResponse200() {
+  return (
+    publishedDocument as {
+      paths: Record<
+        string,
+        { post: { responses: Record<string, unknown> } } | undefined
+      >;
+    }
+  ).paths["/pedidos/{id}/enviar"]?.post.responses["200"];
+}
 
 describe("order submission review corrections", () => {
   const submit = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]?.post;

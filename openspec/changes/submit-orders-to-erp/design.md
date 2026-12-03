@@ -52,6 +52,12 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 | 503  | CREDITO_NAO_CONFERIDO | —                                                              |
 | 503  | PRECOS_NAO_CONFERIDOS | —                                                              |
 
+### Published schemas are tested
+
+- A schema test needs a positive case validated against the generated openapi.json, not only refusals: a schema that refuses everything passes any battery of refusals. The contract tests compile the published schemas with ajv (JSON Schema 2020-12, as OpenAPI 3.1).
+- Every example published in openapi.json is validated against the schema it documents (a media type's example or examples against its schema, and a schema's own example against itself). This test would have caught both the motivo pattern and the OrderSubmitted defect.
+- A schema derived from a registered strict object is not built with `.extend`: zod-to-openapi publishes `allOf [Order, delta]` with `additionalProperties: false` on the delta, which sees only the delta's properties and refuses every order. OrderSubmitted is a flat strict object with the Order fields, so `additionalProperties: false` covers the full list (found by the developer with ajv on 2026-12-03).
+
 ### No regex flags in published schemas
 
 - In this project a regex with a flag must not go into a published schema: zod-to-openapi 9.1.0 copies the flag into the published pattern. The ERP_RECUSOU motivo used `/…/u` and was published as `…$(?![\s\S])/u`, which matched no value, not even its own example. It now uses `/^(?![A-ZÀ-ÖØ-Þ])[\s\S]*[^.\s]$/`, published identical to the source. A contract test compiles the pattern from the generated openapi.json and checks both sides.

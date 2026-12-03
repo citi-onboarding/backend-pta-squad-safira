@@ -294,9 +294,13 @@ export const orderErpRejectedProblemSchema = submissionProblemSchema
   })
   .openapi("OrderErpRejectedProblem");
 
-// The 200 of a submission: only a sent order with its ERP number.
-export const orderSubmittedSchema = orderSchema
-  .extend({
+// The 200 of a submission: only a sent order with its ERP number. A flat
+// object, not orderSchema.extend: extending a registered strict object
+// publishes allOf [Order, delta] with additionalProperties: false on the
+// delta, which refuses every order (design: "Published schemas are tested").
+export const orderSubmittedSchema = z
+  .strictObject({
+    ...orderSchema.shape,
     status: z.literal("ENVIADO_AO_ERP"),
     numeroErp: z.string().min(1).openapi({ description: "ERP order number." }),
   })

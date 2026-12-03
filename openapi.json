@@ -1148,28 +1148,149 @@
         ]
       },
       "OrderSubmitted": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Order"
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          {
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens.",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ENVIADO_AO_ERP"
+            ]
+          },
+          "cliente": {
             "type": "object",
             "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string"
+              },
               "status": {
                 "type": "string",
                 "enum": [
-                  "ENVIADO_AO_ERP"
+                  "ATIVO",
+                  "BLOQUEADO",
+                  "INATIVO"
                 ]
-              },
-              "numeroErp": {
-                "type": "string",
-                "minLength": 1,
-                "description": "ERP order number."
               }
             },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "status"
+            ],
             "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "description": "In the order each product first appeared in the request that set the items; repeated products are summed into the first line."
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "numeroErp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ERP order number."
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "disponivelAposPedidoCentavos": {
+            "type": "integer",
+            "description": "Available credit minus totalCentavos in RASCUNHO, BLOQUEADO_POR_CREDITO, or AGUARDANDO_FINANCEIRO. In other statuses it equals credito.limiteDisponivelCentavos. May be negative."
+          },
+          "historico": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusChange"
+            },
+            "description": "Newest first, as the order timeline shows it."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
           }
-        ]
+        },
+        "required": [
+          "id",
+          "numero",
+          "status",
+          "cliente",
+          "vendedor",
+          "criadoPor",
+          "itens",
+          "totalCentavos",
+          "numeroErp",
+          "credito",
+          "disponivelAposPedidoCentavos",
+          "historico",
+          "criadoEm",
+          "atualizadoEm"
+        ],
+        "additionalProperties": false
       },
       "OrderAlreadySendingProblem": {
         "type": "object",
