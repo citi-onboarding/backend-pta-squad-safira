@@ -265,15 +265,6 @@ async function saveOrders(
         "id", "numero", "linha", "data", "clienteId", "clienteNomeOriginal",
         "produtoId", "vendedorNome", "quantidade", "precoUnitarioCentavos", "cancelado"
       ) VALUES ${Prisma.join(values)}
-      ON CONFLICT ("numero", "linha") DO UPDATE SET
-        "data" = EXCLUDED."data",
-        "clienteId" = EXCLUDED."clienteId",
-        "clienteNomeOriginal" = EXCLUDED."clienteNomeOriginal",
-        "produtoId" = EXCLUDED."produtoId",
-        "vendedorNome" = EXCLUDED."vendedorNome",
-        "quantidade" = EXCLUDED."quantidade",
-        "precoUnitarioCentavos" = EXCLUDED."precoUnitarioCentavos",
-        "cancelado" = EXCLUDED."cancelado"
     `;
   }
 }
@@ -300,18 +291,7 @@ async function saveReceivables(
         "emissao", "vencimento", "pagamento", "status", "origem", "atualizadoNoErpEm",
         "atualizadoEm"
       ) VALUES ${Prisma.join(values)}
-      ON CONFLICT ("numero", "parcela") DO UPDATE SET
-        "clienteId" = EXCLUDED."clienteId",
-        "pedidoErp" = EXCLUDED."pedidoErp",
-        "valorCentavos" = EXCLUDED."valorCentavos",
-        "emissao" = EXCLUDED."emissao",
-        "vencimento" = EXCLUDED."vencimento",
-        "pagamento" = EXCLUDED."pagamento",
-        "status" = EXCLUDED."status",
-        "origem" = EXCLUDED."origem",
-        "atualizadoNoErpEm" = EXCLUDED."atualizadoNoErpEm",
-        "atualizadoEm" = EXCLUDED."atualizadoEm"
-      WHERE "Titulo"."origem" = 'PLANILHA'
+      ON CONFLICT ("numero", "parcela") DO NOTHING
       RETURNING "numero", "parcela"
     `;
     const loaded = new Set(
@@ -353,6 +333,12 @@ export async function loadHistory({
 
   return database.$transaction(
     async (transaction) => {
+      // Each run replaces the whole spreadsheet history, so a row that later
+      // becomes pending or leaves the files is not kept (US-011, RN-17).
+      // PedidoHistorico only holds spreadsheet rows; ERP receivables stay, and
+      // the insert skips a key that an ERP receivable already holds.
+      await transaction.pedidoHistorico.deleteMany();
+      await transaction.titulo.deleteMany({ where: { origem: "PLANILHA" } });
       await saveOrders(transaction, originalRows, matched.pedidos);
       const protectedReceivables = await saveReceivables(
         transaction,

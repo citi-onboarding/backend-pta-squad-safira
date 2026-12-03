@@ -304,4 +304,174 @@ describe("legacy history load with PostgreSQL", () => {
     expect(await database.pedidoHistorico.count()).toBe(orderCount);
     expect(await database.titulo.count()).toBe(receiptCount);
   });
+
+  it("removes a previously loaded row that becomes pending after an ERP change", async () => {
+    assert(database);
+    const spreadsheets = sheetsOf({
+      pedidos: [
+        orderRow({ "Nº Pedido": 4001, Cliente: "Modelo Unico Comercio" }),
+      ],
+    });
+    const findErpOrder = vi.fn(() => Promise.resolve(null));
+    await database.cliente.create({
+      data: {
+        codigoErp: "C0040",
+        razaoSocial: "Modelo Único Comércio",
+        cnpj: "40000000000140",
+        cidade: "Recife",
+        uf: "PE",
+        segmento: "Retail",
+        codigoVendedor: "V001",
+        limiteCreditoCentavos: 500_000,
+        status: "ATIVO",
+        atualizadoNoErpEm: erpDate,
+      },
+    });
+
+    await loadHistory({ database, spreadsheets, findErpOrder });
+    expect(
+      await database.pedidoHistorico.count({ where: { numero: "4001" } }),
+    ).toBe(1);
+
+    await database.cliente.create({
+      data: {
+        codigoErp: "C0041",
+        razaoSocial: "MODELO UNICO COMERCIO",
+        cnpj: "41000000000141",
+        cidade: "Olinda",
+        uf: "PE",
+        segmento: "Retail",
+        codigoVendedor: "V001",
+        limiteCreditoCentavos: 500_000,
+        status: "ATIVO",
+        atualizadoNoErpEm: erpDate,
+      },
+    });
+    const report = await loadHistory({ database, spreadsheets, findErpOrder });
+
+    expect(report.totais).toMatchObject({ carregadas: 0, pendentes: 1 });
+    expect(await database.pedidoHistorico.count()).toBe(0);
+  });
+
+  it("leaves no orphaned order line or receivable after a later file drops them", async () => {
+    assert(database);
+    await database.produto.create({
+      data: {
+        codigoErp: "P00020",
+        descricao: "Second test product",
+        categoria: "Cable",
+        unidade: "M",
+        precoTabelaCentavos: 400,
+        ativo: true,
+        atualizadoNoErpEm: erpDate,
+      },
+    });
+    const erpReceivables = await database.titulo.findMany({
+      where: { origem: "ERP" },
+      orderBy: { numero: "asc" },
+    });
+    const findErpOrder = vi.fn(() => Promise.resolve(null));
+    await loadHistory({
+      database,
+      findErpOrder,
+      spreadsheets: sheetsOf({
+        pedidos: [
+          orderRow({ "Nº Pedido": 5001 }),
+          orderRow({ "Nº Pedido": 5001, Produto: "P00020" }),
+        ],
+        titulos: [
+          receivableRow({ id_titulo: "500001", parcela: "1/2" }),
+          receivableRow({ id_titulo: "500001", parcela: "2/2" }),
+        ],
+      }),
+    });
+    expect(await database.pedidoHistorico.count()).toBe(2);
+
+    const report = await loadHistory({
+      database,
+      findErpOrder,
+      spreadsheets: sheetsOf({
+        pedidos: [orderRow({ "Nº Pedido": 5001, Produto: "P00020" })],
+        titulos: [receivableRow({ id_titulo: "500001", parcela: "1/2" })],
+      }),
+    });
+
+    expect(report.totais).toMatchObject({ lidas: 2, carregadas: 2 });
+    const orders = await database.pedidoHistorico.findMany({
+      include: { produto: { select: { codigoErp: true } } },
+    });
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({
+      numero: "5001",
+      linha: 1,
+      produto: { codigoErp: "P00020" },
+    });
+    expect(
+      await database.titulo.findMany({
+        where: { origem: "PLANILHA" },
+        select: { numero: true, parcela: true },
+      }),
+    ).toEqual([{ numero: "500001", parcela: 1 }]);
+    expect(
+      await database.titulo.findMany({
+        where: { origem: "ERP" },
+        orderBy: { numero: "asc" },
+      }),
+    ).toEqual(erpReceivables);
+  });
+
+  it("rolls back the whole run and keeps the previous history on a database write failure", async () => {
+    assert(database);
+    const findErpOrder = vi.fn(() => Promise.resolve(null));
+    await loadHistory({
+      database,
+      findErpOrder,
+      spreadsheets: sheetsOf({
+        pedidos: [orderRow({ "Nº Pedido": 6001 })],
+        titulos: [receivableRow({ id_titulo: "600001" })],
+      }),
+    });
+    const snapshot = async () => ({
+      orders: await database?.pedidoHistorico.findMany({
+        orderBy: { numero: "asc" },
+      }),
+      receivables: await database?.titulo.findMany({
+        orderBy: [{ numero: "asc" }, { parcela: "asc" }],
+      }),
+      runs: await database?.registroSincronizacao.count(),
+    });
+    const before = await snapshot();
+    expect(before.orders).toHaveLength(1);
+
+    // A real PostgreSQL error on the last write of the run, after the delete
+    // and the history inserts.
+    await database.$executeRawUnsafe(`
+      CREATE FUNCTION fail_history_run() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'forced failure'; END;
+      $$ LANGUAGE plpgsql
+    `);
+    await database.$executeRawUnsafe(`
+      CREATE TRIGGER fail_history_run BEFORE INSERT ON "RegistroSincronizacao"
+      FOR EACH ROW EXECUTE FUNCTION fail_history_run()
+    `);
+    try {
+      await expect(
+        loadHistory({
+          database,
+          findErpOrder,
+          spreadsheets: sheetsOf({
+            pedidos: [orderRow({ "Nº Pedido": 6002 })],
+            titulos: [receivableRow({ id_titulo: "600002" })],
+          }),
+        }),
+      ).rejects.toThrow();
+    } finally {
+      await database.$executeRawUnsafe(
+        'DROP TRIGGER fail_history_run ON "RegistroSincronizacao"',
+      );
+      await database.$executeRawUnsafe("DROP FUNCTION fail_history_run()");
+    }
+
+    expect(await snapshot()).toEqual(before);
+  });
 });
