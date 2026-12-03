@@ -175,3 +175,101 @@ export type SetItemsBody = z.infer<typeof setItemsBodySchema>;
 export type OrderItem = z.infer<typeof orderItemSchema>;
 export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
 export type Order = z.infer<typeof orderSchema>;
+
+export const submitOrderBodySchema = z
+  .strictObject({
+    totalConfirmadoCentavos: z.int().min(0).optional().openapi({
+      description: "The new total accepted by the user after a price change.",
+      example: 12500,
+    }),
+  })
+  .openapi("SubmitOrder");
+
+const submissionProblemSchema = orderProblemSchema.pick({
+  type: true,
+  title: true,
+  detail: true,
+  instance: true,
+  requestId: true,
+});
+
+export const orderAlreadySendingProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("JA_EM_ENVIO"),
+    statusPedido: z.enum(StatusPedido).openapi({
+      description:
+        "The current status of the order when the submission lock is not acquired.",
+    }),
+  })
+  .openapi("OrderAlreadySendingProblem");
+
+export const orderInsufficientCreditProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CREDITO_INSUFICIENTE"),
+    credito: creditPositionSchema,
+    totalCentavos: z.int().min(0),
+    excedenteCentavos: z.int().positive(),
+  })
+  .openapi("OrderInsufficientCreditProblem");
+
+export const orderInactiveCustomerProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CLIENTE_NAO_ATIVO"),
+    statusCliente: z.enum(["BLOQUEADO", "INATIVO", "NAO_ENCONTRADO"]),
+  })
+  .openapi("OrderInactiveCustomerProblem");
+
+export const orderCreditUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(503),
+    codigo: z.literal("CREDITO_NAO_CONFERIDO"),
+  })
+  .openapi("OrderCreditUnavailableProblem");
+
+export const orderPricesChangedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("PRECOS_MUDARAM"),
+    itens: z
+      .array(
+        z.strictObject({
+          produto: z.string().min(1).openapi({
+            description: "Product label shown in the price confirmation.",
+          }),
+          antesCentavos: z.int().min(0),
+          agoraCentavos: z.int().min(0),
+        }),
+      )
+      .min(1),
+    totalAnteriorCentavos: z.int().min(0),
+    novoTotalCentavos: z.int().min(0),
+  })
+  .openapi("OrderPricesChangedProblem");
+
+export const orderErpRejectedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("ERP_RECUSOU"),
+    motivo: z
+      .string()
+      .regex(
+        /^(?![\p{Lu}\p{Lt}])[\s\S]*[^.\s]$(?![\s\S])/u,
+        "Do not start with an uppercase letter or end with a period or whitespace.",
+      )
+      .openapi({
+        description:
+          "Portuguese reason that starts without an uppercase letter and ends without a period or whitespace.",
+        example: "produto Cabo Flexível indisponível",
+      }),
+  })
+  .openapi("OrderErpRejectedProblem");
+
+export const orderSubmissionFailedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(502),
+    codigo: z.literal("ERRO_DE_ENVIO"),
+  })
+  .openapi("OrderSubmissionFailedProblem");

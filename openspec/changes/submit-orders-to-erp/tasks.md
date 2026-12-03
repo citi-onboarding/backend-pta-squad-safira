@@ -1,0 +1,35 @@
+## 1. Part 1 — OpenSpec
+
+- [x] 1.1 Write the proposal, design, and scenarios, including the HTTP translation of the BACK-07 customer status.
+- [x] 1.2 Validate the change with OpenSpec strict mode and record the date and result. 2026-12-03: strict validation passed.
+
+## 2. Part 1 — Contract
+
+- [x] 2.1 Write and run the contract tests first. 2026-12-03: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts` reported 9 passing tests and 7 expected assertion failures. The submit route and public customer status are missing, and the PUT 409 omits the two submission statuses.
+- [x] 2.2 Define the submit request and problem schemas, document the POST and PUT responses with examples, and regenerate openapi.json.
+- [x] 2.3 Re-run the contract tests. 2026-12-03: 20 passed with `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts`.
+- [x] 2.4 Run the final gates. Results on 2026-12-03 with Node v26.13.1:
+
+  - `pnpm format:check`: passed after formatting.
+  - `pnpm verify`: passed (950 unit tests, 3 architecture tests, and 16 strict OpenSpec validations).
+  - `pnpm test:coverage`: passed (950 tests).
+  - `pnpm build`: passed.
+  - OpenAPI scope check against origin/feat/orderCreditCheck-impl: only the submit POST, the existing PUT 409 description, and eight components referenced by the submit POST changed.
+
+## 3. Part 2 — Runtime
+
+- [ ] 3.1 Add routing, role and portfolio enforcement, and request/response validation.
+- [ ] 3.2 Implement the submission lock, reconciliation, retry and deadline handling, ERP submission, and state transitions.
+- [ ] 3.3 Map statusClienteErp to the public statusCliente, including NAO_ENCONTRADO_NO_ERP to NAO_ENCONTRADO.
+- [ ] 3.4 Add runtime and integration coverage for the documented outcomes.
+
+## 4. Part 1 — Contract review corrections
+
+- [x] 4.1 Publish the current order status as the full order status enum, allow uppercase letters within ERP rejection reasons, and document 401 and 404 explicitly (RN-08).
+- [x] 4.2 Record the focused tests on 2026-12-03: Red had 18 passed and 3 expected failures. Green had 21 passed. Command: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts`.
+- [x] 4.3 Re-run the final gates on 2026-12-03 with Node v26.13.1:
+  - `pnpm format:check`: passed.
+  - `pnpm verify`: passed (951 unit tests, 3 architecture tests, 16 strict OpenSpec validations).
+  - `pnpm test:coverage`: passed (951 tests).
+  - `pnpm build`: passed.
+  - Generated OpenAPI scope against origin/feat/orderCreditCheck-impl: only the new submit POST, its eight referenced schemas, and the existing PUT 409 description differ.

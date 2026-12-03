@@ -1,6 +1,15 @@
+import { z } from "../../shared/http/openapi-zod.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   openDraftBodySchema,
+  orderAlreadySendingProblemSchema,
+  orderInsufficientCreditProblemSchema,
+  orderInactiveCustomerProblemSchema,
+  orderCreditUnavailableProblemSchema,
+  orderPricesChangedProblemSchema,
+  orderErpRejectedProblemSchema,
+  orderSubmissionFailedProblemSchema,
+  submitOrderBodySchema,
   orderIdSchema,
   orderProblemSchema,
   orderSchema,
@@ -97,13 +106,237 @@ openApiRegistry.registerPath({
     ...notInPortfolio,
     409: {
       description:
-        "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do): codigo STATUS_NAO_EDITAVEL",
+        "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do): codigo STATUS_NAO_EDITAVEL. In ENVIANDO or ERRO_DE_ENVIO, the items must remain unchanged so the same submission key can be reused with the same payload.",
       content: problemContent,
     },
     422: {
       description:
         "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), PRODUTO_INATIVO (an inactive product), PRODUTO_NAO_ENCONTRADO (a product that does not exist), or VALOR_ACIMA_DO_PERMITIDO (a subtotal or the order total above 2147483647 cents, the database limit). QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO carry the produtoId of the line; VALOR_ACIMA_DO_PERMITIDO carries it only when a line's subtotal is too large.",
       content: problemContent,
+    },
+  },
+});
+
+const submissionExamples = {
+  JA_EM_ENVIO: orderAlreadySendingProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-already-sending",
+    title: "Conflict",
+    status: 409,
+    detail: "The order is already being sent.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "JA_EM_ENVIO",
+    statusPedido: "ENVIANDO",
+  }),
+  PRECOS_MUDARAM: orderPricesChangedProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-prices-changed",
+    title: "Conflict",
+    status: 409,
+    detail: "Order prices changed.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "PRECOS_MUDARAM",
+    itens: [
+      { produto: "Cabo flexível", antesCentavos: 10000, agoraCentavos: 12500 },
+    ],
+    totalAnteriorCentavos: 10000,
+    novoTotalCentavos: 12500,
+  }),
+  CREDITO_INSUFICIENTE: orderInsufficientCreditProblemSchema.parse({
+    type: "https://distrilux.dev/problems/insufficient-order-credit",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "The order exceeds the available credit.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "CREDITO_INSUFICIENTE",
+    credito: {
+      limiteCreditoCentavos: 10000,
+      emAbertoCentavos: 0,
+      vencidoCentavos: 0,
+      pedidosNaoFaturadosCentavos: 0,
+      limiteDisponivelCentavos: 10000,
+    },
+    totalCentavos: 12500,
+    excedenteCentavos: 2500,
+  }),
+  CLIENTE_NAO_ATIVO: orderInactiveCustomerProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-customer-not-active",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "The order customer is not active.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "CLIENTE_NAO_ATIVO",
+    statusCliente: "NAO_ENCONTRADO",
+  }),
+  ERP_RECUSOU: orderErpRejectedProblemSchema.parse({
+    type: "https://distrilux.dev/problems/erp-rejected-order",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "The ERP rejected the order.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "ERP_RECUSOU",
+    motivo: "produto Cabo Flexível indisponível",
+  }),
+  ERRO_DE_ENVIO: orderSubmissionFailedProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-submission-failed",
+    title: "Bad Gateway",
+    status: 502,
+    detail: "The order submission could not be completed.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "ERRO_DE_ENVIO",
+  }),
+  CREDITO_NAO_CONFERIDO: orderCreditUnavailableProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-credit-unavailable",
+    title: "Service Unavailable",
+    status: 503,
+    detail: "The ERP is unavailable for the order credit check.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "CREDITO_NAO_CONFERIDO",
+  }),
+};
+
+openApiRegistry.registerPath({
+  method: "post",
+  path: "/pedidos/{id}/enviar",
+  tags: ["Orders"],
+  summary: "Submit an order to the ERP",
+  description:
+    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+  request: {
+    params: orderIdSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: submitOrderBodySchema,
+          examples: {
+            submit: { value: {} },
+            confirmPrices: { value: { totalConfirmadoCentavos: 12500 } },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "The full order after submission or successful reconciliation",
+      content: {
+        "application/json": {
+          schema: orderSchema,
+          example: orderSchema.parse({
+            id: "019a0000-0000-7000-8000-000000000001",
+            numero: 1,
+            status: "ENVIADO_AO_ERP",
+            cliente: {
+              id: "019a0000-0000-7000-8000-000000000002",
+              codigoErp: "C9001",
+              razaoSocial: "Example customer",
+              status: "ATIVO",
+            },
+            vendedor: { codigoVendedor: "V001", nome: "Example salesperson" },
+            criadoPor: {
+              id: "019a0000-0000-7000-8000-000000000003",
+              nome: "Example salesperson",
+            },
+            itens: [
+              {
+                produtoId: "019a0000-0000-7000-8000-000000000004",
+                codigoErp: "P9001",
+                descricao: "Cabo flexível",
+                unidade: "UN",
+                quantidade: 1,
+                precoUnitarioCentavos: 12500,
+                subtotalCentavos: 12500,
+              },
+            ],
+            totalCentavos: 12500,
+            numeroErp: "P-1001",
+            credito: {
+              limiteCreditoCentavos: 50000,
+              emAbertoCentavos: 0,
+              vencidoCentavos: 0,
+              pedidosNaoFaturadosCentavos: 12500,
+              limiteDisponivelCentavos: 37500,
+            },
+            disponivelAposPedidoCentavos: 37500,
+            historico: [],
+            criadoEm: "2026-12-03T12:00:00.000Z",
+            atualizadoEm: "2026-12-03T12:01:00.000Z",
+          }),
+        },
+      },
+    },
+    400: { description: "Malformed order id or submission body" },
+    401: { description: "No valid session" },
+    403: { description: "The role or salesperson cannot submit orders" },
+    404: {
+      description:
+        "Order not found or outside the user's portfolio (same response, RN-08)",
+    },
+    409: {
+      description: "JA_EM_ENVIO or PRECOS_MUDARAM",
+      content: {
+        "application/problem+json": {
+          schema: z.discriminatedUnion("codigo", [
+            orderAlreadySendingProblemSchema,
+            orderPricesChangedProblemSchema,
+          ]),
+          examples: {
+            alreadySending: { value: submissionExamples.JA_EM_ENVIO },
+            pricesChanged: { value: submissionExamples.PRECOS_MUDARAM },
+          },
+        },
+      },
+    },
+    422: {
+      description: "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, or ERP_RECUSOU",
+      content: {
+        "application/problem+json": {
+          schema: z.discriminatedUnion("codigo", [
+            orderInsufficientCreditProblemSchema,
+            orderInactiveCustomerProblemSchema,
+            orderErpRejectedProblemSchema,
+          ]),
+          examples: {
+            insufficientCredit: {
+              value: submissionExamples.CREDITO_INSUFICIENTE,
+            },
+            inactiveCustomer: { value: submissionExamples.CLIENTE_NAO_ATIVO },
+            erpRejected: { value: submissionExamples.ERP_RECUSOU },
+          },
+        },
+      },
+    },
+    502: {
+      description:
+        "ERRO_DE_ENVIO: no response after three attempts, deadline exceeded, or failure after order creation in the ERP",
+      content: {
+        "application/problem+json": {
+          schema: orderSubmissionFailedProblemSchema,
+          examples: {
+            submissionFailed: { value: submissionExamples.ERRO_DE_ENVIO },
+          },
+        },
+      },
+    },
+    503: {
+      description:
+        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified",
+      content: {
+        "application/problem+json": {
+          schema: orderCreditUnavailableProblemSchema,
+          examples: {
+            creditUnavailable: {
+              value: submissionExamples.CREDITO_NAO_CONFERIDO,
+            },
+          },
+        },
+      },
     },
   },
 });
