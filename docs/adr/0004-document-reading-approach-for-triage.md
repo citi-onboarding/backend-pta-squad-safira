@@ -1,6 +1,6 @@
 ---
 title: ADR-0004
-status: proposed
+status: accepted
 date: 2026-11-28
 owners: [Gabriel Freitas de Albuquerque]
 tags: [triage, ai-agent, documents]
@@ -10,13 +10,13 @@ superseded_by: null
 
 # 0004: Document reading approach for the triage agent
 
-> **Proposed. Confirmed by the Claude run (2026-12-01).** The A × B
+> **Accepted by the PM on 2026-12-03, after the Claude run (2026-12-01).** The A × B
 > comparison first ran on `gemini-3.5-flash-lite` (2026-11-28, free tier),
 > while the Anthropic key was pending. With the key, the PM approved running
 > the spike on Claude Haiku 5.5 and Sonnet 5.5 (74 requests each, effort
 > `medium`, fictitious data). Haiku 5.5 with approach B met the switch
 > criterion (see "Model"), so the decision keeps **approach B** and **Claude
-> Haiku 5.5**, with Sonnet 5.5 as the fallback. Accepting it is the PM's decision.
+> Haiku 5.5**, with Sonnet 5.5 as the fallback.
 
 ## Context
 
@@ -257,8 +257,12 @@ are equal. The Gemini rows are kept for comparison:
   PRD 12.1 lists that as a cost risk, so IA-02 must measure the cost of the
   full flow.
 - The Claude rows are measured on the 12 orders of the sample, with the
-  reference block read from the prompt cache. A month with fewer cache hits
-  costs more.
+  reference block read from the prompt cache. The run sent its calls one
+  after another, so the cache stayed warm. At about 150 orders per month (a
+  few per day, hours apart) the 5-minute cache will almost always be cold and
+  each call writes it instead of reading it, so expect close to the
+  uncached estimate of about 1,800 µ$ per order with Haiku. It is still cheap
+  and does not change the choice of Haiku.
 - Flash-Lite has one price with no dated change. Gemini 3.8 Flash doubles on
   2027-01-01.
 - Contracts are left out, because 7.3 gives no monthly contract volume.
