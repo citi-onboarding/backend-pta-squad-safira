@@ -28,7 +28,7 @@ const unavailable = new ErpIndisponivelError(undefined, {
 });
 const originalKey = "order-submission-test-key";
 
-function setup() {
+function setup(clock: () => Date = () => started) {
   const repository = new InMemoryOrdersRepository();
   const credit = new FakeErpCreditReader();
   credit.clientes.set(c9001.codigoErp, erpCliente(c9001.codigoErp));
@@ -55,35 +55,25 @@ function setup() {
     listPedidos: vi.fn().mockResolvedValue(page([])),
     criarPedido: vi.fn().mockRejectedValue(unavailable),
   };
-  const service = new OrdersService(repository, () => started, erp);
+  const service = new OrdersService(repository, clock, erp);
 
-  async function draft(status: StatusPedido = "RASCUNHO") {
+  async function draft(
+    status: StatusPedido = "RASCUNHO",
+    { empty = false }: { empty?: boolean } = {},
+  ) {
     const id = repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
     await service.setItems(patricia, id, {
-      itens: [{ produtoId: p9001.id, quantidade: 1 }],
+      itens: empty ? [] : [{ produtoId: p9001.id, quantidade: 1 }],
     });
     const stored = repository.orders.get(id);
     if (!stored) throw new Error("Draft was not stored.");
     Object.assign(stored, { status, chaveEnvio: originalKey });
+    const savedTotal = stored.totalCentavos;
     return {
       stored,
-      send: (totalConfirmadoCentavos?: number) => {
-        const target = service as OrdersService & {
-          submitOrder: (
-            user: typeof patricia,
-            orderId: string,
-            body: { totalConfirmadoCentavos?: number },
-          ) => Promise<unknown>;
-        };
-        expect(typeof target.submitOrder).toBe("function");
-        return target.submitOrder(
-          patricia,
-          id,
-          totalConfirmadoCentavos === undefined
-            ? {}
-            : { totalConfirmadoCentavos },
-        );
-      },
+      // The confirmed total defaults to the saved one, as the screen sends it.
+      send: (totalConfirmadoCentavos: number = savedTotal) =>
+        service.submitOrder(patricia, id, { totalConfirmadoCentavos }),
       saved: () => repository.orders.get(id),
     };
   }
@@ -253,6 +243,333 @@ describe("order submission service", () => {
       }
     },
   );
+});
+
+// The ERP order the portal would find or create for this draft.
+function erpOrderFor(stored: {
+  id: string;
+  totalCentavos: number;
+  itens: {
+    codigoErp: string;
+    descricao: string;
+    quantidade: number;
+    precoUnitarioCentavos: number;
+    subtotalCentavos: number;
+  }[];
+}) {
+  return {
+    numero: 1001,
+    status: "RECEBIDO" as const,
+    cliente: c9001.codigoErp,
+    itens: stored.itens.map((item) => ({
+      produto: item.codigoErp,
+      descricao: item.descricao,
+      quantidade: item.quantidade,
+      precoUnitarioCentavos: item.precoUnitarioCentavos,
+      subtotalCentavos: item.subtotalCentavos,
+    })),
+    valorTotalCentavos: stored.totalCentavos,
+    referenciaPortal: stored.id,
+    criadoEm: started.toISOString(),
+  };
+}
+
+const noErpCalls = (erp: ReturnType<typeof setup>["erp"]) => {
+  for (const call of [
+    erp.listPedidos,
+    erp.getCliente,
+    erp.listTitulos,
+    erp.listProdutos,
+    erp.criarPedido,
+  ]) {
+    expect(call).not.toHaveBeenCalled();
+  }
+};
+
+describe("order submission: status resolution (PM decision, 2026-12-03)", () => {
+  it.each(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"] as const)(
+    "answers ENVIO_NAO_PERMITIDO for %s without touching the order",
+    async (status) => {
+      const { draft, erp } = setup();
+      const order = await draft(status);
+      const history = order.saved()?.historico.length;
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 409,
+        extensions: { codigo: "ENVIO_NAO_PERMITIDO", statusPedido: status },
+      });
+      expect(order.saved()?.status).toBe(status);
+      expect(order.saved()?.historico).toHaveLength(history ?? -1);
+      noErpCalls(erp);
+    },
+  );
+
+  it("answers JA_EM_ENVIO only for a send in progress", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ENVIANDO");
+    // A send in progress: locked now, not stale.
+    Object.assign(order.stored, { atualizadoEm: started });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+    });
+    noErpCalls(erp);
+  });
+
+  it("returns a sent order without the price check, even with a stale confirmed total", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ENVIADO_AO_ERP");
+    Object.assign(order.stored, { numeroErp: "1001" });
+
+    await expect(order.send(1)).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      numeroErp: "1001",
+    });
+    noErpCalls(erp);
+  });
+});
+
+describe("order submission: order without items (provisional 422)", () => {
+  it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO", "ERRO_DE_ENVIO"] as const)(
+    "answers PEDIDO_SEM_ITENS for %s before the lock, keeping the status",
+    async (status) => {
+      const { draft, erp } = setup();
+      const order = await draft(status, { empty: true });
+      const history = order.saved()?.historico.length;
+
+      const error: unknown = await order
+        .send(0)
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        status: 422,
+        extensions: { codigo: "PEDIDO_SEM_ITENS" },
+      });
+      expect(Object.keys((error as { extensions: object }).extensions)).toEqual(
+        ["codigo"],
+      );
+      expect(order.saved()?.status).toBe(status);
+      expect(order.saved()?.historico).toHaveLength(history ?? -1);
+      expect(order.saved()?.chaveEnvio).toBe(originalKey);
+      noErpCalls(erp);
+    },
+  );
+
+  it("still returns 200 for a sent order without items", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ENVIADO_AO_ERP", { empty: true });
+    Object.assign(order.stored, { numeroErp: "1001" });
+
+    await expect(order.send(0)).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    noErpCalls(erp);
+  });
+
+  it("still answers JA_EM_ENVIO for a send in progress without items", async () => {
+    const { draft } = setup();
+    const order = await draft("ENVIANDO", { empty: true });
+    Object.assign(order.stored, { atualizadoEm: started });
+
+    await expect(order.send(0)).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+    });
+  });
+
+  it.each(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"] as const)(
+    "still answers ENVIO_NAO_PERMITIDO for %s without items",
+    async (status) => {
+      const { draft } = setup();
+      const order = await draft(status, { empty: true });
+
+      await expect(order.send(0)).rejects.toMatchObject({
+        status: 409,
+        extensions: { codigo: "ENVIO_NAO_PERMITIDO", statusPedido: status },
+      });
+    },
+  );
+});
+
+describe("order submission: price phase", () => {
+  it("checks reconciliation, then credit on the saved total, then prices, then creates", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    erp.criarPedido.mockResolvedValueOnce(erpOrderFor(order.stored));
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(erp.listPedidos).toHaveBeenCalledBefore(erp.getCliente);
+    expect(erp.listTitulos).toHaveBeenCalledBefore(erp.listProdutos);
+    expect(erp.listProdutos).toHaveBeenCalledBefore(erp.criarPedido);
+  });
+
+  it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO"] as const)(
+    "answers PRECOS_NAO_CONFERIDOS when the price read fails and restores %s",
+    async (status) => {
+      const { draft, erp } = setup();
+      const order = await draft(status);
+      erp.listProdutos.mockRejectedValue(unavailable);
+
+      const error: unknown = await order
+        .send()
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        status: 503,
+        extensions: { codigo: "PRECOS_NAO_CONFERIDOS" },
+      });
+      expect(Object.keys((error as { extensions: object }).extensions)).toEqual(
+        ["codigo"],
+      );
+      expect(order.saved()?.status).toBe(status);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["missing", (prices: object) => [{ ...prices, codigo: "OTHER" }]],
+    ["inactive", (prices: object) => [{ ...prices, ativo: false }]],
+  ] as const)(
+    "answers PRODUTO_INDISPONIVEL for a %s product and restores the draft",
+    async (_case, catalog) => {
+      const { draft, erp, prices, page } = setup();
+      const order = await draft("BLOQUEADO_POR_CREDITO");
+      erp.listProdutos.mockResolvedValue(page(catalog(prices)));
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 422,
+        extensions: {
+          codigo: "PRODUTO_INDISPONIVEL",
+          produtos: [{ produto: p9001.codigoErp, descricao: p9001.descricao }],
+        },
+      });
+      expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+      expect(order.saved()?.chaveEnvio).toBe(originalKey);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    },
+  );
+
+  it("moves an ERRO_DE_ENVIO order with an unavailable product to RASCUNHO with a new key", async () => {
+    const { draft, erp, prices, page } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    erp.listProdutos.mockResolvedValue(page([{ ...prices, ativo: false }]));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "PRODUTO_INDISPONIVEL" },
+    });
+    expect(order.saved()?.status).toBe("RASCUNHO");
+    expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("keeps ERRO_DE_ENVIO and its key on other pre-create outcomes", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    erp.listProdutos.mockRejectedValue(unavailable);
+
+    await expect(order.send()).rejects.toMatchObject({
+      extensions: { codigo: "PRECOS_NAO_CONFERIDOS" },
+    });
+    expect(order.saved()?.status).toBe("ERRO_DE_ENVIO");
+    expect(order.saved()?.chaveEnvio).toBe(originalKey);
+  });
+
+  it("answers PRECOS_MUDARAM with an empty list when only the confirmed total is stale", async () => {
+    const { draft, erp } = setup();
+    const order = await draft();
+    const saved = order.stored.totalCentavos;
+
+    await expect(order.send(saved + 1)).rejects.toMatchObject({
+      status: 409,
+      extensions: {
+        codigo: "PRECOS_MUDARAM",
+        itens: [],
+        totalAnteriorCentavos: saved + 1,
+        novoTotalCentavos: saved,
+      },
+    });
+    expect(order.saved()?.totalCentavos).toBe(saved);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("sends when the confirmed total matches the new prices", async () => {
+    const { draft, erp, prices, page } = setup();
+    const order = await draft();
+    erp.listProdutos.mockResolvedValue(
+      page([{ ...prices, precoTabelaCentavos: 30_000 }]),
+    );
+    erp.criarPedido.mockImplementationOnce(() =>
+      Promise.resolve(
+        erpOrderFor({
+          ...order.stored,
+          totalCentavos: 30_000,
+          itens: order.stored.itens.map((item) => ({
+            ...item,
+            precoUnitarioCentavos: 30_000,
+            subtotalCentavos: 30_000,
+          })),
+        }),
+      ),
+    );
+
+    await expect(order.send(30_000)).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      totalCentavos: 30_000,
+    });
+  });
+
+  it("returns a reconciled order without the price check", async () => {
+    const { draft, erp, page } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    erp.listPedidos.mockResolvedValue(page([erpOrderFor(order.stored)]));
+
+    await expect(order.send(1)).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(erp.listProdutos).not.toHaveBeenCalled();
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+});
+
+describe("order submission: exhausted deadline", () => {
+  it("answers 503 CREDITO_NAO_CONFERIDO and restores the status before the create call", async () => {
+    // The deadline passes after the price read, before the create call.
+    let pricesRead = false;
+    const { draft, erp, prices, page } = setup(() =>
+      pricesRead ? deadline : started,
+    );
+    const order = await draft("BLOQUEADO_POR_CREDITO");
+    erp.listProdutos.mockImplementation(() => {
+      pricesRead = true;
+      return Promise.resolve(page([prices]));
+    });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 503,
+      extensions: { codigo: "CREDITO_NAO_CONFERIDO" },
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+  });
+
+  it("answers 502 ERRO_DE_ENVIO after the create call", async () => {
+    let afterCreate = false;
+    const { draft, erp } = setup(() => (afterCreate ? deadline : started));
+    const order = await draft();
+    erp.criarPedido.mockImplementation(() => {
+      afterCreate = true;
+      return Promise.reject(unavailable);
+    });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 502,
+      extensions: { codigo: "ERRO_DE_ENVIO" },
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+    expect(order.saved()?.status).toBe("ERRO_DE_ENVIO");
+  });
 });
 
 describe("ERP refusal messages", () => {
