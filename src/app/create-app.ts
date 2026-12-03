@@ -184,6 +184,7 @@ export function createApp({
         new PrismaOrdersRepository(database),
         () => new Date(),
         erpClient,
+        logger,
       ),
       authenticate,
     }),

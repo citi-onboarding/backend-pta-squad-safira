@@ -23,6 +23,10 @@
 - [ ] 3.3 Map statusClienteErp to the public statusCliente, including NAO_ENCONTRADO_NO_ERP to NAO_ENCONTRADO.
 - [ ] 3.4 Add runtime and integration coverage for the documented outcomes.
 
+- Red (2026-12-03): strict OpenSpec validation passed. Router tests (`pnpm exec vitest run src/modules/orders/orders.router.test.ts`): 36 passed, 2 expected failures (404 instead of 403). Focused PostgreSQL integration tests (`pnpm exec vitest run --config vitest.integration.config.ts src/modules/orders/orders-credit.integration.test.ts -t "order submission with a simulated ERP"`): 5 expected failures because the submission route returned 404, 6 unrelated tests skipped. The ERP was simulated.
+
+- Extended unit Red (2026-12-03): `pnpm exec vitest run src/modules/orders/orders-submission.test.ts src/shared/erp/erp-client.test.ts` reported 63 passing tests and 13 expected failures. Nine submission scenarios failed at the missing submission entry point, the translation test failed at the missing translator, and three ERP client tests showed that expired deadlines or excessive Retry-After waits did not prevent calls. No production implementation was changed in this run.
+
 ## 4. Part 1 — Contract review corrections
 
 - [x] 4.1 Publish the current order status as the full order status enum, allow uppercase letters within ERP rejection reasons, and document 401 and 404 explicitly (RN-08).

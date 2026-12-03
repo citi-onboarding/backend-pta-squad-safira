@@ -12,6 +12,7 @@ import {
   orderIdSchema,
   orderSchema,
   setItemsBodySchema,
+  submitOrderBodySchema,
 } from "./orders.schemas.js";
 import { OrderNotFoundError, OrderRuleError } from "./orders.service.js";
 import type { OrdersService, OrderUser } from "./orders.service.js";
@@ -103,6 +104,19 @@ export function createOrdersRouter({
     try {
       response.json(
         orderSchema.parse(await ordersService.setItems(user, id, body)),
+      );
+    } catch (error) {
+      throw toProblem(error);
+    }
+  });
+
+  router.post("/:id/enviar", writers, async (request, response) => {
+    const user = orderUser(request);
+    const { id } = orderIdSchema.parse(request.params);
+    const body = submitOrderBodySchema.parse(request.body ?? {});
+    try {
+      response.json(
+        orderSchema.parse(await ordersService.submitOrder(user, id, body)),
       );
     } catch (error) {
       throw toProblem(error);

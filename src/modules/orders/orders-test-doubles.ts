@@ -15,6 +15,12 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
+import { isSubmissionStartStatus } from "./orders.service.js";
+import type {
+  FinishSubmissionInput,
+  LockSubmissionInput,
+} from "./orders.service.js";
+
 // In-memory repository for the orders service: the database is an external
 // dependency. The service itself is real.
 
@@ -183,6 +189,7 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       status,
       totalCentavos: 0,
       numeroErp: null,
+      chaveEnvio: id,
       criadoEm: opened,
       atualizadoEm: opened,
       clienteId,
@@ -251,6 +258,64 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       order.status = next;
     }
     return Promise.resolve("replaced");
+  }
+
+  lockSubmission({
+    order,
+    usuarioId,
+    now,
+    staleBefore,
+  }: LockSubmissionInput): Promise<boolean> {
+    const current = this.orders.get(order.id);
+    if (
+      !current ||
+      current.atualizadoEm.getTime() !== order.atualizadoEm.getTime()
+    )
+      return Promise.resolve(false);
+    const stale =
+      current.status === "ENVIANDO" && current.atualizadoEm < staleBefore;
+    if (!stale && !isSubmissionStartStatus(current.status))
+      return Promise.resolve(false);
+    current.historico.push({
+      de: current.status,
+      para: "ENVIANDO",
+      usuario: this.userRef(usuarioId),
+      motivo: null,
+      em: now,
+    });
+    current.status = "ENVIANDO";
+    current.atualizadoEm = now;
+    return Promise.resolve(true);
+  }
+
+  finishSubmission(input: FinishSubmissionInput): Promise<boolean> {
+    const order = this.orders.get(input.orderId);
+    if (
+      !order ||
+      order.status !== "ENVIANDO" ||
+      order.atualizadoEm.getTime() !== input.expectedUpdatedAt.getTime()
+    )
+      return Promise.resolve(false);
+    order.status = input.status;
+    if (input.numeroErp !== undefined) order.numeroErp = input.numeroErp;
+    if (input.chaveEnvio !== undefined) order.chaveEnvio = input.chaveEnvio;
+    if (input.prices !== undefined) {
+      const { lines, totalCentavos } = input.prices;
+      order.totalCentavos = totalCentavos;
+      order.itens = order.itens.map((item) => ({
+        ...item,
+        ...lines.find((line) => line.produtoId === item.produtoId),
+      }));
+    }
+    order.historico.push({
+      de: "ENVIANDO",
+      para: input.status,
+      usuario: this.userRef(input.usuarioId),
+      motivo: input.motivo ?? null,
+      em: new Date(order.atualizadoEm.getTime() + 1),
+    });
+    order.atualizadoEm = new Date(order.atualizadoEm.getTime() + 1);
+    return Promise.resolve(true);
   }
 
   findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {

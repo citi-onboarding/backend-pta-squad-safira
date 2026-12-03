@@ -62,6 +62,11 @@ The API MUST return domain failures as application/problem+json with an English 
 - **WHEN** the order requires confirmation of updated prices
 - **THEN** the API responds 409 PRECOS_MUDARAM with itens containing produto, antesCentavos, and agoraCentavos, plus totalAnteriorCentavos and novoTotalCentavos
 
+#### Scenario: Stale explicit confirmation
+
+- **WHEN** totalConfirmadoCentavos is provided and differs from the current total
+- **THEN** the API responds 409 PRECOS_MUDARAM even when the individual prices match the saved prices
+
 #### Scenario: ERP rejection
 
 - **WHEN** the ERP rejects the order

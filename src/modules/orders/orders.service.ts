@@ -13,9 +13,21 @@ import type {
   StatusCliente,
   StatusPedido,
 } from "../../shared/database/generated/enums.js";
-import type { ErpTitulo } from "../../shared/erp/erp-client.schemas.js";
+import { randomUUID } from "node:crypto";
+import type { Logger } from "pino";
+import { HttpProblem } from "../../shared/http/problem.js";
+import { translateErpRefusal } from "./erp-refusal-messages.js";
+import type {
+  ErpPedido,
+  ErpTitulo,
+} from "../../shared/erp/erp-client.schemas.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
-import { ErpRecusouError } from "../../shared/erp/erp-client.service.js";
+import type { ErpReadOptions } from "../../shared/erp/erp-client.service.js";
+import {
+  ErpIndisponivelError,
+  ErpLimiteDeUsoError,
+  ErpRecusouError,
+} from "../../shared/erp/erp-client.service.js";
 import { toCreditReceivable } from "../../shared/erp/erp-receivables.js";
 import {
   canAccessClient,
@@ -59,6 +71,7 @@ export interface OrderProductRecord {
 }
 
 export interface OrderRecord {
+  chaveEnvio: string;
   id: string;
   numero: number;
   status: StatusPedido;
@@ -105,7 +118,40 @@ export interface ReplaceItemsInput {
   nextStatus: (current: StatusPedido) => StatusPedido | null;
 }
 
+export const SUBMISSION_START_STATUSES = [
+  "RASCUNHO",
+  "BLOQUEADO_POR_CREDITO",
+  "ERRO_DE_ENVIO",
+] as const;
+export type SubmissionStartStatus = (typeof SUBMISSION_START_STATUSES)[number];
+
+export function isSubmissionStartStatus(
+  status: StatusPedido | null,
+): status is SubmissionStartStatus {
+  return SUBMISSION_START_STATUSES.some((candidate) => candidate === status);
+}
+
+export interface LockSubmissionInput {
+  order: OrderRecord;
+  usuarioId: string;
+  now: Date;
+  staleBefore: Date;
+}
+
+export interface FinishSubmissionInput {
+  orderId: string;
+  expectedUpdatedAt: Date;
+  usuarioId: string;
+  status: StatusPedido;
+  motivo?: string;
+  numeroErp?: string;
+  chaveEnvio?: string;
+  prices?: { totalCentavos: number; lines: NewOrderLine[] };
+}
+
 export interface OrdersRepository {
+  lockSubmission(input: LockSubmissionInput): Promise<boolean>;
+  finishSubmission(input: FinishSubmissionInput): Promise<boolean>;
   /** Looks the client up inside the portfolio; null outside it. */
   findClient(
     id: string,
@@ -288,11 +334,104 @@ function sumLines(itens: SetItemsBody["itens"]): Map<string, number> {
   return lines;
 }
 
+type SubmissionErp = Pick<
+  ErpClient,
+  "listPedidos" | "listProdutos" | "criarPedido"
+>;
+type SubmissionCode =
+  | "JA_EM_ENVIO"
+  | "CLIENTE_NAO_ATIVO"
+  | "CREDITO_INSUFICIENTE"
+  | "PRECOS_MUDARAM"
+  | "ERP_RECUSOU"
+  | "ERRO_DE_ENVIO"
+  | "CREDITO_NAO_CONFERIDO";
+const submissionProblems = {
+  JA_EM_ENVIO: [409, "Conflict", "order-already-sending"],
+  CLIENTE_NAO_ATIVO: [
+    422,
+    "Unprocessable Content",
+    "order-customer-not-active",
+  ],
+  CREDITO_INSUFICIENTE: [
+    422,
+    "Unprocessable Content",
+    "insufficient-order-credit",
+  ],
+  PRECOS_MUDARAM: [409, "Conflict", "order-prices-changed"],
+  ERP_RECUSOU: [422, "Unprocessable Content", "erp-rejected-order"],
+  ERRO_DE_ENVIO: [502, "Bad Gateway", "order-submission-failed"],
+  CREDITO_NAO_CONFERIDO: [
+    503,
+    "Service Unavailable",
+    "order-credit-unavailable",
+  ],
+} as const;
+
+function submissionProblem(
+  codigo: SubmissionCode,
+  detail: string,
+  extensions: Record<string, unknown> = {},
+): HttpProblem {
+  const [status, title, slug] = submissionProblems[codigo];
+  return new HttpProblem(
+    status,
+    title,
+    detail,
+    "https://distrilux.dev/problems/" + slug,
+    { codigo, ...extensions },
+  );
+}
+
+function alreadySending(statusPedido: StatusPedido) {
+  return submissionProblem(
+    "JA_EM_ENVIO",
+    "The order cannot acquire the submission lock.",
+    { statusPedido },
+  );
+}
+
+function shouldRetrySubmission(
+  error: unknown,
+): error is ErpIndisponivelError | ErpLimiteDeUsoError {
+  return (
+    error instanceof ErpLimiteDeUsoError ||
+    (error instanceof ErpIndisponivelError &&
+      (error.causa?.tipo === "SEM_RESPOSTA" ||
+        error.causa?.tipo === "INDISPONIVEL"))
+  );
+}
+
+function erpSuccess(
+  order: OrderRecord,
+  sent: ErpPedido,
+): Omit<FinishSubmissionInput, "orderId" | "expectedUpdatedAt" | "usuarioId"> {
+  const sentItems = new Map(sent.itens.map((item) => [item.produto, item]));
+  const lines = order.itens.map((item) => {
+    const found = sentItems.get(item.codigoErp);
+    if (!found || found.quantidade !== item.quantidade)
+      throw new Error("ERP order items do not match the portal order.");
+    return {
+      produtoId: item.produtoId,
+      quantidade: item.quantidade,
+      precoUnitarioCentavos: found.precoUnitarioCentavos,
+      subtotalCentavos: found.subtotalCentavos,
+    };
+  });
+  return {
+    status: "ENVIADO_AO_ERP",
+    numeroErp: String(sent.numero),
+    motivo: "Nº ERP " + String(sent.numero),
+    prices: { lines, totalCentavos: sent.valorTotalCentavos },
+  };
+}
+
 export class OrdersService {
   constructor(
     private readonly repository: OrdersRepository,
     private readonly now: () => Date,
-    private readonly erp: ErpCreditReader,
+    private readonly erp: ErpCreditReader & Partial<SubmissionErp>,
+    private readonly logger?: Pick<Logger, "warn">,
   ) {}
 
   /**
@@ -405,6 +544,293 @@ export class OrdersService {
   }
 
   /** The order, if it exists and its client is in the user's portfolio. */
+  async submitOrder(
+    user: OrderUser,
+    id: string,
+    body: { totalConfirmadoCentavos?: number | undefined },
+  ): Promise<Order> {
+    const now = this.now();
+    const prazoFinal = new Date(now.getTime() + 120_000);
+    const options = { prazoFinal };
+    const initial = await this.accessible(user, id);
+    const staleBefore = new Date(now.getTime() - 180_000);
+    if (
+      !(await this.repository.lockSubmission({
+        order: initial,
+        usuarioId: user.id,
+        now,
+        staleBefore,
+      }))
+    ) {
+      throw alreadySending((await this.load(id)).status);
+    }
+    const order = await this.load(id);
+    if (
+      order.status !== "ENVIANDO" ||
+      order.atualizadoEm.getTime() !== now.getTime()
+    )
+      throw alreadySending(order.status);
+
+    const previous = [...order.historico]
+      .sort((a, b) => b.em.getTime() - a.em.getTime())
+      .find(
+        (entry) =>
+          entry.para === "ENVIANDO" && isSubmissionStartStatus(entry.de),
+      )?.de;
+    const restoreStatus = isSubmissionStartStatus(previous ?? null)
+      ? (previous as SubmissionStartStatus)
+      : "ERRO_DE_ENVIO";
+    let calledCreate = false;
+    let finalized = false;
+    const finish = async (
+      data: Omit<
+        FinishSubmissionInput,
+        "orderId" | "expectedUpdatedAt" | "usuarioId"
+      >,
+    ) => {
+      const updated = await this.repository.finishSubmission({
+        ...data,
+        orderId: id,
+        expectedUpdatedAt: now,
+        usuarioId: user.id,
+      });
+      if (!updated) throw alreadySending((await this.load(id)).status);
+      finalized = true;
+    };
+
+    try {
+      const erp = this.submissionErp();
+      if (initial.status === "ERRO_DE_ENVIO" || initial.status === "ENVIANDO") {
+        const found = await this.findOrderInErp(erp, id, options);
+        if (found) {
+          await finish(erpSuccess(order, found));
+          return await this.toOrder(await this.load(id));
+        }
+      }
+
+      const credit = await this.conferirCredito(id, user.id, options, now);
+      if (!credit.podeEnviar) {
+        if (credit.motivo === "CLIENTE_NAO_ATIVO") {
+          await finish({ status: restoreStatus });
+          throw submissionProblem(
+            "CLIENTE_NAO_ATIVO",
+            "The order customer is not active.",
+            {
+              statusCliente:
+                credit.statusClienteErp === "NAO_ENCONTRADO_NO_ERP"
+                  ? "NAO_ENCONTRADO"
+                  : credit.statusClienteErp,
+            },
+          );
+        }
+        finalized = true;
+        throw submissionProblem(
+          "CREDITO_INSUFICIENTE",
+          "The order exceeds the available credit.",
+          {
+            credito: credit.credito,
+            totalCentavos: credit.totalCentavos,
+            excedenteCentavos: credit.excedenteCentavos,
+          },
+        );
+      }
+
+      const { prices, changes } = await this.refreshOrderPrices(
+        erp,
+        order,
+        options,
+      );
+      const confirmation = body.totalConfirmadoCentavos;
+      if (
+        (changes.length > 0 || confirmation !== undefined) &&
+        confirmation !== prices.totalCentavos
+      ) {
+        await finish({
+          status: restoreStatus,
+          ...(changes.length === 0 ? {} : { prices }),
+        });
+        throw submissionProblem("PRECOS_MUDARAM", "Order prices changed.", {
+          itens: changes,
+          totalAnteriorCentavos:
+            changes.length === 0 ? confirmation : order.totalCentavos,
+          novoTotalCentavos: prices.totalCentavos,
+        });
+      }
+
+      const payload = {
+        cliente: order.cliente.codigoErp,
+        itens: order.itens.map(({ codigoErp, quantidade }) => ({
+          produto: codigoErp,
+          quantidade,
+        })),
+        referenciaPortal: id,
+      };
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        if (this.now() >= prazoFinal) throw new ErpIndisponivelError();
+        const owned = await this.load(id);
+        if (
+          owned.status !== "ENVIANDO" ||
+          owned.atualizadoEm.getTime() !== now.getTime()
+        ) {
+          throw alreadySending(owned.status);
+        }
+        try {
+          calledCreate = true;
+          const sent = await erp.criarPedido(
+            payload,
+            order.chaveEnvio,
+            options,
+          );
+          await finish(erpSuccess(order, sent));
+          return await this.toOrder(await this.load(id));
+        } catch (error) {
+          if (!shouldRetrySubmission(error) || attempt === 3) throw error;
+          if (error.retryAfterSeconds) {
+            const delay = error.retryAfterSeconds * 1000;
+            if (this.now().getTime() + delay >= prazoFinal.getTime())
+              throw error;
+            await new Promise<void>((resolve) => setTimeout(resolve, delay));
+          }
+        }
+      }
+      throw new Error("The submission attempts were exhausted.");
+    } catch (error) {
+      if (
+        finalized ||
+        (error instanceof HttpProblem &&
+          error.extensions.codigo === "JA_EM_ENVIO")
+      ) {
+        if (calledCreate && finalized && !(error instanceof HttpProblem)) {
+          throw submissionProblem(
+            "ERRO_DE_ENVIO",
+            "The order submission could not be completed.",
+          );
+        }
+        throw error;
+      }
+      if (error instanceof PedidoNaoEstaEnviandoError)
+        throw alreadySending((await this.load(id)).status);
+      if (
+        calledCreate &&
+        error instanceof ErpRecusouError &&
+        error.erpStatus === 422
+      ) {
+        const motivo = translateErpRefusal(
+          error.erros,
+          Object.fromEntries(
+            order.itens.map((item) => [item.codigoErp, item.descricao]),
+          ),
+        );
+        await finish({ status: "RASCUNHO", motivo, chaveEnvio: randomUUID() });
+        throw submissionProblem("ERP_RECUSOU", "The ERP rejected the order.", {
+          motivo,
+        });
+      }
+      if (!calledCreate) {
+        await finish({ status: restoreStatus });
+        throw submissionProblem(
+          "CREDITO_NAO_CONFERIDO",
+          "The ERP could not complete the pre-submission checks.",
+        );
+      }
+      if (error instanceof ErpRecusouError && error.erpStatus === 409) {
+        this.logger?.warn(
+          { pedidoId: id, numero: order.numero, status: error.erpStatus },
+          "ERP submission conflict",
+        );
+      }
+      await finish({
+        status: "ERRO_DE_ENVIO",
+        motivo: shouldRetrySubmission(error)
+          ? "O ERP não confirmou o pedido após 3 tentativas."
+          : "O ERP não confirmou o envio do pedido.",
+      });
+      throw submissionProblem(
+        "ERRO_DE_ENVIO",
+        "The order submission could not be completed.",
+      );
+    }
+  }
+
+  private submissionErp(): SubmissionErp {
+    const { listPedidos, listProdutos, criarPedido } = this.erp;
+    if (!listPedidos || !listProdutos || !criarPedido)
+      throw new Error("ERP submission is not configured.");
+    return {
+      listPedidos: listPedidos.bind(this.erp),
+      listProdutos: listProdutos.bind(this.erp),
+      criarPedido: criarPedido.bind(this.erp),
+    };
+  }
+
+  private async findOrderInErp(
+    erp: SubmissionErp,
+    id: string,
+    options: ErpReadOptions,
+  ): Promise<ErpPedido | undefined> {
+    for (let pagina = 1; pagina <= 5; pagina += 1) {
+      const page = await erp.listPedidos(
+        { pagina, tamanho: ERP_PAGE_SIZE },
+        options,
+      );
+      const found = page.dados.find(
+        (candidate) => candidate.referenciaPortal === id,
+      );
+      if (found || pagina >= page.totalPaginas) return found;
+    }
+    return undefined;
+  }
+
+  private async refreshOrderPrices(
+    erp: SubmissionErp,
+    order: OrderRecord,
+    options: ErpReadOptions,
+  ) {
+    const remaining = new Set(order.itens.map((item) => item.codigoErp));
+    const current = new Map<string, number>();
+    for (let pagina = 1; remaining.size > 0; pagina += 1) {
+      const page = await erp.listProdutos(
+        { pagina, tamanho: ERP_PAGE_SIZE },
+        options,
+      );
+      for (const product of page.dados) {
+        if (remaining.delete(product.codigo))
+          current.set(product.codigo, product.precoTabelaCentavos);
+      }
+      if (pagina >= page.totalPaginas) break;
+    }
+    if (remaining.size > 0)
+      throw new Error("Order product missing from the ERP price list.");
+
+    const changes = [];
+    const lines = [];
+    for (const item of order.itens) {
+      const price = current.get(item.codigoErp) ?? item.precoUnitarioCentavos;
+      lines.push({
+        produtoId: item.produtoId,
+        quantidade: item.quantidade,
+        precoUnitarioCentavos: price,
+        subtotalCentavos: price * item.quantidade,
+      });
+      if (price !== item.precoUnitarioCentavos)
+        changes.push({
+          produto: item.descricao,
+          antesCentavos: item.precoUnitarioCentavos,
+          agoraCentavos: price,
+        });
+    }
+    return {
+      changes,
+      prices: {
+        lines,
+        totalCentavos: lines.reduce(
+          (sum, line) => sum + line.subtotalCentavos,
+          0,
+        ),
+      },
+    };
+  }
+
   private async accessible(user: OrderUser, id: string): Promise<OrderRecord> {
     const order = await this.repository.findOrder(id);
     if (
@@ -430,15 +856,26 @@ export class OrdersService {
   async conferirCredito(
     pedidoId: string,
     usuarioId: string,
+    options?: ErpReadOptions,
+    expectedUpdatedAt?: Date,
   ): Promise<ConferenciaCredito> {
     const order = await this.load(pedidoId);
     // BACK-08 locks and reconciles the order in ENVIANDO before the check
     // (PM decision of 2026-12-01); any other status is a caller error.
-    if (order.status !== "ENVIANDO") throw new PedidoNaoEstaEnviandoError();
+    if (
+      order.status !== "ENVIANDO" ||
+      (expectedUpdatedAt &&
+        order.atualizadoEm.getTime() !== expectedUpdatedAt.getTime())
+    )
+      throw new PedidoNaoEstaEnviandoError();
     const { codigoErp, id: clienteId } = order.cliente;
     const totalCentavos = order.totalCentavos;
 
-    const erpCliente = await this.readErp(() => this.erp.getCliente(codigoErp));
+    const erpCliente = await this.readErp(() =>
+      options === undefined
+        ? this.erp.getCliente(codigoErp)
+        : this.erp.getCliente(codigoErp, options),
+    );
     if (erpCliente?.status !== "ATIVO") {
       return {
         podeEnviar: false,
@@ -457,7 +894,7 @@ export class OrdersService {
         listSentErpOrderNumbers(pedidos),
       );
     // Keep reservations when sync writes an invoice during the live read.
-    const titulos = await this.readErpReceivables(codigoErp);
+    const titulos = await this.readErpReceivables(codigoErp, options);
     const credito = calcularLimiteDisponivel({
       limiteCreditoCentavos: erpCliente.limiteCreditoCentavos,
       titulos: titulos.map(toCreditReceivable),
@@ -528,17 +965,20 @@ export class OrdersService {
   }
 
   /** Every page of the client's receivables; any failure stops the check. */
-  private async readErpReceivables(codigoErp: string): Promise<ErpTitulo[]> {
+  private async readErpReceivables(
+    codigoErp: string,
+    options?: ErpReadOptions,
+  ): Promise<ErpTitulo[]> {
     const titulos: ErpTitulo[] = [];
     for (let pagina = 1; ; pagina += 1) {
       let page;
       try {
         // Paid ERP receivables also identify invoiced orders.
-        page = await this.erp.listTitulos({
-          cliente: codigoErp,
-          pagina,
-          tamanho: ERP_PAGE_SIZE,
-        });
+        const query = { cliente: codigoErp, pagina, tamanho: ERP_PAGE_SIZE };
+        page =
+          options === undefined
+            ? await this.erp.listTitulos(query)
+            : await this.erp.listTitulos(query, options);
       } catch (error) {
         throw new CreditoNaoConferidoError({ cause: error });
       }

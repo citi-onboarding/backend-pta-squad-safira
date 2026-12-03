@@ -16,6 +16,17 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
 - ERP_RECUSOU carries a safe Portuguese motivo whose first character is not uppercase and whose last character is neither a period nor whitespace. Capital letters inside names are allowed. The UI can render it as “Motivo: {motivo}.” The standard detail remains in English.
 - Keep the existing portfolio privacy convention: an order outside a salesperson's portfolio answers as an absent order.
 
+- Part 2 locks and reconciles before calling BACK-07. Credit is checked on each request that reaches that step, against the saved total, before refreshing prices. If ERP prices changed and the confirmation is missing or mismatched, save the new prices and return PRECOS_MUDARAM. If an explicit confirmation differs from the current total, return PRECOS_MUDARAM even when no individual price changed.
+- Restore the previous status recorded in the lock transition's de field after a pre-submission failure that requires restoration. This includes BLOQUEADO_POR_CREDITO, which the lock accepts even though the task's parenthetical lists only RASCUNHO and ERRO_DE_ENVIO. BACK-07 owns the insufficient-credit transition.
+
+- Technical failures before the ERP create call restore the previous order status and answer 503 CREDITO_NAO_CONFERIDO. This includes the submission deadline being exhausted during reconciliation, the credit check, or the price read. No create was attempted, so marking the order ERRO_DE_ENVIO would trigger up to five unnecessary reconciliation reads on the next attempt. Once create has been called, failures with uncertain outcomes answer 502 ERRO_DE_ENVIO because the ERP may already have created the order. A definitive ERP 422 refusal keeps its dedicated draft-restoration and key-rotation behavior.
+
+## Open Questions
+
+- PM: Should there be a dedicated code for ERP unavailability during the price read? The published contract currently reuses 503 CREDITO_NAO_CONFERIDO, whose name describes credit verification rather than price retrieval.
+
+- PM: Should a subsequent request require confirmation after updated prices have been saved? Under the current task rule, a request without totalConfirmadoCentavos can proceed when ERP prices match the saved prices, despite the statement that the seller must confirm the new total. Part 2 follows the current rule without adding stored confirmation state or a migration.
+
 ## Risks / Trade-offs
 
 - The generated contract precedes the live route. FRONT-05 can use it for types and mocks while Part 2 is pending.
