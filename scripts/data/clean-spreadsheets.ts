@@ -127,6 +127,7 @@ export interface Pendencia extends Origem {
 
 export interface CleanResult {
   clientes: ClienteLimpo[];
+  clientLookupRows: Pick<ClienteLimpo, "codigo" | "cnpj">[];
   pedidos: PedidoItemLimpo[];
   titulos: TituloLimpo[];
   correcoes: Correcao[];
@@ -167,7 +168,7 @@ function isEmpty(cell: Cell | undefined): boolean {
 }
 
 /** Lowercase, without accents, and with single spaces. */
-function normalizeWords(value: string): string {
+export function normalizeWords(value: string): string {
   return value
     .toLowerCase()
     .normalize("NFD")
@@ -774,10 +775,8 @@ export function cleanSpreadsheets(sheets: Spreadsheets): CleanResult {
     for (const problema of problems) correcoes.push({ ...origem, problema });
   };
 
-  const clients = removeRepeatedClients(
-    cleanSheet(sheets.clientes, cleanClient, collector),
-    collector,
-  );
+  const clientRows = cleanSheet(sheets.clientes, cleanClient, collector);
+  const clients = removeRepeatedClients(clientRows, collector);
   clients.forEach(recordCorrections);
 
   const items = removeDuplicates(
@@ -808,6 +807,10 @@ export function cleanSpreadsheets(sheets: Spreadsheets): CleanResult {
 
   return {
     clientes: clients.map(({ origem, value }) => ({ ...origem, ...value })),
+    clientLookupRows: clientRows.map(({ value: { codigo, cnpj } }) => ({
+      codigo,
+      cnpj,
+    })),
     pedidos,
     titulos: receivables.map(({ origem, value, divergente }) => ({
       ...origem,
