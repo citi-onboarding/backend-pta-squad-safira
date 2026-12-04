@@ -5,7 +5,7 @@ status: shipped
 owners: [Luana Allatta Guerra]
 tags: [security, authentication, users, back-01]
 related_adrs: [ADR-0002]
-openspec_change: openspec/changes/add-authentication-and-users/
+openspec_change: openspec/changes/archive/2026-12-04-add-authentication-and-users/
 ---
 
 # Authentication and user management (BACK-01)
@@ -37,11 +37,11 @@ Know who is signed in and what that person may do on every route of the portal (
 
 ## Validations executed
 
-Recorded in `openspec/changes/add-authentication-and-users/tasks.md`: `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-authentication-and-users --strict`, in both review rounds of pull request #13.
+Recorded in `openspec/changes/archive/2026-12-04-add-authentication-and-users/tasks.md`: `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate add-authentication-and-users --strict`, in both review rounds of pull request #13.
 
 ## Related artifacts
 
-- Proposal, design, specs (`access-control`, `user-management`), and tasks: `openspec/changes/add-authentication-and-users/`
+- Proposal, design, specs, and tasks: `openspec/changes/archive/2026-12-04-add-authentication-and-users/`. Main specs: `openspec/specs/access-control/spec.md`, `openspec/specs/user-management/spec.md`
 - ADR: `docs/adr/0002-signed-session-token-and-argon2id.md`
 
 ## Usage
