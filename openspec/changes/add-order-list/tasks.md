@@ -11,7 +11,7 @@
 - [x] 2.2 Register `GET /pedidos` in `orders.openapi.ts` with 200, 400, 401, and 403, the errors with a description only.
 - [x] 2.3 Developer writes contract tests: the path, its query parameters and responses, the page size and item fields, and the `OrderPage` example parsed by its Zod schema.
 - [x] 2.4 Align the contract to the DocuData card: `cliente`, `clienteId`, `vendedor` (403 for a salesperson), scope including the manager's orders, `criadoPor` in `OrderListItem`, `GET /pedidos/vendedores`, and the description of `CustomerProfile.ultimoPedidoEm`.
-- [ ] 2.5 Regenerate `openapi.json` with `pnpm openapi:generate`, run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop`.
+- [x] 2.5 Regenerate `openapi.json` with `pnpm openapi:generate`, run `pnpm format:check`, `pnpm verify`, and `pnpm build`, and open the contract pull request to `develop`. Done in pull request #41 (contract, `feat/myOrders` to `develop`); marked on 2026-12-04.
 
 ## 3. Red
 
