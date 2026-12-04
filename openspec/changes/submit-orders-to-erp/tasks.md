@@ -81,7 +81,7 @@
 - [x] 9.7 Green on 2026-12-03: OrderEmptyProblem with no extra fields, the 422 description with five codes and the check after the status and before the lock, the emptyOrder example, openapi.json regenerated. The same command reported 34 passed; the example test validated the new example against its schema.
 - [x] 9.8 Exceeded deadline qualified: the 502 said "deadline exceeded" without saying it applies only after the ERP create call, while the design answers a deadline exhausted before it with 503 CREDITO_NAO_CONFERIDO. Red on 2026-12-03: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts` reported 1 failed and 34 passed (35); the published 502 description did not qualify the deadline.
 - [x] 9.9 Green on 2026-12-03: the 502 description says the deadline counts after the ERP create call and that before it the answer is 503 CREDITO_NAO_CONFERIDO; the 503 description says the same from its side; the spec's "Uncertain send outcome" scenario qualifies the deadline and a new scenario covers the deadline before the create call. openapi.json regenerated; the same command reported 35 passed.
-- [ ] 9.10 Final gates (format:check, verify, test:coverage, build), one at a time on a shared machine.
+- [x] 9.10 Final gates on 2026-12-04 with Node v26.13.1, one at a time on a shared machine: `pnpm format:check` passed; `pnpm verify` passed (1057 unit tests, 3 architecture tests, 17 strict OpenSpec validations, openapi:check, and skills:check); `pnpm test:coverage` passed (1057 tests); `pnpm build` passed.
 
 ## 10. Part 2 — Runtime for the contract decisions
 
@@ -91,7 +91,7 @@
 - [x] 10.4 ADR-0007: the order of the checks, the PM decisions of 2026-12-03, and the response table; the reconciliation, retries, idempotency, and the unverified GET /v1/pedidos ordering are kept.
 - [x] 10.5 Lock race: a failed conditional lock answered JA_EM_ENVIO with statusPedido ENVIANDO when the reread order was still in a lock status (for example RASCUNHO after a concurrent item save), a status it did not have. Red on 2026-12-03: `pnpm exec vitest run src/modules/orders/orders-submission.test.ts -t "lock race"` reported 2 failed and 3 passed (5): the draft was not locked again (the lock ran once, not twice). The three passing tests guard the reread that already existed: an order sent between the read and the lock returns 200 with its numeroErp (double click), one in finance answers ENVIO_NAO_PERMITIDO, and one really in ENVIANDO answers JA_EM_ENVIO.
 - [x] 10.6 Green on 2026-12-03: after a failed lock, the order is read once and steps 1 and 2 run again with its current status (`resolveSubmissionStatus`): 200 for ENVIADO_AO_ERP, ENVIO_NAO_PERMITIDO for the finance statuses, JA_EM_ENVIO for ENVIANDO, PEDIDO_SEM_ITENS for an order emptied meanwhile; a lock status tries the lock one last time, and a second failure answers JA_EM_ENVIO. No loop. `pnpm exec vitest run src/modules/orders src/shared/erp --exclude '**/*.integration.test.ts'` reported 275 passed (7 files). Typecheck and lint clean.
-- [ ] 10.7 Final gates (format:check, verify, test:coverage, test:integration, build), one at a time on a shared machine.
+- [x] 10.7 Final gates on 2026-12-04 with Node v26.13.1, one at a time on a shared machine: `pnpm format:check` passed; `pnpm verify` passed (1057 unit tests, 3 architecture tests, 17 strict OpenSpec validations, openapi:check, and skills:check); `pnpm test:coverage` passed (1057 tests); `pnpm test:integration` passed (114 tests); `pnpm build` passed.
 
 ## 11. "Done when" against the test ERP
 
