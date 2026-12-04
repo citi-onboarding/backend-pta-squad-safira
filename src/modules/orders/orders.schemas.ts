@@ -43,6 +43,13 @@ const userRefSchema = z.strictObject({
   nome: z.string(),
 });
 
+// The client's portfolio, shared by the order and the order list so both
+// publish the same shape.
+const orderSalespersonSchema = z.strictObject({
+  codigoVendedor: z.string(),
+  nome: z.string().nullable(),
+});
+
 export const orderItemSchema = z
   .strictObject({
     produtoId: z.uuid(),
@@ -85,15 +92,10 @@ export const orderSchema = z
       razaoSocial: z.string(),
       status: z.enum(StatusCliente),
     }),
-    vendedor: z
-      .strictObject({
-        codigoVendedor: z.string(),
-        nome: z.string().nullable(),
-      })
-      .openapi({
-        description:
-          "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
-      }),
+    vendedor: orderSalespersonSchema.openapi({
+      description:
+        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
+    }),
     criadoPor: userRefSchema.openapi({
       description: "The user who opened the draft.",
     }),
@@ -117,6 +119,107 @@ export const orderSchema = z
     atualizadoEm: z.iso.datetime(),
   })
   .openapi("Order");
+
+// Each page of the order list has at most this many orders (BACK-10). The
+// size is fixed, as in the client search: there is no page size in the query.
+export const ORDER_PAGE_SIZE = 25 as const;
+// 250,000 orders at 25 per page. Keeps absurd page numbers from reaching the
+// database, as CUSTOMER_MAX_PAGE does for the client search.
+export const ORDER_MAX_PAGE = 10_000 as const;
+
+export const orderListQuerySchema = z.strictObject({
+  busca: z.string().trim().max(100).optional().openapi({
+    description:
+      "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+    example: "C9001",
+  }),
+  status: z.enum(StatusPedido).optional().openapi({
+    description: "Lists only orders in this status.",
+    example: "RASCUNHO",
+  }),
+  // The ERP sends the salesperson's name as the code (for example
+  // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
+  codigoVendedor: z.string().trim().max(100).optional().openapi({
+    description:
+      "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+    example: "V01",
+  }),
+  pagina: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(ORDER_MAX_PAGE)
+    .default(1)
+    .openapi({
+      description: `Page number, from 1 to ${String(ORDER_MAX_PAGE)}.`,
+      example: 1,
+    }),
+});
+
+export const orderListItemSchema = z
+  .strictObject({
+    id: z.uuid(),
+    numero: z.int().min(1).openapi({
+      description: "Sequential order number shown on the screens.",
+    }),
+    cliente: z.strictObject({
+      codigoErp: z.string(),
+      razaoSocial: z.string(),
+    }),
+    vendedor: orderSalespersonSchema.openapi({
+      description:
+        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
+    }),
+    criadoEm: z.iso.datetime(),
+    status: z.enum(StatusPedido),
+    numeroErp: z.string().nullable().openapi({
+      description: "ERP order number; null until the order is sent.",
+    }),
+    totalCentavos: z.int().min(0),
+  })
+  .openapi("OrderListItem");
+
+const orderPageExample = {
+  itens: [
+    {
+      id: "0b6f4f8e-3c1a-4a52-9d7e-2f1c8a9b7d10",
+      numero: 42,
+      cliente: { codigoErp: "C9001", razaoSocial: "Loja Exemplo Ltda" },
+      vendedor: { codigoVendedor: "V01", nome: "Patrícia Lima" },
+      criadoEm: "2026-12-02T14:30:00.000Z",
+      status: "ENVIADO_AO_ERP",
+      numeroErp: "E000123",
+      totalCentavos: 125_990,
+    },
+    {
+      id: "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
+      numero: 41,
+      cliente: { codigoErp: "C9002", razaoSocial: "Comercial Modelo SA" },
+      vendedor: { codigoVendedor: "V02", nome: null },
+      criadoEm: "2026-12-01T09:05:00.000Z",
+      status: "RASCUNHO",
+      numeroErp: null,
+      totalCentavos: 0,
+    },
+  ],
+  total: 2,
+  pagina: 1,
+  tamanhoPagina: ORDER_PAGE_SIZE,
+};
+
+export const orderPageSchema = z
+  .strictObject({
+    itens: z.array(orderListItemSchema).openapi({
+      description:
+        "Newest first by creation time; orders created at the same time are ordered by id.",
+    }),
+    total: z.int().min(0).openapi({
+      description: "Number of orders that match the filters.",
+    }),
+    pagina: z.int().min(1),
+    tamanhoPagina: z.literal(ORDER_PAGE_SIZE),
+  })
+  .openapi("OrderPage", { example: orderPageExample });
 
 // Codes of the order rule (422) and status (409) problems. The title and the
 // detail are in English (AGENTS.md); the web client shows the prototype's
@@ -175,3 +278,6 @@ export type SetItemsBody = z.infer<typeof setItemsBodySchema>;
 export type OrderItem = z.infer<typeof orderItemSchema>;
 export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
 export type Order = z.infer<typeof orderSchema>;
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
+export type OrderListItem = z.infer<typeof orderListItemSchema>;
+export type OrderPage = z.infer<typeof orderPageSchema>;

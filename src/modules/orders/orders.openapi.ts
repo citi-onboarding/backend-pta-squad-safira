@@ -1,7 +1,10 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
+  ORDER_PAGE_SIZE,
   openDraftBodySchema,
   orderIdSchema,
+  orderListQuerySchema,
+  orderPageSchema,
   orderProblemSchema,
   orderSchema,
   setItemsBodySchema,
@@ -50,6 +53,30 @@ openApiRegistry.registerPath({
       description:
         "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
       content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/pedidos",
+  tags: ["Orders"],
+  summary: "List the orders the signed-in user can see",
+  description: `A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties ordered by id.`,
+  request: { query: orderListQuerySchema },
+  responses: {
+    200: {
+      description: "One page of matching orders",
+      content: { "application/json": { schema: orderPageSchema } },
+    },
+    400: {
+      description:
+        "Invalid page, status, search term, or salesperson code, or an unknown query parameter",
+    },
+    ...session,
+    403: {
+      description:
+        "The role cannot read orders (administrator, or a salesperson without a salesperson code)",
     },
   },
 });

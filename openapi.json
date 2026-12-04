@@ -1113,6 +1113,168 @@
         ],
         "additionalProperties": false
       },
+      "OrderPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderListItem"
+            },
+            "description": "Newest first by creation time; orders created at the same time are ordered by id."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of orders that match the filters."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              25
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false,
+        "example": {
+          "itens": [
+            {
+              "id": "0b6f4f8e-3c1a-4a52-9d7e-2f1c8a9b7d10",
+              "numero": 42,
+              "cliente": {
+                "codigoErp": "C9001",
+                "razaoSocial": "Loja Exemplo Ltda"
+              },
+              "vendedor": {
+                "codigoVendedor": "V01",
+                "nome": "Patrícia Lima"
+              },
+              "criadoEm": "2026-12-02T14:30:00.000Z",
+              "status": "ENVIADO_AO_ERP",
+              "numeroErp": "E000123",
+              "totalCentavos": 125990
+            },
+            {
+              "id": "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
+              "numero": 41,
+              "cliente": {
+                "codigoErp": "C9002",
+                "razaoSocial": "Comercial Modelo SA"
+              },
+              "vendedor": {
+                "codigoVendedor": "V02",
+                "nome": null
+              },
+              "criadoEm": "2026-12-01T09:05:00.000Z",
+              "status": "RASCUNHO",
+              "numeroErp": null,
+              "totalCentavos": 0
+            }
+          ],
+          "total": 2,
+          "pagina": 1,
+          "tamanhoPagina": 25
+        }
+      },
+      "OrderListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens."
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "numeroErp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ERP order number; null until the order is sent."
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "vendedor",
+          "criadoEm",
+          "status",
+          "numeroErp",
+          "totalCentavos"
+        ],
+        "additionalProperties": false
+      },
       "SetOrderItems": {
         "type": "object",
         "properties": {
@@ -2157,6 +2319,95 @@
                 }
               }
             }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List the orders the signed-in user can see",
+        "description": "A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most 25 orders per page, newest first by creation time, ties ordered by id.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+              "example": "C9001"
+            },
+            "required": false,
+            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+            "name": "busca",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RASCUNHO",
+                "ENVIANDO",
+                "ENVIADO_AO_ERP",
+                "ERRO_DE_ENVIO",
+                "BLOQUEADO_POR_CREDITO",
+                "AGUARDANDO_FINANCEIRO",
+                "APROVADO",
+                "RECUSADO"
+              ],
+              "description": "Lists only orders in this status.",
+              "example": "RASCUNHO"
+            },
+            "required": false,
+            "description": "Lists only orders in this status.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+              "example": "V01"
+            },
+            "required": false,
+            "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+            "name": "codigoVendedor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "description": "Page number, from 1 to 10000.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, from 1 to 10000.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page, status, search term, or salesperson code, or an unknown query parameter"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot read orders (administrator, or a salesperson without a salesperson code)"
           }
         }
       }
