@@ -30,8 +30,8 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, duplication, and logs (no search term in logs).
-- [ ] 5.2 Run the tests again after refactoring.
+- [x] 5.1 Review names, duplication, and logs (no search term in logs). 2026-12-04: the CNPJ term rule, duplicated in the client search and the order list, moved to `src/shared/database/cnpj-search-digits.ts` with its own tests; the item mapping is shorter. No new log line; the request log keeps the path without the query string (`request-serializer.ts`), so the search term is not logged.
+- [x] 5.2 Run the tests again after refactoring. 2026-12-04: `pnpm typecheck`, lint of the changed folders, and 1026 unit tests pass.
 
 ## 6. Consolidation
 

@@ -9,6 +9,7 @@ import {
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
+import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import type {
   StatusCliente,
   StatusPedido,
@@ -225,20 +226,6 @@ export class OrderListForbiddenError extends Error {
   }
 }
 
-// A term made only of digits and CNPJ punctuation is also a CNPJ search, as in
-// the client search. Terms with letters, such as the code C0001, are not:
-// their digits would match almost every CNPJ branch number (0001).
-const CNPJ_TERM = /^[\d./\-\s]+$/;
-const MINIMUM_CNPJ_DIGITS = 3;
-
-function cnpjDigits(term: string): string | undefined {
-  if (!CNPJ_TERM.test(term)) {
-    return undefined;
-  }
-  const digits = term.replace(/\D/g, "");
-  return digits.length >= MINIMUM_CNPJ_DIGITS ? digits : undefined;
-}
-
 export class PedidoNaoEstaEnviandoError extends Error {
   constructor() {
     super("The credit check runs only on an order in ENVIANDO.");
@@ -430,7 +417,7 @@ export class OrdersService {
     const term = query.cliente?.trim() ?? "";
     if (term !== "") {
       criteria.texto = term;
-      criteria.digitosCnpj = cnpjDigits(term);
+      criteria.digitosCnpj = cnpjSearchDigits(term);
     }
 
     const { orders, total } = await this.repository.listOrders(criteria);
@@ -438,24 +425,14 @@ export class OrdersService {
       ...new Set(orders.map(({ cliente }) => cliente.codigoVendedor)),
     ]);
     return {
-      itens: orders.map(({ cliente, criadoEm, ...order }) => ({
-        id: order.id,
-        numero: order.numero,
-        cliente: {
-          id: cliente.id,
-          codigoErp: cliente.codigoErp,
-          razaoSocial: cliente.razaoSocial,
-        },
-        vendedor: {
-          codigoVendedor: cliente.codigoVendedor,
-          nome: names.get(cliente.codigoVendedor) ?? null,
-        },
-        criadoEm: criadoEm.toISOString(),
-        status: order.status,
-        numeroErp: order.numeroErp,
-        totalCentavos: order.totalCentavos,
-        criadoPor: order.criadoPor,
-      })),
+      itens: orders.map(
+        ({ cliente: { codigoVendedor, ...cliente }, criadoEm, ...order }) => ({
+          ...order,
+          cliente,
+          vendedor: { codigoVendedor, nome: names.get(codigoVendedor) ?? null },
+          criadoEm: criadoEm.toISOString(),
+        }),
+      ),
       total,
       pagina: query.pagina,
       tamanhoPagina: ORDER_PAGE_SIZE,

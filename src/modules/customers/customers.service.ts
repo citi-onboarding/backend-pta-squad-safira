@@ -5,6 +5,7 @@ import {
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
+import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import type {
   ClientReceivable,
   ClientUnbilledOrder,
@@ -75,20 +76,6 @@ export interface CustomersRepository {
   findLastReceivableIssueDate(customerId: string): Promise<Date | null>;
 }
 
-// A term made only of digits and CNPJ punctuation is also a CNPJ search.
-// Terms with letters, such as the code C0001, are not: their digits would
-// match almost every CNPJ branch number (0001).
-const CNPJ_TERM = /^[\d./\-\s]+$/;
-const MINIMUM_CNPJ_DIGITS = 3;
-
-function cnpjDigits(term: string): string | undefined {
-  if (!CNPJ_TERM.test(term)) {
-    return undefined;
-  }
-  const digits = term.replace(/\D/g, "");
-  return digits.length >= MINIMUM_CNPJ_DIGITS ? digits : undefined;
-}
-
 function groupByCustomer<T extends { clienteId: string }>(
   rows: T[],
 ): Map<string, T[]> {
@@ -126,7 +113,7 @@ export class CustomersService {
     const term = query.busca?.trim() ?? "";
     if (term !== "") {
       criteria.texto = term;
-      criteria.digitosCnpj = cnpjDigits(term);
+      criteria.digitosCnpj = cnpjSearchDigits(term);
     }
 
     const { customers, total } = await this.repository.search(criteria);
