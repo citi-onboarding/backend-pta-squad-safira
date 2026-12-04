@@ -92,3 +92,13 @@
 - [x] 10.5 Lock race: a failed conditional lock answered JA_EM_ENVIO with statusPedido ENVIANDO when the reread order was still in a lock status (for example RASCUNHO after a concurrent item save), a status it did not have. Red on 2026-12-03: `pnpm exec vitest run src/modules/orders/orders-submission.test.ts -t "lock race"` reported 2 failed and 3 passed (5): the draft was not locked again (the lock ran once, not twice). The three passing tests guard the reread that already existed: an order sent between the read and the lock returns 200 with its numeroErp (double click), one in finance answers ENVIO_NAO_PERMITIDO, and one really in ENVIANDO answers JA_EM_ENVIO.
 - [x] 10.6 Green on 2026-12-03: after a failed lock, the order is read once and steps 1 and 2 run again with its current status (`resolveSubmissionStatus`): 200 for ENVIADO_AO_ERP, ENVIO_NAO_PERMITIDO for the finance statuses, JA_EM_ENVIO for ENVIANDO, PEDIDO_SEM_ITENS for an order emptied meanwhile; a lock status tries the lock one last time, and a second failure answers JA_EM_ENVIO. No loop. `pnpm exec vitest run src/modules/orders src/shared/erp --exclude '**/*.integration.test.ts'` reported 275 passed (7 files). Typecheck and lint clean.
 - [ ] 10.7 Final gates (format:check, verify, test:coverage, test:integration, build), one at a time on a shared machine.
+
+## 11. "Done when" against the test ERP
+
+- [x] 11.1 Verified on 2026-12-03 at 20:13 against the test ERP, with a real order of customer C0014 (one item, R$ 79,00):
+  - first `POST /pedidos/{id}/enviar`: 200, status ENVIADO_AO_ERP, numeroErp 70024, 6095 ms;
+  - second `POST` one second later, with the same body: 200, the same numeroErp 70024, 1270 ms;
+  - a read of the ERP order list afterwards found exactly one order with that referenciaPortal.
+  - Not measured: whether the second request made any ERP call. The ERP client logs only errors, so its traffic on a success is not recorded.
+- [x] 11.2 An earlier attempt on 2026-12-03 used customer C9001, which exists only in the portal database: the ERP answered 404 for the customer, and the submission answered 422 CLIENTE_NAO_ATIVO with statusCliente NAO_ENCONTRADO. It was the first run of the NAO_ENCONTRADO_NO_ERP to NAO_ENCONTRADO mapping against the real ERP instead of a test double.
+- [x] 11.3 The one-off verification scripts were not kept in the repository; this record is the evidence.
