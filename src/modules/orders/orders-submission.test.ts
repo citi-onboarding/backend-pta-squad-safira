@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import {
   ErpIndisponivelError,
+  ErpLimiteDeUsoError,
   ErpRecusouError,
 } from "../../shared/erp/erp-client.service.js";
+import { HttpProblem } from "../../shared/http/problem.js";
 import {
   erpCliente,
   FakeErpCreditReader,
@@ -15,6 +17,8 @@ import {
 } from "./erp-refusal-messages.js";
 import {
   MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
+  MOTIVO_ERP_ITEM_A_MAIS,
+  MOTIVO_ERP_QUANTIDADE_DIVERGENTE,
   OrdersService,
 } from "./orders.service.js";
 import {
@@ -831,5 +835,118 @@ describe("ERP refusal messages", () => {
         { P9001: "Cabo Flexível" },
       ),
     ).toBe("a quantidade de Cabo Flexível passa do máximo aceito por pedido");
+  });
+});
+
+describe("order submission: ERP items checked both ways (PR #40 review)", () => {
+  type ErpOrder = ReturnType<typeof erpOrderFor>;
+  const quantityDiffers = (pedido: ErpOrder): ErpOrder => ({
+    ...pedido,
+    itens: pedido.itens.map((item) => ({ ...item, quantidade: 2 })),
+  });
+  const extraItem = (pedido: ErpOrder): ErpOrder => ({
+    ...pedido,
+    itens: [
+      ...pedido.itens,
+      {
+        produto: "P99999",
+        descricao: "Item extra",
+        quantidade: 1,
+        precoUnitarioCentavos: 1_000,
+        subtotalCentavos: 1_000,
+      },
+    ],
+  });
+
+  describe.each([
+    ["a different quantity", quantityDiffers, MOTIVO_ERP_QUANTIDADE_DIVERGENTE],
+    ["an extra item", extraItem, MOTIVO_ERP_ITEM_A_MAIS],
+  ] as const)("an ERP order with %s", (_label, change, motivo) => {
+    it("is not accepted when the create returns it", async () => {
+      const { draft, erp } = setup();
+      const order = await draft();
+      erp.criarPedido.mockResolvedValueOnce(change(erpOrderFor(order.stored)));
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 502,
+        extensions: { codigo: "ERRO_DE_ENVIO" },
+      });
+      expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+      const stored = order.saved();
+      expect(stored?.status).toBe("ERRO_DE_ENVIO");
+      expect(stored?.numeroErp ?? null).toBeNull();
+      expect(stored?.historico.at(-1)?.motivo).toBe(motivo);
+    });
+
+    it("is not accepted when reconciliation finds it", async () => {
+      const { draft, erp, page } = setup();
+      const order = await draft("ERRO_DE_ENVIO");
+      erp.listPedidos.mockResolvedValue(
+        page([change(erpOrderFor(order.stored))]),
+      );
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 502,
+        extensions: { codigo: "ERRO_DE_ENVIO" },
+      });
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+      const stored = order.saved();
+      expect(stored?.status).toBe("ERRO_DE_ENVIO");
+      expect(stored?.chaveEnvio).toBe(originalKey);
+      expect(stored?.historico.at(-1)?.motivo).toBe(motivo);
+    });
+  });
+});
+
+describe("order submission: internal errors are not ERP outages (PR #40 review)", () => {
+  it("restores the status and lets a database failure through as a 500", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft("BLOQUEADO_POR_CREDITO");
+    const failure = new Error("connection terminated");
+    vi.spyOn(repository, "findUnbilledOrderCandidates").mockRejectedValueOnce(
+      failure,
+    );
+
+    const outcome = order.send();
+    await expect(outcome).rejects.toBe(failure);
+    await expect(outcome).rejects.not.toBeInstanceOf(HttpProblem);
+    expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("restores the status and lets a missing ERP configuration through as a 500", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    const withoutCreate = {
+      getCliente: erp.getCliente,
+      listTitulos: erp.listTitulos,
+      listPedidos: erp.listPedidos,
+      listProdutos: erp.listProdutos,
+    };
+    const service = new OrdersService(repository, () => started, withoutCreate);
+
+    const outcome = service.submitOrder(patricia, order.stored.id, {
+      totalConfirmadoCentavos: order.stored.totalCentavos,
+    });
+    await expect(outcome).rejects.toThrow("ERP submission is not configured.");
+    await expect(outcome).rejects.not.toBeInstanceOf(HttpProblem);
+    expect(order.saved()?.status).toBe("RASCUNHO");
+  });
+});
+
+describe("order submission: history counts the real attempts (PR #40 review)", () => {
+  it("says one attempt when the Retry-After wait would pass the deadline", async () => {
+    const { draft, erp } = setup();
+    const order = await draft();
+    erp.criarPedido.mockRejectedValue(new ErpLimiteDeUsoError(300));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 502,
+      extensions: { codigo: "ERRO_DE_ENVIO" },
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+    const motivo = order.saved()?.historico.at(-1)?.motivo;
+    expect(motivo).not.toContain("3 tentativas");
+    expect(motivo).toBe("O ERP não confirmou o pedido após 1 tentativa.");
   });
 });

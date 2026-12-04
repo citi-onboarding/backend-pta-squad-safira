@@ -110,7 +110,7 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Reconciliation skips the price check
 
-- **WHEN** reconciliation finds the order in the ERP
+- **WHEN** reconciliation finds the order in the ERP with the same items and quantities as the portal order
 - **THEN** the API responds 200 without checking prices
 
 #### Scenario: Stale confirmation without individual price changes
@@ -125,8 +125,20 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Uncertain send outcome
 
-- **WHEN** no response arrives after three attempts, the deadline expires after the ERP create call, or a failure occurs after ERP order creation
+- **WHEN** no response arrives after the attempts the deadline allows (at most three), the deadline expires after the ERP create call, or a failure occurs after ERP order creation
 - **THEN** the API responds 502 ERRO_DE_ENVIO
+
+#### Scenario: History counts the real attempts
+
+- **WHEN** the ERP create gets no confirmation and the order goes to ERRO_DE_ENVIO
+- **THEN** the history entry states the number of create attempts actually made, never more than were made
+- **AND** a Retry-After wait that would pass the deadline ends the attempts, so the entry may state a single attempt
+
+#### Scenario: Internal failure before the ERP create call
+
+- **WHEN** a failure that is not an ERP read, credit, or deadline failure (for example, a database failure or a missing ERP submission configuration) occurs before the ERP create call
+- **THEN** the order goes back to its previous status
+- **AND** the API responds 500 without internal details, never 503 CREDITO_NAO_CONFERIDO or PRECOS_NAO_CONFERIDOS
 
 #### Scenario: Deadline exhausted before the ERP create call
 
@@ -154,6 +166,22 @@ A retry from ERRO_DE_ENVIO or a stale ENVIANDO MUST get a fresh submission key w
 - **THEN** the portal keeps the original submission key and the items stay locked
 - **AND** when the live credit check blocks the order, the API responds 422 CREDITO_INSUFICIENTE, the order goes back to ERRO_DE_ENVIO instead of BLOQUEADO_POR_CREDITO, and the history entry states that the previous send could not be confirmed in the ERP
 - **AND** no ERP create is attempted, and PUT /pedidos/{id}/itens responds 409 STATUS_NAO_EDITAVEL
+
+### Requirement: ERP order matches the portal items
+
+An ERP order returned by the create call or found by reconciliation MUST have exactly the portal order items: the same products, in the same quantities, and no other product. Otherwise the submission MUST NOT be accepted as a success.
+
+#### Scenario: ERP order with a different quantity
+
+- **WHEN** the ERP order returned by the create call or found by reconciliation has a portal product in a different quantity
+- **THEN** the API responds 502 ERRO_DE_ENVIO and no ERP number is saved
+- **AND** the order stays in ERRO_DE_ENVIO with the original submission key, and the history entry states that the ERP order has a different quantity
+
+#### Scenario: ERP order with an extra item
+
+- **WHEN** the ERP order returned by the create call or found by reconciliation has a product that is not in the portal order
+- **THEN** the API responds 502 ERRO_DE_ENVIO and no ERP number is saved
+- **AND** the order stays in ERRO_DE_ENVIO with the original submission key, and the history entry states that the ERP order has an item that is not in the portal
 
 ### Requirement: Submission payload stays stable
 

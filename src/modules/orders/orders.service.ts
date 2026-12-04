@@ -224,6 +224,11 @@ export class PedidoNaoEstaEnviandoError extends Error {
 export const MOTIVO_BLOQUEIO_POR_CREDITO = "Total acima do limite disponível";
 export const MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO =
   "Total acima do limite disponível; o envio anterior não pôde ser confirmado no ERP.";
+// The ERP order does not match the portal items (Luana's review of PR #40).
+export const MOTIVO_ERP_QUANTIDADE_DIVERGENTE =
+  "O pedido no ERP tem quantidade diferente da do portal.";
+export const MOTIVO_ERP_ITEM_A_MAIS =
+  "O pedido no ERP tem item que não está no portal.";
 
 /**
  * The ERP could not be read completely, so credit was not checked and the
@@ -447,6 +452,31 @@ class ProdutoIndisponivelError extends Error {
   }
 }
 
+/** The ERP order does not have exactly the portal items (PR #40 review). */
+class ErpItensDivergentesError extends Error {
+  constructor(readonly motivo: string) {
+    super("ERP order items do not match the portal order.");
+    this.name = "ErpItensDivergentesError";
+  }
+}
+
+// ERP read, credit, and deadline failures before the create call; any other
+// failure is internal and answers 500 (PR #40 review).
+function isKnownPreCreateFailure(error: unknown): boolean {
+  return (
+    error instanceof CreditoNaoConferidoError ||
+    error instanceof ErpIndisponivelError ||
+    error instanceof ErpLimiteDeUsoError ||
+    error instanceof ErpRecusouError
+  );
+}
+
+function unconfirmedSendReason(attempts: number): string {
+  return attempts === 1
+    ? "O ERP não confirmou o pedido após 1 tentativa."
+    : `O ERP não confirmou o pedido após ${String(attempts)} tentativas.`;
+}
+
 function shouldRetrySubmission(
   error: unknown,
 ): error is ErpIndisponivelError | ErpLimiteDeUsoError {
@@ -473,10 +503,13 @@ function erpSuccess(
   sent: ErpPedido,
 ): Omit<FinishSubmissionInput, "orderId" | "expectedUpdatedAt" | "usuarioId"> {
   const sentItems = new Map(sent.itens.map((item) => [item.produto, item]));
+  const portalProducts = new Set(order.itens.map((item) => item.codigoErp));
+  if (sent.itens.some((item) => !portalProducts.has(item.produto)))
+    throw new ErpItensDivergentesError(MOTIVO_ERP_ITEM_A_MAIS);
   const lines = order.itens.map((item) => {
     const found = sentItems.get(item.codigoErp);
     if (found?.quantidade !== item.quantidade)
-      throw new Error("ERP order items do not match the portal order.");
+      throw new ErpItensDivergentesError(MOTIVO_ERP_QUANTIDADE_DIVERGENTE);
     return {
       produtoId: item.produtoId,
       quantidade: item.quantidade,
@@ -661,7 +694,7 @@ export class OrdersService {
     const restoreStatus = previousSubmissionStatus(order);
     let reconciledReplacementKey: string | undefined;
     let reconciliationInconclusive = false;
-    const submission = { calledCreate: false };
+    const submission = { createAttempts: 0 };
     let finalized = false;
     const finish = async (
       data: Omit<
@@ -776,7 +809,7 @@ export class OrdersService {
         now,
         prazoFinal,
         () => {
-          submission.calledCreate = true;
+          submission.createAttempts += 1;
         },
       );
       await finish(erpSuccess(order, sent));
@@ -789,7 +822,7 @@ export class OrdersService {
             error.extensions.codigo === "ENVIO_NAO_PERMITIDO"))
       ) {
         if (
-          submission.calledCreate &&
+          submission.createAttempts > 0 &&
           finalized &&
           !(error instanceof HttpProblem)
         ) {
@@ -818,8 +851,17 @@ export class OrdersService {
           { produtos: error.produtos },
         );
       }
+      if (error instanceof ErpItensDivergentesError) {
+        // A new key would duplicate the order in the ERP, so it stays in
+        // ERRO_DE_ENVIO with the original key until fixed in the ERP.
+        await finish({ status: "ERRO_DE_ENVIO", motivo: error.motivo });
+        throw submissionProblem(
+          "ERRO_DE_ENVIO",
+          "The ERP order does not match the portal order.",
+        );
+      }
       if (
-        submission.calledCreate &&
+        submission.createAttempts > 0 &&
         error instanceof ErpRecusouError &&
         error.erpStatus === 422
       ) {
@@ -834,20 +876,9 @@ export class OrdersService {
           motivo,
         });
       }
-      if (!submission.calledCreate) {
+      if (submission.createAttempts === 0) {
         await finish({ status: restoreStatus });
-        if (readingPrices) {
-          throw submissionProblem(
-            "PRECOS_NAO_CONFERIDOS",
-            "The ERP could not be read for the current prices.",
-          );
-        }
-        // Reconciliation, the credit check, or a deadline exhausted before
-        // the create call: nothing was created in the ERP.
-        throw submissionProblem(
-          "CREDITO_NAO_CONFERIDO",
-          "The ERP could not complete the pre-submission checks.",
-        );
+        this.throwPreCreateFailure(error, readingPrices);
       }
       if (error instanceof ErpRecusouError && error.erpStatus === 409) {
         this.logger?.warn(
@@ -858,7 +889,7 @@ export class OrdersService {
       await finish({
         status: "ERRO_DE_ENVIO",
         motivo: shouldRetrySubmission(error)
-          ? "O ERP não confirmou o pedido após 3 tentativas."
+          ? unconfirmedSendReason(submission.createAttempts)
           : "O ERP não confirmou o envio do pedido.",
       });
       throw submissionProblem(
@@ -866,6 +897,27 @@ export class OrdersService {
         "The order submission could not be completed.",
       );
     }
+  }
+
+  /**
+   * The answer to a failure before the ERP create call, after the status is
+   * restored: an internal failure goes through as it is (500); an ERP read,
+   * credit, or deadline failure answers 503, since nothing was created.
+   */
+  private throwPreCreateFailure(error: unknown, readingPrices: boolean): never {
+    if (!isKnownPreCreateFailure(error)) throw error;
+    if (readingPrices) {
+      throw submissionProblem(
+        "PRECOS_NAO_CONFERIDOS",
+        "The ERP could not be read for the current prices.",
+      );
+    }
+    // Reconciliation, the credit check, or a deadline exhausted before the
+    // create call.
+    throw submissionProblem(
+      "CREDITO_NAO_CONFERIDO",
+      "The ERP could not complete the pre-submission checks.",
+    );
   }
 
   /**
