@@ -128,10 +128,15 @@ export const ORDER_PAGE_SIZE = 25 as const;
 export const ORDER_MAX_PAGE = 10_000 as const;
 
 export const orderListQuerySchema = z.strictObject({
-  busca: z.string().trim().max(100).optional().openapi({
+  cliente: z.string().trim().max(100).optional().openapi({
     description:
-      "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
+      "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Every character is literal: % and _ are ordinary characters, not wildcards. Empty or only spaces is the same as omitting it: every order the user can see.",
     example: "C9001",
+  }),
+  clienteId: z.uuid().optional().openapi({
+    description:
+      "Lists only orders of this client (the same id as Order.cliente.id). A client the user cannot see gives an empty page, never an error.",
+    example: "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30",
   }),
   status: z.enum(StatusPedido).optional().openapi({
     description: "Lists only orders in this status.",
@@ -139,9 +144,9 @@ export const orderListQuerySchema = z.strictObject({
   }),
   // The ERP sends the salesperson's name as the code (for example
   // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
-  codigoVendedor: z.string().trim().max(100).optional().openapi({
+  vendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
+      "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
     example: "V01",
   }),
   pagina: z.coerce
@@ -178,6 +183,10 @@ export const orderListItemSchema = z
         "ERP order number; null until the ERP returns an order number.",
     }),
     totalCentavos: z.int().min(0),
+    criadoPor: userRefSchema.openapi({
+      description:
+        "The user who opened the draft: the salesperson or the sales manager.",
+    }),
   })
   .openapi("OrderListItem");
 
@@ -196,6 +205,10 @@ const orderPageExample = {
       status: "ENVIADO_AO_ERP",
       numeroErp: "E000123",
       totalCentavos: 125_990,
+      criadoPor: {
+        id: "3f9a2c41-6e8b-4d17-b0a5-9c2e7f1d8a64",
+        nome: "Patrícia Lima",
+      },
     },
     {
       id: "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
@@ -210,6 +223,10 @@ const orderPageExample = {
       status: "RASCUNHO",
       numeroErp: null,
       totalCentavos: 0,
+      criadoPor: {
+        id: "8b1d5e72-0c3a-4f96-a2e8-4d7c6b9f1e05",
+        nome: "Rafael Gerente",
+      },
     },
   ],
   total: 2,
@@ -229,6 +246,21 @@ export const orderPageSchema = z
     tamanhoPagina: z.literal(ORDER_PAGE_SIZE),
   })
   .openapi("OrderPage", { example: orderPageExample });
+
+// The salespeople the sales manager and finance can filter the order list by.
+export const orderSalespeopleSchema = z
+  .array(
+    z.strictObject({
+      codigoVendedor: z.string(),
+      nome: z.string(),
+    }),
+  )
+  .openapi("OrderSalespeople", {
+    example: [
+      { codigoVendedor: "V01", nome: "Patrícia Lima" },
+      { codigoVendedor: "V02", nome: "Carlos Souza" },
+    ],
+  });
 
 // Codes of the order rule (422) and status (409) problems. The title and the
 // detail are in English (AGENTS.md); the web client shows the prototype's
@@ -290,3 +322,4 @@ export type Order = z.infer<typeof orderSchema>;
 export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
 export type OrderListItem = z.infer<typeof orderListItemSchema>;
 export type OrderPage = z.infer<typeof orderPageSchema>;
+export type OrderSalespeople = z.infer<typeof orderSalespeopleSchema>;

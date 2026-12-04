@@ -242,7 +242,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Always null until orders (BACK-06) or the history load (DATA-03 and DATA-04) exist."
+            "description": "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable."
           },
           "ultimaSincronizacao": {
             "type": "object",
@@ -1163,7 +1163,11 @@
               "criadoEm": "2026-12-02T14:30:00.000Z",
               "status": "ENVIADO_AO_ERP",
               "numeroErp": "E000123",
-              "totalCentavos": 125990
+              "totalCentavos": 125990,
+              "criadoPor": {
+                "id": "3f9a2c41-6e8b-4d17-b0a5-9c2e7f1d8a64",
+                "nome": "Patrícia Lima"
+              }
             },
             {
               "id": "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
@@ -1180,7 +1184,11 @@
               "criadoEm": "2026-12-01T09:05:00.000Z",
               "status": "RASCUNHO",
               "numeroErp": null,
-              "totalCentavos": 0
+              "totalCentavos": 0,
+              "criadoPor": {
+                "id": "8b1d5e72-0c3a-4f96-a2e8-4d7c6b9f1e05",
+                "nome": "Rafael Gerente"
+              }
             }
           ],
           "total": 2,
@@ -1268,6 +1276,24 @@
           "totalCentavos": {
             "type": "integer",
             "minimum": 0
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft: the salesperson or the sales manager."
           }
         },
         "required": [
@@ -1278,9 +1304,39 @@
           "criadoEm",
           "status",
           "numeroErp",
-          "totalCentavos"
+          "totalCentavos",
+          "criadoPor"
         ],
         "additionalProperties": false
+      },
+      "OrderSalespeople": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "codigoVendedor": {
+              "type": "string"
+            },
+            "nome": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "codigoVendedor",
+            "nome"
+          ],
+          "additionalProperties": false
+        },
+        "example": [
+          {
+            "codigoVendedor": "V01",
+            "nome": "Patrícia Lima"
+          },
+          {
+            "codigoVendedor": "V02",
+            "nome": "Carlos Souza"
+          }
+        ]
       },
       "SetOrderItems": {
         "type": "object",
@@ -2334,18 +2390,30 @@
           "Orders"
         ],
         "summary": "List the orders the signed-in user can see",
-        "description": "A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
+        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
+              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Every character is literal: % and _ are ordinary characters, not wildcards. Empty or only spaces is the same as omitting it: every order the user can see.",
               "example": "C9001"
             },
             "required": false,
-            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
-            "name": "busca",
+            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Every character is literal: % and _ are ordinary characters, not wildcards. Empty or only spaces is the same as omitting it: every order the user can see.",
+            "name": "cliente",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Lists only orders of this client (the same id as Order.cliente.id). A client the user cannot see gives an empty page, never an error.",
+              "example": "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30"
+            },
+            "required": false,
+            "description": "Lists only orders of this client (the same id as Order.cliente.id). A client the user cannot see gives an empty page, never an error.",
+            "name": "clienteId",
             "in": "query"
           },
           {
@@ -2373,12 +2441,12 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
+              "description": "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
               "example": "V01"
             },
             "required": false,
-            "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
-            "name": "codigoVendedor",
+            "description": "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
+            "name": "vendedor",
             "in": "query"
           },
           {
@@ -2408,13 +2476,40 @@
             }
           },
           "400": {
-            "description": "Invalid page, status, search term, or salesperson code, or an unknown query parameter"
+            "description": "Invalid page, status, client search, client id, or salesperson code, or an unknown query parameter"
           },
           "401": {
             "description": "No valid session"
           },
           "403": {
-            "description": "The role cannot read orders (administrator, or a salesperson without a salesperson code)"
+            "description": "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent the vendedor filter"
+          }
+        }
+      }
+    },
+    "/pedidos/vendedores": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List the salespeople the order list can be filtered by",
+        "description": "For the sales manager and the finance role: the codigoVendedor to send as the vendedor filter of GET /pedidos, with the salesperson's name.",
+        "responses": {
+          "200": {
+            "description": "The salespeople",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSalespeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot filter orders by salesperson (salesperson or administrator)"
           }
         }
       }

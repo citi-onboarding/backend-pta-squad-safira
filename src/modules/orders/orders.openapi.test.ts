@@ -34,10 +34,35 @@ describe("orders OpenAPI contract", () => {
       list?.parameters?.map(
         (parameter) => "name" in parameter && parameter.name,
       ),
-    ).toEqual(["busca", "status", "codigoVendedor", "pagina"]);
+    ).toEqual(["cliente", "clienteId", "status", "vendedor", "pagina"]);
     expect(responseCodes(list)).toEqual(["200", "400", "401", "403"]);
     expect(list?.description).toContain("RN-08");
-    expect(list?.description).toContain("ignored");
+    expect(list?.description).toContain("sales manager created");
+  });
+
+  it("publishes the client id filter with the same schema as Order.cliente.id", () => {
+    interface ObjectSchema {
+      properties?: Record<string, ObjectSchema>;
+    }
+    const clienteId = document.paths?.["/pedidos"]?.get?.parameters?.find(
+      (parameter) => "name" in parameter && parameter.name === "clienteId",
+    ) as { schema?: { format?: string } } | undefined;
+    const order = document.components?.schemas?.Order as ObjectSchema;
+
+    expect(clienteId?.schema?.format).toBe(
+      (order.properties?.cliente?.properties?.id as { format?: string }).format,
+    );
+  });
+
+  it("publishes the salespeople of the order list filter before /pedidos/{id}", () => {
+    const paths = Object.keys(document.paths ?? {});
+
+    expect(responseCodes(document.paths?.["/pedidos/vendedores"]?.get)).toEqual(
+      ["200", "401", "403"],
+    );
+    expect(paths.indexOf("/pedidos/vendedores")).toBeLessThan(
+      paths.indexOf("/pedidos/{id}"),
+    );
   });
 
   it("publishes a page of 25 orders with the order list item fields", () => {
@@ -58,6 +83,7 @@ describe("orders OpenAPI contract", () => {
         "status",
         "numeroErp",
         "totalCentavos",
+        "criadoPor",
       ].sort(),
     );
   });
