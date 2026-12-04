@@ -17,8 +17,6 @@ import {
 } from "./erp-refusal-messages.js";
 import {
   MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
-  MOTIVO_ERP_ITEM_A_MAIS,
-  MOTIVO_ERP_QUANTIDADE_DIVERGENTE,
   OrdersService,
 } from "./orders.service.js";
 import {
@@ -617,6 +615,57 @@ describe("order submission: reconciliation scan outcome", () => {
     expect(order.saved()?.itens).toEqual(itens);
   });
 
+  it("moves an unavailable product to RASCUNHO with a new key after a complete scan", async () => {
+    const { draft, erp, prices, page } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 3);
+    erp.listProdutos.mockResolvedValue(page([{ ...prices, ativo: false }]));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "PRODUTO_INDISPONIVEL" },
+    });
+    expect(order.saved()?.status).toBe("RASCUNHO");
+    expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+  });
+
+  it("keeps ERRO_DE_ENVIO, the key, and locked items for an unavailable product after an inconclusive scan", async () => {
+    const { draft, erp, prices, page, service } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 6);
+    erp.listProdutos.mockResolvedValue(page([{ ...prices, ativo: false }]));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: {
+        codigo: "PRODUTO_INDISPONIVEL",
+        produtos: [{ produto: p9001.codigoErp, descricao: p9001.descricao }],
+      },
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    const stored = order.saved();
+    expect(stored?.status).toBe("ERRO_DE_ENVIO");
+    expect(stored?.chaveEnvio).toBe(originalKey);
+    expect(stored?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "ERRO_DE_ENVIO",
+      motivo:
+        "Produto indisponível no ERP; o envio anterior não pôde ser confirmado no ERP.",
+    });
+
+    const itens = stored?.itens;
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).rejects.toMatchObject({ codigo: "STATUS_NAO_EDITAVEL" });
+    expect(order.saved()?.itens).toEqual(itens);
+  });
+
+  it("writes the inconclusive reasons as sentences", () => {
+    expect(MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO).toMatch(/^\p{Lu}.*\.$/u);
+  });
+
   it("sends with the original key when the scan is inconclusive and credit passes", async () => {
     const { draft, erp } = setup();
     const order = await draft("ERRO_DE_ENVIO");
@@ -859,8 +908,16 @@ describe("order submission: ERP items checked both ways (PR #40 review)", () => 
   });
 
   describe.each([
-    ["a different quantity", quantityDiffers, MOTIVO_ERP_QUANTIDADE_DIVERGENTE],
-    ["an extra item", extraItem, MOTIVO_ERP_ITEM_A_MAIS],
+    [
+      "a different quantity",
+      quantityDiffers,
+      "O pedido Nº ERP 1001 tem quantidade diferente da do portal.",
+    ],
+    [
+      "an extra item",
+      extraItem,
+      "O pedido Nº ERP 1001 tem item que não está no portal.",
+    ],
   ] as const)("an ERP order with %s", (_label, change, motivo) => {
     it("is not accepted when the create returns it", async () => {
       const { draft, erp } = setup();
@@ -912,6 +969,13 @@ describe("order submission: internal errors are not ERP outages (PR #40 review)"
     await expect(outcome).rejects.not.toBeInstanceOf(HttpProblem);
     expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
     expect(erp.criarPedido).not.toHaveBeenCalled();
+    // RN-12: the return is in the history with its time and user.
+    expect(order.saved()?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "BLOQUEADO_POR_CREDITO",
+      usuario: { id: patricia.id },
+      em: expect.any(Date) as unknown,
+    });
   });
 
   it("restores the status and lets a missing ERP configuration through as a 500", async () => {

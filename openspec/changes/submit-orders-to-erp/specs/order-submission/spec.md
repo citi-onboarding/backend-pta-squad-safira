@@ -100,7 +100,13 @@ The API MUST return domain failures as application/problem+json with an English 
 
 - **WHEN** a product of the order is missing or inactive in the ERP when the prices are read
 - **THEN** the API responds 422 PRODUTO_INDISPONIVEL with produtos listing produto and descricao of each one
-- **AND** the order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, which goes to RASCUNHO with a new chaveEnvio
+- **AND** the order goes back to its previous status, except an order coming from ERRO_DE_ENVIO whose reconciliation read every ERP order page without finding it, which goes to RASCUNHO with a new chaveEnvio
+
+#### Scenario: Product unavailable after an inconclusive reconciliation
+
+- **WHEN** an order coming from ERRO_DE_ENVIO has a product missing or inactive in the ERP and reconciliation stopped at its page limit before the last ERP order page
+- **THEN** the API responds 422 PRODUTO_INDISPONIVEL with produtos
+- **AND** the order goes back to ERRO_DE_ENVIO with the original chaveEnvio and locked items, and the history entry states that the product is unavailable and the previous send could not be confirmed in the ERP
 
 #### Scenario: Prices changed
 

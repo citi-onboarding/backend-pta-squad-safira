@@ -225,10 +225,12 @@ export const MOTIVO_BLOQUEIO_POR_CREDITO = "Total acima do limite disponível";
 export const MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO =
   "Total acima do limite disponível; o envio anterior não pôde ser confirmado no ERP.";
 // The ERP order does not match the portal items (Luana's review of PR #40).
-export const MOTIVO_ERP_QUANTIDADE_DIVERGENTE =
-  "O pedido no ERP tem quantidade diferente da do portal.";
-export const MOTIVO_ERP_ITEM_A_MAIS =
-  "O pedido no ERP tem item que não está no portal.";
+export const motivoErpQuantidadeDivergente = (numero: number) =>
+  `O pedido Nº ERP ${String(numero)} tem quantidade diferente da do portal.`;
+export const motivoErpItemAMais = (numero: number) =>
+  `O pedido Nº ERP ${String(numero)} tem item que não está no portal.`;
+export const MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO =
+  "Produto indisponível no ERP; o envio anterior não pôde ser confirmado no ERP.";
 
 /**
  * The ERP could not be read completely, so credit was not checked and the
@@ -505,11 +507,13 @@ function erpSuccess(
   const sentItems = new Map(sent.itens.map((item) => [item.produto, item]));
   const portalProducts = new Set(order.itens.map((item) => item.codigoErp));
   if (sent.itens.some((item) => !portalProducts.has(item.produto)))
-    throw new ErpItensDivergentesError(MOTIVO_ERP_ITEM_A_MAIS);
+    throw new ErpItensDivergentesError(motivoErpItemAMais(sent.numero));
   const lines = order.itens.map((item) => {
     const found = sentItems.get(item.codigoErp);
     if (found?.quantidade !== item.quantidade)
-      throw new ErpItensDivergentesError(MOTIVO_ERP_QUANTIDADE_DIVERGENTE);
+      throw new ErpItensDivergentesError(
+        motivoErpQuantidadeDivergente(sent.numero),
+      );
     return {
       produtoId: item.produtoId,
       quantidade: item.quantidade,
@@ -840,10 +844,17 @@ export class OrdersService {
         // from ERRO_DE_ENVIO has locked items, so it becomes an editable draft
         // with a new key (PM decision, 2026-12-03). This trigger is separate
         // from the rotation after a reconciliation miss.
+        // Only a complete scan proves the ERP never received the order; after
+        // an inconclusive one it stays locked with the original key.
         await finish(
-          restoreStatus === "ERRO_DE_ENVIO"
-            ? { status: "RASCUNHO", chaveEnvio: randomUUID() }
-            : { status: restoreStatus },
+          restoreStatus !== "ERRO_DE_ENVIO"
+            ? { status: restoreStatus }
+            : reconciliationInconclusive
+              ? {
+                  status: "ERRO_DE_ENVIO",
+                  motivo: MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO,
+                }
+              : { status: "RASCUNHO", chaveEnvio: randomUUID() },
         );
         throw submissionProblem(
           "PRODUTO_INDISPONIVEL",
@@ -902,7 +913,9 @@ export class OrdersService {
   /**
    * The answer to a failure before the ERP create call, after the status is
    * restored: an internal failure goes through as it is (500); an ERP read,
-   * credit, or deadline failure answers 503, since nothing was created.
+   * credit, or deadline failure answers 503; the create was not called in
+   * this request, although after an inconclusive reconciliation the ERP may
+   * already have the order from an earlier send.
    */
   private throwPreCreateFailure(error: unknown, readingPrices: boolean): never {
     if (!isKnownPreCreateFailure(error)) throw error;
