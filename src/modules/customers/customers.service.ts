@@ -71,6 +71,8 @@ export interface CustomersRepository {
   findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]>;
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   findLastCompleteSyncs(): Promise<LastCompleteSyncs>;
+  /** Latest issue date of the client's receivables, of any origin. */
+  findLastReceivableIssueDate(customerId: string): Promise<Date | null>;
 }
 
 // A term made only of digits and CNPJ punctuation is also a CNPJ search.
@@ -184,9 +186,11 @@ export class CustomersService {
     const [
       { receivables, unbilledOrders, invoicedOrderNumbers },
       salespersonNames,
+      lastIssueDate,
     ] = await Promise.all([
       this.loadCreditData([customer.id]),
       this.repository.findSalespersonNames([customer.codigoVendedor]),
+      this.repository.findLastReceivableIssueDate(customer.id),
     ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;
@@ -204,8 +208,9 @@ export class CustomersService {
         hoje,
       }),
       titulosVencidos: listOverdueReceivables(receivables, hoje),
-      // Orders exist only after BACK-06 and the history load after DATA-03/04.
-      ultimoPedidoEm: null,
+      // RN-17: the cutoff between spreadsheet and ERP is applied when the
+      // receivables are written, so the latest of either origin counts.
+      ultimoPedidoEm: lastIssueDate?.toISOString() ?? null,
       ultimaSincronizacao: {
         clientesEm: syncs.clientesEm?.toISOString() ?? null,
         titulosEm: syncs.titulosEm?.toISOString() ?? null,

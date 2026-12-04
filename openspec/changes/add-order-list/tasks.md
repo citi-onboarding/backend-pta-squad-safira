@@ -22,11 +22,11 @@
 
 ## 4. Green
 
-- [ ] 4.1 Implement the list query in `orders.repository.ts` with the order and the page in the database.
-- [ ] 4.2 Implement the list in `orders.service.ts` with the portfolio decided from the session.
-- [ ] 4.3 Add `GET /` and `GET /vendedores` (before `GET /:id`) to `orders.router.ts` with request validation and response parsing.
-- [ ] 4.4 Fill `ultimoPedidoEm` in the client profile with the latest `Titulo.emissao` (RN-17).
-- [ ] 4.5 Run the tests until they pass.
+- [x] 4.1 Implement the list query in `orders.repository.ts` with the order and the page in the database. 2026-12-04: `listOrders`, `findSalespersonNames`, and `listSalespersonCodesWithOrders` (the portfolios that have orders, as the card asks).
+- [x] 4.2 Implement the list in `orders.service.ts` with the portfolio decided from the session.
+- [x] 4.3 Add `GET /` and `GET /vendedores` (before `GET /:id`) to `orders.router.ts` with request validation and response parsing.
+- [x] 4.4 Fill `ultimoPedidoEm` in the client profile with the latest `Titulo.emissao` (RN-17).
+- [x] 4.5 Run the tests until they pass. 2026-12-04: 1018 unit tests and the 44 integration tests of `orders-list` and `customers` pass. One red test changed a shared fixture in place; it now changes a copy.
 
 ## 5. Refactor
 

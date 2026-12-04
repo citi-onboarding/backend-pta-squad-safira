@@ -774,8 +774,11 @@ describe("listing orders", () => {
 
   it("matches % and _ as ordinary characters", async () => {
     const { repository, service } = setup();
-    const cem = repository.clients.get(c9001.id);
-    if (cem !== undefined) cem.razaoSocial = "Elétrica 100% Ltda";
+    // A copy, so the shared fixture keeps its name for the other tests.
+    repository.clients.set(c9001.id, {
+      ...c9001,
+      razaoSocial: "Elétrica 100% Ltda",
+    });
     repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
     repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
 
