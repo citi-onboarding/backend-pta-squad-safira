@@ -9,6 +9,7 @@ import {
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
+import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import type {
   StatusCliente,
   StatusPedido,
@@ -25,10 +26,17 @@ import type {
   ClientPortfolioFilter,
   PortfolioUser,
 } from "../../shared/http/require-role.js";
-import { ORDER_MAX_LINES, ORDER_MAX_QUANTITY } from "./orders.schemas.js";
+import {
+  ORDER_MAX_LINES,
+  ORDER_MAX_QUANTITY,
+  ORDER_PAGE_SIZE,
+} from "./orders.schemas.js";
 import type {
   Order,
+  OrderListQuery,
+  OrderPage,
   OrderProblemCode,
+  OrderSalespeople,
   SetItemsBody,
 } from "./orders.schemas.js";
 
@@ -105,6 +113,37 @@ export interface ReplaceItemsInput {
   nextStatus: (current: StatusPedido) => StatusPedido | null;
 }
 
+/** What the order list asks the database for (BACK-10). */
+export interface OrderListCriteria {
+  /** The clients' portfolio: `{}` for every portfolio. */
+  filter: PortfolioFilter;
+  clienteId?: string | undefined;
+  status?: StatusPedido | undefined;
+  /** Matched against part of the client's company name and ERP code. */
+  texto?: string | undefined;
+  /** Matched against part of the client's CNPJ, stored as digits only. */
+  digitosCnpj?: string | undefined;
+  skip: number;
+  take: number;
+}
+
+/** One order of the list, with its client and the user who opened it. */
+export interface OrderListRecord {
+  id: string;
+  numero: number;
+  status: StatusPedido;
+  totalCentavos: number;
+  numeroErp: string | null;
+  criadoEm: Date;
+  cliente: {
+    id: string;
+    codigoErp: string;
+    razaoSocial: string;
+    codigoVendedor: string;
+  };
+  criadoPor: { id: string; nome: string };
+}
+
 export interface OrdersRepository {
   /** Looks the client up inside the portfolio; null outside it. */
   findClient(
@@ -138,6 +177,14 @@ export interface OrdersRepository {
    * Returns false without writing if the status or expected timestamp differs.
    */
   blockForCredit(input: BlockForCreditInput): Promise<boolean>;
+  /** One page of orders, newest first, ties by id, and the matching total. */
+  listOrders(
+    criteria: OrderListCriteria,
+  ): Promise<{ orders: OrderListRecord[]; total: number }>;
+  /** Names of the active salesperson users with these codes. */
+  findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
+  /** Salesperson codes of the clients that have at least one order. */
+  listSalespersonCodesWithOrders(): Promise<string[]>;
 }
 
 export interface BlockForCreditInput {
@@ -164,6 +211,19 @@ export interface ConferenciaCredito {
   totalCentavos: number;
   /** Total minus available credit; 0 when it fits, null when not computed. */
   excedenteCentavos: number | null;
+}
+
+/**
+ * The order list is not allowed (403): a salesperson sent the `vendedor`
+ * filter, or the user has no portfolio.
+ */
+export class OrderListForbiddenError extends Error {
+  constructor(
+    message = "A salesperson cannot filter the order list by salesperson.",
+  ) {
+    super(message);
+    this.name = "OrderListForbiddenError";
+  }
 }
 
 export class PedidoNaoEstaEnviandoError extends Error {
@@ -327,6 +387,66 @@ export class OrdersService {
       user.id,
     );
     return { order: await this.toOrder(await this.load(id)), created };
+  }
+
+  /**
+   * The orders the user can see (RN-08). The portfolio of a salesperson comes
+   * from the session; only the manager and finance may choose one.
+   */
+  async listOrders(user: OrderUser, query: OrderListQuery): Promise<OrderPage> {
+    const vendedor = query.vendedor?.trim() ?? "";
+    const own = clientPortfolioFilter(user);
+    if (own === null) {
+      throw new OrderListForbiddenError(
+        "Your role does not give access to orders.",
+      );
+    }
+    if (own.codigoVendedor !== undefined && vendedor !== "") {
+      throw new OrderListForbiddenError();
+    }
+    const filter: PortfolioFilter =
+      vendedor === "" ? own : { codigoVendedor: vendedor };
+
+    const criteria: OrderListCriteria = {
+      filter,
+      clienteId: query.clienteId,
+      status: query.status,
+      skip: (query.pagina - 1) * ORDER_PAGE_SIZE,
+      take: ORDER_PAGE_SIZE,
+    };
+    const term = query.cliente?.trim() ?? "";
+    if (term !== "") {
+      criteria.texto = term;
+      criteria.digitosCnpj = cnpjSearchDigits(term);
+    }
+
+    const { orders, total } = await this.repository.listOrders(criteria);
+    const names = await this.repository.findSalespersonNames([
+      ...new Set(orders.map(({ cliente }) => cliente.codigoVendedor)),
+    ]);
+    return {
+      itens: orders.map(
+        ({ cliente: { codigoVendedor, ...cliente }, criadoEm, ...order }) => ({
+          ...order,
+          cliente,
+          vendedor: { codigoVendedor, nome: names.get(codigoVendedor) ?? null },
+          criadoEm: criadoEm.toISOString(),
+        }),
+      ),
+      total,
+      pagina: query.pagina,
+      tamanhoPagina: ORDER_PAGE_SIZE,
+    };
+  }
+
+  /** The portfolios with orders, for the manager's and finance's filter. */
+  async listSalespeople(): Promise<OrderSalespeople> {
+    const codes = await this.repository.listSalespersonCodesWithOrders();
+    const names = await this.repository.findSalespersonNames(codes);
+    return codes.map((codigoVendedor) => ({
+      codigoVendedor,
+      nome: names.get(codigoVendedor) ?? null,
+    }));
   }
 
   async getOrder(user: OrderUser, id: string): Promise<Order> {

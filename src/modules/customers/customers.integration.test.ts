@@ -217,6 +217,36 @@ describe("customer search and profile with PostgreSQL", () => {
       },
     });
 
+    // RN-17: a paid spreadsheet receivable before the 2026-10-01 cutoff and
+    // a paid ERP one after it. Paid ones leave the credit as it is.
+    await database.titulo.createMany({
+      data: [
+        {
+          ...receivableDefaults,
+          numero: "PL-0910",
+          parcela: 1,
+          clienteId: acimaDoLimite.id,
+          valorCentavos: 100_000,
+          emissao: new Date("2026-09-10T00:00:00Z"),
+          vencimento: new Date("2026-10-10T00:00:00Z"),
+          pagamento: new Date("2026-10-09T00:00:00Z"),
+          status: "PAGO",
+          origem: "PLANILHA",
+        },
+        {
+          ...receivableDefaults,
+          numero: "NF-1120",
+          parcela: 1,
+          clienteId: acimaDoLimite.id,
+          valorCentavos: 100_000,
+          emissao: new Date("2026-11-20T00:00:00Z"),
+          vencimento: new Date("2026-11-25T00:00:00Z"),
+          pagamento: new Date("2026-11-24T00:00:00Z"),
+          status: "PAGO",
+        },
+      ],
+    });
+
     // 61 clients of a salesperson without a portal user, for the pagination.
     await database.cliente.createMany({
       data: Array.from({ length: 61 }, (_, index) => {
@@ -448,8 +478,27 @@ describe("customer search and profile with PostgreSQL", () => {
             diasEmAtraso: 10,
           },
         ],
-        ultimoPedidoEm: null,
+        // Every receivable of C9001 was issued on 2026-10-01.
+        ultimoPedidoEm: "2026-10-01T00:00:00.000Z",
       });
+    });
+
+    it("shows the latest receivable issue date of either origin as the last order (RN-17)", async () => {
+      const agent = await signInAs("gerente");
+
+      const response = await agent
+        .get(`/clientes/${acimaDoLimiteId}`)
+        .expect(200);
+
+      expect(response.body.ultimoPedidoEm).toBe("2026-11-20T00:00:00.000Z");
+    });
+
+    it("shows no last order for a client without receivables", async () => {
+      const agent = await signInAs("patricia");
+
+      const response = await agent.get(`/clientes/${semTitulosId}`).expect(200);
+
+      expect(response.body.ultimoPedidoEm).toBeNull();
     });
 
     it("keeps the whole limit for a client without receivables", async () => {

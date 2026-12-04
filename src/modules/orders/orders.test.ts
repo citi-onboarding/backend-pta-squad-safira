@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
-import type { SetItemsBody } from "./orders.schemas.js";
+import type { OrderListQuery, SetItemsBody } from "./orders.schemas.js";
+import { orderPageSchema, orderSalespeopleSchema } from "./orders.schemas.js";
 import {
+  OrderListForbiddenError,
   OrderNotFoundError,
   OrderRuleError,
   OrdersService,
@@ -619,5 +621,313 @@ describe("reading an order", () => {
     await expect(
       service.getOrder(patricia, "5c3d2e1f-0a9b-4c8d-8e7f-6a5b4c3d9999"),
     ).rejects.toBeInstanceOf(OrderNotFoundError);
+  });
+});
+
+function listQuery(query: Partial<OrderListQuery> = {}): OrderListQuery {
+  return { pagina: 1, ...query };
+}
+
+async function listedNumbers(
+  service: OrdersService,
+  user: Parameters<OrdersService["listOrders"]>[0],
+  query: Partial<OrderListQuery> = {},
+): Promise<number[]> {
+  const page = await service.listOrders(user, listQuery(query));
+  return page.itens.map(({ numero }) => numero);
+}
+
+describe("listing orders", () => {
+  it("lists a salesperson's portfolio, including the manager's order for their client", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+    repository.addOrder(c9001.id, gerente.id, "ENVIADO_AO_ERP");
+
+    const page = await service.listOrders(patricia, listQuery());
+
+    expect(page.itens.map(({ numero }) => numero)).toEqual([3, 1]);
+    expect(page.itens[0]?.criadoPor).toEqual({
+      id: gerente.id,
+      nome: "Renata",
+    });
+    expect(page.total).toBe(2);
+  });
+
+  it("lists every portfolio for the sales manager and finance", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+    repository.addOrder(semVendedor.id, gerente.id, "RASCUNHO");
+
+    expect(await listedNumbers(service, gerente)).toEqual([3, 2, 1]);
+    expect(await listedNumbers(service, financeiro)).toEqual([3, 2, 1]);
+  });
+
+  it("filters the sales manager's list by salesperson", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, gerente, { vendedor: "Juliana Freitas" }),
+    ).toEqual([2]);
+    expect(
+      await listedNumbers(service, financeiro, { vendedor: "Patrícia Lins" }),
+    ).toEqual([1]);
+  });
+
+  it.each([
+    { id: gerente.id, papel: "ADMINISTRADOR" as const, codigoVendedor: null },
+    { ...patricia, codigoVendedor: null },
+  ])("refuses a user without a portfolio ($papel)", async (user) => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+
+    await expect(service.listOrders(user, listQuery())).rejects.toBeInstanceOf(
+      OrderListForbiddenError,
+    );
+  });
+
+  it.each(["Patrícia Lins", "Juliana Freitas"])(
+    "refuses the salesperson filter %s from a salesperson",
+    async (vendedor) => {
+      const { repository, service } = setup();
+      repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+
+      await expect(
+        service.listOrders(patricia, listQuery({ vendedor })),
+      ).rejects.toBeInstanceOf(OrderListForbiddenError);
+    },
+  );
+
+  it("treats an empty salesperson or client filter as absent", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, gerente, { vendedor: "", cliente: "" }),
+    ).toEqual([2, 1]);
+    expect(
+      await listedNumbers(service, patricia, { vendedor: "", cliente: "" }),
+    ).toEqual([1]);
+  });
+
+  it("filters by client id and gives an empty page for a client outside the portfolio", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, patricia, { clienteId: c9001.id }),
+    ).toEqual([1]);
+    const outside = await service.listOrders(
+      patricia,
+      listQuery({ clienteId: c9101.id }),
+    );
+    expect(outside).toEqual({
+      itens: [],
+      total: 0,
+      pagina: 1,
+      tamanhoPagina: 25,
+    });
+  });
+
+  it("filters by status", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9001.id, patricia.id, "ENVIADO_AO_ERP");
+
+    expect(
+      await listedNumbers(service, patricia, { status: "RASCUNHO" }),
+    ).toEqual([1]);
+  });
+
+  it("searches the client's company name and ERP code, ignoring case", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, patricia, { cliente: "construtora" }),
+    ).toEqual([1]);
+    expect(
+      await listedNumbers(service, patricia, { cliente: "c9002" }),
+    ).toEqual([2]);
+  });
+
+  it("searches the CNPJ with or without punctuation", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, patricia, {
+        cliente: "11.222.333/0001-81",
+      }),
+    ).toEqual([1]);
+    expect(
+      await listedNumbers(service, patricia, { cliente: "22333444" }),
+    ).toEqual([2]);
+  });
+
+  it("does not read the digits of a code as a CNPJ", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+
+    // "C0001" has the digits 0001 that every CNPJ branch number has.
+    expect(
+      await listedNumbers(service, patricia, { cliente: "C0001" }),
+    ).toEqual([]);
+  });
+
+  it("matches % and _ as ordinary characters", async () => {
+    const { repository, service } = setup();
+    // A copy, so the shared fixture keeps its name for the other tests.
+    repository.clients.set(c9001.id, {
+      ...c9001,
+      razaoSocial: "Elétrica 100% Ltda",
+    });
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+
+    expect(await listedNumbers(service, patricia, { cliente: "100%" })).toEqual(
+      [1],
+    );
+    expect(await listedNumbers(service, patricia, { cliente: "%" })).toEqual([
+      1,
+    ]);
+    expect(await listedNumbers(service, patricia, { cliente: "_" })).toEqual(
+      [],
+    );
+  });
+
+  it("combines the filters", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9001.id, patricia.id, "ENVIADO_AO_ERP");
+    repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9101.id, juliana.id, "RASCUNHO");
+
+    expect(
+      await listedNumbers(service, gerente, {
+        cliente: "C900",
+        status: "RASCUNHO",
+        vendedor: "Patrícia Lins",
+        clienteId: c9001.id,
+      }),
+    ).toEqual([1]);
+  });
+
+  it("orders newest first and ties by id ascending", async () => {
+    const { repository, service } = setup();
+    const first = repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    const second = repository.addOrder(c9002.id, patricia.id, "RASCUNHO");
+    const third = repository.addOrder(c9003.id, patricia.id, "RASCUNHO");
+    const sameTime = new Date("2026-12-02T10:00:00.000Z");
+    repository.setCreatedAt(first, new Date("2026-12-01T10:00:00.000Z"));
+    repository.setCreatedAt(third, sameTime);
+    repository.setCreatedAt(second, sameTime);
+
+    // The ids end in their numbers, so 2 sorts before 3.
+    expect(await listedNumbers(service, patricia)).toEqual([2, 3, 1]);
+  });
+
+  it("answers pages of 25 with the real total, and an empty page past the last one", async () => {
+    const { repository, service } = setup();
+    for (let index = 0; index < 30; index++) {
+      repository.addOrder(c9001.id, patricia.id, "ENVIADO_AO_ERP");
+    }
+
+    const first = await service.listOrders(patricia, listQuery());
+    const second = await service.listOrders(patricia, listQuery({ pagina: 2 }));
+    const third = await service.listOrders(patricia, listQuery({ pagina: 3 }));
+
+    expect(first.itens).toHaveLength(25);
+    expect(first.itens[0]?.numero).toBe(30);
+    expect(second).toMatchObject({ total: 30, pagina: 2, tamanhoPagina: 25 });
+    expect(second.itens.map(({ numero }) => numero)).toEqual([5, 4, 3, 2, 1]);
+    expect(third).toEqual({
+      itens: [],
+      total: 30,
+      pagina: 3,
+      tamanhoPagina: 25,
+    });
+  });
+
+  it("answers each item in the published shape, with the salesperson name or null", async () => {
+    const { repository, service } = setup();
+    const sent = repository.addOrder(c9001.id, patricia.id, "ENVIADO_AO_ERP");
+    const stored = repository.orders.get(sent);
+    if (stored !== undefined) {
+      stored.numeroErp = "70024";
+      stored.totalCentavos = 57_980;
+    }
+    repository.addOrder(semVendedor.id, gerente.id, "RASCUNHO");
+
+    const page = orderPageSchema.parse(
+      await service.listOrders(gerente, listQuery()),
+    );
+
+    expect(page.itens).toEqual([
+      {
+        id: expect.any(String) as string,
+        numero: 2,
+        cliente: {
+          id: semVendedor.id,
+          codigoErp: "C9102",
+          razaoSocial: "Cliente 102",
+        },
+        vendedor: { codigoVendedor: "Vendedor Antigo", nome: null },
+        criadoEm: expect.any(String) as string,
+        status: "RASCUNHO",
+        numeroErp: null,
+        totalCentavos: 0,
+        criadoPor: { id: gerente.id, nome: "Renata" },
+      },
+      {
+        id: sent,
+        numero: 1,
+        cliente: {
+          id: c9001.id,
+          codigoErp: "C9001",
+          razaoSocial: "Construtora Exemplo Ltda",
+        },
+        vendedor: { codigoVendedor: "Patrícia Lins", nome: "Patrícia" },
+        criadoEm: stored?.criadoEm.toISOString(),
+        status: "ENVIADO_AO_ERP",
+        numeroErp: "70024",
+        totalCentavos: 57_980,
+        criadoPor: { id: patricia.id, nome: "Patrícia" },
+      },
+    ]);
+  });
+});
+
+describe("listing the salespeople of the order list filter", () => {
+  it("lists the portfolios that have orders, with the name or null", async () => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+    repository.addOrder(c9002.id, gerente.id, "RASCUNHO");
+    repository.addOrder(semVendedor.id, gerente.id, "RASCUNHO");
+
+    const salespeople = orderSalespeopleSchema.parse(
+      await service.listSalespeople(),
+    );
+
+    // Juliana Freitas has no order, so her portfolio is not offered.
+    expect(salespeople).toEqual([
+      { codigoVendedor: "Patrícia Lins", nome: "Patrícia" },
+      { codigoVendedor: "Vendedor Antigo", nome: null },
+    ]);
+  });
+
+  it("answers an empty list when there is no order", async () => {
+    const { service } = setup();
+
+    expect(await service.listSalespeople()).toEqual([]);
   });
 });
