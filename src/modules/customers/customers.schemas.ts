@@ -93,7 +93,7 @@ export const customerProfileSchema = z
     }),
     ultimoPedidoEm: z.iso.datetime().nullable().openapi({
       description:
-        "Always null until orders (BACK-06) or the history load (DATA-03 and DATA-04) exist.",
+        "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable.",
     }),
     ultimaSincronizacao: z.strictObject({
       clientesEm: z.iso.datetime().nullable().openapi({

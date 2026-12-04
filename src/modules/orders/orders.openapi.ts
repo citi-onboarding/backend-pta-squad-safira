@@ -1,8 +1,12 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
+  ORDER_PAGE_SIZE,
   openDraftBodySchema,
   orderIdSchema,
+  orderListQuerySchema,
+  orderPageSchema,
   orderProblemSchema,
+  orderSalespeopleSchema,
   orderSchema,
   setItemsBodySchema,
 } from "./orders.schemas.js";
@@ -50,6 +54,51 @@ openApiRegistry.registerPath({
       description:
         "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
       content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/pedidos",
+  tags: ["Orders"],
+  summary: "List the orders the signed-in user can see",
+  description: `Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
+  request: { query: orderListQuerySchema },
+  responses: {
+    200: {
+      description: "One page of matching orders",
+      content: { "application/json": { schema: orderPageSchema } },
+    },
+    400: {
+      description:
+        "Invalid page, status, client search, client id, or salesperson code, or an unknown query parameter",
+    },
+    ...session,
+    403: {
+      description:
+        "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent the vendedor filter",
+    },
+  },
+});
+
+// Registered before /pedidos/{id} so "vendedores" is never read as an order id.
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/pedidos/vendedores",
+  tags: ["Orders"],
+  summary: "List the salespeople the order list can be filtered by",
+  description:
+    "For the sales manager and the finance role: the codigoVendedor to send as the vendedor filter of GET /pedidos, with the salesperson's name.",
+  responses: {
+    200: {
+      description: "The salespeople",
+      content: { "application/json": { schema: orderSalespeopleSchema } },
+    },
+    ...session,
+    403: {
+      description:
+        "The role cannot filter orders by salesperson (salesperson or administrator)",
     },
   },
 });

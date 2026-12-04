@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { createOpenApiDocument } from "../../shared/http/openapi.js";
 import "./orders.openapi.js";
-import { ORDER_PROBLEM_TYPES } from "./orders.schemas.js";
+import {
+  ORDER_PAGE_SIZE,
+  ORDER_PROBLEM_TYPES,
+  orderPageSchema,
+} from "./orders.schemas.js";
 
 function responseCodes(operation: { responses?: object } | undefined) {
   return Object.keys(operation?.responses ?? {}).sort();
@@ -21,6 +25,101 @@ describe("orders OpenAPI contract", () => {
       "404",
       "422",
     ]);
+  });
+
+  it("publishes the order list with its query and page response", () => {
+    const list = document.paths?.["/pedidos"]?.get;
+
+    expect(
+      list?.parameters?.map(
+        (parameter) => "name" in parameter && parameter.name,
+      ),
+    ).toEqual(["cliente", "clienteId", "status", "vendedor", "pagina"]);
+    expect(responseCodes(list)).toEqual(["200", "400", "401", "403"]);
+    expect(list?.description).toContain("RN-08");
+    expect(list?.description).toContain("sales manager created");
+  });
+
+  it("publishes the client id filter with the same schema as Order.cliente.id", () => {
+    interface ObjectSchema {
+      properties?: Record<string, ObjectSchema>;
+    }
+    const clienteId = document.paths?.["/pedidos"]?.get?.parameters?.find(
+      (parameter) => "name" in parameter && parameter.name === "clienteId",
+    ) as { schema?: { format?: string } } | undefined;
+    const order = document.components?.schemas?.Order as ObjectSchema;
+
+    expect(clienteId?.schema?.format).toBe(
+      (order.properties?.cliente?.properties?.id as { format?: string }).format,
+    );
+  });
+
+  it("publishes the salespeople of the order list filter before /pedidos/{id}", () => {
+    const paths = Object.keys(document.paths ?? {});
+
+    expect(responseCodes(document.paths?.["/pedidos/vendedores"]?.get)).toEqual(
+      ["200", "401", "403"],
+    );
+    expect(paths.indexOf("/pedidos/vendedores")).toBeLessThan(
+      paths.indexOf("/pedidos/{id}"),
+    );
+  });
+
+  it("publishes a page of 25 orders with the order list item fields", () => {
+    const page = document.components?.schemas?.OrderPage as
+      { properties?: Record<string, { enum?: number[] }> } | undefined;
+    const item = document.components?.schemas?.OrderListItem as
+      { required?: string[] } | undefined;
+
+    expect(page?.properties?.tamanhoPagina?.enum).toEqual([ORDER_PAGE_SIZE]);
+    expect(ORDER_PAGE_SIZE).toBe(25);
+    expect(item?.required?.sort()).toEqual(
+      [
+        "id",
+        "numero",
+        "cliente",
+        "vendedor",
+        "criadoEm",
+        "status",
+        "numeroErp",
+        "totalCentavos",
+        "criadoPor",
+      ].sort(),
+    );
+  });
+
+  it("publishes the client id of a listed order with the same schema as Order", () => {
+    interface ObjectSchema {
+      properties?: Record<string, ObjectSchema>;
+      required?: string[];
+    }
+    const schemas = document.components?.schemas ?? {};
+    const listed = (schemas.OrderListItem as ObjectSchema).properties?.cliente;
+    const order = (schemas.Order as ObjectSchema).properties?.cliente;
+
+    expect(listed?.required).toContain("id");
+    expect(listed?.properties?.id).toEqual(order?.properties?.id);
+  });
+
+  it("publishes an order page example that satisfies its schema", () => {
+    const example = (
+      document.components?.schemas?.OrderPage as
+        { example?: unknown } | undefined
+    )?.example;
+
+    expect(example).toBeDefined();
+    expect(orderPageSchema.safeParse(example).success).toBe(true);
+  });
+
+  it("rejects an order page example that breaks the contract", () => {
+    const page = orderPageSchema.parse(
+      (document.components?.schemas?.OrderPage as { example?: unknown })
+        .example,
+    );
+
+    expect(
+      orderPageSchema.safeParse({ ...page, tamanhoPagina: 60 }).success,
+    ).toBe(false);
   });
 
   it("publishes reading an order", () => {
