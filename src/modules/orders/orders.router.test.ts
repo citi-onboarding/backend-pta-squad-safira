@@ -11,9 +11,14 @@ import {
 } from "../../shared/http/require-role.js";
 import { createSessionToken } from "../../shared/security/session-token.js";
 import { createOrdersRouter } from "./orders.router.js";
-import type { Order } from "./orders.schemas.js";
+import type { Order, OrderPage, OrderSalespeople } from "./orders.schemas.js";
+import { orderPageSchema } from "./orders.schemas.js";
 import type { OrdersService } from "./orders.service.js";
-import { OrderNotFoundError, OrderRuleError } from "./orders.service.js";
+import {
+  OrderListForbiddenError,
+  OrderNotFoundError,
+  OrderRuleError,
+} from "./orders.service.js";
 
 const secret = "a-test-secret-that-is-long-enough-for-hs256";
 const signedInUserId = "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b01";
@@ -67,6 +72,34 @@ const order: Order = {
   atualizadoEm: "2026-11-30T15:00:00.000Z",
 };
 
+const orderPage: OrderPage = {
+  itens: [
+    {
+      id: orderId,
+      numero: 1,
+      cliente: {
+        id: clienteId,
+        codigoErp: "C9001",
+        razaoSocial: "Construtora Exemplo Ltda",
+      },
+      vendedor: { codigoVendedor: "Patrícia Lins", nome: "Patrícia" },
+      criadoEm: "2026-11-30T15:00:00.000Z",
+      status: "RASCUNHO",
+      numeroErp: null,
+      totalCentavos: 57_980,
+      criadoPor: { id: signedInUserId, nome: "Patrícia" },
+    },
+  ],
+  total: 1,
+  pagina: 1,
+  tamanhoPagina: 25,
+};
+
+const salespeople: OrderSalespeople = [
+  { codigoVendedor: "Juliana Freitas", nome: null },
+  { codigoVendedor: "Patrícia Lins", nome: "Patrícia" },
+];
+
 function createTestApp(
   signedInRole: Papel = "VENDEDOR",
   codigoVendedor: string | null = "Patrícia Lins",
@@ -75,6 +108,8 @@ function createTestApp(
     openDraft: vi.fn().mockResolvedValue({ order, created: true }),
     getOrder: vi.fn().mockResolvedValue(order),
     setItems: vi.fn().mockResolvedValue(order),
+    listOrders: vi.fn().mockResolvedValue(orderPage),
+    listSalespeople: vi.fn().mockResolvedValue(salespeople),
   };
   const app = express();
   app.use(express.json());
@@ -114,6 +149,9 @@ const routes = {
   read: (app: express.Express) => request(app).get(`/pedidos/${orderId}`),
   setItems: (app: express.Express) =>
     request(app).put(`/pedidos/${orderId}/itens`).send(validItems),
+  list: (app: express.Express) => request(app).get("/pedidos"),
+  salespeople: (app: express.Express) =>
+    request(app).get("/pedidos/vendedores"),
 };
 
 describe("access to orders", () => {
@@ -132,6 +170,8 @@ describe("access to orders", () => {
     ["ADMINISTRADOR", "open"],
     ["ADMINISTRADOR", "setItems"],
     ["ADMINISTRADOR", "read"],
+    ["ADMINISTRADOR", "list"],
+    ["ADMINISTRADOR", "salespeople"],
   ] as [Papel, keyof typeof routes][])(
     "responds 403 to %s on %s",
     async (papel, route) => {
@@ -143,6 +183,8 @@ describe("access to orders", () => {
       expect(ordersService.openDraft).not.toHaveBeenCalled();
       expect(ordersService.getOrder).not.toHaveBeenCalled();
       expect(ordersService.setItems).not.toHaveBeenCalled();
+      expect(ordersService.listOrders).not.toHaveBeenCalled();
+      expect(ordersService.listSalespeople).not.toHaveBeenCalled();
     },
   );
 
@@ -394,5 +436,154 @@ describe("PUT /pedidos/:id/itens", () => {
       .set("Cookie", await sessionCookie())
       .expect(200);
     expect(ordersService.setItems).toHaveBeenCalled();
+  });
+});
+
+describe("GET /pedidos", () => {
+  it("responds 200 with the page and passes the user and the parsed query", async () => {
+    const { app, ordersService } = createTestApp();
+
+    const response = await request(app)
+      .get("/pedidos")
+      .query({
+        cliente: "  C9001 ",
+        clienteId,
+        status: "RASCUNHO",
+        pagina: "2",
+      })
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(orderPageSchema.parse(response.body)).toEqual(orderPage);
+    expect(ordersService.listOrders).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: signedInUserId,
+        papel: "VENDEDOR",
+        codigoVendedor: "Patrícia Lins",
+      }),
+      { cliente: "C9001", clienteId, status: "RASCUNHO", pagina: 2 },
+    );
+  });
+
+  it("uses page 1 when the query has no page", async () => {
+    const { app, ordersService } = createTestApp("FINANCEIRO", null);
+
+    await request(app)
+      .get("/pedidos")
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(ordersService.listOrders).toHaveBeenCalledWith(
+      expect.objectContaining({ papel: "FINANCEIRO" }),
+      { pagina: 1 },
+    );
+  });
+
+  it("passes the salesperson filter of the sales manager", async () => {
+    const { app, ordersService } = createTestApp("GERENTE", null);
+
+    await request(app)
+      .get("/pedidos")
+      .query({ vendedor: "Juliana Freitas" })
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(ordersService.listOrders).toHaveBeenCalledWith(
+      expect.objectContaining({ papel: "GERENTE" }),
+      { vendedor: "Juliana Freitas", pagina: 1 },
+    );
+  });
+
+  it("responds 403 with Problem Details when a salesperson sends the salesperson filter", async () => {
+    const { app, ordersService } = createTestApp();
+    ordersService.listOrders.mockRejectedValue(new OrderListForbiddenError());
+
+    const response = await request(app)
+      .get("/pedidos")
+      .query({ vendedor: "Juliana Freitas" })
+      .set("Cookie", await sessionCookie())
+      .expect(403);
+
+    expect(response.headers["content-type"]).toMatch(
+      /application\/problem\+json/,
+    );
+    expect(response.body).toMatchObject({ status: 403, title: "Forbidden" });
+  });
+
+  it.each([
+    ["an invalid status", { status: "FATURADO" }],
+    ["page 0", { pagina: "0" }],
+    ["a page above 10000", { pagina: "10001" }],
+    ["a fractional page", { pagina: "1.5" }],
+    ["a page that is not a number", { pagina: "abc" }],
+    ["a client id that is not a uuid", { clienteId: "abc" }],
+    ["a client search above 100 characters", { cliente: "a".repeat(101) }],
+    ["a salesperson code above 100 characters", { vendedor: "a".repeat(101) }],
+    ["a page size", { tamanhoPagina: "100" }],
+    ["a repeated status", { status: ["RASCUNHO", "ENVIANDO"] }],
+  ])("responds 400 with Problem Details to %s", async (_case, query) => {
+    const { app, ordersService } = createTestApp();
+
+    const response = await request(app)
+      .get("/pedidos")
+      .query(query)
+      .set("Cookie", await sessionCookie())
+      .expect(400);
+
+    expect(response.headers["content-type"]).toMatch(
+      /application\/problem\+json/,
+    );
+    expect(ordersService.listOrders).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 with Problem Details without a session", async () => {
+    const { app } = createTestApp();
+
+    const response = await request(app).get("/pedidos").expect(401);
+
+    expect(response.headers["content-type"]).toMatch(
+      /application\/problem\+json/,
+    );
+  });
+});
+
+describe("GET /pedidos/vendedores", () => {
+  it.each(["GERENTE", "FINANCEIRO"] as Papel[])(
+    "responds 200 with the salespeople to %s",
+    async (papel) => {
+      const { app } = createTestApp(papel, null);
+
+      const response = await request(app)
+        .get("/pedidos/vendedores")
+        .set("Cookie", await sessionCookie())
+        .expect(200);
+
+      expect(response.body).toEqual(salespeople);
+    },
+  );
+
+  it("responds 403 with Problem Details to a salesperson", async () => {
+    const { app, ordersService } = createTestApp();
+
+    const response = await request(app)
+      .get("/pedidos/vendedores")
+      .set("Cookie", await sessionCookie())
+      .expect(403);
+
+    expect(response.headers["content-type"]).toMatch(
+      /application\/problem\+json/,
+    );
+    expect(ordersService.listSalespeople).not.toHaveBeenCalled();
+  });
+
+  it("is never read as an order id", async () => {
+    const { app, ordersService } = createTestApp("GERENTE", null);
+
+    await request(app)
+      .get("/pedidos/vendedores")
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(ordersService.getOrder).not.toHaveBeenCalled();
   });
 });

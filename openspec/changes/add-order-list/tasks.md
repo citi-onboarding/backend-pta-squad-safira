@@ -15,10 +15,10 @@
 
 ## 3. Red
 
-- [ ] 3.1 Developer writes unit tests for the service with an in-memory repository: portfolio by role (including the manager's orders for a salesperson's clients), `vendedor` rejected for a salesperson, `clienteId`, `%` and `_` as ordinary characters, combined filters, order with ties, paging, and the salesperson name or null.
-- [ ] 3.2 Developer writes router tests: 401, 403 for the administrator, a salesperson without a code, and a salesperson who sends `vendedor`, `GET /pedidos/vendedores` with 200, 401, and 403, 400 for an invalid status, page, length, or unknown parameter, all with Problem Details, and responses that match `OrderPage`.
-- [ ] 3.3 Developer writes PostgreSQL integration tests: search by name, ERP code, and CNPJ with punctuation, status filter, portfolio, order, and paging.
-- [ ] 3.4 Run the tests and confirm that they fail for the expected reason.
+- [x] 3.1 Developer writes unit tests for the service with an in-memory repository: portfolio by role (including the manager's orders for a salesperson's clients), `vendedor` rejected for a salesperson, `clienteId`, `%` and `_` as ordinary characters, combined filters, order with ties, paging, and the salesperson name or null. 2026-12-04: `orders.test.ts` ("listing orders", "listing the salespeople of the order list filter") and `ultimoPedidoEm` in `customers.test.ts`.
+- [x] 3.2 Developer writes router tests: 401, 403 for the administrator, a salesperson without a code, and a salesperson who sends `vendedor`, `GET /pedidos/vendedores` with 200, 401, and 403, 400 for an invalid status, page, length, or unknown parameter, all with Problem Details, and responses that match `OrderPage`.
+- [x] 3.3 Developer writes PostgreSQL integration tests: search by name, ERP code, and CNPJ with punctuation, status filter, portfolio, order, and paging. 2026-12-04: `orders-list.integration.test.ts` and `ultimoPedidoEm` in `customers.integration.test.ts`.
+- [x] 3.4 Run the tests and confirm that they fail for the expected reason. 2026-12-04: 41 unit and 21 integration tests fail because `listOrders`, `listSalespeople`, `OrderListForbiddenError`, the two routes, and `findLastReceivableIssueDate` do not exist yet.
 
 ## 4. Green
 

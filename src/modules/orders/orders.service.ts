@@ -105,6 +105,37 @@ export interface ReplaceItemsInput {
   nextStatus: (current: StatusPedido) => StatusPedido | null;
 }
 
+/** What the order list asks the database for (BACK-10). */
+export interface OrderListCriteria {
+  /** The clients' portfolio: `{}` for every portfolio. */
+  filter: PortfolioFilter;
+  clienteId?: string | undefined;
+  status?: StatusPedido | undefined;
+  /** Matched against part of the client's company name and ERP code. */
+  texto?: string | undefined;
+  /** Matched against part of the client's CNPJ, stored as digits only. */
+  digitosCnpj?: string | undefined;
+  skip: number;
+  take: number;
+}
+
+/** One order of the list, with its client and the user who opened it. */
+export interface OrderListRecord {
+  id: string;
+  numero: number;
+  status: StatusPedido;
+  totalCentavos: number;
+  numeroErp: string | null;
+  criadoEm: Date;
+  cliente: {
+    id: string;
+    codigoErp: string;
+    razaoSocial: string;
+    codigoVendedor: string;
+  };
+  criadoPor: { id: string; nome: string };
+}
+
 export interface OrdersRepository {
   /** Looks the client up inside the portfolio; null outside it. */
   findClient(
