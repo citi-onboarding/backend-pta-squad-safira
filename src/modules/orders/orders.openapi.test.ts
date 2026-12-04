@@ -62,6 +62,19 @@ describe("orders OpenAPI contract", () => {
     );
   });
 
+  it("publishes the client id of a listed order with the same schema as Order", () => {
+    interface ObjectSchema {
+      properties?: Record<string, ObjectSchema>;
+      required?: string[];
+    }
+    const schemas = document.components?.schemas ?? {};
+    const listed = (schemas.OrderListItem as ObjectSchema).properties?.cliente;
+    const order = (schemas.Order as ObjectSchema).properties?.cliente;
+
+    expect(listed?.required).toContain("id");
+    expect(listed?.properties?.id).toEqual(order?.properties?.id);
+  });
+
   it("publishes an order page example that satisfies its schema", () => {
     const example = (
       document.components?.schemas?.OrderPage as

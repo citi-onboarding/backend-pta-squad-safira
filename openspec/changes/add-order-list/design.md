@@ -19,17 +19,17 @@ The contract goes to `develop` alone so FRONT-04 can start with a mock, as the s
 
 ### Query
 
-- `busca`: trimmed, at most 100 characters, contains match on the client's company name, ERP code, or CNPJ digits. Empty is the same as absent.
+- `busca`: trimmed, at most 100 characters, contains match on the client's company name, ERP code, or CNPJ digits. Empty or only spaces is the same as absent: the schema trims the value and the service treats an empty string as no filter, as the client search does.
 - `status`: one value of `StatusPedido`; any other value answers 400.
-- `codigoVendedor`: free text, trimmed, at most 100 characters, because the ERP writes the salesperson's name as the code (as in the dashboard filter). Empty is the same as absent.
-- `pagina`: whole number from 1 to 10,000, default 1. 10,000 pages of 25 orders is far above the expected volume and keeps absurd numbers from reaching the database.
+- `codigoVendedor`: ignored without an error for the salesperson role (RN-08); free text, trimmed, at most 100 characters, because the ERP writes the salesperson's name as the code (as in the dashboard filter). Empty or only spaces is the same as absent: the schema trims the value and the service treats an empty string as no filter, as the client search does.
+- `pagina`: whole number from 1 to 10,000, default 1. A page past the last one answers 200 with no items, as in `GET /clientes`. 10,000 pages of 25 orders is far above the expected volume and keeps absurd numbers from reaching the database.
 - The query is strict, so an unknown parameter (for example a page size) answers 400.
 - No regular expression is published: every rule is a length, an enum, or a number range.
 
 ### Response
 
 - `OrderPage { itens, total, pagina, tamanhoPagina }`, `tamanhoPagina` the literal 25.
-- `OrderListItem` uses the names of `Order`: the client is `cliente { codigoErp, razaoSocial }` (the task text says "codigo, nome"; the `Order` names win, so the web client reuses its types). The salesperson shape `{ codigoVendedor, nome }` is extracted into one unregistered Zod object that both `Order` and `OrderListItem` use, so `openapi.json` for `Order` does not change.
+- `OrderListItem` uses the names of `Order`: the client is `cliente { id, codigoErp, razaoSocial }` (the task text says "codigo, nome"; the `Order` names win, so the web client reuses its types). The salesperson shape `{ codigoVendedor, nome }` is extracted into one unregistered Zod object that both `Order` and `OrderListItem` use, so `openapi.json` for `Order` does not change.
 - Plain objects, no `allOf` and no extension of a registered strict object.
 - Order: `criadoEm` descending, then `id` (ascending) for a stable page.
 

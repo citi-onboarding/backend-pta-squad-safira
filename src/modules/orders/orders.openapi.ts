@@ -62,7 +62,7 @@ openApiRegistry.registerPath({
   path: "/pedidos",
   tags: ["Orders"],
   summary: "List the orders the signed-in user can see",
-  description: `A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties ordered by id.`,
+  description: `A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
   request: { query: orderListQuerySchema },
   responses: {
     200: {

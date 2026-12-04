@@ -1121,7 +1121,7 @@
             "items": {
               "$ref": "#/components/schemas/OrderListItem"
             },
-            "description": "Newest first by creation time; orders created at the same time are ordered by id."
+            "description": "Newest first by creation time, ties by id ascending."
           },
           "total": {
             "type": "integer",
@@ -1152,6 +1152,7 @@
               "id": "0b6f4f8e-3c1a-4a52-9d7e-2f1c8a9b7d10",
               "numero": 42,
               "cliente": {
+                "id": "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30",
                 "codigoErp": "C9001",
                 "razaoSocial": "Loja Exemplo Ltda"
               },
@@ -1168,6 +1169,7 @@
               "id": "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
               "numero": 41,
               "cliente": {
+                "id": "c41e8b07-2d9f-4a63-8e15-0f7b3a9d6c52",
                 "codigoErp": "C9002",
                 "razaoSocial": "Comercial Modelo SA"
               },
@@ -1201,6 +1203,10 @@
           "cliente": {
             "type": "object",
             "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
               "codigoErp": {
                 "type": "string"
               },
@@ -1209,6 +1215,7 @@
               }
             },
             "required": [
+              "id",
               "codigoErp",
               "razaoSocial"
             ],
@@ -1256,7 +1263,7 @@
               "string",
               "null"
             ],
-            "description": "ERP order number; null until the order is sent."
+            "description": "ERP order number; null until the ERP returns an order number."
           },
           "totalCentavos": {
             "type": "integer",
@@ -2327,17 +2334,17 @@
           "Orders"
         ],
         "summary": "List the orders the signed-in user can see",
-        "description": "A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most 25 orders per page, newest first by creation time, ties ordered by id.",
+        "description": "A salesperson only sees orders of clients in their own portfolio (RN-08) and the codigoVendedor filter is ignored for them; the sales manager and the finance role see every order and may filter by codigoVendedor. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
               "example": "C9001"
             },
             "required": false,
-            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
             "name": "busca",
             "in": "query"
           },
@@ -2366,11 +2373,11 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+              "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
               "example": "V01"
             },
             "required": false,
-            "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+            "description": "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
             "name": "codigoVendedor",
             "in": "query"
           },
@@ -2380,11 +2387,11 @@
               "minimum": 1,
               "maximum": 10000,
               "default": 1,
-              "description": "Page number, from 1 to 10000.",
+              "description": "Page number, from 1 to 10000. A page past the last one answers 200 with no itens, the real total, and the requested pagina.",
               "example": 1
             },
             "required": false,
-            "description": "Page number, from 1 to 10000.",
+            "description": "Page number, from 1 to 10000. A page past the last one answers 200 with no itens, the real total, and the requested pagina.",
             "name": "pagina",
             "in": "query"
           }

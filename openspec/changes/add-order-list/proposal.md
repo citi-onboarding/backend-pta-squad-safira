@@ -7,8 +7,8 @@ The "My orders" screen (BACK-10, FRONT-04) lists the orders a user can follow: a
 - Add `GET /pedidos`, the paged order list. `POST /pedidos` (open a draft) already uses the same path and does not change.
 - Optional query filters, all combined: `busca` (contains, in the client's company name, ERP code, or CNPJ), `status` (one order status), `codigoVendedor` (one portfolio), and `pagina`. There is no page size in the query, as in `GET /clientes`.
 - `codigoVendedor` applies only to the sales manager and the finance role. A salesperson's value is ignored and they always get their own portfolio (RN-08).
-- Fixed order: newest creation time first, ties by id.
-- Response `OrderPage` `{ itens, total, pagina, tamanhoPagina }` with `tamanhoPagina` 25, the same shape as `CustomerPage`. Each `OrderListItem` carries `id`, `numero`, `cliente { codigoErp, razaoSocial }`, `vendedor { codigoVendedor, nome }`, `criadoEm`, `status`, `numeroErp`, and `totalCentavos`, with the field names of `Order`.
+- Fixed order: newest creation time first, ties by id ascending.
+- Response `OrderPage` `{ itens, total, pagina, tamanhoPagina }` with `tamanhoPagina` 25, the same shape as `CustomerPage`. Each `OrderListItem` carries `id`, `numero`, `cliente { id, codigoErp, razaoSocial }`, `vendedor { codigoVendedor, nome }`, `criadoEm`, `status`, `numeroErp`, and `totalCentavos`, with the field names of `Order`.
 - The 400, 401, and 403 answers are published with a description only, as in the other routes.
 - This first pull request publishes the contract only. The route and the service come in a second pull request on the same change.
 

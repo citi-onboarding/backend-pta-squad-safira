@@ -64,7 +64,7 @@ The order list SHALL accept the optional query parameters `busca`, `status`, `co
 
 ### Requirement: Order list page
 
-The order list SHALL answer `{ itens, total, pagina, tamanhoPagina }`, with `tamanhoPagina` always 25, `total` the number of matching orders, and at most 25 `itens`. The orders SHALL be ordered by creation time, newest first, and orders created at the same time by id. Each item SHALL carry `id`, `numero`, `cliente { codigoErp, razaoSocial }`, `vendedor { codigoVendedor, nome }` (`nome` null when no active salesperson user has the code), `criadoEm`, `status`, `numeroErp` (null until the order is sent to the ERP), and `totalCentavos`.
+The order list SHALL answer `{ itens, total, pagina, tamanhoPagina }`, with `tamanhoPagina` always 25, `total` the number of matching orders, and at most 25 `itens`. The orders SHALL be ordered by creation time, newest first, and orders created at the same time by id ascending. A page past the last one SHALL answer 200 with no `itens`, the real `total`, and the requested `pagina`, as the client search does. Each item SHALL carry `id`, `numero`, `cliente { id, codigoErp, razaoSocial }`, `vendedor { codigoVendedor, nome }` (`nome` null when no active salesperson user has the code), `criadoEm`, `status`, `numeroErp` (null until the ERP returns an order number), and `totalCentavos`.
 
 #### Scenario: Newest first
 
@@ -85,3 +85,13 @@ The order list SHALL answer `{ itens, total, pagina, tamanhoPagina }`, with `tam
 
 - **WHEN** an order in RASCUNHO is listed
 - **THEN** its `numeroErp` is null
+
+#### Scenario: Page past the last one
+
+- **WHEN** 30 orders match and a user asks for `pagina=3`
+- **THEN** the system responds 200 with no items, `total` 30, `pagina` 3, and `tamanhoPagina` 25
+
+#### Scenario: Search with only spaces
+
+- **WHEN** a user lists orders with `busca=%20%20` or `codigoVendedor=%20%20`
+- **THEN** the system responds as if the parameter were omitted

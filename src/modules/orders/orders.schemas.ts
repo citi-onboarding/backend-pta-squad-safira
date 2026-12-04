@@ -130,7 +130,7 @@ export const ORDER_MAX_PAGE = 10_000 as const;
 export const orderListQuerySchema = z.strictObject({
   busca: z.string().trim().max(100).optional().openapi({
     description:
-      "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty lists every order the user can see.",
+      "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Empty or only spaces is the same as omitting it: every order the user can see.",
     example: "C9001",
   }),
   status: z.enum(StatusPedido).optional().openapi({
@@ -141,7 +141,7 @@ export const orderListQuerySchema = z.strictObject({
   // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
   codigoVendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role; a salesperson's value is ignored and they always get their own portfolio (RN-08). Empty lists every portfolio.",
+      "Lists only orders of clients in this salesperson's portfolio. Applies only to the sales manager and the finance role. For the salesperson role it is ignored without an error, and they always get their own portfolio (RN-08). Empty or only spaces is the same as omitting it: every portfolio.",
     example: "V01",
   }),
   pagina: z.coerce
@@ -151,7 +151,7 @@ export const orderListQuerySchema = z.strictObject({
     .max(ORDER_MAX_PAGE)
     .default(1)
     .openapi({
-      description: `Page number, from 1 to ${String(ORDER_MAX_PAGE)}.`,
+      description: `Page number, from 1 to ${String(ORDER_MAX_PAGE)}. A page past the last one answers 200 with no itens, the real total, and the requested pagina.`,
       example: 1,
     }),
 });
@@ -163,6 +163,7 @@ export const orderListItemSchema = z
       description: "Sequential order number shown on the screens.",
     }),
     cliente: z.strictObject({
+      id: z.uuid(),
       codigoErp: z.string(),
       razaoSocial: z.string(),
     }),
@@ -173,7 +174,8 @@ export const orderListItemSchema = z
     criadoEm: z.iso.datetime(),
     status: z.enum(StatusPedido),
     numeroErp: z.string().nullable().openapi({
-      description: "ERP order number; null until the order is sent.",
+      description:
+        "ERP order number; null until the ERP returns an order number.",
     }),
     totalCentavos: z.int().min(0),
   })
@@ -184,7 +186,11 @@ const orderPageExample = {
     {
       id: "0b6f4f8e-3c1a-4a52-9d7e-2f1c8a9b7d10",
       numero: 42,
-      cliente: { codigoErp: "C9001", razaoSocial: "Loja Exemplo Ltda" },
+      cliente: {
+        id: "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30",
+        codigoErp: "C9001",
+        razaoSocial: "Loja Exemplo Ltda",
+      },
       vendedor: { codigoVendedor: "V01", nome: "Patrícia Lima" },
       criadoEm: "2026-12-02T14:30:00.000Z",
       status: "ENVIADO_AO_ERP",
@@ -194,7 +200,11 @@ const orderPageExample = {
     {
       id: "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
       numero: 41,
-      cliente: { codigoErp: "C9002", razaoSocial: "Comercial Modelo SA" },
+      cliente: {
+        id: "c41e8b07-2d9f-4a63-8e15-0f7b3a9d6c52",
+        codigoErp: "C9002",
+        razaoSocial: "Comercial Modelo SA",
+      },
       vendedor: { codigoVendedor: "V02", nome: null },
       criadoEm: "2026-12-01T09:05:00.000Z",
       status: "RASCUNHO",
@@ -210,8 +220,7 @@ const orderPageExample = {
 export const orderPageSchema = z
   .strictObject({
     itens: z.array(orderListItemSchema).openapi({
-      description:
-        "Newest first by creation time; orders created at the same time are ordered by id.",
+      description: "Newest first by creation time, ties by id ascending.",
     }),
     total: z.int().min(0).openapi({
       description: "Number of orders that match the filters.",
