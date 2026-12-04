@@ -4,7 +4,7 @@ date: 2026-12-03
 status: in-progress
 owners: [Gabriel Freitas de Albuquerque]
 tags: [orders, erp, idempotency]
-related_adrs: [ADR-0006]
+related_adrs: [ADR-0007]
 openspec_change: openspec/changes/submit-orders-to-erp/
 ---
 
@@ -49,7 +49,7 @@ FRONT-05 can use the published Order and Problem Details responses. Sync and sub
 - [Design](../../openspec/changes/submit-orders-to-erp/design.md)
 - [Specification](../../openspec/changes/submit-orders-to-erp/specs/order-submission/spec.md)
 - [Tasks](../../openspec/changes/submit-orders-to-erp/tasks.md)
-- [ADR-0006](../adr/0006-idempotent-order-submission.md)
+- [ADR-0007](../adr/0007-idempotent-order-submission.md)
 
 ## Usage
 

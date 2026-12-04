@@ -1,5 +1,5 @@
 ---
-title: ADR-0006
+title: ADR-0007
 status: proposed
 date: 2026-12-03
 owners: [Gabriel Freitas de Albuquerque]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0006: Idempotent order submission and reconciliation
+# 0007: Idempotent order submission and reconciliation
 
 ## Context
 

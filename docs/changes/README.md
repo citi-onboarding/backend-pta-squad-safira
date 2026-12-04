@@ -30,7 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
-| submit-orders-to-erp                 | Submit orders to the ERP (BACK-08)                            | in-progress | ADR-0006     |
+| submit-orders-to-erp                 | Submit orders to the ERP (BACK-08)                            | in-progress | ADR-0007     |
 | add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
 | clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —            |
 | redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
