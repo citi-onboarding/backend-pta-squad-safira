@@ -41,7 +41,7 @@ The contract goes to `develop` alone so FRONT-06 (the "My orders" list and the c
 
 - `OrderPage { itens, total, pagina, tamanhoPagina }`, `tamanhoPagina` the literal 25.
 - `OrderListItem` carries `criadoPor { id, nome }` with `userRefSchema`, the same user shape as `Order.criadoPor`, so the screen shows when the manager created the order.
-- `OrderListItem` uses the names of `Order`: the client is `cliente { id, codigoErp, razaoSocial }` (the task text says "codigo, nome"; the `Order` names win, so the web client reuses its types). The salesperson shape `{ codigoVendedor, nome }` is extracted into one unregistered Zod object that both `Order` and `OrderListItem` use, so `openapi.json` for `Order` does not change.
+- `OrderListItem` uses the names of `Order`: the client is `cliente { id, codigoErp, razaoSocial }`, so the web client reuses its types. The salesperson shape `{ codigoVendedor, nome }` is extracted into one unregistered Zod object that both `Order` and `OrderListItem` use, so `openapi.json` for `Order` does not change.
 - Plain objects, no `allOf` and no extension of a registered strict object.
 - Order: `criadoEm` descending, then `id` (ascending) for a stable page.
 

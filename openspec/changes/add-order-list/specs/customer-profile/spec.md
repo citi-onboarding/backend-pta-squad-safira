@@ -26,7 +26,7 @@ The system SHALL show the end time of the last complete client sync and of the l
 
 #### Scenario: Last order from receivables of both origins
 
-- **WHEN** a client has a spreadsheet receivable issued on 2026-10-10 and an ERP receivable issued on 2026-11-20
+- **WHEN** a client has a spreadsheet receivable issued on 2026-09-10, before the RN-17 cutoff, and an ERP receivable issued on 2026-11-20
 - **THEN** the date of the last order is 2026-11-20
 
 #### Scenario: Last order not available yet
