@@ -1,11 +1,11 @@
 ---
 change_id: integrate-distrilux-erp
 date: 2026-11-25
-status: in-progress
+status: shipped
 owners: [Gabriel Freitas de Albuquerque]
 tags: [erp, integration, security, money, configuration]
 related_adrs: [ADR-0001]
-openspec_change: openspec/changes/integrate-distrilux-erp/
+openspec_change: openspec/changes/archive/2026-12-03-integrate-distrilux-erp/
 ---
 
 # Integrate the DistriLux ERP
@@ -183,11 +183,11 @@ PR #12 approval fixes (2026-11-27), after merging `develop`:
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/integrate-distrilux-erp/proposal.md`
-- Specs: `openspec/changes/integrate-distrilux-erp/specs/erp-integration/spec.md`,
-  `openspec/changes/integrate-distrilux-erp/specs/monetary-values/spec.md`
-- Design: `openspec/changes/integrate-distrilux-erp/design.md`
-- Tasks: `openspec/changes/integrate-distrilux-erp/tasks.md`
+- Proposal: `openspec/changes/archive/2026-12-03-integrate-distrilux-erp/proposal.md`
+- Specs: `openspec/changes/archive/2026-12-03-integrate-distrilux-erp/specs/erp-integration/spec.md`,
+  `openspec/changes/archive/2026-12-03-integrate-distrilux-erp/specs/monetary-values/spec.md`
+- Design: `openspec/changes/archive/2026-12-03-integrate-distrilux-erp/design.md`
+- Tasks: `openspec/changes/archive/2026-12-03-integrate-distrilux-erp/tasks.md`
 - ADR: `docs/adr/0001-erp-access-through-a-single-shared-client.md`
 
 ## Usage

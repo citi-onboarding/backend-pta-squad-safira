@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { GenericContainer, Wait } from "testcontainers";
 import type { StartedTestContainer } from "testcontainers";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
@@ -11,6 +11,10 @@ import type {
   StatusPedido,
   StatusTitulo,
 } from "../../shared/database/generated/enums.js";
+import {
+  ErpIndisponivelError,
+  ErpRecusouError,
+} from "../../shared/erp/erp-client.service.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import { hashPassword } from "../../shared/security/password.js";
 import {
@@ -28,6 +32,30 @@ import { OrdersService, PedidoNaoEstaEnviandoError } from "./orders.service.js";
 let container: StartedTestContainer;
 let database: Database;
 let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
+
+function submissionSignal() {
+  let resolve: () => void = () => {
+    throw new Error("Submission signal is not initialized.");
+  };
+  const promise = new Promise<void>((signal) => {
+    resolve = () => {
+      signal();
+    };
+  });
+  return { promise, resolve };
+}
+
+let createSubmissionApp: (erpClient: ErpClient) => typeof app;
+
+function page<T>(dados: T[]) {
+  return {
+    dados,
+    pagina: 1,
+    tamanho: 50,
+    total: dados.length,
+    totalPaginas: 1,
+  };
+}
 
 const password = "integration-password";
 const patricia = {
@@ -183,6 +211,13 @@ describe("order credit with PostgreSQL", () => {
       TRUST_PROXY: 0,
       corsOrigins: ["http://localhost:5173"],
     };
+    createSubmissionApp = (erpClient) =>
+      createApp({
+        database,
+        environment,
+        erpClient,
+        signInAttemptsPerMinute: 1000,
+      });
     app = createApp({
       database,
       environment,
@@ -426,6 +461,286 @@ describe("order credit with PostgreSQL", () => {
           limiteDisponivelCentavos: 400_000,
         },
         excedenteCentavos: 0,
+      });
+    });
+  });
+
+  describe("order submission with a simulated ERP", () => {
+    const unavailable = new ErpIndisponivelError(undefined, {
+      tipo: "SEM_RESPOSTA",
+    });
+
+    async function fixture() {
+      const clienteId = await createClient("C81" + String(clientSeq));
+      const erpNumber = 78_000 + clientSeq;
+      const client = await database.cliente.findUniqueOrThrow({
+        where: { id: clienteId },
+      });
+      const listPedidos = vi.fn().mockResolvedValue(page([]));
+      const listProdutos = vi.fn().mockResolvedValue(
+        page([
+          {
+            codigo: "P9001",
+            descricao: "Cabo",
+            categoria: "Eletrica",
+            unidade: "rolo",
+            precoTabelaCentavos: 28_990,
+            ativo: true,
+            atualizadoEm: "2026-12-03T10:00:00Z",
+          },
+        ]),
+      );
+      const getCliente = vi
+        .fn()
+        .mockResolvedValue(erpCliente(client.codigoErp));
+      const criarPedido = vi
+        .fn<ErpClient["criarPedido"]>()
+        .mockImplementation((payload) =>
+          Promise.resolve({
+            numero: erpNumber,
+            cliente: payload.cliente,
+            status: "RECEBIDO",
+            itens: [
+              {
+                produto: "P9001",
+                descricao: "Cabo",
+                quantidade: 1,
+                precoUnitarioCentavos: 28_990,
+                subtotalCentavos: 28_990,
+              },
+            ],
+            valorTotalCentavos: 28_990,
+            referenciaPortal: payload.referenciaPortal ?? null,
+            criadoEm: "2026-12-03T10:00:00Z",
+          }),
+        );
+      const erp = {
+        listPedidos,
+        listProdutos,
+        getCliente,
+        criarPedido,
+        listTitulos: vi.fn().mockResolvedValue(page([])),
+        listClientes: vi.fn(),
+        consultarPedido: vi.fn(),
+      };
+      const agent = request.agent(createSubmissionApp(erp));
+      await agent
+        .post("/auth/login")
+        .send({ email: patricia.email, senha: password })
+        .expect(200);
+      const opened = await agent
+        .post("/pedidos")
+        .send({ clienteId })
+        .expect(201);
+      const { id } = opened.body as { id: string };
+      await agent
+        .put(`/pedidos/${id}/itens`)
+        .send({ itens: [{ produtoId: productId, quantidade: 1 }] })
+        .expect(200);
+      return {
+        id,
+        erp,
+        customerCode: client.codigoErp,
+        erpNumber,
+        read: () => database.pedido.findUniqueOrThrow({ where: { id } }),
+        // The screen sends the total it shows; the saved one here.
+        submit: (
+          body: { totalConfirmadoCentavos: number } = {
+            totalConfirmadoCentavos: 28_990,
+          },
+        ) => agent.post(`/pedidos/${id}/enviar`).send(body),
+      };
+    }
+
+    it("calls the ERP once for two concurrent submissions", async () => {
+      const { submit, erp } = await fixture();
+      const arrived = submissionSignal();
+      const finish = submissionSignal();
+      const send = erp.criarPedido.getMockImplementation();
+      if (!send) throw new Error("Missing simulated ERP implementation.");
+      erp.criarPedido.mockImplementationOnce(async (...args) => {
+        arrived.resolve();
+        await finish.promise;
+        return send(...args);
+      });
+
+      const first = submit().then((reply) => reply);
+      try {
+        await Promise.race([
+          arrived.promise,
+          first.then(({ status }) => {
+            throw new Error(
+              "First request ended before calling the ERP: " + String(status),
+            );
+          }),
+        ]);
+        const second = await submit().expect(409);
+        expect(second.body).toMatchObject({
+          codigo: "JA_EM_ENVIO",
+          statusPedido: "ENVIANDO",
+        });
+      } finally {
+        finish.resolve();
+      }
+      expect((await first).status).toBe(200);
+      expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+    });
+
+    it("repeats a completed submission without making any additional ERP call", async () => {
+      const { submit, erp, erpNumber } = await fixture();
+      const first = await submit().expect(200);
+      vi.clearAllMocks();
+      const second = await submit().expect(200);
+      expect(second.body).toEqual(first.body);
+      expect(second.body).toMatchObject({
+        status: "ENVIADO_AO_ERP",
+        numeroErp: String(erpNumber),
+      });
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+      expect(erp.listPedidos).not.toHaveBeenCalled();
+      expect(erp.getCliente).not.toHaveBeenCalled();
+      expect(erp.listProdutos).not.toHaveBeenCalled();
+    });
+
+    it.each(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"] as const)(
+      "answers ENVIO_NAO_PERMITIDO for orders in %s",
+      async (status) => {
+        const { id, submit, erp } = await fixture();
+        await database.pedido.update({ where: { id }, data: { status } });
+        const response = await submit().expect(409);
+        expect(response.body).toMatchObject({
+          codigo: "ENVIO_NAO_PERMITIDO",
+          statusPedido: status,
+        });
+        expect(erp.criarPedido).not.toHaveBeenCalled();
+      },
+    );
+
+    it("stores one credit block and a new key after a failed send is reconciled", async () => {
+      const { submit, erp, id, read, customerCode } = await fixture();
+      await database.pedido.update({
+        where: { id },
+        data: { status: "ERRO_DE_ENVIO" },
+      });
+      const previousKey = (await read()).chaveEnvio;
+      erp.getCliente.mockResolvedValue(
+        erpCliente(customerCode, { limiteCreditoCentavos: 0 }),
+      );
+
+      const result = await submit().expect(422);
+      expect(result.body).toMatchObject({ codigo: "CREDITO_INSUFICIENTE" });
+      const saved = await read();
+      expect(saved.status).toBe("BLOQUEADO_POR_CREDITO");
+      expect(saved.chaveEnvio).not.toBe(previousKey);
+      expect(
+        await database.historicoStatus.count({
+          where: {
+            pedidoId: id,
+            de: "ENVIANDO",
+            para: "BLOQUEADO_POR_CREDITO",
+          },
+        }),
+      ).toBe(1);
+      expect(erp.listPedidos).toHaveBeenCalledBefore(erp.getCliente);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    });
+
+    it("reuses the submission key after three unconfirmed attempts", async () => {
+      const { submit, erp, read } = await fixture();
+      const key = (await read()).chaveEnvio;
+      erp.criarPedido
+        .mockRejectedValueOnce(unavailable)
+        .mockRejectedValueOnce(unavailable)
+        .mockRejectedValueOnce(unavailable);
+      await submit().expect(502);
+      expect((await read()).status).toBe("ERRO_DE_ENVIO");
+      expect(erp.criarPedido).toHaveBeenCalledTimes(3);
+      await submit().expect(200);
+      expect(erp.criarPedido.mock.calls.map(([, sentKey]) => sentKey)).toEqual(
+        Array(4).fill(key),
+      );
+    });
+
+    it("reconciles an ERP order created before the timeout without sending again", async () => {
+      const { submit, erp, id, read, customerCode } = await fixture();
+      erp.criarPedido.mockRejectedValue(unavailable);
+      await submit().expect(502);
+      erp.getCliente.mockClear();
+      erp.listProdutos.mockClear();
+      erp.listPedidos.mockResolvedValue(
+        page([
+          {
+            numero: 99002,
+            cliente: customerCode,
+            status: "RECEBIDO",
+            itens: [
+              {
+                produto: "P9001",
+                descricao: "Cabo",
+                quantidade: 1,
+                precoUnitarioCentavos: 28_990,
+                subtotalCentavos: 28_990,
+              },
+            ],
+            valorTotalCentavos: 28_990,
+            referenciaPortal: id,
+            criadoEm: "2026-12-03T10:00:00Z",
+          },
+        ]),
+      );
+      await submit().expect(200);
+      expect((await read()).numeroErp).toBe("99002");
+      expect(erp.criarPedido).toHaveBeenCalledTimes(3);
+      expect(erp.getCliente).not.toHaveBeenCalled();
+      expect(erp.listProdutos).not.toHaveBeenCalled();
+    });
+
+    it("stores changed prices and rejects a stale explicit confirmation", async () => {
+      const { submit, erp, read } = await fixture();
+      erp.listProdutos.mockResolvedValue(
+        page([
+          {
+            codigo: "P9001",
+            descricao: "Cabo",
+            categoria: "Eletrica",
+            unidade: "rolo",
+            precoTabelaCentavos: 30_000,
+            ativo: true,
+            atualizadoEm: "2026-12-03T10:00:00Z",
+          },
+        ]),
+      );
+      const response = await submit().expect(409);
+      expect(response.body).toMatchObject({
+        codigo: "PRECOS_MUDARAM",
+        novoTotalCentavos: 30_000,
+      });
+      expect((await read()).totalCentavos).toBe(30_000);
+      const stale = await submit({ totalConfirmadoCentavos: 28_990 }).expect(
+        409,
+      );
+      expect(stale.body).toMatchObject({
+        codigo: "PRECOS_MUDARAM",
+        itens: [],
+        novoTotalCentavos: 30_000,
+      });
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    });
+
+    it("rotates the key and restores the draft after an ERP 422 refusal", async () => {
+      const { submit, erp, read } = await fixture();
+      const key = (await read()).chaveEnvio;
+      erp.criarPedido.mockRejectedValueOnce(
+        new ErpRecusouError(422, undefined),
+      );
+      const response = await submit().expect(422);
+      expect(response.body).toMatchObject({
+        codigo: "ERP_RECUSOU",
+        motivo: expect.any(String),
+      });
+      expect(await read()).toMatchObject({
+        status: "RASCUNHO",
+        chaveEnvio: expect.not.stringMatching(key),
       });
     });
   });
