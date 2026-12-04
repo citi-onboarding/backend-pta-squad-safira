@@ -463,10 +463,10 @@ describe("order list with PostgreSQL", () => {
       expect(page.itens[0]?.criadoPor.id).toBe(userIds.fernanda);
     });
 
-    it("treats a search of only spaces as absent", async () => {
-      const page = await list("patricia", { cliente: "  " });
-
-      expect(page.total).toBe(3);
+    it("treats a client search or a salesperson filter of only spaces as absent", async () => {
+      expect((await list("patricia", { cliente: "  " })).total).toBe(3);
+      expect((await list("patricia", { vendedor: "  " })).total).toBe(3);
+      expect((await list("fernanda", { vendedor: "  " })).total).toBe(35);
     });
 
     it("pages 25 orders at a time in the database", async () => {
@@ -509,10 +509,21 @@ describe("order list with PostgreSQL", () => {
       ]);
     });
 
-    it("answers 403 to a salesperson and is never read as an order id", async () => {
-      const agent = await signInAs("patricia");
+    it("lists the same salespeople to finance", async () => {
+      const agent = await signInAs("sergio");
 
-      await agent.get("/pedidos/vendedores").expect(403);
+      const response = await agent.get("/pedidos/vendedores").expect(200);
+
+      expect(response.body).toHaveLength(4);
     });
+
+    it.each(["patricia", "lucas"] as const)(
+      "answers 403 to %s",
+      async (user) => {
+        const agent = await signInAs(user);
+
+        await agent.get("/pedidos/vendedores").expect(403);
+      },
+    );
   });
 });

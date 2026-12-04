@@ -677,6 +677,18 @@ describe("listing orders", () => {
     ).toEqual([1]);
   });
 
+  it.each([
+    { id: gerente.id, papel: "ADMINISTRADOR" as const, codigoVendedor: null },
+    { ...patricia, codigoVendedor: null },
+  ])("refuses a user without a portfolio ($papel)", async (user) => {
+    const { repository, service } = setup();
+    repository.addOrder(c9001.id, patricia.id, "RASCUNHO");
+
+    await expect(service.listOrders(user, listQuery())).rejects.toBeInstanceOf(
+      OrderListForbiddenError,
+    );
+  });
+
   it.each(["Patrícia Lins", "Juliana Freitas"])(
     "refuses the salesperson filter %s from a salesperson",
     async (vendedor) => {
