@@ -707,7 +707,12 @@ export class OrdersService {
 
     const restoreStatus = previousSubmissionStatus(order);
     let reconciledReplacementKey: string | undefined;
-    let reconciliationInconclusive = false;
+    // A scan that does not finish is also inconclusive: a submission that
+    // reconciles starts inconclusive and only a found or absent scan clears it
+    // (follow-up on PR #40, 2026-12-04).
+    const reconciles =
+      initial.status === "ERRO_DE_ENVIO" || initial.status === "ENVIANDO";
+    let reconciliationInconclusive = reconciles;
     const submission = { createAttempts: 0 };
     let finalized = false;
     const finish = async (
@@ -744,7 +749,7 @@ export class OrdersService {
     try {
       const erp = this.submissionErp();
       // 4. Reconciliation.
-      if (initial.status === "ERRO_DE_ENVIO" || initial.status === "ENVIANDO") {
+      if (reconciles) {
         const scan = await this.findOrderInErp(erp, id, options);
         if (scan.kind === "found") {
           await finish(erpSuccess(order, scan.pedido));

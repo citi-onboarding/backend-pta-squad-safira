@@ -836,6 +836,77 @@ describe("order submission: reconciliation scan outcome", () => {
     await expectItemsLocked(service, order);
   });
 
+  describe("a scan that does not finish is inconclusive (follow-up on PR #40, 2026-12-04)", () => {
+    // Page 1 answers with more pages to read; page 2 rejects mid-scan.
+    function failOnSecondPage(
+      erp: ReturnType<typeof setup>["erp"],
+      failure: Error,
+    ) {
+      erp.listPedidos.mockImplementation(({ pagina }: { pagina: number }) =>
+        pagina === 2
+          ? Promise.reject(failure)
+          : Promise.resolve({
+              dados: [],
+              pagina,
+              tamanho: 50,
+              total: 0,
+              totalPaginas: 6,
+            }),
+      );
+    }
+
+    function expectLockedAfterUnfinishedScan(
+      order: Draft,
+      erp: ReturnType<typeof setup>["erp"],
+      motivo: string,
+    ) {
+      expect(erp.listPedidos).toHaveBeenCalledTimes(2);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+      const stored = order.saved();
+      expect(stored?.status).toBe("ERRO_DE_ENVIO");
+      expect(stored?.chaveEnvio).toBe(originalKey);
+      expect(stored?.historico.at(-1)).toMatchObject({
+        de: "ENVIANDO",
+        para: "ERRO_DE_ENVIO",
+        motivo,
+      });
+    }
+
+    it("keeps ERRO_DE_ENVIO, the original key, and locked items when the ERP is unavailable mid-scan for a stale send from RASCUNHO, and answers 503", async () => {
+      const { draft, erp, service } = setup();
+      const order = await staleSendFrom(draft, "RASCUNHO");
+      failOnSecondPage(erp, unavailable);
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 503,
+        extensions: { codigo: "CREDITO_NAO_CONFERIDO" },
+      });
+      expectLockedAfterUnfinishedScan(
+        order,
+        erp,
+        "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP.",
+      );
+      await expectItemsLocked(service, order);
+    });
+
+    it("keeps ERRO_DE_ENVIO, the original key, and locked items when an internal error interrupts the scan for a stale send from RASCUNHO, and answers 500", async () => {
+      const { draft, erp, service } = setup();
+      const order = await staleSendFrom(draft, "RASCUNHO");
+      const failure = new Error("unexpected scan failure");
+      failOnSecondPage(erp, failure);
+
+      const outcome = order.send();
+      await expect(outcome).rejects.toBe(failure);
+      await expect(outcome).rejects.not.toBeInstanceOf(HttpProblem);
+      expectLockedAfterUnfinishedScan(
+        order,
+        erp,
+        "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP.",
+      );
+      await expectItemsLocked(service, order);
+    });
+  });
+
   it("accepts a new submission with the new total from ERRO_DE_ENVIO after changed prices and an inconclusive scan", async () => {
     const { draft, erp, prices, page } = setup();
     const order = await staleSendFrom(draft, "RASCUNHO");

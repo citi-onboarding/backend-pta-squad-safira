@@ -177,11 +177,25 @@ A retry from ERRO_DE_ENVIO or a stale ENVIANDO MUST get a fresh submission key w
 
 After an inconclusive reconciliation the ERP may already hold the order under the original submission key. Every outcome before the ERP create call MUST therefore move the order to ERRO_DE_ENVIO with the original chaveEnvio and locked items, whatever status the sending entry in the history came from (RASCUNHO, BLOQUEADO_POR_CREDITO, or ERRO_DE_ENVIO). The HTTP answer of each outcome stays the same, and the history entry states the outcome and that the previous send could not be confirmed in the ERP.
 
+A reconciliation scan that does not finish is also inconclusive. When a submission reconciles, it MUST be treated as inconclusive from the start, and only a scan that ends as found or absent MAY stop being inconclusive. A failure during the scan (ERP unavailable, deadline, invalid ERP answer, or an internal error) therefore keeps the order locked like any other inconclusive scan (follow-up on PR #40, 2026-12-04).
+
 #### Scenario: Stale send from an editable status after an inconclusive scan
 
 - **WHEN** a stale ENVIANDO whose sending entry came from RASCUNHO or BLOQUEADO_POR_CREDITO is taken over and reconciliation stops at its page limit before the last ERP order page without finding the order
 - **THEN** an outcome before the ERP create call never restores the editable status and never writes BLOQUEADO_POR_CREDITO
 - **AND** PUT /pedidos/{id}/itens responds 409 STATUS_NAO_EDITAVEL afterwards
+
+#### Scenario: Scan interrupted by an ERP failure
+
+- **WHEN** a stale ENVIANDO whose sending entry came from RASCUNHO or BLOQUEADO_POR_CREDITO is taken over and an ERP order page read fails mid-scan because of the ERP, the deadline, or an invalid ERP answer
+- **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and no ERP create is attempted
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP."
+
+#### Scenario: Scan interrupted by an internal failure
+
+- **WHEN** a stale ENVIANDO whose sending entry came from RASCUNHO or BLOQUEADO_POR_CREDITO is taken over and an internal failure interrupts the reconciliation scan
+- **THEN** the API responds 500 without internal details and no ERP create is attempted
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP."
 
 #### Scenario: Inactive customer after an inconclusive scan
 
