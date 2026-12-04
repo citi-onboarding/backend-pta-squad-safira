@@ -13,7 +13,10 @@ import {
   ERP_REFUSAL_MESSAGES,
   translateErpRefusal,
 } from "./erp-refusal-messages.js";
-import { OrdersService } from "./orders.service.js";
+import {
+  MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
+  OrdersService,
+} from "./orders.service.js";
 import {
   c9001,
   InMemoryOrdersRepository,
@@ -78,7 +81,7 @@ function setup(clock: () => Date = () => started) {
     };
   }
 
-  return { credit, erp, prices, page, draft, repository };
+  return { credit, erp, prices, page, draft, repository, service };
 }
 
 describe("order submission service", () => {
@@ -532,6 +535,139 @@ describe("order submission: price phase", () => {
     });
     expect(erp.listProdutos).not.toHaveBeenCalled();
     expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+});
+
+describe("order submission: reconciliation scan outcome", () => {
+  // Serves `totalPaginas` order pages; `match` lands on page `foundOn`.
+  function paginate(
+    erp: ReturnType<typeof setup>["erp"],
+    totalPaginas: number,
+    foundOn?: { pagina: number; match: unknown },
+  ) {
+    erp.listPedidos.mockImplementation(({ pagina }: { pagina: number }) =>
+      Promise.resolve({
+        dados: foundOn?.pagina === pagina ? [foundOn.match] : [],
+        pagina,
+        tamanho: 50,
+        total: foundOn ? 1 : 0,
+        totalPaginas,
+      }),
+    );
+  }
+
+  function blockCredit(credit: ReturnType<typeof setup>["credit"]) {
+    credit.clientes.set(
+      c9001.codigoErp,
+      erpCliente(c9001.codigoErp, { limiteCreditoCentavos: 0 }),
+    );
+  }
+
+  it("keeps the key when the scan stops at page 5 and the order is on page 6", async () => {
+    const { draft, credit, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 6, { pagina: 6, match: erpOrderFor(order.stored) });
+    blockCredit(credit);
+
+    await expect(order.send()).rejects.toMatchObject({
+      extensions: { codigo: "CREDITO_INSUFICIENTE" },
+    });
+    expect(erp.listPedidos).toHaveBeenCalledTimes(5);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    expect(order.saved()?.chaveEnvio).toBe(originalKey);
+  });
+
+  it("keeps ERRO_DE_ENVIO and locked items when credit blocks after an inconclusive scan", async () => {
+    const { draft, credit, erp, service } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 6, { pagina: 6, match: erpOrderFor(order.stored) });
+    blockCredit(credit);
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: {
+        codigo: "CREDITO_INSUFICIENTE",
+        totalCentavos: order.stored.totalCentavos,
+        excedenteCentavos: order.stored.totalCentavos,
+      },
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    const stored = order.saved();
+    expect(stored?.status).toBe("ERRO_DE_ENVIO");
+    expect(stored?.chaveEnvio).toBe(originalKey);
+    expect(
+      stored?.historico.filter(({ para }) => para === "BLOQUEADO_POR_CREDITO"),
+    ).toHaveLength(0);
+    expect(stored?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "ERRO_DE_ENVIO",
+      motivo: MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
+    });
+
+    const itens = stored?.itens;
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).rejects.toMatchObject({ codigo: "STATUS_NAO_EDITAVEL" });
+    expect(order.saved()?.itens).toEqual(itens);
+  });
+
+  it("sends with the original key when the scan is inconclusive and credit passes", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 6, { pagina: 6, match: erpOrderFor(order.stored) });
+
+    await expect(order.send()).rejects.toMatchObject({ status: 502 });
+    expect(erp.listPedidos).toHaveBeenCalledTimes(5);
+    expect(erp.criarPedido).toHaveBeenCalled();
+    for (const call of erp.criarPedido.mock.calls)
+      expect(call[1]).toBe(originalKey);
+    expect(order.saved()?.chaveEnvio).toBe(originalKey);
+  });
+
+  it.each([
+    ["no pages", 0],
+    ["a single empty page", 1],
+  ])(
+    "treats %s as a complete scan and rotates the key",
+    async (_label, totalPaginas) => {
+      const { draft, credit, erp } = setup();
+      const order = await draft("ERRO_DE_ENVIO");
+      paginate(erp, totalPaginas);
+      blockCredit(credit);
+
+      await expect(order.send()).rejects.toMatchObject({
+        extensions: { codigo: "CREDITO_INSUFICIENTE" },
+      });
+      expect(erp.listPedidos).toHaveBeenCalledTimes(1);
+      expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+    },
+  );
+
+  it("rotates the key after a complete scan without a match", async () => {
+    const { draft, credit, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 3);
+    blockCredit(credit);
+
+    await expect(order.send()).rejects.toMatchObject({
+      extensions: { codigo: "CREDITO_INSUFICIENTE" },
+    });
+    expect(erp.listPedidos).toHaveBeenCalledTimes(3);
+    expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+  });
+
+  it("completes the order found on a later page without sending again", async () => {
+    const { draft, erp } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 5, { pagina: 4, match: erpOrderFor(order.stored) });
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    expect(order.saved()?.chaveEnvio).toBe(originalKey);
   });
 });
 

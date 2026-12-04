@@ -222,6 +222,8 @@ export class PedidoNaoEstaEnviandoError extends Error {
 
 /** Reason of the block by credit in the status history (RN-03). */
 export const MOTIVO_BLOQUEIO_POR_CREDITO = "Total acima do limite disponível";
+export const MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO =
+  "Total acima do limite disponível; o envio anterior não pôde ser confirmado no ERP.";
 
 /**
  * The ERP could not be read completely, so credit was not checked and the
@@ -239,6 +241,14 @@ export class CreditoNaoConferidoError extends Error {
 
 // Every page of the client's receivables, 50 at a time (the ERP's largest page).
 const ERP_PAGE_SIZE = 50;
+const RECONCILIATION_MAX_PAGES = 5;
+
+// found: the ERP has the order. absent: every page was read without a match.
+// inconclusive: the scan stopped at its page limit before the last page.
+type ErpOrderScan =
+  | { kind: "found"; pedido: ErpPedido }
+  | { kind: "absent" }
+  | { kind: "inconclusive" };
 
 // These statuses apply the order total in the after-order amount.
 const STATUSES_WITH_OWN_TOTAL: readonly StatusPedido[] = [
@@ -650,6 +660,7 @@ export class OrdersService {
 
     const restoreStatus = previousSubmissionStatus(order);
     let reconciledReplacementKey: string | undefined;
+    let reconciliationInconclusive = false;
     const submission = { calledCreate: false };
     let finalized = false;
     const finish = async (
@@ -679,12 +690,16 @@ export class OrdersService {
       const erp = this.submissionErp();
       // 4. Reconciliation.
       if (initial.status === "ERRO_DE_ENVIO" || initial.status === "ENVIANDO") {
-        const found = await this.findOrderInErp(erp, id, options);
-        if (found) {
-          await finish(erpSuccess(order, found));
+        const scan = await this.findOrderInErp(erp, id, options);
+        if (scan.kind === "found") {
+          await finish(erpSuccess(order, scan.pedido));
           return await this.toOrder(await this.load(id));
         }
-        reconciledReplacementKey = randomUUID();
+        // Only a complete scan proves the ERP never received the order. An
+        // inconclusive scan keeps the original key, so the ERP idempotency
+        // returns the existing order instead of creating a duplicate.
+        if (scan.kind === "absent") reconciledReplacementKey = randomUUID();
+        reconciliationInconclusive = scan.kind === "inconclusive";
       }
 
       // 5. Credit, on the saved total.
@@ -694,6 +709,7 @@ export class OrdersService {
         options,
         now,
         reconciledReplacementKey,
+        !reconciliationInconclusive,
       );
       if (!credit.podeEnviar) {
         if (credit.motivo === "CLIENTE_NAO_ATIVO") {
@@ -708,6 +724,15 @@ export class OrdersService {
                   : credit.statusClienteErp,
             },
           );
+        }
+        if (reconciliationInconclusive) {
+          // The order may already be in the ERP under the original key, so it
+          // stays in ERRO_DE_ENVIO with its items locked instead of the
+          // editable BLOQUEADO_POR_CREDITO (decision on PR #40 review).
+          await finish({
+            status: "ERRO_DE_ENVIO",
+            motivo: MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
+          });
         }
         finalized = true;
         throw submissionProblem(
@@ -913,18 +938,19 @@ export class OrdersService {
     erp: SubmissionErp,
     id: string,
     options: ErpReadOptions,
-  ): Promise<ErpPedido | undefined> {
-    for (let pagina = 1; pagina <= 5; pagina += 1) {
+  ): Promise<ErpOrderScan> {
+    for (let pagina = 1; pagina <= RECONCILIATION_MAX_PAGES; pagina += 1) {
       const page = await erp.listPedidos(
         { pagina, tamanho: ERP_PAGE_SIZE },
         options,
       );
-      const found = page.dados.find(
+      const pedido = page.dados.find(
         (candidate) => candidate.referenciaPortal === id,
       );
-      if (found || pagina >= page.totalPaginas) return found;
+      if (pedido) return { kind: "found", pedido };
+      if (pagina >= page.totalPaginas) return { kind: "absent" };
     }
-    return undefined;
+    return { kind: "inconclusive" };
   }
 
   private async refreshOrderPrices(
@@ -1005,7 +1031,8 @@ export class OrdersService {
   /**
    * The credit check before sending (BACK-07, US-006): the client's status,
    * limit, and receivables from the ERP at this moment, never saved, and the
-   * unbilled orders from the database. It does not change the order.
+   * unbilled orders from the database. A refusal for credit writes the
+   * BLOQUEADO_POR_CREDITO block unless `writeCreditBlock` is false.
    */
   async conferirCredito(
     pedidoId: string,
@@ -1013,6 +1040,9 @@ export class OrdersService {
     options?: ErpReadOptions,
     expectedUpdatedAt?: Date,
     novaChaveEnvio?: string,
+    // false: the caller records the refusal itself (BACK-08 after an
+    // inconclusive reconciliation keeps the order in ERRO_DE_ENVIO).
+    writeCreditBlock = true,
   ): Promise<ConferenciaCredito> {
     const order = await this.load(pedidoId);
     // BACK-08 locks and reconciles the order in ENVIANDO before the check
@@ -1085,6 +1115,7 @@ export class OrdersService {
     // The change is conditional, so a sending resumed meanwhile wins.
     if (
       !podeEnviar &&
+      writeCreditBlock &&
       !(await this.repository.blockForCredit({
         orderId: order.id,
         expectedUpdatedAt: order.atualizadoEm,

@@ -139,9 +139,21 @@ A retry from ERRO_DE_ENVIO or a stale ENVIANDO MUST get a fresh submission key w
 
 #### Scenario: Retried order is blocked by credit after reconciliation
 
-- **WHEN** reconciliation finds no ERP order and the live credit check blocks a retry from ERRO_DE_ENVIO
+- **WHEN** reconciliation reads every ERP order page without finding the order and the live credit check blocks a retry from ERRO_DE_ENVIO
 - **THEN** the portal records one transition to BLOQUEADO_POR_CREDITO and saves a fresh submission key
 - **AND** no ERP create is attempted
+
+#### Scenario: Complete scan without a match rotates the key
+
+- **WHEN** reconciliation reads every ERP order page without finding the order and the order becomes editable again
+- **THEN** the portal saves a fresh submission key
+
+#### Scenario: Inconclusive scan keeps the key
+
+- **WHEN** reconciliation stops at its page limit before the last ERP order page without finding the order
+- **THEN** the portal keeps the original submission key and the items stay locked
+- **AND** when the live credit check blocks the order, the API responds 422 CREDITO_INSUFICIENTE, the order goes back to ERRO_DE_ENVIO instead of BLOQUEADO_POR_CREDITO, and the history entry states that the previous send could not be confirmed in the ERP
+- **AND** no ERP create is attempted, and PUT /pedidos/{id}/itens responds 409 STATUS_NAO_EDITAVEL
 
 ### Requirement: Submission payload stays stable
 
