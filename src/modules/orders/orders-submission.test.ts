@@ -722,7 +722,193 @@ describe("order submission: reconciliation scan outcome", () => {
     expect(erp.criarPedido).not.toHaveBeenCalled();
     expect(order.saved()?.chaveEnvio).toBe(originalKey);
   });
+
+  // A stale ENVIANDO taken over from RASCUNHO: the history would restore an
+  // editable status, but after an inconclusive scan the ERP may already hold
+  // the order under the original key, so every pre-create outcome must leave
+  // it in ERRO_DE_ENVIO with that key and its items locked.
+  describe.each([
+    {
+      path: "an inactive customer",
+      arrange: ({ credit }: ReturnType<typeof setup>) => {
+        credit.clientes.delete(c9001.codigoErp);
+      },
+      answer: {
+        status: 422,
+        extensions: {
+          codigo: "CLIENTE_NAO_ATIVO",
+          statusCliente: "NAO_ENCONTRADO",
+        },
+      },
+      motivo:
+        "Cliente não ativo no ERP; o envio anterior não pôde ser confirmado no ERP.",
+    },
+    {
+      path: "insufficient credit",
+      arrange: ({ credit }: ReturnType<typeof setup>) => {
+        blockCredit(credit);
+      },
+      answer: { status: 422, extensions: { codigo: "CREDITO_INSUFICIENTE" } },
+      motivo:
+        "Total acima do limite disponível; o envio anterior não pôde ser confirmado no ERP.",
+    },
+    {
+      path: "changed prices",
+      arrange: ({ erp, prices, page }: ReturnType<typeof setup>) => {
+        erp.listProdutos.mockResolvedValue(
+          page([{ ...prices, precoTabelaCentavos: 30_000 }]),
+        );
+      },
+      answer: {
+        status: 409,
+        extensions: { codigo: "PRECOS_MUDARAM", novoTotalCentavos: 30_000 },
+      },
+      motivo:
+        "Preços mudaram no ERP; o envio anterior não pôde ser confirmado no ERP.",
+    },
+    {
+      path: "an unavailable product",
+      arrange: ({ erp, prices, page }: ReturnType<typeof setup>) => {
+        erp.listProdutos.mockResolvedValue(page([{ ...prices, ativo: false }]));
+      },
+      answer: {
+        status: 422,
+        extensions: {
+          codigo: "PRODUTO_INDISPONIVEL",
+          produtos: [{ produto: p9001.codigoErp, descricao: p9001.descricao }],
+        },
+      },
+      motivo:
+        "Produto indisponível no ERP; o envio anterior não pôde ser confirmado no ERP.",
+    },
+    {
+      path: "an ERP outage during the credit check",
+      arrange: ({ credit }: ReturnType<typeof setup>) => {
+        credit.getClienteError = unavailable;
+      },
+      answer: { status: 503, extensions: { codigo: "CREDITO_NAO_CONFERIDO" } },
+      motivo:
+        "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP.",
+    },
+    {
+      path: "an ERP outage while reading prices",
+      arrange: ({ erp }: ReturnType<typeof setup>) => {
+        erp.listProdutos.mockRejectedValue(unavailable);
+      },
+      answer: { status: 503, extensions: { codigo: "PRECOS_NAO_CONFERIDOS" } },
+      motivo:
+        "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP.",
+    },
+  ])(
+    "a stale send from RASCUNHO after an inconclusive scan and $path",
+    ({ arrange, answer, motivo }) => {
+      it("keeps ERRO_DE_ENVIO, the original key, and locked items, with the same answer", async () => {
+        const context = setup();
+        const { draft, erp, service } = context;
+        const order = await staleSendFrom(draft, "RASCUNHO");
+        paginate(erp, 6);
+        arrange(context);
+
+        await expect(order.send()).rejects.toMatchObject(answer);
+        expectLockedAfterInconclusiveScan(order, erp, motivo);
+        await expectItemsLocked(service, order);
+      });
+    },
+  );
+
+  it("keeps ERRO_DE_ENVIO, the original key, and locked items when an internal error follows an inconclusive scan from RASCUNHO, and still answers 500", async () => {
+    const { draft, erp, repository, service } = setup();
+    const order = await staleSendFrom(draft, "RASCUNHO");
+    paginate(erp, 6);
+    const failure = new Error("connection terminated");
+    vi.spyOn(repository, "findUnbilledOrderCandidates").mockRejectedValueOnce(
+      failure,
+    );
+
+    const outcome = order.send();
+    await expect(outcome).rejects.toBe(failure);
+    await expect(outcome).rejects.not.toBeInstanceOf(HttpProblem);
+    expectLockedAfterInconclusiveScan(
+      order,
+      erp,
+      "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP.",
+    );
+    await expectItemsLocked(service, order);
+  });
+
+  it("accepts a new submission with the new total from ERRO_DE_ENVIO after changed prices and an inconclusive scan", async () => {
+    const { draft, erp, prices, page } = setup();
+    const order = await staleSendFrom(draft, "RASCUNHO");
+    paginate(erp, 6);
+    erp.listProdutos.mockResolvedValue(
+      page([{ ...prices, precoTabelaCentavos: 30_000 }]),
+    );
+    await expect(order.send()).rejects.toMatchObject({
+      extensions: { codigo: "PRECOS_MUDARAM", novoTotalCentavos: 30_000 },
+    });
+    expect(order.saved()?.status).toBe("ERRO_DE_ENVIO");
+
+    const repriced = order.saved();
+    if (!repriced) throw new Error("Order was not stored.");
+    erp.criarPedido.mockResolvedValue(erpOrderFor(repriced));
+
+    await expect(order.send(30_000)).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      totalCentavos: 30_000,
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+    expect(erp.criarPedido.mock.calls[0]?.[1]).toBe(originalKey);
+    expect(order.saved()?.chaveEnvio).toBe(originalKey);
+  });
 });
+
+type Draft = Awaited<ReturnType<ReturnType<typeof setup>["draft"]>>;
+
+// A stale ENVIANDO whose sending entry came from `from`.
+async function staleSendFrom(
+  draft: ReturnType<typeof setup>["draft"],
+  from: StatusPedido,
+): Promise<Draft> {
+  const order = await draft("ENVIANDO");
+  order.stored.historico.push({
+    de: from,
+    para: "ENVIANDO",
+    usuario: order.stored.criadoPor,
+    motivo: null,
+    em: order.stored.atualizadoEm,
+  });
+  return order;
+}
+
+function expectLockedAfterInconclusiveScan(
+  order: Draft,
+  erp: ReturnType<typeof setup>["erp"],
+  motivo: string,
+) {
+  expect(erp.listPedidos).toHaveBeenCalledTimes(5);
+  expect(erp.criarPedido).not.toHaveBeenCalled();
+  const stored = order.saved();
+  expect(stored?.status).toBe("ERRO_DE_ENVIO");
+  expect(stored?.chaveEnvio).toBe(originalKey);
+  expect(
+    stored?.historico.filter(({ para }) => para === "BLOQUEADO_POR_CREDITO"),
+  ).toHaveLength(0);
+  expect(stored?.historico.at(-1)).toMatchObject({
+    de: "ENVIANDO",
+    para: "ERRO_DE_ENVIO",
+    motivo,
+  });
+}
+
+async function expectItemsLocked(service: OrdersService, order: Draft) {
+  const itens = order.saved()?.itens;
+  await expect(
+    service.setItems(patricia, order.stored.id, {
+      itens: [{ produtoId: p9001.id, quantidade: 2 }],
+    }),
+  ).rejects.toMatchObject({ codigo: "STATUS_NAO_EDITAVEL" });
+  expect(order.saved()?.itens).toEqual(itens);
+}
 
 describe("order submission: lock race", () => {
   // The conditional lock write fails once because another request changed

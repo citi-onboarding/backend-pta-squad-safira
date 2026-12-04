@@ -94,17 +94,17 @@ The API MUST return domain failures as application/problem+json with an English 
 
 - **WHEN** the ERP fails while the current prices are read
 - **THEN** the API responds 503 PRECOS_NAO_CONFERIDOS with no extra fields
-- **AND** the order goes back to its previous status
+- **AND** the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
 
 #### Scenario: Product unavailable
 
 - **WHEN** a product of the order is missing or inactive in the ERP when the prices are read
 - **THEN** the API responds 422 PRODUTO_INDISPONIVEL with produtos listing produto and descricao of each one
-- **AND** the order goes back to its previous status, except an order coming from ERRO_DE_ENVIO whose reconciliation read every ERP order page without finding it, which goes to RASCUNHO with a new chaveEnvio
+- **AND** the order goes back to its previous status, except an order coming from ERRO_DE_ENVIO whose reconciliation read every ERP order page without finding it, which goes to RASCUNHO with a new chaveEnvio, and an order whose reconciliation was inconclusive
 
 #### Scenario: Product unavailable after an inconclusive reconciliation
 
-- **WHEN** an order coming from ERRO_DE_ENVIO has a product missing or inactive in the ERP and reconciliation stopped at its page limit before the last ERP order page
+- **WHEN** an order coming from ERRO_DE_ENVIO, or a stale ENVIANDO whatever status its sending entry came from, has a product missing or inactive in the ERP and reconciliation stopped at its page limit before the last ERP order page
 - **THEN** the API responds 422 PRODUTO_INDISPONIVEL with produtos
 - **AND** the order goes back to ERRO_DE_ENVIO with the original chaveEnvio and locked items, and the history entry states that the product is unavailable and the previous send could not be confirmed in the ERP
 
@@ -143,13 +143,13 @@ The API MUST return domain failures as application/problem+json with an English 
 #### Scenario: Internal failure before the ERP create call
 
 - **WHEN** a failure that is not an ERP read, credit, or deadline failure (for example, a database failure or a missing ERP submission configuration) occurs before the ERP create call
-- **THEN** the order goes back to its previous status
+- **THEN** the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
 - **AND** the API responds 500 without internal details, never 503 CREDITO_NAO_CONFERIDO or PRECOS_NAO_CONFERIDOS
 
 #### Scenario: Deadline exhausted before the ERP create call
 
 - **WHEN** the submission deadline is exhausted during reconciliation or the credit check, before the ERP create call
-- **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and the order goes back to its previous status
+- **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
 
 ### Requirement: Rotate the key when a reconciled retry becomes editable
 
@@ -172,6 +172,53 @@ A retry from ERRO_DE_ENVIO or a stale ENVIANDO MUST get a fresh submission key w
 - **THEN** the portal keeps the original submission key and the items stay locked
 - **AND** when the live credit check blocks the order, the API responds 422 CREDITO_INSUFICIENTE, the order goes back to ERRO_DE_ENVIO instead of BLOQUEADO_POR_CREDITO, and the history entry states that the previous send could not be confirmed in the ERP
 - **AND** no ERP create is attempted, and PUT /pedidos/{id}/itens responds 409 STATUS_NAO_EDITAVEL
+
+### Requirement: Inconclusive reconciliation keeps the order locked
+
+After an inconclusive reconciliation the ERP may already hold the order under the original submission key. Every outcome before the ERP create call MUST therefore move the order to ERRO_DE_ENVIO with the original chaveEnvio and locked items, whatever status the sending entry in the history came from (RASCUNHO, BLOQUEADO_POR_CREDITO, or ERRO_DE_ENVIO). The HTTP answer of each outcome stays the same, and the history entry states the outcome and that the previous send could not be confirmed in the ERP.
+
+#### Scenario: Stale send from an editable status after an inconclusive scan
+
+- **WHEN** a stale ENVIANDO whose sending entry came from RASCUNHO or BLOQUEADO_POR_CREDITO is taken over and reconciliation stops at its page limit before the last ERP order page without finding the order
+- **THEN** an outcome before the ERP create call never restores the editable status and never writes BLOQUEADO_POR_CREDITO
+- **AND** PUT /pedidos/{id}/itens responds 409 STATUS_NAO_EDITAVEL afterwards
+
+#### Scenario: Inactive customer after an inconclusive scan
+
+- **WHEN** the customer is blocked, inactive, or missing from the ERP after an inconclusive reconciliation
+- **THEN** the API responds 422 CLIENTE_NAO_ATIVO as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Cliente não ativo no ERP; o envio anterior não pôde ser confirmado no ERP."
+
+#### Scenario: Insufficient credit after an inconclusive scan
+
+- **WHEN** the live credit check blocks the order after an inconclusive reconciliation
+- **THEN** the API responds 422 CREDITO_INSUFICIENTE as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Total acima do limite disponível; o envio anterior não pôde ser confirmado no ERP."
+
+#### Scenario: Prices changed after an inconclusive scan
+
+- **WHEN** the total with the current ERP prices differs from totalConfirmadoCentavos after an inconclusive reconciliation
+- **THEN** the server saves the new prices and the API responds 409 PRECOS_MUDARAM as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Preços mudaram no ERP; o envio anterior não pôde ser confirmado no ERP."
+- **AND** a new submission with the new total is accepted from ERRO_DE_ENVIO and sends with the original chaveEnvio
+
+#### Scenario: Product unavailable after an inconclusive scan
+
+- **WHEN** a product is missing or inactive in the ERP after an inconclusive reconciliation
+- **THEN** the API responds 422 PRODUTO_INDISPONIVEL as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Produto indisponível no ERP; o envio anterior não pôde ser confirmado no ERP."
+
+#### Scenario: ERP unavailable after an inconclusive scan
+
+- **WHEN** the credit check or the price read fails because of the ERP or the deadline after an inconclusive reconciliation
+- **THEN** the API responds 503 CREDITO_NAO_CONFERIDO or 503 PRECOS_NAO_CONFERIDOS as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP."
+
+#### Scenario: Internal failure after an inconclusive scan
+
+- **WHEN** an internal failure occurs before the ERP create call after an inconclusive reconciliation
+- **THEN** the API responds 500 without internal details as usual
+- **AND** the order goes to ERRO_DE_ENVIO with the original chaveEnvio and locked items, with the history reason "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP."
 
 ### Requirement: ERP order matches the portal items
 

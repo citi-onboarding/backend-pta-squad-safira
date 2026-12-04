@@ -231,6 +231,16 @@ export const motivoErpItemAMais = (numero: number) =>
   `O pedido Nº ERP ${String(numero)} tem item que não está no portal.`;
 export const MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO =
   "Produto indisponível no ERP; o envio anterior não pôde ser confirmado no ERP.";
+// The other outcomes before the ERP create call after an inconclusive scan
+// (follow-up on PR #40, 2026-12-04).
+export const MOTIVO_CLIENTE_NAO_ATIVO_ENVIO_NAO_CONFIRMADO =
+  "Cliente não ativo no ERP; o envio anterior não pôde ser confirmado no ERP.";
+export const MOTIVO_PRECOS_MUDARAM_ENVIO_NAO_CONFIRMADO =
+  "Preços mudaram no ERP; o envio anterior não pôde ser confirmado no ERP.";
+export const MOTIVO_ERP_NAO_CONFERIDO_ENVIO_NAO_CONFIRMADO =
+  "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP.";
+export const MOTIVO_FALHA_INTERNA_ENVIO_NAO_CONFIRMADO =
+  "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP.";
 
 /**
  * The ERP could not be read completely, so credit was not checked and the
@@ -721,6 +731,14 @@ export class OrdersService {
       if (!updated) throw submissionConflict((await this.load(id)).status);
       finalized = true;
     };
+    // After an inconclusive scan the ERP may already hold the order under the
+    // original key, so no outcome before the create call may make it editable
+    // again: it stays in ERRO_DE_ENVIO with that key and locked items, whatever
+    // status the sending entry came from (follow-up on PR #40, 2026-12-04).
+    const beforeCreate = (motivo: string) =>
+      reconciliationInconclusive
+        ? { status: "ERRO_DE_ENVIO" as const, motivo }
+        : { status: restoreStatus };
     let readingPrices = false;
 
     try {
@@ -750,7 +768,9 @@ export class OrdersService {
       );
       if (!credit.podeEnviar) {
         if (credit.motivo === "CLIENTE_NAO_ATIVO") {
-          await finish({ status: restoreStatus });
+          await finish(
+            beforeCreate(MOTIVO_CLIENTE_NAO_ATIVO_ENVIO_NAO_CONFIRMADO),
+          );
           throw submissionProblem(
             "CLIENTE_NAO_ATIVO",
             "The order customer is not active.",
@@ -763,13 +783,9 @@ export class OrdersService {
           );
         }
         if (reconciliationInconclusive) {
-          // The order may already be in the ERP under the original key, so it
-          // stays in ERRO_DE_ENVIO with its items locked instead of the
-          // editable BLOQUEADO_POR_CREDITO (decision on PR #40 review).
-          await finish({
-            status: "ERRO_DE_ENVIO",
-            motivo: MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO,
-          });
+          // Instead of the editable BLOQUEADO_POR_CREDITO, which BACK-07 did
+          // not write (decision on PR #40 review).
+          await finish(beforeCreate(MOTIVO_ENVIO_ANTERIOR_NAO_CONFIRMADO));
         }
         finalized = true;
         throw submissionProblem(
@@ -795,7 +811,7 @@ export class OrdersService {
       const confirmation = body.totalConfirmadoCentavos;
       if (confirmation !== prices.totalCentavos) {
         await finish({
-          status: restoreStatus,
+          ...beforeCreate(MOTIVO_PRECOS_MUDARAM_ENVIO_NAO_CONFIRMADO),
           ...(changes.length === 0 ? {} : { prices }),
         });
         throw submissionProblem("PRECOS_MUDARAM", "Order prices changed.", {
@@ -847,14 +863,9 @@ export class OrdersService {
         // Only a complete scan proves the ERP never received the order; after
         // an inconclusive one it stays locked with the original key.
         await finish(
-          restoreStatus !== "ERRO_DE_ENVIO"
-            ? { status: restoreStatus }
-            : reconciliationInconclusive
-              ? {
-                  status: "ERRO_DE_ENVIO",
-                  motivo: MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO,
-                }
-              : { status: "RASCUNHO", chaveEnvio: randomUUID() },
+          reconciliationInconclusive || restoreStatus !== "ERRO_DE_ENVIO"
+            ? beforeCreate(MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO)
+            : { status: "RASCUNHO", chaveEnvio: randomUUID() },
         );
         throw submissionProblem(
           "PRODUTO_INDISPONIVEL",
@@ -888,7 +899,13 @@ export class OrdersService {
         });
       }
       if (submission.createAttempts === 0) {
-        await finish({ status: restoreStatus });
+        await finish(
+          beforeCreate(
+            isKnownPreCreateFailure(error)
+              ? MOTIVO_ERP_NAO_CONFERIDO_ENVIO_NAO_CONFIRMADO
+              : MOTIVO_FALHA_INTERNA_ENVIO_NAO_CONFIRMADO,
+          ),
+        );
         this.throwPreCreateFailure(error, readingPrices);
       }
       if (error instanceof ErpRecusouError && error.erpStatus === 409) {
