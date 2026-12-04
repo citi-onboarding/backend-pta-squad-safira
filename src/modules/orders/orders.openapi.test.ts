@@ -244,6 +244,49 @@ describe("order submission OpenAPI contract", () => {
     });
   });
 
+  // Luana's review of PR #40: after an inconclusive reconciliation these
+  // answers leave the order in ERRO_DE_ENVIO, so the client reads the order.
+  const submitDescription = (status: number) =>
+    (
+      submit?.responses?.[String(status)] as
+        { description?: string } | undefined
+    )?.description ?? "";
+
+  it.each([409, 422, 503])(
+    "tells the client to read the order status on the %i",
+    (status) => {
+      expect(submitDescription(status)).toContain(
+        "Do not infer the order status from codigo; read the order",
+      );
+      expect(submitDescription(status)).toContain(
+        "ERRO_DE_ENVIO with its items locked",
+      );
+    },
+  );
+
+  it("names every 422 that keeps the order locked after an inconclusive scan", () => {
+    expect(submitDescription(422)).toContain(
+      "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO",
+    );
+    expect(submitDescription(422)).toContain(
+      "only when reconciliation read every ERP page without finding it",
+    );
+  });
+
+  it("does not promise on the 503 that the ERP has no order", () => {
+    expect(submitDescription(503)).not.toContain("nothing was created");
+    expect(submitDescription(503)).toContain(
+      "This request did not call the ERP create.",
+    );
+  });
+
+  it("documents divergent ERP items and the missing numeroErp on the 502", () => {
+    expect(submitDescription(502)).toContain(
+      "whose items differ from the portal order",
+    );
+    expect(submitDescription(502)).toContain("with no numeroErp");
+  });
+
   it.each([409, 422, 502, 503])(
     "publishes a Problem Details schema and examples for %i",
     (status) => {

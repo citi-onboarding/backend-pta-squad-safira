@@ -332,7 +332,7 @@ openApiRegistry.registerPath({
     },
     409: {
       description:
-        "JA_EM_ENVIO: another request is sending the order (statusPedido ENVIANDO). ENVIO_NAO_PERMITIDO: the order is with finance or decided (statusPedido AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO acquire the lock; ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: when the total computed with the current ERP prices differs from totalConfirmadoCentavos, the server saves the new prices and does not send. A nonempty itens list reports individual price changes, with antesCentavos and agoraCentavos; an empty list means individual prices are unchanged but totalConfirmadoCentavos is stale. The screen uses totalAnteriorCentavos and novoTotalCentavos, the amount to confirm. Reconciliation and an already-sent order skip the price check.",
+        "JA_EM_ENVIO: another request is sending the order (statusPedido ENVIANDO). ENVIO_NAO_PERMITIDO: the order is with finance or decided (statusPedido AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO acquire the lock; ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: when the total computed with the current ERP prices differs from totalConfirmadoCentavos, the server saves the new prices and does not send. A nonempty itens list reports individual price changes, with antesCentavos and agoraCentavos; an empty list means individual prices are unchanged but totalConfirmadoCentavos is stale. The screen uses totalAnteriorCentavos and novoTotalCentavos, the amount to confirm. Reconciliation and an already-sent order skip the price check. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), PRECOS_MUDARAM still saves the new prices, but the order stays in ERRO_DE_ENVIO with its items locked, and a new submission with novoTotalCentavos is accepted from there. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
@@ -358,7 +358,7 @@ openApiRegistry.registerPath({
     },
     422: {
       description:
-        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio so the items can be changed.",
+        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
@@ -384,7 +384,7 @@ openApiRegistry.registerPath({
     },
     502: {
       description:
-        "ERRO_DE_ENVIO: no response after three attempts, deadline exceeded after the ERP create call, or failure after order creation in the ERP. The ERP may already have created the order. A deadline exceeded before the create call answers 503 CREDITO_NAO_CONFERIDO instead.",
+        "ERRO_DE_ENVIO: no confirmation after up to three create attempts, deadline exceeded after the ERP create call, failure after order creation in the ERP, or an ERP order whose items differ from the portal order (found by the create or by reconciliation). The order is in ERRO_DE_ENVIO with no numeroErp, and the history reason names the case. The ERP may already have created the order. A deadline exceeded before the create call answers 503 CREDITO_NAO_CONFERIDO instead.",
       content: {
         "application/problem+json": {
           schema: orderSubmissionFailedProblemSchema,
@@ -396,7 +396,7 @@ openApiRegistry.registerPath({
     },
     503: {
       description:
-        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified, or the submission deadline is exhausted before the ERP create call (during reconciliation or the credit check); nothing was created in the ERP. PRECOS_NAO_CONFERIDOS: the ERP failed while reading the current prices; the order goes back to its previous status. Neither carries extra fields.",
+        "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified, or the submission deadline is exhausted before the ERP create call (during reconciliation or the credit check). PRECOS_NAO_CONFERIDOS: the ERP failed while reading the current prices. This request did not call the ERP create. The order goes back to its previous status, except after an inconclusive or unfinished reconciliation: then it stays in ERRO_DE_ENVIO with its items locked, because an earlier send may already be in the ERP. Do not infer the order status from codigo; read the order (GET /pedidos/{id}). Neither carries extra fields.",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
