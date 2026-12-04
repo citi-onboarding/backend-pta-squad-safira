@@ -1318,14 +1318,18 @@
               "type": "string"
             },
             "nome": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
             "codigoVendedor",
             "nome"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
         },
         "example": [
           {
@@ -1334,7 +1338,7 @@
           },
           {
             "codigoVendedor": "V02",
-            "nome": "Carlos Souza"
+            "nome": null
           }
         ]
       },

@@ -113,7 +113,7 @@ The order list SHALL answer `{ itens, total, pagina, tamanhoPagina }`, with `tam
 
 ### Requirement: Salespeople of the order list filter
 
-`GET /pedidos/vendedores` SHALL require a session (401 without one) and SHALL answer the sales manager and the finance role 200 with `[{ codigoVendedor, nome }]`, the codes they can send as `vendedor`. The salesperson and the administrator MUST receive 403.
+`GET /pedidos/vendedores` SHALL require a session (401 without one) and SHALL answer the sales manager and the finance role 200 with `[{ codigoVendedor, nome }]` (`nome` null when no active salesperson user has the code), the codes they can send as `vendedor`. The salesperson and the administrator MUST receive 403.
 
 #### Scenario: Manager reads the salespeople
 

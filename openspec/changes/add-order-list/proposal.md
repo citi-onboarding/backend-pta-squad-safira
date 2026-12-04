@@ -1,6 +1,6 @@
 ## Why
 
-The "My orders" screen (BACK-10, FRONT-04) lists the orders a user can follow: a salesperson the orders of the clients in their own portfolio, including the ones the sales manager created for them, and the sales manager and the finance role every order. Today the API only reads one order by id (`GET /pedidos/{id}`), so the portal has no way to list them. The web client needs the contract first to build the screen against a mock.
+The "My orders" screen (BACK-10; the "My orders" list and the client profile in FRONT-06, and FRONT-17) lists the orders a user can follow: a salesperson the orders of the clients in their own portfolio, including the ones the sales manager created for them, and the sales manager and the finance role every order. Today the API only reads one order by id (`GET /pedidos/{id}`), so the portal has no way to list them. The web client needs the contract first to build the screen against a mock.
 
 ## What Changes
 
@@ -42,4 +42,4 @@ The "My orders" screen (BACK-10, FRONT-04) lists the orders a user can follow: a
 
 - Filters by date or total, a page size in the query, or other sort orders.
 - Order actions from the list (approve, refuse, resend).
-- The portal screen (FRONT-04).
+- The portal screens (FRONT-06, the "My orders" list and the client profile, and FRONT-17).

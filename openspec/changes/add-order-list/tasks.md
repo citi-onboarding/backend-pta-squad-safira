@@ -2,7 +2,7 @@
 
 ## 1. SDD
 
-- [x] 1.1 Write the proposal, the order-list spec, and the design for BACK-10 (contract first, query without page size, `codigoVendedor` ignored for a salesperson, newest first with ties by id, page of 25, `Order` field names, 400, 401, and 403 with a description only).
+- [x] 1.1 Write the proposal, the order-list spec, and the design for BACK-10 (contract first, query without page size, `vendedor` from a salesperson answered with 403, newest first with ties by id, page of 25, `Order` field names, 400, 401, and 403 with a description only).
 - [x] 1.2 Run `openspec validate --all --strict`.
 
 ## 2. Contract (first pull request)

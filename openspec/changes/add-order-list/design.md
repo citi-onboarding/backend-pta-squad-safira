@@ -17,13 +17,14 @@ Goals: publish a contract the web client can mock, reusing the `Order` field nam
 
 ### Contract first, two pull requests
 
-The contract goes to `develop` alone so FRONT-04 can start with a mock, as the sales dashboard did. The route is not registered in the application until the second pull request.
+The contract goes to `develop` alone so FRONT-06 (the "My orders" list and the client profile) and FRONT-17 can start with a mock, as the sales dashboard did. The route is not registered in the application until the second pull request.
 
 ### Scope
 
 - Salesperson: the orders of the clients whose `codigoVendedor` is theirs (RN-08), whoever created the order, so the orders the sales manager created for those clients are included.
 - Sales manager and finance: every order.
 - Administrator: 403 on any call, with or without filters.
+- The scope follows the DocuData card and RN-08 (the portfolio), not the "orders they created" text of US-009: a salesperson also sees the orders the sales manager created for their clients.
 
 ### Query
 
@@ -46,11 +47,11 @@ The contract goes to `develop` alone so FRONT-04 can start with a mock, as the s
 
 ### Salespeople of the filter
 
-`GET /pedidos/vendedores` answers `[{ codigoVendedor, nome }]` (`OrderSalespeople`) with 200, 401, and 403 (salesperson and administrator). It is registered before `GET /pedidos/{id}` so `vendedores` is never read as an order id.
+`GET /pedidos/vendedores` answers `[{ codigoVendedor, nome }]` (`OrderSalespeople`), with `nome` null when no active salesperson user has the code, as in `OrderListItem.vendedor`, with 200, 401, and 403 (salesperson and administrator). It is registered before `GET /pedidos/{id}` so `vendedores` is never read as an order id.
 
 ### Last order of the client
 
-`CustomerProfile.ultimoPedidoEm` (`GET /clientes/{id}`) is the latest `Titulo.emissao` of the client, from any origin, ERP or spreadsheet (RN-17), or null when the client has no receivable. Only the description changes in the contract; the type stays a nullable date-time.
+`CustomerProfile.ultimoPedidoEm` (`GET /clientes/{id}`) is the latest `Titulo.emissao` of the client, from any origin, ERP or spreadsheet (RN-17), or null when the client has no receivable. It respects the RN-17 cutoff: receivables issued from 01/10/2026 come from the ERP and earlier ones from the spreadsheet. The cutoff is applied when receivables are written (DATA-03 discards spreadsheet receivables from that date, and the ERP only has receivables from it), so the query takes the maximum with no filter on origin and the published description does not need to cite the cutoff. Only the description changes in the contract; the type stays a nullable date-time.
 
 ### Errors
 

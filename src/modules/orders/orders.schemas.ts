@@ -250,15 +250,15 @@ export const orderPageSchema = z
 // The salespeople the sales manager and finance can filter the order list by.
 export const orderSalespeopleSchema = z
   .array(
-    z.strictObject({
-      codigoVendedor: z.string(),
-      nome: z.string(),
+    orderSalespersonSchema.openapi({
+      description:
+        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
     }),
   )
   .openapi("OrderSalespeople", {
     example: [
       { codigoVendedor: "V01", nome: "Patrícia Lima" },
-      { codigoVendedor: "V02", nome: "Carlos Souza" },
+      { codigoVendedor: "V02", nome: null },
     ],
   });
 
