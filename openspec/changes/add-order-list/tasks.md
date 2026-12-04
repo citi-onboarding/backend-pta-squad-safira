@@ -35,6 +35,6 @@
 
 ## 6. Consolidation
 
-- [ ] 6.0 Archive `add-authentication-and-users`.
-- [ ] 6.1 Write `docs/changes/add-order-list.md` with `docs/templates/change.md` and evaluate whether an ADR is needed.
-- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.
+- [ ] 6.0 Archive `add-authentication-and-users`. 2026-12-04: `docs/changes/add-authentication-and-users.md` and its row in `docs/changes/README.md` are written; the archive itself waits for the explicit confirmation that AGENTS.md requires right before it.
+- [x] 6.1 Write `docs/changes/add-order-list.md` with `docs/templates/change.md` and evaluate whether an ADR is needed. 2026-12-04: written; no ADR, the change follows the existing paged search and portfolio patterns.
+- [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`. 2026-12-04: all passed. `pnpm verify`: 69 files, 1026 tests, architecture 3 tests, OpenSpec 18 of 18 valid, OpenAPI and skills checks clean. `pnpm test:coverage`: 1026 tests, `src/shared` at 99.01% statements and 95.18% branches. `pnpm test:integration` (Docker, PostgreSQL 17): 11 files, 125 tests.

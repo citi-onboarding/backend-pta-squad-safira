@@ -30,6 +30,8 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
+| add-order-list                       | Order list API (BACK-10)                                      | in-progress | —            |
+| add-authentication-and-users         | Authentication and user management (BACK-01)                  | shipped     | ADR-0002     |
 | add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
 | clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —            |
 | redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
