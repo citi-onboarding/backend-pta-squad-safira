@@ -175,3 +175,175 @@ export type SetItemsBody = z.infer<typeof setItemsBodySchema>;
 export type OrderItem = z.infer<typeof orderItemSchema>;
 export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
 export type Order = z.infer<typeof orderSchema>;
+
+export const submitOrderBodySchema = z
+  .strictObject({
+    totalConfirmadoCentavos: z.int().min(0).openapi({
+      description:
+        "The order total the user confirmed on screen. If the total computed with the current ERP prices differs, the order is not sent and PRECOS_MUDARAM answers.",
+      example: 12500,
+    }),
+  })
+  .openapi("SubmitOrder");
+
+const submissionProblemSchema = orderProblemSchema.pick({
+  type: true,
+  title: true,
+  detail: true,
+  instance: true,
+  requestId: true,
+});
+
+export const orderAlreadySendingProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("JA_EM_ENVIO"),
+    statusPedido: z.literal("ENVIANDO").openapi({
+      description: "Another request is sending the order.",
+    }),
+  })
+  .openapi("OrderAlreadySendingProblem");
+
+// Statuses that acquire the submission lock. ENVIANDO answers JA_EM_ENVIO,
+// ENVIADO_AO_ERP answers 200, and the finance statuses answer
+// ENVIO_NAO_PERMITIDO: every one of the eight statuses has one answer.
+export const SUBMISSION_LOCK_STATUSES = [
+  "RASCUNHO",
+  "BLOQUEADO_POR_CREDITO",
+  "ERRO_DE_ENVIO",
+] as const satisfies readonly (typeof StatusPedido)[keyof typeof StatusPedido][];
+
+export const orderSubmissionNotAllowedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("ENVIO_NAO_PERMITIDO"),
+    statusPedido: z
+      .enum(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"])
+      .openapi({
+        description:
+          "The order is already with finance or decided; it cannot be sent again.",
+      }),
+  })
+  .openapi("OrderSubmissionNotAllowedProblem");
+
+export const orderInsufficientCreditProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CREDITO_INSUFICIENTE"),
+    credito: creditPositionSchema,
+    totalCentavos: z.int().min(0),
+    excedenteCentavos: z.int().positive(),
+  })
+  .openapi("OrderInsufficientCreditProblem");
+
+export const orderInactiveCustomerProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CLIENTE_NAO_ATIVO"),
+    statusCliente: z.enum(["BLOQUEADO", "INATIVO", "NAO_ENCONTRADO"]),
+  })
+  .openapi("OrderInactiveCustomerProblem");
+
+export const orderCreditUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(503),
+    codigo: z.literal("CREDITO_NAO_CONFERIDO"),
+  })
+  .openapi("OrderCreditUnavailableProblem");
+
+export const orderPricesChangedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("PRECOS_MUDARAM"),
+    itens: z
+      .array(
+        z.strictObject({
+          produto: z.string().min(1).openapi({
+            description: "Product label shown in the price confirmation.",
+          }),
+          antesCentavos: z.int().min(0),
+          agoraCentavos: z.int().min(0),
+        }),
+      )
+      .openapi({
+        description:
+          "Changed ERP prices with previous and current values. Empty if individual prices are unchanged and the submitted confirmation total is stale.",
+      }),
+    totalAnteriorCentavos: z.int().min(0),
+    novoTotalCentavos: z.int().min(0),
+  })
+  .openapi("OrderPricesChangedProblem");
+
+export const orderErpRejectedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("ERP_RECUSOU"),
+    motivo: z
+      .string()
+      .regex(
+        // No flag: zod-to-openapi copies a flag into the published pattern
+        // (design: "No regex flags in published schemas").
+        /^(?![A-ZÀ-ÖØ-Þ])[\s\S]*[^.\s]$/,
+        "Do not start with an uppercase letter or end with a period or whitespace.",
+      )
+      .openapi({
+        description:
+          "Portuguese reason that starts without an uppercase letter and ends without a period or whitespace.",
+        example: "produto Cabo Flexível indisponível",
+      }),
+  })
+  .openapi("OrderErpRejectedProblem");
+
+// The 200 of a submission: only a sent order with its ERP number. A flat
+// object, not orderSchema.extend: extending a registered strict object
+// publishes allOf [Order, delta] with additionalProperties: false on the
+// delta, which refuses every order (design: "Published schemas are tested").
+export const orderSubmittedSchema = z
+  .strictObject({
+    ...orderSchema.shape,
+    status: z.literal("ENVIADO_AO_ERP"),
+    numeroErp: z.string().min(1).openapi({ description: "ERP order number." }),
+  })
+  .openapi("OrderSubmitted");
+
+export const orderPricesUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(503),
+    codigo: z.literal("PRECOS_NAO_CONFERIDOS"),
+  })
+  .openapi("OrderPricesUnavailableProblem");
+
+// Provisional (review of PR #37): an order without items cannot go to the ERP,
+// whose new-order schema requires at least one item.
+export const orderEmptyProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("PEDIDO_SEM_ITENS"),
+  })
+  .openapi("OrderEmptyProblem");
+
+export const orderProductUnavailableProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("PRODUTO_INDISPONIVEL"),
+    produtos: z
+      .array(
+        z.strictObject({
+          produto: z.string().min(1).openapi({ example: "P9001" }),
+          descricao: z.string().min(1),
+        }),
+      )
+      .min(1)
+      .openapi({
+        description:
+          "Products missing or inactive in the ERP; the user must remove them.",
+      }),
+  })
+  .openapi("OrderProductUnavailableProblem");
+
+export const orderSubmissionFailedProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(502),
+    codigo: z.literal("ERRO_DE_ENVIO"),
+  })
+  .openapi("OrderSubmissionFailedProblem");
