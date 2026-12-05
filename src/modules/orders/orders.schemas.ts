@@ -269,7 +269,10 @@ export const orderPricesChangedProblemSchema = submissionProblemSchema
         description:
           "Changed ERP prices with previous and current values. Empty if individual prices are unchanged and the submitted confirmation total is stale.",
       }),
-    totalAnteriorCentavos: z.int().min(0),
+    totalAnteriorCentavos: z.int().min(0).openapi({
+      description:
+        "With an empty itens list, the totalConfirmadoCentavos that was sent; otherwise the order total before the new prices were saved.",
+    }),
     novoTotalCentavos: z.int().min(0),
   })
   .openapi("OrderPricesChangedProblem");
@@ -313,8 +316,8 @@ export const orderPricesUnavailableProblemSchema = submissionProblemSchema
   })
   .openapi("OrderPricesUnavailableProblem");
 
-// Provisional (review of PR #37): an order without items cannot go to the ERP,
-// whose new-order schema requires at least one item.
+// An order without items is never sent (PM decision, 2026-12-05): the ERP's
+// new-order schema requires at least one item.
 export const orderEmptyProblemSchema = submissionProblemSchema
   .extend({
     status: z.literal(422),
@@ -329,7 +332,11 @@ export const orderProductUnavailableProblemSchema = submissionProblemSchema
     produtos: z
       .array(
         z.strictObject({
-          produto: z.string().min(1).openapi({ example: "P9001" }),
+          produto: z.string().min(1).openapi({
+            description:
+              "ERP product code; the label is in descricao. In PRECOS_MUDARAM, produto is the label.",
+            example: "P9001",
+          }),
           descricao: z.string().min(1),
         }),
       )

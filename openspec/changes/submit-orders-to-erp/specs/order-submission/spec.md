@@ -56,8 +56,14 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Another submission is running
 
-- **WHEN** another submission owns the lock in ENVIANDO
+- **WHEN** another submission owns the lock in ENVIANDO, last updated three minutes ago or less
 - **THEN** the API responds 409 JA_EM_ENVIO with statusPedido ENVIANDO and numeric status 409
+
+#### Scenario: Stale submission is taken over
+
+- **WHEN** the order is in ENVIANDO and was last updated more than three minutes ago
+- **THEN** a new submission acquires the lock, reconciles the order with the ERP first, as a retry from ERRO_DE_ENVIO does, and goes on with the submission
+- **AND** the request that held the old lock does not call the ERP create again
 
 #### Scenario: Status that does not allow a submission
 
@@ -141,6 +147,17 @@ The API MUST return domain failures as application/problem+json with an English 
 - **WHEN** no response arrives after the attempts the deadline allows (at most three), the deadline expires after the ERP create call, or a failure occurs after ERP order creation
 - **THEN** the API responds 502 ERRO_DE_ENVIO
 
+#### Scenario: Failure after the ERP number was saved
+
+- **WHEN** the ERP accepted the order, the portal saved ENVIADO_AO_ERP with the numeroErp, and a failure occurs before the response is sent
+- **THEN** the API responds 502 ERRO_DE_ENVIO
+- **AND** the order stays in ENVIADO_AO_ERP with its numeroErp, which the client reads with GET /pedidos/{id}, and a new submission answers 200 with the same order
+
+#### Scenario: Deadline exhausted while reading prices
+
+- **WHEN** the submission deadline is exhausted while the current ERP prices are read
+- **THEN** the API responds 503 PRECOS_NAO_CONFERIDOS and the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
+
 #### Scenario: History counts the real attempts
 
 - **WHEN** the ERP create gets no confirmation and the order goes to ERRO_DE_ENVIO
@@ -155,7 +172,7 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Deadline exhausted before the ERP create call
 
-- **WHEN** the submission deadline is exhausted before the first ERP create attempt (during reconciliation, the credit check, the price check, or while the lock is confirmed for the create)
+- **WHEN** the submission deadline is exhausted before the first ERP create attempt (during reconciliation, the credit check, or while the lock is confirmed for the create)
 - **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
 
 ### Requirement: Rotate the key when a reconciled retry becomes editable

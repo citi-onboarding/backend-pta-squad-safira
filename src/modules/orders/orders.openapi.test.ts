@@ -244,6 +244,100 @@ describe("order submission OpenAPI contract", () => {
     });
   });
 
+  // Luana's review of PR #40: after an inconclusive reconciliation these
+  // answers leave the order in ERRO_DE_ENVIO, so the client reads the order.
+  const submitDescription = (status: number) =>
+    (
+      submit?.responses?.[String(status)] as
+        { description?: string } | undefined
+    )?.description ?? "";
+
+  it.each([409, 422, 503])(
+    "tells the client to read the order status on the %i",
+    (status) => {
+      expect(submitDescription(status)).toContain(
+        "Do not infer the order status from codigo; read the order",
+      );
+      expect(submitDescription(status)).toContain(
+        "ERRO_DE_ENVIO with its items locked",
+      );
+    },
+  );
+
+  it("names every 422 that keeps the order locked after an inconclusive scan", () => {
+    expect(submitDescription(422)).toContain(
+      "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO",
+    );
+    expect(submitDescription(422)).toContain(
+      "only when reconciliation read every ERP page without finding it",
+    );
+  });
+
+  it("does not promise on the 503 that the ERP has no order", () => {
+    expect(submitDescription(503)).not.toContain("nothing was created");
+    expect(submitDescription(503)).toContain(
+      "This request did not call the ERP create.",
+    );
+  });
+
+  it("documents divergent ERP items and the missing numeroErp on the 502", () => {
+    expect(submitDescription(502)).toContain(
+      "whose items differ from the portal order",
+    );
+    expect(submitDescription(502)).toContain("with no numeroErp");
+  });
+
+  // PM review of PR #37 (2026-12-05), with Luana's points of the same day.
+  it("tells the client on the 502 that the ERP number may already be saved", () => {
+    expect(submitDescription(502)).toContain(
+      "after the ERP number was saved, the order is already ENVIADO_AO_ERP with its numeroErp",
+    );
+    expect(submitDescription(502)).toContain(
+      "read the order (GET /pedidos/{id})",
+    );
+  });
+
+  it("answers a deadline exhausted while reading prices with PRECOS_NAO_CONFERIDOS", () => {
+    expect(submitDescription(503)).toContain(
+      "PRECOS_NAO_CONFERIDOS: the ERP failed, or the submission deadline was exhausted, while reading the current prices",
+    );
+    expect(submitDescription(502)).toContain(
+      "before the create call answers 503 CREDITO_NAO_CONFERIDO, or PRECOS_NAO_CONFERIDOS while the prices are read",
+    );
+  });
+
+  it("documents that a stale ENVIANDO is taken over after three minutes", () => {
+    expect(submitDescription(409)).toContain(
+      "An ENVIANDO order last updated more than three minutes ago is taken over by a new submission, which reconciles it with the ERP first",
+    );
+  });
+
+  it("defines the fields that a client could read two ways", () => {
+    const { schemas } = (
+      publishedDocument as {
+        components: {
+          schemas: Record<
+            string,
+            { properties: Record<string, { description?: string }> }
+          >;
+        };
+      }
+    ).components;
+    expect(
+      schemas.OrderPricesChangedProblem?.properties.totalAnteriorCentavos
+        ?.description,
+    ).toBe(
+      "With an empty itens list, the totalConfirmadoCentavos that was sent; otherwise the order total before the new prices were saved.",
+    );
+    const unavailable = schemas.OrderProductUnavailableProblem?.properties
+      .produtos as unknown as {
+      items: { properties: { produto: { description?: string } } };
+    };
+    expect(unavailable.items.properties.produto.description).toBe(
+      "ERP product code; the label is in descricao. In PRECOS_MUDARAM, produto is the label.",
+    );
+  });
+
   it.each([409, 422, 502, 503])(
     "publishes a Problem Details schema and examples for %i",
     (status) => {
