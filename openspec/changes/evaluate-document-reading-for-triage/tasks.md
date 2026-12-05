@@ -175,7 +175,7 @@
 
 - [x] 25.1 Requester has no Anthropic key with credit; record Claude Haiku 5.5 as the provisional model, Sonnet 5.5 as the fallback, and the switch criterion in ADR 0004, the results report, the proposal, the design, and the change summary.
 - [x] 25.2 With a key with credit, run `AGENT_SPIKE_PROVIDER=anthropic` with `--models claude-haiku-5-5` (and Sonnet 5.5 if Haiku misses the target) and record the results.
-- [ ] 25.3 PM accepts or supersedes ADR 0004.
+- [x] 25.3 PM accepts or supersedes ADR 0004. 2026-12-03: accepted (approach B, Claude Haiku 5.5, Sonnet 5.5 as the fallback); the ADR notes that the cache will be mostly cold at the real volume.
 
 ## 26. Claude run (2026-12-01)
 

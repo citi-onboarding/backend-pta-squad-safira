@@ -344,7 +344,7 @@ only the current Gemini price (wrong if the run slips into 2027).
 
 Gemini results are recorded in the results report labeled provisional. They
 measure approach A versus B with a real model; they do not pick the Claude
-model. ADR 0004 stays `proposed` until the Claude run. (ADRs 0002 and 0003 are
+model. ADR 0004 stayed `proposed` until the Claude run; the PM accepted it on 2026-12-03. (ADRs 0002 and 0003 are
 taken by other tasks on other branches; BACK-03 uses 0003.)
 
 ### Rate limits and resumption
