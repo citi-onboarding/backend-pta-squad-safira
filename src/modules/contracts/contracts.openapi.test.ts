@@ -84,10 +84,14 @@ function expectParameters(
 function expectContent(
   media: MediaTypeObject | undefined,
   schemaName: string,
+  componentName: string,
   label: string,
   requireExample: boolean,
 ) {
   assert(media?.schema, `Missing OpenAPI schema: ${label}`);
+  expect(media.schema.$ref, label).toBe(
+    `#/components/schemas/${componentName}`,
+  );
   const examples = publishedExamples(media);
   if (requireExample) expect(examples.length, label).toBeGreaterThan(0);
 
@@ -96,13 +100,13 @@ function expectContent(
     const result = schema.safeParse(example);
     expect(result.success, `${label} example ${index + 1}`).toBe(true);
   }
-  return media.schema;
 }
 
 function expectResponses(
   operation: OperationObject,
   successCode: "200" | "201",
   successSchema: string,
+  successComponent: string,
   errorCodes: string[],
 ) {
   const responses = operation.responses;
@@ -116,15 +120,17 @@ function expectResponses(
     expectContent(
       problem?.content?.["application/problem+json"],
       "contractProblemSchema",
+      "ContractProblem",
       `response ${status}`,
       false,
     );
   }
 
   const success: ResponseObject | undefined = responses?.[successCode];
-  return expectContent(
+  expectContent(
     success?.content?.["application/json"],
     successSchema,
+    successComponent,
     `response ${successCode}`,
     true,
   );
@@ -145,7 +151,13 @@ describe("contracts OpenAPI contract", () => {
       ],
       "contractsQuerySchema",
     );
-    expectResponses(list, "200", "contractListSchema", accessErrors);
+    expectResponses(
+      list,
+      "200",
+      "contractListSchema",
+      "ContractList",
+      accessErrors,
+    );
   });
 
   it("publishes GET /contratos/{id} with its path parameter, responses, and valid examples", () => {
@@ -156,7 +168,7 @@ describe("contracts OpenAPI contract", () => {
       [{ name: "id", in: "path", required: true }],
       "contractIdSchema",
     );
-    expectResponses(detail, "200", "contractDetailSchema", [
+    expectResponses(detail, "200", "contractDetailSchema", "ContractDetail", [
       ...accessErrors,
       "404",
     ]);
@@ -174,20 +186,28 @@ describe("contracts OpenAPI contract", () => {
     expectContent(
       body.content["application/json"],
       "createContractBodySchema",
+      "CreateContract",
       "request body",
       true,
     );
-    const createdSchema = expectResponses(
-      create,
-      "201",
-      "contractDetailSchema",
-      [...accessErrors, "409", "422"],
-    );
+    expectResponses(create, "201", "contractDetailSchema", "ContractDetail", [
+      ...accessErrors,
+      "409",
+      "422",
+    ]);
+  });
 
-    const detail: ResponseObject | undefined =
-      contractById?.get?.responses?.["200"];
-    expect(createdSchema).toEqual(
-      detail?.content?.["application/json"]?.schema,
+  it("publishes the POST numeric limits and describes the end date constraint", () => {
+    const createSchema = document.components?.schemas?.CreateContract;
+    assert(
+      createSchema && !isReferenceObject(createSchema),
+      "Missing CreateContract component",
     );
+    expect(createSchema.properties).toMatchObject({
+      avisoPrevioDias: { minimum: 0, maximum: 3650 },
+      prazoPagamentoDias: { minimum: 0, maximum: 2_147_483_647 },
+      volumeMinimoCentavos: { minimum: 0, maximum: 2_147_483_647 },
+      fim: { description: expect.stringContaining("inicio") },
+    });
   });
 });
