@@ -128,6 +128,13 @@ The API MUST return domain failures as application/problem+json with an English 
 
 - **WHEN** the ERP rejects the order
 - **THEN** the API responds 422 ERP_RECUSOU with a Portuguese motivo whose first character is not uppercase and whose last character is neither a period nor whitespace
+- **AND** the order goes to RASCUNHO with a new chaveEnvio, except in the case of "ERP rejection that may follow an earlier send"
+
+#### Scenario: ERP rejection that may follow an earlier send
+
+- **WHEN** the ERP rejects the order with 422 after an inconclusive reconciliation, or after a retried create attempt in the same request
+- **THEN** the API responds 422 ERP_RECUSOU with motivo
+- **AND** the order goes back to ERRO_DE_ENVIO with the original chaveEnvio and locked items, because the ERP may already hold the order under that key and refuse the repeat (ADR-0007), and the history entry states that the ERP refused the order and the previous send could not be confirmed in the ERP
 
 #### Scenario: Uncertain send outcome
 
@@ -148,7 +155,7 @@ The API MUST return domain failures as application/problem+json with an English 
 
 #### Scenario: Deadline exhausted before the ERP create call
 
-- **WHEN** the submission deadline is exhausted during reconciliation or the credit check, before the ERP create call
+- **WHEN** the submission deadline is exhausted before the first ERP create attempt (during reconciliation, the credit check, the price check, or while the lock is confirmed for the create)
 - **THEN** the API responds 503 CREDITO_NAO_CONFERIDO and the order goes back to its previous status, except after an inconclusive reconciliation (see "Inconclusive reconciliation keeps the order locked")
 
 ### Requirement: Rotate the key when a reconciled retry becomes editable

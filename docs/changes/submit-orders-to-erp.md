@@ -24,7 +24,7 @@ A retry that becomes editable after reconciliation finds no matching order gets 
 
 - New, reconciled, and already-sent orders return the complete Order with numeroErp.
 - Conflicts return the current status or the latest price and total confirmation data. A stale supplied total can return an empty item list.
-- A pre-create technical failure restores the prior state and returns 503. An uncertain create returns 502. The ERP's definitive refusal returns an editable draft and rotates the key.
+- A pre-create technical failure restores the prior state and returns 503. An uncertain create returns 502. The ERP's refusal returns an editable draft and rotates the key, except after an inconclusive scan or a retried create attempt, when the order stays in ERRO_DE_ENVIO with the original key (Bia's review of PR #40, 2026-12-05).
 - The item editor rejects writes while an order is sending or has an unresolved send error.
 
 ## Impact
