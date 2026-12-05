@@ -7,9 +7,9 @@
 
 ## 2. Contract (first pull request)
 
-- [ ] 2.1 Red. The developer writes `contracts.openapi.test.ts` using `dashboard.openapi.test.ts` as the model. Cover the three operations, response codes, and examples against their runtime schemas. Run the test and confirm it fails because the contract is missing.
-- [ ] 2.2 Green. Scaffold with `pnpm gen:module contracts` and keep the contract files for the first PR. Add `contracts.schemas.ts` for the path, query, create body, list, and detail, and add `contracts.openapi.ts` with the three operations, documented errors, and synthetic examples.
-- [ ] 2.3 Import the registration in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun `contracts.openapi.test.ts`.
+- [x] 2.1 Red. The developer writes `contracts.openapi.test.ts` using `dashboard.openapi.test.ts` as the model. Cover the three operations, response codes, and examples against their runtime schemas. Run the test and confirm it fails because the contract is missing.
+- [x] 2.2 Green. Scaffold with `pnpm gen:module contracts` and keep the contract files for the first PR. Add `contracts.schemas.ts` for the path, query, create body, list, and detail, and add `contracts.openapi.ts` with the three operations, documented errors, and synthetic examples.
+- [x] 2.3 Import the registration in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun `contracts.openapi.test.ts`.
 - [ ] 2.4 Run `pnpm format:check` and `pnpm verify`, including typecheck and strict OpenSpec validation. Finish the contract PR from `feat/contractDeadlines` to `develop` so FRONT-07 and FRONT-09 can use the contract.
 
 ## 3. Red (stacked implementation pull request)
