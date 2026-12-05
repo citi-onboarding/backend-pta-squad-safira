@@ -256,6 +256,20 @@ describe("ERP client", () => {
       expect(titulos.dados).toEqual([titulo]);
     });
 
+    it("reads a page of orders, as the submission reconciliation does", async () => {
+      const { client, fetch } = setup();
+      fetch.mockResolvedValueOnce(jsonResponse(page([pedido], 2, 50)));
+
+      const result = await client.listPedidos({ pagina: 2, tamanho: 50 });
+
+      const sent = sentRequest(fetch, 0);
+      expect(sent.method).toBe("GET");
+      expect(sent.url.pathname).toBe("/v1/pedidos");
+      expect(sent.url.searchParams.get("pagina")).toBe("2");
+      expect(sent.url.searchParams.get("tamanho")).toBe("50");
+      expect(result).toEqual(page([pedido], 2, 50));
+    });
+
     it("reads the receivables of one customer", async () => {
       const { client, fetch } = setup();
       fetch.mockResolvedValueOnce(jsonResponse(page([titulo], 1, 50)));
@@ -1059,5 +1073,39 @@ describe("cause of an unavailable ERP", () => {
 
     expect(withCause.body).toEqual(withoutCause.body);
     expect(withCause.text).not.toContain("CHAVE_RECUSADA");
+  });
+});
+
+describe("ERP request deadlines", () => {
+  it("does not start a read whose deadline has already passed", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValueOnce(jsonResponse(page([produto])));
+    const options = { prazoFinal: new Date(Date.now() - 1) };
+    await expect(client.listProdutos({}, options)).rejects.toBeInstanceOf(
+      ErpIndisponivelError,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not start a create whose deadline has already passed", async () => {
+    const { client, fetch } = setup();
+    fetch.mockResolvedValueOnce(jsonResponse(pedido, 201));
+    const options = { prazoFinal: new Date(Date.now() - 1) };
+    await expect(
+      client.criarPedido(novoPedido, "deadline-key", options),
+    ).rejects.toBeInstanceOf(ErpIndisponivelError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("stops a read rather than waiting for a Retry-After beyond the deadline", async () => {
+    const { client, fetch } = setup();
+    fetch
+      .mockResolvedValueOnce(jsonResponse({}, 503, { "Retry-After": "1" }))
+      .mockResolvedValueOnce(jsonResponse(page([produto])));
+    const options = { prazoFinal: new Date(Date.now() + 500) };
+    await expect(client.listProdutos({}, options)).rejects.toBeInstanceOf(
+      ErpIndisponivelError,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
