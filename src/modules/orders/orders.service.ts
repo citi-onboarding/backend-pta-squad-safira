@@ -972,8 +972,8 @@ export class OrdersService {
   /**
    * Steps 1 and 2 of a submission: "sent" for an order already in the ERP,
    * "lock" when the submission may take the lock; otherwise throws the
-   * conflict of the status or PEDIDO_SEM_ITENS (provisional, waiting for the
-   * PM), which leaves the order in its status.
+   * conflict of the status or PEDIDO_SEM_ITENS (confirmed by the PM on
+   * 2026-12-05), which leaves the order in its status.
    */
   private resolveSubmissionStatus(order: OrderRecord): "sent" | "lock" {
     if (order.status === "ENVIADO_AO_ERP") return "sent";

@@ -30,7 +30,7 @@ A portal request or ERP response can time out after the ERP creates an order. RN
   - Follow-up on PR #40 (2026-12-04), unfinished scan: a reconciliation scan that does not finish is also inconclusive. A submission that reconciles is treated as inconclusive from the start and stops being inconclusive only when the scan ends as found or absent. Before this, the flag changed only after the scan returned, so an ERP outage, deadline, invalid ERP answer, or internal error during the scan restored the previous status: a stale ENVIANDO taken over from RASCUNHO or BLOQUEADO_POR_CREDITO became editable with the original key. Now it goes to ERRO_DE_ENVIO with the original key and locked items, still answering 503 CREDITO_NAO_CONFERIDO for an ERP or deadline failure and 500 for an internal failure.
   - Bia's review of PR #40 (2026-12-05): an ERP 422 after an inconclusive scan, or after a retried create attempt in the same request, leaves the order in ERRO_DE_ENVIO with the original key and answers 422 ERP_RECUSOU. Under the unverified assumption below, the ERP may already hold the order and refuse the repeat, so a new key would duplicate it. Only a single create attempt with no inconclusive scan returns the order to RASCUNHO with a new key. The deadline is also checked after the lock is confirmed for each create attempt, so a deadline that passes meanwhile answers 503 without counting an attempt.
   - Luana's review of PR #40, should-fix items: the ERP order is checked against the portal items both ways. A different quantity or an extra ERP item is not a success: the order goes to ERRO_DE_ENVIO with the original key, no ERP number, a history entry naming the case, and 502 ERRO_DE_ENVIO, after the create call and after reconciliation alike. Before the create call, only ERP read, credit, and deadline failures answer 503 CREDITO_NAO_CONFERIDO or PRECOS_NAO_CONFERIDOS; any other failure restores the previous status and answers 500. The ERRO_DE_ENVIO history entry states the number of create attempts actually made.
-  - Provisional, waiting for the PM's confirmation of the name: an order without items answers 422 PEDIDO_SEM_ITENS (Luana's review of PR #37).
+  - An order without items answers 422 PEDIDO_SEM_ITENS (Luana's review of PR #37; confirmed by the PM on 2026-12-05: an order without items is never sent, although a draft may be empty while it is assembled).
 - A stale ENVIANDO (lease older than three minutes) is still taken over by the lock and reconciled; JA_EM_ENVIO answers a send in progress.
 - When the conditional lock write fails, the order is read once and the status is resolved again: a double click on an order already sent returns 200 with its ERP number. An order still in a lock status gets one more lock attempt; a second failure answers JA_EM_ENVIO, so every path ends.
 - The ERP documentation does not guarantee the ordering of GET /v1/pedidos. The implementation scans returned pages in ascending page number and assumes no sort key or sort direction. On 2026-12-03, two authenticated reads of pages 1 and 2 with tamanho=10 succeeded in the test ERP. Both returned zero orders. The sample cannot establish ordering within a page or across the page boundary. On 2026-12-03 at 20:13, an order created moments before was found within the first two pages of 50. This is one indication consistent with newest-first ordering, not a verification; the question remains open.
@@ -38,24 +38,24 @@ A portal request or ERP response can time out after the ERP creates an order. RN
 
 ### Responses of POST /pedidos/{id}/enviar
 
-| HTTP | codigo                         | When                                                                                 |
-| ---- | ------------------------------ | ------------------------------------------------------------------------------------ |
-| 200  | —                              | Sent now, found by reconciliation, or already ENVIADO_AO_ERP (OrderSubmitted)        |
-| 400  | —                              | Malformed id or body, or no totalConfirmadoCentavos                                  |
-| 401  | —                              | No valid session                                                                     |
-| 403  | —                              | Role or salesperson cannot submit                                                    |
-| 404  | —                              | Not found or outside the portfolio (RN-08)                                           |
-| 409  | JA_EM_ENVIO                    | A send in progress (statusPedido ENVIANDO)                                           |
-| 409  | ENVIO_NAO_PERMITIDO            | AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO                                         |
-| 409  | PRECOS_MUDARAM                 | Recomputed total differs from totalConfirmadoCentavos; new prices saved              |
-| 422  | PEDIDO_SEM_ITENS (provisional) | No items; checked before the lock                                                    |
-| 422  | CLIENTE_NAO_ATIVO              | Customer blocked, inactive, or missing in the ERP                                    |
-| 422  | CREDITO_INSUFICIENTE           | BACK-07 blocks by credit                                                             |
-| 422  | PRODUTO_INDISPONIVEL           | Product missing or inactive in the ERP                                               |
-| 422  | ERP_RECUSOU                    | ERP refusal; RASCUNHO with a new key, or ERRO_DE_ENVIO with the original key         |
-| 502  | ERRO_DE_ENVIO                  | Uncertain outcome after the create call                                              |
-| 503  | CREDITO_NAO_CONFERIDO          | ERP unavailable or deadline exhausted before create (reconciliation or credit check) |
-| 503  | PRECOS_NAO_CONFERIDOS          | ERP failed while reading prices                                                      |
+| HTTP | codigo                | When                                                                                 |
+| ---- | --------------------- | ------------------------------------------------------------------------------------ |
+| 200  | —                     | Sent now, found by reconciliation, or already ENVIADO_AO_ERP (OrderSubmitted)        |
+| 400  | —                     | Malformed id or body, or no totalConfirmadoCentavos                                  |
+| 401  | —                     | No valid session                                                                     |
+| 403  | —                     | Role or salesperson cannot submit                                                    |
+| 404  | —                     | Not found or outside the portfolio (RN-08)                                           |
+| 409  | JA_EM_ENVIO           | A send in progress (statusPedido ENVIANDO)                                           |
+| 409  | ENVIO_NAO_PERMITIDO   | AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO                                         |
+| 409  | PRECOS_MUDARAM        | Recomputed total differs from totalConfirmadoCentavos; new prices saved              |
+| 422  | PEDIDO_SEM_ITENS      | No items; checked before the lock                                                    |
+| 422  | CLIENTE_NAO_ATIVO     | Customer blocked, inactive, or missing in the ERP                                    |
+| 422  | CREDITO_INSUFICIENTE  | BACK-07 blocks by credit                                                             |
+| 422  | PRODUTO_INDISPONIVEL  | Product missing or inactive in the ERP                                               |
+| 422  | ERP_RECUSOU           | ERP refusal; RASCUNHO with a new key, or ERRO_DE_ENVIO with the original key         |
+| 502  | ERRO_DE_ENVIO         | Uncertain outcome after the create call                                              |
+| 503  | CREDITO_NAO_CONFERIDO | ERP unavailable or deadline exhausted before create (reconciliation or credit check) |
+| 503  | PRECOS_NAO_CONFERIDOS | ERP failed while reading prices                                                      |
 
 Acceptance is reserved for the PM.
 

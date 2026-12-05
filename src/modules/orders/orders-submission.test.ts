@@ -366,7 +366,7 @@ describe("order submission: status resolution (PM decision, 2026-12-03)", () => 
   });
 });
 
-describe("order submission: order without items (provisional 422)", () => {
+describe("order submission: order without items (422)", () => {
   it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO", "ERRO_DE_ENVIO"] as const)(
     "answers PEDIDO_SEM_ITENS for %s before the lock, keeping the status",
     async (status) => {
@@ -1362,5 +1362,68 @@ describe("order submission: history counts the real attempts (PR #40 review)", (
     const motivo = order.saved()?.historico.at(-1)?.motivo;
     expect(motivo).not.toContain("3 tentativas");
     expect(motivo).toBe("O ERP não confirmou o pedido após 1 tentativa.");
+  });
+});
+
+// PM review of PR #37 and #40 (2026-12-05), task 13.5: the two scenarios the
+// contract review added had no behavior test.
+describe("order submission: contract review scenarios", () => {
+  it("answers 503 PRECOS_NAO_CONFERIDOS when the deadline runs out while reading prices", async () => {
+    // The clock reaches the deadline during the price read. The double does
+    // what the ERP client does with prazoFinal ("does not start a read whose
+    // deadline has already passed", erp-client.test.ts).
+    let now = started;
+    const { draft, erp } = setup(() => now);
+    const order = await draft("BLOQUEADO_POR_CREDITO");
+    erp.listProdutos.mockImplementation(
+      (_query: unknown, options?: { prazoFinal?: Date }) => {
+        now = deadline;
+        return options?.prazoFinal !== undefined && now >= options.prazoFinal
+          ? Promise.reject(unavailable)
+          : Promise.reject(new Error("The deadline was not passed."));
+      },
+    );
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 503,
+      extensions: { codigo: "PRECOS_NAO_CONFERIDOS" },
+    });
+    expect(erp.listProdutos).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ prazoFinal: deadline }),
+    );
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+  });
+
+  it("answers 502 when the read after the ERP number was saved fails, and a new submission returns the sent order", async () => {
+    const { draft, erp, repository } = setup();
+    const order = await draft();
+    erp.criarPedido.mockResolvedValue(erpOrderFor(order.stored));
+    const findOrder = repository.findOrder.bind(repository);
+    const failRead = vi
+      .spyOn(repository, "findOrder")
+      .mockImplementation(async (id) => {
+        const found = await findOrder(id);
+        if (found?.status === "ENVIADO_AO_ERP")
+          throw new Error("Database read failed.");
+        return found;
+      });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 502,
+      extensions: { codigo: "ERRO_DE_ENVIO" },
+    });
+    expect(order.saved()).toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      numeroErp: "1001",
+    });
+
+    failRead.mockRestore();
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      numeroErp: "1001",
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
   });
 });
