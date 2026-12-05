@@ -1473,22 +1473,26 @@
           },
           "fim": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "description": "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later."
           },
           "avisoPrevioDias": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 3650
           },
           "renovacaoAutomatica": {
             "type": "boolean"
           },
           "prazoPagamentoDias": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "volumeMinimoCentavos": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "temAditivo": {
             "type": "boolean"
@@ -1496,7 +1500,8 @@
           "arquivo": {
             "type": "string",
             "minLength": 1,
-            "description": "Filename of the contract PDF."
+            "pattern": "^[^/\\\\]*$",
+            "description": "Filename of the contract PDF without a path."
           },
           "documentoId": {
             "type": "string",
@@ -2814,7 +2819,7 @@
             }
           },
           "400": {
-            "description": "Invalid contract body.",
+            "description": "Invalid contract body, including an end date before the start date or a notice deadline before 0001-01-01.",
             "content": {
               "application/problem+json": {
                 "schema": {

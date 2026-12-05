@@ -1,3 +1,4 @@
+import { daysBetween } from "../../shared/credit/business-date.js";
 import { z } from "../../shared/http/openapi-zod.js";
 
 export const contractStatusSchema = z
@@ -31,6 +32,8 @@ const contractNumber = z
     error: "Contract number must have no leading or trailing whitespace.",
   });
 const nonNegativeInteger = z.int().min(0);
+const postgresNonNegativeInteger = nonNegativeInteger.max(2_147_483_647);
+const earliestNoticeDeadline = "0001-01-01";
 const contractFilename = z.string().min(1).openapi({
   description: "Filename of the contract PDF.",
 });
@@ -40,19 +43,34 @@ export const createContractBodySchema = z
     numero: contractNumber,
     clienteId: z.uuid(),
     inicio: z.iso.date(),
-    fim: z.iso.date(),
-    avisoPrevioDias: nonNegativeInteger,
+    fim: z.iso.date().openapi({
+      description:
+        "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later.",
+    }),
+    avisoPrevioDias: nonNegativeInteger.max(3650),
     renovacaoAutomatica: z.boolean(),
-    prazoPagamentoDias: nonNegativeInteger.optional(),
-    volumeMinimoCentavos: nonNegativeInteger.optional(),
+    prazoPagamentoDias: postgresNonNegativeInteger.optional(),
+    volumeMinimoCentavos: postgresNonNegativeInteger.optional(),
     temAditivo: z.boolean(),
-    arquivo: contractFilename,
+    arquivo: contractFilename
+      .regex(/^[^/\\]*$/, {
+        error: "The contract filename must not contain path separators.",
+      })
+      .openapi({ description: "Filename of the contract PDF without a path." }),
     documentoId: z.uuid().optional(),
   })
   .refine(({ inicio, fim }) => fim >= inicio, {
     path: ["fim"],
     error: "The end date must be on or after the start date.",
   })
+  .refine(
+    ({ fim, avisoPrevioDias }) =>
+      avisoPrevioDias <= daysBetween(earliestNoticeDeadline, fim),
+    {
+      path: ["avisoPrevioDias"],
+      error: "The notice deadline must be on or after 0001-01-01.",
+    },
+  )
   .openapi("CreateContract");
 
 export const contractListItemSchema = z

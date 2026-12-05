@@ -198,13 +198,13 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 | `numero`                                     | Yes      | Nonempty string without leading or trailing whitespace               |
 | `clienteId`                                  | Yes      | UUID of an existing client                                           |
 | `inicio`, `fim`                              | Yes      | Real calendar dates as `YYYY-MM-DD`, with `fim` on or after `inicio` |
-| `avisoPrevioDias`                            | Yes      | Integer greater than or equal to zero                                |
+| `avisoPrevioDias`                            | Yes      | Integer from 0 through 3650                                          |
 | `renovacaoAutomatica`, `temAditivo`          | Yes      | JSON booleans                                                        |
-| `prazoPagamentoDias`, `volumeMinimoCentavos` | No       | Integers greater than or equal to zero                               |
-| `arquivo`                                    | Yes      | Nonempty string containing the PDF filename                          |
+| `prazoPagamentoDias`, `volumeMinimoCentavos` | No       | Integers from 0 through 2147483647                                   |
+| `arquivo`                                    | Yes      | Nonempty PDF filename without slash or backslash characters          |
 | `documentoId`                                | No       | UUID of an existing document                                         |
 
-The API MUST reject invalid inputs and undeclared fields, including `dataLimiteAviso` and `situacao`, with 400. It SHALL calculate and persist `dataLimiteAviso` as the supplied `fim` minus `avisoPrevioDias` calendar days (RN-11, RN-19). For a contract with an addendum, the submitted term already describes the latest addendum and MUST be used as supplied. A well-formed reference to an absent client or document MUST return 422. A duplicate `numero` MUST return 409, including when creates race. Successful creation SHALL return 201 with the same fields and formats as the detail response.
+The API MUST reject invalid inputs and undeclared fields, including `dataLimiteAviso` and `situacao`, with 400. It SHALL calculate and persist `dataLimiteAviso` as the supplied `fim` minus `avisoPrevioDias` calendar days (RN-11, RN-19). If the calculated deadline is before `0001-01-01`, the API MUST return 400. For a contract with an addendum, the submitted term already describes the latest addendum and MUST be used as supplied. A well-formed reference to an absent client or document MUST return 422. A duplicate `numero` MUST return 409, including when creates race. Successful creation SHALL return 201 with the same fields and formats as the detail response.
 
 #### Scenario: Save, list, and read a reviewed contract
 
@@ -231,6 +231,16 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 - **WHEN** a sales manager submits a valid contract with `inicio` equal to `fim`, a zero-day notice period, and zero for both optional numeric fields
 - **THEN** the response is 201, with `dataLimiteAviso` equal to `fim` and both optional numeric values equal to zero
 
+#### Scenario: Earliest notice deadline
+
+- **WHEN** a sales manager submits an otherwise valid contract with `inicio: "0001-01-01"`, `fim: "0001-01-02"`, and `avisoPrevioDias: 1`
+- **THEN** the response is 201 with `dataLimiteAviso: "0001-01-01"`
+
+#### Scenario: Notice deadline before the earliest allowed date
+
+- **WHEN** a sales manager submits an otherwise valid contract with `inicio` and `fim` both set to `0001-01-01` and `avisoPrevioDias: 1`
+- **THEN** the response is 400 in Problem Details format
+
 #### Scenario: End before start
 
 - **WHEN** a sales manager submits an otherwise valid contract with `fim` before `inicio`
@@ -251,6 +261,26 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 - **WHEN** a sales manager supplies a negative, fractional, or string value for `avisoPrevioDias`, `prazoPagamentoDias`, or `volumeMinimoCentavos`
 - **THEN** the response is 400 in Problem Details format
 
+#### Scenario: Maximum notice period
+
+- **WHEN** a sales manager submits an otherwise valid contract with `fim: "2027-01-14"` and `avisoPrevioDias: 3650`
+- **THEN** the response is 201 with `avisoPrevioDias: 3650`
+
+#### Scenario: Notice period above its maximum
+
+- **WHEN** a sales manager submits an otherwise valid contract with `avisoPrevioDias: 3651`
+- **THEN** the response is 400 in Problem Details format
+
+#### Scenario: Maximum payment term and minimum volume
+
+- **WHEN** a sales manager submits an otherwise valid contract with `2147483647` in both `prazoPagamentoDias` and `volumeMinimoCentavos`
+- **THEN** the response is 201 with both values preserved
+
+#### Scenario: Payment term or minimum volume above its maximum
+
+- **WHEN** a sales manager submits an otherwise valid contract with `2147483648` in either `prazoPagamentoDias` or `volumeMinimoCentavos`
+- **THEN** the response is 400 in Problem Details format
+
 #### Scenario: Missing or invalid boolean fields
 
 - **WHEN** a sales manager omits `temAditivo` or `renovacaoAutomatica`, or supplies a non-boolean value for either field
@@ -259,6 +289,11 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 #### Scenario: Invalid filename
 
 - **WHEN** a sales manager supplies an empty `arquivo` or a value of a type other than string
+- **THEN** the response is 400 in Problem Details format
+
+#### Scenario: Filename contains a path separator
+
+- **WHEN** a sales manager supplies a path such as `folder/CT-EX-01.pdf` or `folder\CT-EX-01.pdf` in `arquivo`
 - **THEN** the response is 400 in Problem Details format
 
 #### Scenario: Malformed reference identifier
@@ -319,6 +354,11 @@ The OpenAPI document SHALL publish the two `/contratos` operations and `GET /con
 
 - **WHEN** the documented request and response examples are checked against their corresponding runtime schemas
 - **THEN** every published example validates and the 201 payload uses the detail response schema
+
+#### Scenario: POST validation in the published schema
+
+- **WHEN** a consumer reads the `CreateContract` schema in `openapi.json`
+- **THEN** the schema publishes the numeric bounds and filename restriction, and the description of `fim` states that it must be on or after `inicio` and yield a notice deadline on or after `0001-01-01`
 
 ### Requirement: Representative contracts in the development seed
 

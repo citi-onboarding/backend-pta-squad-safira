@@ -129,7 +129,11 @@ openApiRegistry.registerPath({
   },
   responses: {
     201: { description: "Contract saved.", content: detailContent },
-    400: { description: "Invalid contract body.", content: problemContent },
+    400: {
+      description:
+        "Invalid contract body, including an end date before the start date or a notice deadline before 0001-01-01.",
+      content: problemContent,
+    },
     ...managerAccess,
     409: {
       description: "A contract with this number already exists.",
