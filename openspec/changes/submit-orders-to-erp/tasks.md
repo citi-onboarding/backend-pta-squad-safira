@@ -66,3 +66,4 @@
 - [x] 8.3 Green: the 409, 502, and 503 descriptions and the two field descriptions, openapi.json regenerated with `pnpm openapi:generate`. The same command reported 45 passed.
 - [x] 8.4 Final gates on 2026-12-05: format:check, verify (999 unit tests, 3 architecture tests, 17 strict OpenSpec validations), test:coverage (999 tests), and build passed. No database change, so test:integration was not rerun (104 passed at 7401b5c).
 - [ ] 8.5 Part 2: behavior tests for the new scenarios "Failure after the ERP number was saved" and "Deadline exhausted while reading prices" (and, if Part 2 has none, "Stale submission is taken over").
+- [x] 8.6 422 PEDIDO_SEM_ITENS confirmed by the PM on 2026-12-05: the provisional marks were removed from the design and from the schema comment. No contract change; openapi.json unchanged.

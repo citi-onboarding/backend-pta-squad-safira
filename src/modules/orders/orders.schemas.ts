@@ -316,8 +316,8 @@ export const orderPricesUnavailableProblemSchema = submissionProblemSchema
   })
   .openapi("OrderPricesUnavailableProblem");
 
-// Provisional (review of PR #37): an order without items cannot go to the ERP,
-// whose new-order schema requires at least one item.
+// An order without items is never sent (PM decision, 2026-12-05): the ERP's
+// new-order schema requires at least one item.
 export const orderEmptyProblemSchema = submissionProblemSchema
   .extend({
     status: z.literal(422),
