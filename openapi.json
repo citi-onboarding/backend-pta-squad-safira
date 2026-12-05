@@ -152,14 +152,14 @@
           },
           "codigoVendedor": {
             "type": "string",
-            "example": "V01"
+            "example": "Patrícia Lins"
           },
           "vendedorNome": {
             "type": [
               "string",
               "null"
             ],
-            "example": "Patrícia Lima"
+            "example": "Patrícia Lins"
           },
           "limiteDisponivelCentavos": {
             "type": "integer",
@@ -217,14 +217,14 @@
           },
           "codigoVendedor": {
             "type": "string",
-            "example": "V01"
+            "example": "Patrícia Lins"
           },
           "vendedorNome": {
             "type": [
               "string",
               "null"
             ],
-            "example": "Patrícia Lima"
+            "example": "Patrícia Lins"
           },
           "credito": {
             "$ref": "#/components/schemas/CreditPosition"
@@ -837,7 +837,7 @@
               "nome"
             ],
             "additionalProperties": false,
-            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
           },
           "criadoPor": {
             "type": "object",
@@ -1157,8 +1157,8 @@
                 "razaoSocial": "Loja Exemplo Ltda"
               },
               "vendedor": {
-                "codigoVendedor": "V01",
-                "nome": "Patrícia Lima"
+                "codigoVendedor": "Patrícia Lins",
+                "nome": "Patrícia Lins"
               },
               "criadoEm": "2026-12-02T14:30:00.000Z",
               "status": "ENVIADO_AO_ERP",
@@ -1166,7 +1166,7 @@
               "totalCentavos": 125990,
               "criadoPor": {
                 "id": "3f9a2c41-6e8b-4d17-b0a5-9c2e7f1d8a64",
-                "nome": "Patrícia Lima"
+                "nome": "Patrícia Lins"
               }
             },
             {
@@ -1178,7 +1178,7 @@
                 "razaoSocial": "Comercial Modelo SA"
               },
               "vendedor": {
-                "codigoVendedor": "V02",
+                "codigoVendedor": "Juliana Freitas",
                 "nome": null
               },
               "criadoEm": "2026-12-01T09:05:00.000Z",
@@ -1187,7 +1187,7 @@
               "totalCentavos": 0,
               "criadoPor": {
                 "id": "8b1d5e72-0c3a-4f96-a2e8-4d7c6b9f1e05",
-                "nome": "Rafael Gerente"
+                "nome": "Fernanda Cavalcanti"
               }
             }
           ],
@@ -1247,7 +1247,7 @@
               "nome"
             ],
             "additionalProperties": false,
-            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
           },
           "criadoEm": {
             "type": "string",
@@ -1329,16 +1329,17 @@
             "nome"
           ],
           "additionalProperties": false,
-          "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+          "description": "A portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
         },
+        "description": "The portfolios of the clients that have at least one order. One entry per codigoVendedor, ordered by codigoVendedor.",
         "example": [
           {
-            "codigoVendedor": "V01",
-            "nome": "Patrícia Lima"
+            "codigoVendedor": "Juliana Freitas",
+            "nome": null
           },
           {
-            "codigoVendedor": "V02",
-            "nome": null
+            "codigoVendedor": "Patrícia Lins",
+            "nome": "Patrícia Lins"
           }
         ]
       },
@@ -1444,7 +1445,7 @@
               "nome"
             ],
             "additionalProperties": false,
-            "description": "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one."
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
           },
           "criadoPor": {
             "type": "object",
@@ -3225,11 +3226,11 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
-              "example": "V01"
+              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+              "example": "Patrícia Lins"
             },
             "required": false,
-            "description": "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
+            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
             "name": "vendedor",
             "in": "query"
           },
@@ -3266,7 +3267,7 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent the vendedor filter"
+            "description": "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent a non-empty vendedor filter"
           }
         }
       }

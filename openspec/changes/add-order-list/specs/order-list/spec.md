@@ -21,22 +21,27 @@ The order list SHALL require a session; a request without one MUST receive 401. 
 
 ### Requirement: Portfolio of the order list
 
-A salesperson SHALL list the orders of the clients in their own portfolio (RN-08), whoever created them, including orders the sales manager created for those clients. A salesperson who sends the `vendedor` filter MUST receive 403. The sales manager and the finance role SHALL list orders of every portfolio and MAY filter by `vendedor`; an empty `vendedor` SHALL list every portfolio.
+A salesperson SHALL list the orders of the clients in their own portfolio (RN-08), whoever created them, including orders the sales manager created for those clients. A salesperson who sends a non-empty `vendedor` filter MUST receive 403. The sales manager and the finance role SHALL list orders of every portfolio and MAY filter by `vendedor`. An empty `vendedor` SHALL be the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.
 
 #### Scenario: Salesperson sees the manager's order for their client
 
-- **WHEN** the sales manager created an order for a client of V01 and V01 lists orders
+- **WHEN** the sales manager created an order for a client of the salesperson whose ERP name is Patrícia Lins, and that salesperson lists orders
 - **THEN** the order is listed, with `criadoPor` the sales manager
 
 #### Scenario: Salesperson sends the salesperson filter
 
-- **WHEN** salesperson V01 lists orders with `vendedor=V01` or `vendedor=V02`
+- **WHEN** the salesperson whose ERP name is Patrícia Lins lists orders with `vendedor=Patrícia Lins` or `vendedor=Juliana Freitas`
 - **THEN** the system responds 403 with a Problem Details body
 
 #### Scenario: Sales manager filters by salesperson
 
-- **WHEN** the sales manager lists orders with `vendedor=V02`
-- **THEN** the system responds 200 with only orders of V02's clients
+- **WHEN** the sales manager lists orders with `vendedor=Juliana Freitas`, URL-encoded
+- **THEN** the system responds 200 with only orders of the clients whose `codigoVendedor` is Juliana Freitas
+
+#### Scenario: Salesperson sends an empty salesperson filter
+
+- **WHEN** a salesperson lists orders with `vendedor=` or `vendedor=%20%20`
+- **THEN** the system responds 200 with the orders of their own portfolio, as if the parameter were omitted
 
 #### Scenario: Finance lists every portfolio
 
@@ -113,7 +118,7 @@ The order list SHALL answer `{ itens, total, pagina, tamanhoPagina }`, with `tam
 
 ### Requirement: Salespeople of the order list filter
 
-`GET /pedidos/vendedores` SHALL require a session (401 without one) and SHALL answer the sales manager and the finance role 200 with `[{ codigoVendedor, nome }]` (`nome` null when no active salesperson user has the code), the codes they can send as `vendedor`. The salesperson and the administrator MUST receive 403.
+`GET /pedidos/vendedores` SHALL require a session (401 without one) and SHALL answer the sales manager and the finance role 200 with `[{ codigoVendedor, nome }]` (`nome` null when no active salesperson user has the code), the codes they can send as `vendedor`, one entry per `codigoVendedor`, ordered by `codigoVendedor`. The salesperson and the administrator MUST receive 403.
 
 #### Scenario: Manager reads the salespeople
 

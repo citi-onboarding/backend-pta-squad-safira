@@ -49,6 +49,10 @@ const orderSalespersonSchema = z.strictObject({
   codigoVendedor: z.string(),
   nome: z.string().nullable(),
 });
+// The ERP has no salesperson code: codigoVendedor holds the salesperson's
+// name in the ERP, such as "Patrícia Lins" (criticos.md).
+const ORDER_SALESPERSON_DESCRIPTION =
+  "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one.";
 
 export const orderItemSchema = z
   .strictObject({
@@ -93,8 +97,7 @@ export const orderSchema = z
       status: z.enum(StatusCliente),
     }),
     vendedor: orderSalespersonSchema.openapi({
-      description:
-        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
+      description: ORDER_SALESPERSON_DESCRIPTION,
     }),
     criadoPor: userRefSchema.openapi({
       description: "The user who opened the draft.",
@@ -146,8 +149,8 @@ export const orderListQuerySchema = z.strictObject({
   // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
   vendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "Salesperson code (codigoVendedor from GET /pedidos/vendedores): lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it; a salesperson who sends it gets 403. Empty or only spaces is the same as omitting it: every portfolio.",
-    example: "V01",
+      "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+    example: "Patrícia Lins",
   }),
   pagina: z.coerce
     .number()
@@ -173,8 +176,7 @@ export const orderListItemSchema = z
       razaoSocial: z.string(),
     }),
     vendedor: orderSalespersonSchema.openapi({
-      description:
-        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
+      description: ORDER_SALESPERSON_DESCRIPTION,
     }),
     criadoEm: z.iso.datetime(),
     status: z.enum(StatusPedido),
@@ -200,14 +202,14 @@ const orderPageExample = {
         codigoErp: "C9001",
         razaoSocial: "Loja Exemplo Ltda",
       },
-      vendedor: { codigoVendedor: "V01", nome: "Patrícia Lima" },
+      vendedor: { codigoVendedor: "Patrícia Lins", nome: "Patrícia Lins" },
       criadoEm: "2026-12-02T14:30:00.000Z",
       status: "ENVIADO_AO_ERP",
       numeroErp: "E000123",
       totalCentavos: 125_990,
       criadoPor: {
         id: "3f9a2c41-6e8b-4d17-b0a5-9c2e7f1d8a64",
-        nome: "Patrícia Lima",
+        nome: "Patrícia Lins",
       },
     },
     {
@@ -218,14 +220,14 @@ const orderPageExample = {
         codigoErp: "C9002",
         razaoSocial: "Comercial Modelo SA",
       },
-      vendedor: { codigoVendedor: "V02", nome: null },
+      vendedor: { codigoVendedor: "Juliana Freitas", nome: null },
       criadoEm: "2026-12-01T09:05:00.000Z",
       status: "RASCUNHO",
       numeroErp: null,
       totalCentavos: 0,
       criadoPor: {
         id: "8b1d5e72-0c3a-4f96-a2e8-4d7c6b9f1e05",
-        nome: "Rafael Gerente",
+        nome: "Fernanda Cavalcanti",
       },
     },
   ],
@@ -252,13 +254,15 @@ export const orderSalespeopleSchema = z
   .array(
     orderSalespersonSchema.openapi({
       description:
-        "The client's portfolio: its salesperson code and the name of the active salesperson user with that code, if there is one.",
+        "A portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one.",
     }),
   )
   .openapi("OrderSalespeople", {
+    description:
+      "The portfolios of the clients that have at least one order. One entry per codigoVendedor, ordered by codigoVendedor.",
     example: [
-      { codigoVendedor: "V01", nome: "Patrícia Lima" },
-      { codigoVendedor: "V02", nome: null },
+      { codigoVendedor: "Juliana Freitas", nome: null },
+      { codigoVendedor: "Patrícia Lins", nome: "Patrícia Lins" },
     ],
   });
 

@@ -153,6 +153,38 @@ describe("orders OpenAPI contract", () => {
     );
   });
 
+  // PM review of PR #41 (2026-12-05): the ERP has no salesperson code, so
+  // codigoVendedor holds the salesperson's name in the ERP (criticos.md).
+  it("publishes the salesperson filter as the salesperson's name in the ERP", () => {
+    const vendedor = document.paths?.["/pedidos"]?.get?.parameters?.find(
+      (parameter) => "name" in parameter && parameter.name === "vendedor",
+    ) as { description?: string; schema?: { example?: string } } | undefined;
+    const salespeople = document.components?.schemas?.OrderSalespeople as {
+      description?: string;
+      example?: { codigoVendedor: string }[];
+      items?: { description?: string };
+    };
+
+    expect(vendedor?.schema?.example).toBe("Patrícia Lins");
+    expect(vendedor?.description).toContain(
+      "the salesperson's name in the ERP, which the ERP uses as the code",
+    );
+    expect(vendedor?.description).toContain("URL-encoded");
+    expect(vendedor?.description).toContain(
+      "A salesperson who sends a non-empty value gets 403",
+    );
+    expect(salespeople.example?.map((entry) => entry.codigoVendedor)).toEqual([
+      "Juliana Freitas",
+      "Patrícia Lins",
+    ]);
+    expect(salespeople.description).toContain(
+      "One entry per codigoVendedor, ordered by codigoVendedor",
+    );
+    expect(salespeople.items?.description).toBe(
+      "A portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one.",
+    );
+  });
+
   it("publishes a page of 25 orders with the order list item fields", () => {
     const page = document.components?.schemas?.OrderPage as
       { properties?: Record<string, { enum?: number[] }> } | undefined;

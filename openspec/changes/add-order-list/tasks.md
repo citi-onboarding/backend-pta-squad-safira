@@ -38,3 +38,10 @@
 - [ ] 6.0 Archive `add-authentication-and-users`.
 - [ ] 6.1 Write `docs/changes/add-order-list.md` with `docs/templates/change.md` and evaluate whether an ADR is needed.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.
+
+## 7. Contract — PM review corrections (PR #41, 2026-12-05)
+
+- [x] 7.1 develop merged after #37 and #40: the conflicts in `orders.schemas.ts` and `orders.openapi.test.ts` kept both sides, and `openapi.json` was regenerated.
+- [x] 7.2 Red: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts` reported 1 failed and 52 passed (53). The `vendedor` example was "V01", and the description called it a salesperson code. It did not say that the value must be URL-encoded or that an empty value from a salesperson counts as omitted. `OrderSalespeople` gave neither its order nor whether codes are unique.
+- [x] 7.3 Green: the examples use ERP names ("Patrícia Lins", "Juliana Freitas"), the `vendedor` description says it is the salesperson's name in the ERP, sent URL-encoded, with 403 only for a non-empty value from a salesperson, `OrderSalespeople` says one entry per codigoVendedor ordered by codigoVendedor, and the portfolio description is one constant instead of three copies. `openapi.json` regenerated; the same command reported 53 passed. The spec scenarios use ERP names, and a new scenario covers an empty `vendedor` from a salesperson.
+- [x] 7.4 Review before commit (citi-review-change): the requirement text, the 403 description of `GET /pedidos`, and the proposal now say "non-empty" too; the `/pedidos/vendedores` requirement states one entry per codigoVendedor, ordered by it; the `CustomerSummary` example uses the ERP name instead of "V01".

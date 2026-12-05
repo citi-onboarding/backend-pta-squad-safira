@@ -30,9 +30,9 @@ export const customerSearchQuerySchema = z.strictObject({
 export const customerIdSchema = z.strictObject({ id: z.uuid() });
 
 const salespersonFields = {
-  codigoVendedor: z.string().openapi({ example: "V01" }),
+  codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
   // Name of the portal user linked to the salesperson code, if there is one.
-  vendedorNome: z.string().nullable().openapi({ example: "Patrícia Lima" }),
+  vendedorNome: z.string().nullable().openapi({ example: "Patrícia Lins" }),
 };
 
 export const customerListItemSchema = z

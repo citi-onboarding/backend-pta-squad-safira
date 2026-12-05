@@ -91,7 +91,7 @@ openApiRegistry.registerPath({
     ...session,
     403: {
       description:
-        "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent the vendedor filter",
+        "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent a non-empty vendedor filter",
     },
   },
 });
