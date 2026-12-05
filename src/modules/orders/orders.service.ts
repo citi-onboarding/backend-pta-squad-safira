@@ -241,6 +241,10 @@ export const MOTIVO_ERP_NAO_CONFERIDO_ENVIO_NAO_CONFIRMADO =
   "Não foi possível conferir o ERP; o envio anterior não pôde ser confirmado no ERP.";
 export const MOTIVO_FALHA_INTERNA_ENVIO_NAO_CONFIRMADO =
   "Falha interna antes do envio ao ERP; o envio anterior não pôde ser confirmado no ERP.";
+// An ERP 422 that may refuse the repeat of an order the ERP already holds
+// (Bia's review of PR #40, 2026-12-05).
+export const MOTIVO_ERP_RECUSOU_ENVIO_NAO_CONFIRMADO =
+  "O ERP recusou o pedido; o envio anterior não pôde ser confirmado no ERP.";
 
 /**
  * The ERP could not be read completely, so credit was not checked and the
@@ -898,7 +902,17 @@ export class OrdersService {
             order.itens.map((item) => [item.codigoErp, item.descricao]),
           ),
         );
-        await finish({ status: "RASCUNHO", motivo, chaveEnvio: randomUUID() });
+        // After an inconclusive scan or an unanswered attempt, the ERP may
+        // already hold the order under the original key and refuse the repeat
+        // (ADR-0007, unverified assumption): a new key would duplicate it.
+        await finish(
+          reconciliationInconclusive || submission.createAttempts > 1
+            ? {
+                status: "ERRO_DE_ENVIO",
+                motivo: MOTIVO_ERP_RECUSOU_ENVIO_NAO_CONFIRMADO,
+              }
+            : { status: "RASCUNHO", motivo, chaveEnvio: randomUUID() },
+        );
         throw submissionProblem("ERP_RECUSOU", "The ERP rejected the order.", {
           motivo,
         });
@@ -987,7 +1001,6 @@ export class OrdersService {
     };
 
     for (let attempt = 1; ; attempt += 1) {
-      if (this.now() >= prazoFinal) throw new ErpIndisponivelError();
       const current = await this.load(order.id);
       if (
         current.status !== "ENVIANDO" ||
@@ -995,6 +1008,9 @@ export class OrdersService {
       ) {
         throw submissionConflict(current.status);
       }
+      // Checked after the lock is read, so a deadline that passes meanwhile is
+      // not counted as an attempt (Bia's review of PR #40, 2026-12-05).
+      if (this.now() >= prazoFinal) throw new ErpIndisponivelError();
 
       try {
         beforeCreate();

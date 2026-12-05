@@ -227,6 +227,37 @@ describe("order submission service", () => {
     );
   });
 
+  // An earlier attempt got no answer, so the ERP may hold the order under the
+  // original key and refuse the repeat (ADR-0007, unverified assumption): a new
+  // key would duplicate it (Bia's review of PR #40, 2026-12-05).
+  it("keeps ERRO_DE_ENVIO and the original key on a 422 refusal after an unanswered attempt", async () => {
+    const { draft, erp, service } = setup();
+    const order = await draft();
+    erp.criarPedido
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(new ErpRecusouError(422, undefined));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "ERP_RECUSOU" },
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(2);
+    const stored = order.saved();
+    expect(stored?.status).toBe("ERRO_DE_ENVIO");
+    expect(stored?.chaveEnvio).toBe(originalKey);
+    expect(stored?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "ERRO_DE_ENVIO",
+      motivo:
+        "O ERP recusou o pedido; o envio anterior não pôde ser confirmado no ERP.",
+    });
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).rejects.toMatchObject({ codigo: "STATUS_NAO_EDITAVEL" });
+  });
+
   it.each(["RASCUNHO", "ERRO_DE_ENVIO"] as const)(
     "rotates the key on a 422 refusal and returns an editable draft from %s",
     async (status) => {
@@ -679,6 +710,39 @@ describe("order submission: reconciliation scan outcome", () => {
     expect(order.saved()?.chaveEnvio).toBe(originalKey);
   });
 
+  // Only a complete scan proves the ERP never received the order; after an
+  // inconclusive one the ERP may refuse the repeat of an order it already holds
+  // (ADR-0007, unverified assumption; Bia's review of PR #40, 2026-12-05).
+  it("keeps ERRO_DE_ENVIO, the key, and locked items on a 422 refusal after an inconclusive scan", async () => {
+    const { draft, erp, service } = setup();
+    const order = await draft("ERRO_DE_ENVIO");
+    paginate(erp, 6);
+    erp.criarPedido.mockRejectedValueOnce(new ErpRecusouError(422, undefined));
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "ERP_RECUSOU" },
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+    const stored = order.saved();
+    expect(stored?.status).toBe("ERRO_DE_ENVIO");
+    expect(stored?.chaveEnvio).toBe(originalKey);
+    expect(stored?.historico.at(-1)).toMatchObject({
+      de: "ENVIANDO",
+      para: "ERRO_DE_ENVIO",
+      motivo:
+        "O ERP recusou o pedido; o envio anterior não pôde ser confirmado no ERP.",
+    });
+
+    const itens = stored?.itens;
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).rejects.toMatchObject({ codigo: "STATUS_NAO_EDITAVEL" });
+    expect(order.saved()?.itens).toEqual(itens);
+  });
+
   it.each([
     ["no pages", 0],
     ["a single empty page", 1],
@@ -1097,6 +1161,35 @@ describe("order submission: exhausted deadline", () => {
     erp.listProdutos.mockImplementation(() => {
       pricesRead = true;
       return Promise.resolve(page([prices]));
+    });
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 503,
+      extensions: { codigo: "CREDITO_NAO_CONFERIDO" },
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    expect(order.saved()?.status).toBe("BLOQUEADO_POR_CREDITO");
+  });
+
+  // The deadline passes while the lock is read again, before the attempt is
+  // counted: the ERP client would refuse to send, so nothing was created
+  // (Bia's review of PR #40, 2026-12-05).
+  it("answers 503 CREDITO_NAO_CONFERIDO when the deadline passes while the lock is confirmed", async () => {
+    let pricesRead = false;
+    let lockConfirmed = false;
+    const { draft, erp, prices, page, repository } = setup(() =>
+      lockConfirmed ? deadline : started,
+    );
+    const order = await draft("BLOQUEADO_POR_CREDITO");
+    erp.listProdutos.mockImplementation(() => {
+      pricesRead = true;
+      return Promise.resolve(page([prices]));
+    });
+    const findOrder = repository.findOrder.bind(repository);
+    vi.spyOn(repository, "findOrder").mockImplementation(async (id) => {
+      const found = await findOrder(id);
+      if (pricesRead) lockConfirmed = true;
+      return found;
     });
 
     await expect(order.send()).rejects.toMatchObject({
