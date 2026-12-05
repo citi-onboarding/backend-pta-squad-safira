@@ -38,3 +38,16 @@
 - [x] 6.0 Archive `add-authentication-and-users`. 2026-12-04: archived with Gabriel's confirmation as `openspec/changes/archive/2026-12-04-add-authentication-and-users/`; `openspec/specs/access-control/spec.md` created and 6 requirements added to `openspec/specs/user-management/spec.md`. Its one open task (confirm the open points with the project manager) stayed open in the archive. Summary in `docs/changes/add-authentication-and-users.md`.
 - [x] 6.1 Write `docs/changes/add-order-list.md` with `docs/templates/change.md` and evaluate whether an ADR is needed. 2026-12-04: written; no ADR, the change follows the existing paged search and portfolio patterns.
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`. 2026-12-04, after the archive and the review tests: all passed. `pnpm verify`: 69 files, 1028 tests, architecture 3 tests, OpenSpec 18 of 18 valid, OpenAPI and skills checks clean. `pnpm test:coverage`: 1028 tests, `src/shared` at 99.01% statements and 95.18% branches. `pnpm test:integration` (Docker, PostgreSQL 17): 11 files, 127 tests. `pnpm build` passed.
+
+## 7. Contract — PM review corrections (PR #41, 2026-12-05)
+
+- [x] 7.1 develop merged after #37 and #40: the conflicts in `orders.schemas.ts` and `orders.openapi.test.ts` kept both sides, and `openapi.json` was regenerated.
+- [x] 7.2 Red: `pnpm exec vitest run src/modules/orders/orders.openapi.test.ts` reported 1 failed and 52 passed (53). The `vendedor` example was "V01", and the description called it a salesperson code. It did not say that the value must be URL-encoded or that an empty value from a salesperson counts as omitted. `OrderSalespeople` gave neither its order nor whether codes are unique.
+- [x] 7.3 Green: the examples use ERP names ("Patrícia Lins", "Juliana Freitas"), the `vendedor` description says it is the salesperson's name in the ERP, sent URL-encoded, with 403 only for a non-empty value from a salesperson, `OrderSalespeople` says one entry per codigoVendedor ordered by codigoVendedor, and the portfolio description is one constant instead of three copies. `openapi.json` regenerated; the same command reported 53 passed. The spec scenarios use ERP names, and a new scenario covers an empty `vendedor` from a salesperson.
+- [x] 7.4 Review before commit (citi-review-change): the requirement text, the 403 description of `GET /pedidos`, and the proposal now say "non-empty" too; the `/pedidos/vendedores` requirement states one entry per codigoVendedor, ordered by it; the `CustomerSummary` example uses the ERP name instead of "V01".
+
+## 8. Implementation — PM review (PR #42, 2026-12-05)
+
+- [x] 8.1 `feat/myOrders` (#41, with develop after #37 and #40) merged into the implementation. The conflicts in `docs/changes/README.md`, `tasks.md`, `orders.router.test.ts`, and `orders.service.ts` were additive and kept both sides.
+- [x] 8.2 The comment on the list query no longer claims one snapshot: the batch transaction runs under READ COMMITTED, so the count can differ by an order created between the two statements.
+- [x] 8.3 Gates after the merge: `pnpm format:check`, `pnpm verify` (1148 unit tests), `pnpm test:coverage`, `pnpm test:integration` (11 files, 137 tests), and `pnpm build` passed.

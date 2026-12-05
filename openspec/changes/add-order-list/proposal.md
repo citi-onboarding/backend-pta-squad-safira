@@ -5,8 +5,8 @@ The "My orders" screen (BACK-10; the "My orders" list and the client profile in 
 ## What Changes
 
 - Add `GET /pedidos`, the paged order list. `POST /pedidos` (open a draft) already uses the same path and does not change.
-- Optional query filters, all combined: `cliente` (contains, in the client's company name, ERP code, or CNPJ; `%` and `_` are ordinary characters), `clienteId` (one client, the uuid of `Order.cliente.id`), `status` (one order status), `vendedor` (one portfolio, by salesperson code), and `pagina`. There is no page size in the query, as in `GET /clientes`.
-- `vendedor` is only for the sales manager and the finance role. A salesperson who sends it gets 403; without it they get their own portfolio (RN-08).
+- Optional query filters, all combined: `cliente` (contains, in the client's company name, ERP code, or CNPJ; `%` and `_` are ordinary characters), `clienteId` (one client, the uuid of `Order.cliente.id`), `status` (one order status), `vendedor` (one portfolio, by `codigoVendedor`, which holds the salesperson's name in the ERP), and `pagina`. There is no page size in the query, as in `GET /clientes`.
+- `vendedor` is only for the sales manager and the finance role. A salesperson who sends a non-empty value gets 403; without it, or with it empty, they get their own portfolio (RN-08).
 - Add `GET /pedidos/vendedores`, the salespeople `[{ codigoVendedor, nome }]` the manager and finance pick the `vendedor` filter from, registered before `GET /pedidos/{id}`.
 - In the client profile (`CustomerProfile`, `GET /clientes/{id}`), `ultimoPedidoEm` becomes the latest `Titulo.emissao` of the client, from any origin (RN-17), or null when there is none, instead of always null.
 - Fixed order: newest creation time first, ties by id ascending.
@@ -29,7 +29,7 @@ The "My orders" screen (BACK-10; the "My orders" list and the client profile in 
 - Business: salespeople follow their orders without opening each one; the manager and finance see every portfolio (RN-08).
 - API: two new read-only operations, `GET /pedidos` and `GET /pedidos/vendedores`, the new `OrderPage`, `OrderListItem`, and `OrderSalespeople` components in `openapi.json`, and a new description of `CustomerProfile.ultimoPedidoEm` (same type). `POST /pedidos` and `Order` are unchanged.
 - Database: no migration. The implementation reads `Pedido`, `Cliente`, `Usuario`, and `Titulo`.
-- Security: both routes require a session. On `GET /pedidos` the administrator (on any call), a salesperson without a salesperson code, and a salesperson who sends `vendedor` get 403; on `GET /pedidos/vendedores` the salesperson and the administrator get 403. The portfolio is decided by the server from the session, never by the query, for a salesperson.
+- Security: both routes require a session. On `GET /pedidos` the administrator (on any call), a salesperson without a salesperson code, and a salesperson who sends a non-empty `vendedor` get 403; on `GET /pedidos/vendedores` the salesperson and the administrator get 403. The portfolio is decided by the server from the session, never by the query, for a salesperson.
 - Observability: no new log lines. The search term is not logged.
 - Documentation: change summary in `docs/changes/add-order-list.md` at consolidation. No ADR expected.
 

@@ -54,11 +54,17 @@ Let users follow their orders without opening each one: a salesperson lists the 
 - API: implements the contract published in pull request #41 without changing it. `openapi.json` does not change.
 - Web: FRONT-06 (Bia) and FRONT-17 (Luana) can switch from the mock to the real routes once this is merged.
 - Database: read-only queries on `Pedido`, `Cliente`, `Usuario`, and `Titulo`. There is no index on `Pedido.criadoEm`; at the expected volume the sort is cheap, and an index would need a migration, which this change does not have.
-- `orders.service.ts`, `orders.repository.ts`, `orders.router.ts`, and `orders.schemas.ts` are also changed by BACK-08 (#37, #40). Whichever merges second resolves the conflicts.
+- `orders.service.ts`, `orders.repository.ts`, `orders.router.ts`, and `orders.schemas.ts` are also changed by BACK-08 (#37, #40). BACK-08 merged first; the implementation branch merged it through #41 on 2026-12-05, keeping both sides.
 
 ## Validations executed
 
-See the pull request description for the commands and results of `pnpm format:check`, `pnpm verify` (typecheck, lint, unit tests, architecture, `openspec validate --all --strict`, OpenAPI and skills checks), `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, run on 2026-12-04.
+Run on 2026-12-05 after merging #41 (which carries BACK-08), all passed:
+
+- `pnpm format:check`: all files formatted.
+- `pnpm verify`: typecheck and lint clean; 70 files, 1148 unit tests; architecture 3 tests; `openspec validate --all --strict`, OpenAPI and skills checks clean.
+- `pnpm test:coverage`: 1148 tests, thresholds met.
+- `pnpm test:integration` (Docker, PostgreSQL 17): 11 files, 137 tests.
+- `pnpm build`: passed.
 
 ## Related artifacts
 

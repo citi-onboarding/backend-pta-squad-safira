@@ -32,6 +32,7 @@ to date as the change evolves.
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
 | add-order-list                       | Order list API (BACK-10)                                      | in-progress | —            |
 | add-authentication-and-users         | Authentication and user management (BACK-01)                  | shipped     | ADR-0002     |
+| submit-orders-to-erp                 | Submit orders to the ERP (BACK-08)                            | in-progress | ADR-0007     |
 | add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
 | clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —            |
 | redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
@@ -41,7 +42,7 @@ to date as the change evolves.
 | diagnose-legacy-spreadsheets         | Diagnosis of the legacy spreadsheets (DATA-02)                | shipped     | —            |
 | sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | shipped     | ADR-0003     |
 | evaluate-document-reading-for-triage | Evaluate document reading for triage                          | in-progress | ADR-0004     |
-| integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | in-progress | ADR-0001     |
+| integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | shipped     | ADR-0001     |
 | create-backend-foundation            | Create the backend foundation                                 | shipped     | —            |
 
 <!--

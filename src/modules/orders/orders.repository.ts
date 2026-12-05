@@ -22,6 +22,15 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
+import {
+  isSubmissionStartStatus,
+  SUBMISSION_START_STATUSES,
+} from "./orders.service.js";
+import type {
+  FinishSubmissionInput,
+  LockSubmissionInput,
+} from "./orders.service.js";
+
 const clientFields = {
   id: true,
   codigoErp: true,
@@ -121,6 +130,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
         status: true,
         totalCentavos: true,
         numeroErp: true,
+        chaveEnvio: true,
         criadoEm: true,
         atualizadoEm: true,
         cliente: { select: clientFields },
@@ -236,6 +246,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     expectedUpdatedAt,
     usuarioId,
     motivo,
+    novaChaveEnvio,
   }: BlockForCreditInput): Promise<boolean> {
     return this.database.$transaction(async (transaction) => {
       // Conditional, so a sending that BACK-08 resumed is never overwritten.
@@ -247,7 +258,12 @@ export class PrismaOrdersRepository implements OrdersRepository {
           status: "ENVIANDO",
           atualizadoEm: expectedUpdatedAt,
         },
-        data: { status: "BLOQUEADO_POR_CREDITO" },
+        data: {
+          status: "BLOQUEADO_POR_CREDITO",
+          ...(novaChaveEnvio === undefined
+            ? {}
+            : { chaveEnvio: novaChaveEnvio }),
+        },
       });
       if (count === 0) return false;
       await transaction.historicoStatus.create({
@@ -257,6 +273,88 @@ export class PrismaOrdersRepository implements OrdersRepository {
           para: "BLOQUEADO_POR_CREDITO",
           usuarioId,
           motivo,
+        },
+      });
+      return true;
+    });
+  }
+
+  lockSubmission({
+    order,
+    usuarioId,
+    now,
+    staleBefore,
+  }: LockSubmissionInput): Promise<boolean> {
+    const stale =
+      order.status === "ENVIANDO" && order.atualizadoEm < staleBefore;
+    if (!stale && !isSubmissionStartStatus(order.status))
+      return Promise.resolve(false);
+
+    return this.database.$transaction(async (transaction) => {
+      const { count } = await transaction.pedido.updateMany({
+        where: {
+          id: order.id,
+          atualizadoEm: order.atualizadoEm,
+          status: stale ? "ENVIANDO" : { in: [...SUBMISSION_START_STATUSES] },
+        },
+        data: { status: "ENVIANDO", atualizadoEm: now },
+      });
+      if (count === 0) return false;
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: order.id,
+          de: order.status,
+          para: "ENVIANDO",
+          usuarioId,
+        },
+      });
+      return true;
+    });
+  }
+
+  finishSubmission(input: FinishSubmissionInput): Promise<boolean> {
+    return this.database.$transaction(async (transaction) => {
+      const { count } = await transaction.pedido.updateMany({
+        where: {
+          id: input.orderId,
+          status: "ENVIANDO",
+          atualizadoEm: input.expectedUpdatedAt,
+        },
+        data: {
+          status: input.status,
+          ...(input.numeroErp === undefined
+            ? {}
+            : { numeroErp: input.numeroErp }),
+          ...(input.chaveEnvio === undefined
+            ? {}
+            : { chaveEnvio: input.chaveEnvio }),
+          ...(input.prices === undefined
+            ? {}
+            : { totalCentavos: input.prices.totalCentavos }),
+        },
+      });
+      if (count === 0) return false;
+      for (const line of input.prices?.lines ?? []) {
+        await transaction.itemPedido.update({
+          where: {
+            pedidoId_produtoId: {
+              pedidoId: input.orderId,
+              produtoId: line.produtoId,
+            },
+          },
+          data: {
+            precoUnitarioCentavos: line.precoUnitarioCentavos,
+            subtotalCentavos: line.subtotalCentavos,
+          },
+        });
+      }
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: input.orderId,
+          de: "ENVIANDO",
+          para: input.status,
+          usuarioId: input.usuarioId,
+          motivo: input.motivo ?? null,
         },
       });
       return true;
@@ -275,7 +373,8 @@ export class PrismaOrdersRepository implements OrdersRepository {
     criteria: OrderListCriteria,
   ): Promise<{ orders: OrderListRecord[]; total: number }> {
     const where = orderListWhere(criteria);
-    // The order and the page are applied in the database, in one snapshot.
+    // The order and the page are applied in the database. Under READ COMMITTED
+    // the count may differ by an order created between the two statements.
     const [rows, total] = await this.database.$transaction([
       this.database.pedido.findMany({
         where,
