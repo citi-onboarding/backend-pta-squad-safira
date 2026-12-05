@@ -396,3 +396,33 @@ describe("PUT /pedidos/:id/itens", () => {
     expect(ordersService.setItems).toHaveBeenCalled();
   });
 });
+
+describe("order submission access", () => {
+  it("requires a session", async () => {
+    const { app } = createTestApp();
+    await request(app).post(`/pedidos/${orderId}/enviar`).send({}).expect(401);
+  });
+
+  it.each(["FINANCEIRO", "ADMINISTRADOR"] as const)(
+    "rejects %s",
+    async (role) => {
+      const { app } = createTestApp(role, null);
+      await request(app)
+        .post(`/pedidos/${orderId}/enviar`)
+        .set("Cookie", await sessionCookie())
+        .send({})
+        .expect(403);
+    },
+  );
+
+  it.each([
+    ["no body", undefined],
+    ["no confirmed total", {}],
+  ] as const)("answers 400 with %s", async (_case, body) => {
+    const { app } = createTestApp();
+    const call = request(app)
+      .post(`/pedidos/${orderId}/enviar`)
+      .set("Cookie", await sessionCookie());
+    await (body === undefined ? call : call.send(body)).expect(400);
+  });
+});

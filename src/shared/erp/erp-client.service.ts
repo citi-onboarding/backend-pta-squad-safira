@@ -44,6 +44,7 @@ export interface ErpClientOptions {
 
 /** Optional per-call hooks for a paginated read. */
 export interface ErpReadOptions {
+  prazoFinal?: Date;
   /** Called before each usage-limit (429) wait, with its seconds. */
   onRateLimitWait?: (seconds: number) => void;
 }
@@ -62,8 +63,16 @@ export interface ErpClient {
     query?: ErpTituloPageQuery,
     options?: ErpReadOptions,
   ): Promise<ErpPage<ErpTitulo>>;
-  getCliente(codigo: string): Promise<ErpCliente>;
-  criarPedido(payload: ErpNovoPedido, chaveDeEnvio: string): Promise<ErpPedido>;
+  getCliente(codigo: string, options?: ErpReadOptions): Promise<ErpCliente>;
+  criarPedido(
+    payload: ErpNovoPedido,
+    chaveDeEnvio: string,
+    options?: Pick<ErpReadOptions, "prazoFinal">,
+  ): Promise<ErpPedido>;
+  listPedidos(
+    query: ErpPageQuery,
+    options?: ErpReadOptions,
+  ): Promise<ErpPage<ErpPedido>>;
   consultarPedido(numero: number): Promise<ErpPedido>;
 }
 
@@ -204,6 +213,14 @@ function refusalOf(status: number, text: string): ErpRecusouError {
   return new ErpRecusouError(status, details.detail, details.erros);
 }
 
+function remainingTime(prazoFinal: Date | undefined): number {
+  const remaining =
+    prazoFinal === undefined ? Infinity : prazoFinal.getTime() - Date.now();
+  if (remaining <= 0)
+    throw new ErpIndisponivelError(undefined, { tipo: "SEM_RESPOSTA" });
+  return remaining;
+}
+
 export function createErpClient(options: ErpClientOptions): ErpClient {
   const fetchFn = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -226,11 +243,15 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   async function send(
     request: ErpRequest,
     url: URL,
+    prazoFinal?: Date,
   ): Promise<{ response: Response; text: string } | { reason: string }> {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort();
-    }, timeoutMs);
+    const timer = setTimeout(
+      () => {
+        controller.abort();
+      },
+      Math.min(timeoutMs, remainingTime(prazoFinal)),
+    );
     try {
       const response = await fetchFn(url.toString(), {
         method: request.method,
@@ -256,10 +277,13 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   }
 
   /** Sends once and classifies the answer. Logs never carry headers or bodies. */
-  async function attempt(request: ErpRequest): Promise<AttemptResult> {
+  async function attempt(
+    request: ErpRequest,
+    prazoFinal?: Date,
+  ): Promise<AttemptResult> {
     const url = buildUrl(request);
     const log = { method: request.method, path: url.pathname };
-    const exchange = await send(request, url);
+    const exchange = await send(request, url, prazoFinal);
 
     if ("reason" in exchange) {
       logger.warn(
@@ -381,13 +405,19 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   ): Promise<T> {
     const counters: RetryCounters = { attempts: 0, rateLimitWaits: 0 };
     for (;;) {
-      const result = await attempt({ ...request, method: "GET" });
+      const result = await attempt(
+        { ...request, method: "GET" },
+        options.prazoFinal,
+      );
       if (result.kind === "success") {
         return validate(schema, result.data, request.path);
       }
       if (result.kind === "failure") throw result.error;
 
       const delay = nextDelay(result, counters);
+      if (delay >= remainingTime(options.prazoFinal)) {
+        throw new ErpIndisponivelError(undefined, { tipo: "SEM_RESPOSTA" });
+      }
       if (result.kind === "rate-limited") {
         options.onRateLimitWait?.(delay / 1000);
       }
@@ -403,8 +433,9 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   async function submit<T>(
     schema: z.ZodType<T>,
     request: Omit<ErpRequest, "method">,
+    prazoFinal?: Date,
   ): Promise<T> {
-    const result = await attempt({ ...request, method: "POST" });
+    const result = await attempt({ ...request, method: "POST" }, prazoFinal);
     if (result.kind === "success") {
       return validate(schema, result.data, request.path);
     }
@@ -438,18 +469,26 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
         options,
         erpTituloPageQuerySchema,
       ),
-    getCliente: async (codigo) =>
-      read(erpClienteSchema, {
-        path: `/v1/clientes/${encodeURIComponent(codigo)}`,
-      }),
-    criarPedido: async (payload, chaveDeEnvio) =>
-      submit(erpPedidoSchema, {
-        path: "/v1/pedidos",
-        body: erpNovoPedidoSchema.parse(payload),
-        headers: {
-          "idempotency-key": erpChaveDeEnvioSchema.parse(chaveDeEnvio),
+    getCliente: async (codigo, options) =>
+      read(
+        erpClienteSchema,
+        { path: `/v1/clientes/${encodeURIComponent(codigo)}` },
+        options,
+      ),
+    listPedidos: async (query: ErpPageQuery, options?: ErpReadOptions) =>
+      listPage("/v1/pedidos", erpPedidoSchema, query, options),
+    criarPedido: async (payload, chaveDeEnvio, options) =>
+      submit(
+        erpPedidoSchema,
+        {
+          path: "/v1/pedidos",
+          body: erpNovoPedidoSchema.parse(payload),
+          headers: {
+            "idempotency-key": erpChaveDeEnvioSchema.parse(chaveDeEnvio),
+          },
         },
-      }),
+        options?.prazoFinal,
+      ),
     consultarPedido: async (numero) =>
       read(erpPedidoSchema, { path: `/v1/pedidos/${String(numero)}` }),
   };

@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number                                                          | Title                                                          | Status   | Superseded by |
 | --------------------------------------------------------------- | -------------------------------------------------------------- | -------- | ------------- |
+| [0007](0007-idempotent-order-submission.md)                     | Idempotent order submission and reconciliation                 | Proposed | —             |
 | [0006](0006-churn-uses-current-customer-attributes.md)          | Use current customer attributes for churn                      | Proposed | —             |
 | [0005](0005-available-credit-deducts-unbilled-orders.md)        | Available credit deducts unbilled orders, from one shared rule | Proposed | —             |
 | [0004](0004-document-reading-approach-for-triage.md)            | Document reading approach for the triage agent                 | Accepted | —             |
