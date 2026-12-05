@@ -287,6 +287,57 @@ describe("order submission OpenAPI contract", () => {
     expect(submitDescription(502)).toContain("with no numeroErp");
   });
 
+  // PM review of PR #37 (2026-12-05), with Luana's points of the same day.
+  it("tells the client on the 502 that the ERP number may already be saved", () => {
+    expect(submitDescription(502)).toContain(
+      "after the ERP number was saved, the order is already ENVIADO_AO_ERP with its numeroErp",
+    );
+    expect(submitDescription(502)).toContain(
+      "read the order (GET /pedidos/{id})",
+    );
+  });
+
+  it("answers a deadline exhausted while reading prices with PRECOS_NAO_CONFERIDOS", () => {
+    expect(submitDescription(503)).toContain(
+      "PRECOS_NAO_CONFERIDOS: the ERP failed, or the submission deadline was exhausted, while reading the current prices",
+    );
+    expect(submitDescription(502)).toContain(
+      "before the create call answers 503 CREDITO_NAO_CONFERIDO, or PRECOS_NAO_CONFERIDOS while the prices are read",
+    );
+  });
+
+  it("documents that a stale ENVIANDO is taken over after three minutes", () => {
+    expect(submitDescription(409)).toContain(
+      "An ENVIANDO order last updated more than three minutes ago is taken over by a new submission, which reconciles it with the ERP first",
+    );
+  });
+
+  it("defines the fields that a client could read two ways", () => {
+    const { schemas } = (
+      publishedDocument as {
+        components: {
+          schemas: Record<
+            string,
+            { properties: Record<string, { description?: string }> }
+          >;
+        };
+      }
+    ).components;
+    expect(
+      schemas.OrderPricesChangedProblem?.properties.totalAnteriorCentavos
+        ?.description,
+    ).toBe(
+      "With an empty itens list, the totalConfirmadoCentavos that was sent; otherwise the order total before the new prices were saved.",
+    );
+    const unavailable = schemas.OrderProductUnavailableProblem?.properties
+      .produtos as unknown as {
+      items: { properties: { produto: { description?: string } } };
+    };
+    expect(unavailable.items.properties.produto.description).toBe(
+      "ERP product code; the label is in descricao. In PRECOS_MUDARAM, produto is the label.",
+    );
+  });
+
   it.each([409, 422, 502, 503])(
     "publishes a Problem Details schema and examples for %i",
     (status) => {
