@@ -378,9 +378,9 @@
             ],
             "additionalProperties": false
           },
-          "faturamentoCentavos": {
+          "vendasCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
           },
           "semanaAnterior": {
             "type": "object",
@@ -397,15 +397,15 @@
                 "description": "Sunday of the week.",
                 "example": "2026-11-29"
               },
-              "faturamentoCentavos": {
+              "vendasCentavos": {
                 "type": "integer",
-                "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
+                "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
               }
             },
             "required": [
               "inicio",
               "fim",
-              "faturamentoCentavos"
+              "vendasCentavos"
             ],
             "additionalProperties": false
           },
@@ -414,22 +414,22 @@
               "number",
               "null"
             ],
-            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's revenue is zero or negative.",
+            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's sales are zero or negative.",
             "example": 12.5
           },
           "porVendedor": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SalespersonRevenue"
+              "$ref": "#/components/schemas/SalespersonSales"
             },
-            "description": "Revenue by the client's current salesperson, only salespeople with receivables issued in the week, largest first. Adds up to faturamentoCentavos."
+            "description": "Sales by the client's current salesperson, only salespeople with orders in the week, largest first. Adds up to vendasCentavos."
           },
           "porUf": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StateRevenue"
+              "$ref": "#/components/schemas/StateSales"
             },
-            "description": "Revenue by the client's state, only states with receivables issued in the week, largest first. Adds up to faturamentoCentavos."
+            "description": "Sales by the client's state, only states with orders in the week, largest first. Adds up to vendasCentavos."
           },
           "clientesEmAtraso": {
             "type": "object",
@@ -497,7 +497,7 @@
         },
         "required": [
           "semana",
-          "faturamentoCentavos",
+          "vendasCentavos",
           "semanaAnterior",
           "variacaoPercentual",
           "porVendedor",
@@ -508,7 +508,7 @@
         ],
         "additionalProperties": false
       },
-      "SalespersonRevenue": {
+      "SalespersonSales": {
         "type": "object",
         "properties": {
           "codigoVendedor": {
@@ -522,19 +522,19 @@
             ],
             "example": "Patrícia Lins"
           },
-          "faturamentoCentavos": {
+          "vendasCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
           }
         },
         "required": [
           "codigoVendedor",
           "vendedorNome",
-          "faturamentoCentavos"
+          "vendasCentavos"
         ],
         "additionalProperties": false
       },
-      "StateRevenue": {
+      "StateSales": {
         "type": "object",
         "properties": {
           "uf": {
@@ -543,14 +543,14 @@
             "maxLength": 2,
             "example": "PE"
           },
-          "faturamentoCentavos": {
+          "vendasCentavos": {
             "type": "integer",
-            "description": "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables."
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
           }
         },
         "required": [
           "uf",
-          "faturamentoCentavos"
+          "vendasCentavos"
         ],
         "additionalProperties": false
       },
@@ -2404,7 +2404,7 @@
           "Dashboard"
         ],
         "summary": "Weekly sales summary",
-        "description": "Revenue of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state (RN-17), plus the overdue clients, the churn-risk counts, and the last receivables sync.",
+        "description": "Sales (orders placed, question 16) of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state, plus the overdue clients, the churn-risk counts, and the last receivables sync.",
         "parameters": [
           {
             "schema": {

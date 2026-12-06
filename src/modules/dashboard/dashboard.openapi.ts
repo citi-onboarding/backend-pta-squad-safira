@@ -20,7 +20,7 @@ openApiRegistry.registerPath({
   tags: ["Dashboard"],
   summary: "Weekly sales summary",
   description:
-    "Revenue of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state (RN-17), plus the overdue clients, the churn-risk counts, and the last receivables sync.",
+    "Sales (orders placed, question 16) of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state, plus the overdue clients, the churn-risk counts, and the last receivables sync.",
   request: { query: weekQuerySchema },
   responses: {
     200: {
