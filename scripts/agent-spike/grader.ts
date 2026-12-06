@@ -1,4 +1,4 @@
-import { calcularDataLimiteAviso } from "../../src/modules/triage/notice-deadline.js";
+import { calcularDataLimiteAviso } from "../../src/shared/contracts/notice-deadline.js";
 import { calcularFimDaVigencia } from "../../src/modules/triage/term-end.js";
 import type {
   CategoriaDeAlertaDoCadastro,

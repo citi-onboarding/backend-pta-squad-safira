@@ -1,3 +1,5 @@
+import { calcularDataLimiteAviso } from "../src/shared/contracts/notice-deadline.js";
+import { businessDate } from "../src/shared/credit/business-date.js";
 import { createDatabase } from "../src/shared/database/create-database.js";
 import { hashPassword } from "../src/shared/security/password.js";
 
@@ -79,6 +81,21 @@ const produtos = [
   },
 ] as const;
 
+const contracts = [
+  { numero: "CT-SEED-01", clientCode: "C9002", endOffset: 90 },
+  { numero: "CT-SEED-02", clientCode: "C9002", endOffset: 40 },
+  { numero: "CT-SEED-03", clientCode: "C9002", endOffset: 25 },
+  { numero: "CT-SEED-04", clientCode: "C9001", endOffset: -10 },
+];
+const avisoPrevioDias = 30;
+
+function offsetDate(date: string, days: number): Date {
+  const shifted = new Date(`${date}T00:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted;
+}
+
+const today = businessDate(new Date());
 const database = createDatabase();
 
 try {
@@ -98,6 +115,33 @@ try {
       where: { codigoErp: cliente.codigoErp },
       update: { ...cliente, atualizadoNoErpEm },
       create: { ...cliente, atualizadoNoErpEm },
+    });
+  }
+
+  for (const { numero, clientCode, endOffset } of contracts) {
+    const { id: clienteId } = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: clientCode },
+      select: { id: true },
+    });
+    const fim = offsetDate(today, endOffset);
+    const deadline = calcularDataLimiteAviso(
+      fim.toISOString().slice(0, 10),
+      avisoPrevioDias,
+    );
+    const data = {
+      clienteId,
+      inicio: offsetDate(today, -120),
+      fim,
+      avisoPrevioDias,
+      dataLimiteAviso: new Date(`${deadline}T00:00:00Z`),
+      renovacaoAutomatica: false,
+      temAditivo: false,
+      arquivo: `${numero}.pdf`,
+    };
+    await database.contrato.upsert({
+      where: { numero },
+      update: data,
+      create: { ...data, numero },
     });
   }
 

@@ -1,11 +1,20 @@
 import type { z } from "zod";
 
+import { calcularDataLimiteAviso } from "../../shared/contracts/notice-deadline.js";
+import {
+  businessDate,
+  daysBetween,
+} from "../../shared/credit/business-date.js";
+import { HttpProblem } from "../../shared/http/problem.js";
+import { CONTRACT_PROBLEM_TYPES } from "./contracts.schemas.js";
 import type {
   contractDetailSchema,
+  contractListItemSchema,
   contractListSchema,
   contractStatusSchema,
   contractsQuerySchema,
   createContractBodySchema,
+  ContractProblemCode,
 } from "./contracts.schemas.js";
 
 export const ANTECEDENCIA_AVISO_DIAS = 30;
@@ -16,6 +25,7 @@ interface NoticeStatus {
 }
 
 type ContractList = z.infer<typeof contractListSchema>;
+type ContractListItem = z.infer<typeof contractListItemSchema>;
 type ContractDetail = z.infer<typeof contractDetailSchema>;
 type ContractsQuery = z.infer<typeof contractsQuerySchema>;
 export type CreateContract = z.infer<typeof createContractBodySchema>;
@@ -36,11 +46,83 @@ export interface ContractsRepository {
   ): Promise<ContractRecord>;
 }
 
+export class ContractCreateError extends Error {
+  constructor(readonly codigo: ContractProblemCode) {
+    super(codigo);
+    this.name = "ContractCreateError";
+  }
+}
+
+const createProblems = {
+  CONTRATO_JA_CADASTRADO: {
+    status: 409,
+    title: "Conflict",
+    detail: "A contract with this number is already registered.",
+  },
+  CLIENTE_NAO_ENCONTRADO: {
+    status: 422,
+    title: "Unprocessable Entity",
+    detail: "The referenced client was not found.",
+  },
+  DOCUMENTO_NAO_ENCONTRADO: {
+    status: 422,
+    title: "Unprocessable Entity",
+    detail: "The referenced document was not found.",
+  },
+} satisfies Record<
+  ContractProblemCode,
+  { status: number; title: string; detail: string }
+>;
+
+const summaryKeyByStatus = {
+  EM_DIA: "emDia",
+  AVISAR: "avisar",
+  PRAZO_DE_AVISO_VENCIDO: "prazoDeAvisoVencido",
+  VENCIDO: "vencido",
+} as const;
+
 export function getNoticeStatus(
-  _contract: Pick<ContractRecord, "fim" | "dataLimiteAviso">,
-  _today: string,
+  { fim, dataLimiteAviso }: Pick<ContractRecord, "fim" | "dataLimiteAviso">,
+  today: string,
 ): NoticeStatus {
-  throw new Error("Not implemented");
+  const diasAteDataLimite = daysBetween(today, dataLimiteAviso);
+  if (fim < today) {
+    return { situacao: "VENCIDO", diasAteDataLimite };
+  }
+  if (dataLimiteAviso < today) {
+    return { situacao: "PRAZO_DE_AVISO_VENCIDO", diasAteDataLimite };
+  }
+  if (diasAteDataLimite <= ANTECEDENCIA_AVISO_DIAS) {
+    return { situacao: "AVISAR", diasAteDataLimite };
+  }
+  return { situacao: "EM_DIA", diasAteDataLimite };
+}
+
+function toListItem(record: ContractRecord, today: string): ContractListItem {
+  return {
+    id: record.id,
+    numero: record.numero,
+    cliente: record.cliente,
+    inicio: record.inicio,
+    fim: record.fim,
+    avisoPrevioDias: record.avisoPrevioDias,
+    renovacaoAutomatica: record.renovacaoAutomatica,
+    temAditivo: record.temAditivo,
+    dataLimiteAviso: record.dataLimiteAviso,
+    ...getNoticeStatus(record, today),
+    avisoTratadoEm: null,
+  };
+}
+
+function toDetail(record: ContractRecord, today: string): ContractDetail {
+  return {
+    ...toListItem(record, today),
+    prazoPagamentoDias: record.prazoPagamentoDias,
+    volumeMinimoCentavos: record.volumeMinimoCentavos,
+    arquivo: record.arquivo,
+    documentoId: record.documentoId,
+    criadoEm: record.criadoEm.toISOString(),
+  };
 }
 
 export class ContractsService {
@@ -49,15 +131,67 @@ export class ContractsService {
     private readonly now: () => Date,
   ) {}
 
-  list(_query: ContractsQuery): Promise<ContractList> {
-    throw new Error("Not implemented");
+  async list(query: ContractsQuery): Promise<ContractList> {
+    const today = businessDate(this.now());
+    const records = await this.repository.list();
+    const resumo = { emDia: 0, avisar: 0, prazoDeAvisoVencido: 0, vencido: 0 };
+    const contratos: ContractListItem[] = [];
+
+    for (const record of records) {
+      const item = toListItem(record, today);
+      resumo[summaryKeyByStatus[item.situacao]] += 1;
+      if (
+        (query.situacao === undefined || query.situacao === item.situacao) &&
+        (query.clienteId === undefined || query.clienteId === item.cliente.id)
+      ) {
+        contratos.push(item);
+      }
+    }
+
+    contratos.sort(
+      (a, b) =>
+        a.dataLimiteAviso.localeCompare(b.dataLimiteAviso) ||
+        a.numero.localeCompare(b.numero),
+    );
+    return { contratos, resumo };
   }
 
-  getById(_id: string): Promise<ContractDetail> {
-    throw new Error("Not implemented");
+  async getById(id: string): Promise<ContractDetail> {
+    const today = businessDate(this.now());
+    const record = await this.repository.findById(id);
+    if (!record) {
+      throw new HttpProblem(404, "Not Found", "Contract not found.");
+    }
+    return toDetail(record, today);
   }
 
-  create(_input: CreateContract): Promise<ContractDetail> {
-    throw new Error("Not implemented");
+  async create(input: CreateContract): Promise<ContractDetail> {
+    const today = businessDate(this.now());
+    const dataLimiteAviso = calcularDataLimiteAviso(
+      input.fim,
+      input.avisoPrevioDias,
+    );
+    try {
+      const record = await this.repository.create({
+        ...input,
+        dataLimiteAviso,
+      });
+      return toDetail(record, today);
+    } catch (error) {
+      if (error instanceof ContractCreateError) {
+        const { codigo } = error;
+        const { status, title, detail } = createProblems[codigo];
+        throw new HttpProblem(
+          status,
+          title,
+          detail,
+          CONTRACT_PROBLEM_TYPES[codigo],
+          {
+            codigo,
+          },
+        );
+      }
+      throw error;
+    }
   }
 }

@@ -26,11 +26,11 @@
 
 ## 4. Green
 
-- [ ] 4.1 Use `git mv` to move `notice-deadline.ts` and its test from `src/modules/triage/` to `src/shared/contracts/`. Update the existing import in `scripts/agent-spike/grader.ts` and run the moved tests.
-- [ ] 4.2 Implement `contracts.repository.ts` for list, lookup, and creation, and `contracts.service.ts` for the injected Recife clock, status, filters, summary, and deadline persistence. Map a Prisma contract-number uniqueness violation to 409.
-- [ ] 4.3 Implement `contracts.router.ts` with manager-only access, request and response validation, and Problem Details. Mount it at `/contratos` in `src/app/create-app.ts`.
-- [ ] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife. Assign the `VENCIDO` contract to `C9001` as its only contract and the `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts to `C9002`.
-- [ ] 4.5 Run the service, router, OpenAPI, and PostgreSQL integration tests until they pass.
+- [x] 4.1 Use `git mv` to move `notice-deadline.ts` and its test from `src/modules/triage/` to `src/shared/contracts/`. Update the existing import in `scripts/agent-spike/grader.ts` and run the moved tests.
+- [x] 4.2 Implement `contracts.repository.ts` for list, lookup, and creation, and `contracts.service.ts` for the injected Recife clock, status, filters, summary, and deadline persistence. Map a Prisma contract-number uniqueness violation to 409.
+- [x] 4.3 Implement `contracts.router.ts` with manager-only access, request and response validation, and Problem Details. Mount it at `/contratos` in `src/app/create-app.ts`.
+- [x] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife. Assign the `VENCIDO` contract to `C9001` as its only contract and the `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts to `C9002`.
+- [x] 4.5 Run the service, router, OpenAPI, and PostgreSQL integration tests until they pass.
 
 ## 5. Refactor
 

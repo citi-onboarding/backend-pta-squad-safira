@@ -11,6 +11,9 @@ import swaggerUi from "swagger-ui-express";
 
 import { PrismaAuthRepository } from "../modules/auth/auth.repository.js";
 import { createAuthRouter } from "../modules/auth/auth.router.js";
+import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
+import { createContractsRouter } from "../modules/contracts/contracts.router.js";
+import { ContractsService } from "../modules/contracts/contracts.service.js";
 import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
@@ -196,6 +199,16 @@ export function createApp({
     createDashboardRouter({
       dashboardService: new DashboardService(
         new PrismaDashboardRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/contratos",
+    createContractsRouter({
+      contractsService: new ContractsService(
+        new PrismaContractsRepository(database),
         () => new Date(),
       ),
       authenticate,
