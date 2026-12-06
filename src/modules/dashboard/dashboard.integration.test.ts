@@ -173,7 +173,8 @@ describe("sales dashboard with PostgreSQL", () => {
     const notDueYet = recifeDate(60);
     await database.titulo.createMany({
       data: [
-        // Spreadsheet history before the ERP, paid.
+        // Spreadsheet receivable, paid: never a sale, because the spreadsheet
+        // orders cover its period.
         {
           numero: "PL-0930",
           parcela: 1,
@@ -237,23 +238,24 @@ describe("sales dashboard with PostgreSQL", () => {
           status: "PAGO",
           origem: "ERP",
         },
-        // Sunday before: the previous week (2026-09-21 to 2026-09-27).
+        // ERP on the Sunday before: the previous week (2026-09-21 to
+        // 2026-09-27).
         {
-          numero: "PL-0927",
+          numero: "NF-0927",
           parcela: 1,
           clienteId: ids.alfa,
-          pedidoErp: "PL-2",
+          pedidoErp: "PE-6",
           valorCentavos: 140_000,
           emissao: day("2026-09-27"),
           vencimento: day("2026-10-27"),
           pagamento: day("2026-10-26"),
           status: "PAGO",
-          origem: "PLANILHA",
+          origem: "ERP",
         },
       ],
     });
     // A spreadsheet receivable that the ERP later rewrote with the same
-    // number and installment (BACK-04): it exists, and counts, once.
+    // number and installment (BACK-04): it exists once, and counts as ERP.
     await database.titulo.create({
       data: {
         numero: "NF-1002",
@@ -429,7 +431,7 @@ describe("sales dashboard with PostgreSQL", () => {
   });
 
   describe("GET /painel/semana", () => {
-    it("sums a week that crosses 2026-10-01 once per receivable, paid or not, from both sources", async () => {
+    it("counts orders known only from their ERP receivables, paid or not, once each, and no spreadsheet receivable", async () => {
       const agent = await signInAs("fernanda");
 
       const response = await agent
@@ -439,13 +441,13 @@ describe("sales dashboard with PostgreSQL", () => {
 
       expect(response.body).toMatchObject({
         semana: { inicio: "2026-09-28", fim: "2026-10-04" },
-        faturamentoCentavos: 400_000,
+        vendasCentavos: 300_000,
         semanaAnterior: {
           inicio: "2026-09-21",
           fim: "2026-09-27",
-          faturamentoCentavos: 140_000,
+          vendasCentavos: 140_000,
         },
-        variacaoPercentual: 185.7,
+        variacaoPercentual: 114.3,
       });
     });
 
@@ -461,29 +463,29 @@ describe("sales dashboard with PostgreSQL", () => {
         {
           codigoVendedor: "Patrícia Lins",
           vendedorNome: "Patrícia Lins",
-          faturamentoCentavos: 350_000,
+          vendasCentavos: 250_000,
         },
         // Deactivated salesperson: no name.
         {
           codigoVendedor: "Carlos Souza",
           vendedorNome: null,
-          faturamentoCentavos: 30_000,
+          vendasCentavos: 30_000,
         },
         // The code belongs to a manager, not to a salesperson: no name.
         {
           codigoVendedor: "Renata Alves",
           vendedorNome: null,
-          faturamentoCentavos: 20_000,
+          vendasCentavos: 20_000,
         },
       ]);
       expect(response.body.porUf).toEqual([
-        { uf: "PE", faturamentoCentavos: 330_000 },
-        { uf: "PB", faturamentoCentavos: 50_000 },
-        { uf: "BA", faturamentoCentavos: 20_000 },
+        { uf: "PE", vendasCentavos: 230_000 },
+        { uf: "PB", vendasCentavos: 50_000 },
+        { uf: "BA", vendasCentavos: 20_000 },
       ]);
     });
 
-    it("has no variation when the previous week had no revenue", async () => {
+    it("has no variation when the previous week had no sales", async () => {
       const agent = await signInAs("fernanda");
 
       const response = await agent
@@ -493,8 +495,8 @@ describe("sales dashboard with PostgreSQL", () => {
 
       expect(response.body).toMatchObject({
         semana: { inicio: "2026-09-21", fim: "2026-09-27" },
-        faturamentoCentavos: 140_000,
-        semanaAnterior: { faturamentoCentavos: 0 },
+        vendasCentavos: 140_000,
+        semanaAnterior: { vendasCentavos: 0 },
         variacaoPercentual: null,
       });
     });
@@ -514,6 +516,354 @@ describe("sales dashboard with PostgreSQL", () => {
       expect(response.body.ultimaSincronizacao).toEqual({
         titulosEm: "2026-11-30T10:05:00.000Z",
       });
+    });
+  });
+
+  // Question 16 (2026-12-02): "sales" are the orders placed. Week of
+  // 2026-11-04: Monday 2026-11-02 to Sunday 2026-11-08, with no other data.
+  describe("weekly sales from each order source", () => {
+    beforeAll(async () => {
+      const produto = await database.produto.create({
+        data: {
+          codigoErp: "P9101",
+          descricao: "Cabo flexível 2,5 mm² 100 m",
+          categoria: "Cabos",
+          unidade: "rolo",
+          precoTabelaCentavos: 10_000,
+          ativo: true,
+          atualizadoNoErpEm: new Date("2026-11-01T10:00:00Z"),
+        },
+      });
+      const historyLine = {
+        clienteId: ids.alfa,
+        produtoId: produto.id,
+        vendedorNome: "Paty",
+      };
+      await database.pedidoHistorico.createMany({
+        data: [
+          // Spreadsheet order: one line counts, the cancelled one does not.
+          {
+            ...historyLine,
+            numero: "41001",
+            linha: 1,
+            data: day("2026-11-03"),
+            quantidade: 2,
+            precoUnitarioCentavos: 10_000,
+            cancelado: false,
+          },
+          {
+            ...historyLine,
+            numero: "41001",
+            linha: 2,
+            data: day("2026-11-03"),
+            quantidade: 1,
+            precoUnitarioCentavos: 5_000,
+            cancelado: true,
+          },
+          // Every line cancelled: the order counts nothing.
+          {
+            ...historyLine,
+            numero: "41002",
+            linha: 1,
+            data: day("2026-11-04"),
+            quantidade: 9,
+            precoUnitarioCentavos: 9_000,
+            cancelado: true,
+          },
+        ],
+      });
+
+      const patricia = await database.usuario.findUniqueOrThrow({
+        where: { email: users.patricia.email },
+      });
+      // Sent by the portal at 23:30 on Sunday 2026-11-08 in Recife, which is
+      // already Monday 2026-11-09 in UTC.
+      const sent = await database.pedido.create({
+        data: {
+          clienteId: ids.beta,
+          vendedorId: patricia.id,
+          status: "ENVIADO_AO_ERP",
+          totalCentavos: 150_000,
+          numeroErp: "70001",
+          criadoEm: new Date("2026-11-05T12:00:00Z"),
+        },
+      });
+      await database.historicoStatus.createMany({
+        data: [
+          {
+            pedidoId: sent.id,
+            de: "RASCUNHO",
+            para: "ENVIANDO",
+            usuarioId: patricia.id,
+            em: new Date("2026-11-09T02:29:00Z"),
+          },
+          {
+            pedidoId: sent.id,
+            de: "ENVIANDO",
+            para: "ENVIADO_AO_ERP",
+            usuarioId: patricia.id,
+            em: new Date("2026-11-09T02:30:00Z"),
+          },
+        ],
+      });
+      // Portal orders that never reached the ERP.
+      for (const status of [
+        "RASCUNHO",
+        "BLOQUEADO_POR_CREDITO",
+        "ERRO_DE_ENVIO",
+      ] as const) {
+        await database.pedido.create({
+          data: {
+            clienteId: ids.casa,
+            vendedorId: patricia.id,
+            status,
+            totalCentavos: 77_700,
+            criadoEm: new Date("2026-11-04T12:00:00Z"),
+          },
+        });
+      }
+
+      await database.titulo.createMany({
+        data: [
+          // Receivable of the spreadsheet order, billed the next week: the
+          // order already counted from the spreadsheet.
+          {
+            numero: "VS-41001",
+            parcela: 1,
+            clienteId: ids.alfa,
+            pedidoErp: "41001",
+            valorCentavos: 20_000,
+            emissao: day("2026-11-10"),
+            vencimento: recifeDate(90),
+            status: "EM_ABERTO",
+            origem: "ERP",
+          },
+          // Receivable of the portal order: the order already counted.
+          {
+            numero: "VS-70001",
+            parcela: 1,
+            clienteId: ids.beta,
+            pedidoErp: "70001",
+            valorCentavos: 99_999,
+            emissao: day("2026-11-05"),
+            vencimento: recifeDate(90),
+            status: "EM_ABERTO",
+            origem: "ERP",
+          },
+          // Order placed directly in the ERP: known only from its two
+          // receivables, on the earliest issue date.
+          {
+            numero: "VS-43800",
+            parcela: 1,
+            clienteId: ids.delta,
+            pedidoErp: "43800",
+            valorCentavos: 30_000,
+            emissao: day("2026-11-04"),
+            vencimento: recifeDate(90),
+            status: "EM_ABERTO",
+            origem: "ERP",
+          },
+          {
+            numero: "VS-43800",
+            parcela: 2,
+            clienteId: ids.delta,
+            pedidoErp: "43800",
+            valorCentavos: 30_000,
+            emissao: day("2026-11-20"),
+            vencimento: recifeDate(90),
+            status: "EM_ABERTO",
+            origem: "ERP",
+          },
+        ],
+      });
+    });
+
+    it("counts each order once, from the spreadsheet, the portal, or its receivables", async () => {
+      const agent = await signInAs("fernanda");
+
+      const response = await agent
+        .get("/painel/semana")
+        .query({ data: "2026-11-04" })
+        .expect(200);
+
+      expect(response.body).toMatchObject({
+        semana: { inicio: "2026-11-02", fim: "2026-11-08" },
+        vendasCentavos: 230_000,
+      });
+      expect(response.body.porVendedor).toEqual([
+        {
+          codigoVendedor: "Patrícia Lins",
+          vendedorNome: "Patrícia Lins",
+          vendasCentavos: 170_000,
+        },
+        {
+          codigoVendedor: "Carlos Souza",
+          vendedorNome: null,
+          vendasCentavos: 60_000,
+        },
+      ]);
+      expect(response.body.porUf).toEqual([
+        { uf: "PB", vendasCentavos: 150_000 },
+        { uf: "PE", vendasCentavos: 80_000 },
+      ]);
+    });
+
+    it("does not count again the receivables of orders already counted", async () => {
+      const agent = await signInAs("fernanda");
+
+      const response = await agent
+        .get("/painel/semana")
+        .query({ data: "2026-11-10" })
+        .expect(200);
+
+      expect(response.body).toMatchObject({
+        semana: { inicio: "2026-11-09", fim: "2026-11-15" },
+        vendasCentavos: 0,
+        semanaAnterior: { vendasCentavos: 230_000 },
+        porVendedor: [],
+        porUf: [],
+      });
+    });
+  });
+
+  // An order is its number, whatever client a receivable records it under.
+  // Week of 2026-11-18: Monday 2026-11-16 to Sunday 2026-11-22.
+  describe("weekly sales matched by order number", () => {
+    beforeAll(async () => {
+      const produto = await database.produto.create({
+        data: {
+          codigoErp: "P9102",
+          descricao: "Eletroduto corrugado 25 mm 50 m",
+          categoria: "Eletrodutos",
+          unidade: "rolo",
+          precoTabelaCentavos: 10_000,
+          ativo: true,
+          atualizadoNoErpEm: new Date("2026-11-01T10:00:00Z"),
+        },
+      });
+      await database.pedidoHistorico.create({
+        data: {
+          clienteId: ids.alfa,
+          produtoId: produto.id,
+          vendedorNome: "Paty",
+          numero: "41101",
+          linha: 1,
+          data: day("2026-11-17"),
+          quantidade: 1,
+          precoUnitarioCentavos: 10_000,
+          cancelado: false,
+        },
+      });
+
+      const patricia = await database.usuario.findUniqueOrThrow({
+        where: { email: users.patricia.email },
+      });
+      const sent = await database.pedido.create({
+        data: {
+          clienteId: ids.beta,
+          vendedorId: patricia.id,
+          status: "ENVIADO_AO_ERP",
+          totalCentavos: 50_000,
+          numeroErp: "70101",
+          criadoEm: new Date("2026-11-18T12:00:00Z"),
+        },
+      });
+      await database.historicoStatus.create({
+        data: {
+          pedidoId: sent.id,
+          de: "ENVIANDO",
+          para: "ENVIADO_AO_ERP",
+          usuarioId: patricia.id,
+          em: new Date("2026-11-18T13:00:00Z"),
+        },
+      });
+      // An ERP number with no send entry: the portal source cannot date it.
+      await database.pedido.create({
+        data: {
+          clienteId: ids.beta,
+          vendedorId: patricia.id,
+          status: "ENVIADO_AO_ERP",
+          totalCentavos: 99_000,
+          numeroErp: "70102",
+          criadoEm: new Date("2026-11-18T12:00:00Z"),
+        },
+      });
+
+      const receivable = {
+        parcela: 1,
+        vencimento: recifeDate(90),
+        status: "EM_ABERTO" as const,
+        origem: "ERP" as const,
+      };
+      await database.titulo.createMany({
+        data: [
+          // Spreadsheet receivable whose order number is written differently
+          // from the spreadsheet order: never a sale.
+          {
+            ...receivable,
+            numero: "MN-PL",
+            clienteId: ids.alfa,
+            pedidoErp: "041101",
+            valorCentavos: 10_000,
+            emissao: day("2026-11-18"),
+            origem: "PLANILHA",
+          },
+          // The spreadsheet order, billed under another client code.
+          {
+            ...receivable,
+            numero: "MN-41101",
+            clienteId: ids.casa,
+            pedidoErp: "41101",
+            valorCentavos: 10_000,
+            emissao: day("2026-11-19"),
+          },
+          // The portal order, billed under another client code.
+          {
+            ...receivable,
+            numero: "MN-70101",
+            clienteId: ids.delta,
+            pedidoErp: "70101",
+            valorCentavos: 50_000,
+            emissao: day("2026-11-19"),
+          },
+          // The order with no send entry, known from its receivable.
+          {
+            ...receivable,
+            numero: "MN-70102",
+            clienteId: ids.beta,
+            pedidoErp: "70102",
+            valorCentavos: 25_000,
+            emissao: day("2026-11-20"),
+          },
+        ],
+      });
+    });
+
+    it("counts each order once by its number, for the client of the source that counts it", async () => {
+      const agent = await signInAs("fernanda");
+
+      const response = await agent
+        .get("/painel/semana")
+        .query({ data: "2026-11-18" })
+        .expect(200);
+
+      expect(response.body).toMatchObject({
+        semana: { inicio: "2026-11-16", fim: "2026-11-22" },
+        vendasCentavos: 85_000,
+      });
+      // Casa and Delta (Carlos Souza) only have receivables of orders
+      // already counted, so Carlos sells nothing this week.
+      expect(response.body.porVendedor).toEqual([
+        {
+          codigoVendedor: "Patrícia Lins",
+          vendedorNome: "Patrícia Lins",
+          vendasCentavos: 85_000,
+        },
+      ]);
+      expect(response.body.porUf).toEqual([
+        { uf: "PB", vendasCentavos: 75_000 },
+        { uf: "PE", vendasCentavos: 10_000 },
+      ]);
     });
   });
 

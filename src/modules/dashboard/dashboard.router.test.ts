@@ -23,21 +23,21 @@ const signedInUserId = "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b5c";
 
 const summary: WeeklySummary = {
   semana: { inicio: "2026-11-23", fim: "2026-11-29" },
-  faturamentoCentavos: 112_500,
+  vendasCentavos: 112_500,
   semanaAnterior: {
     inicio: "2026-11-16",
     fim: "2026-11-22",
-    faturamentoCentavos: 100_000,
+    vendasCentavos: 100_000,
   },
   variacaoPercentual: 12.5,
   porVendedor: [
     {
       codigoVendedor: "Patrícia Lins",
       vendedorNome: "Patrícia Lins",
-      faturamentoCentavos: 112_500,
+      vendasCentavos: 112_500,
     },
   ],
-  porUf: [{ uf: "PE", faturamentoCentavos: 112_500 }],
+  porUf: [{ uf: "PE", vendasCentavos: 112_500 }],
   clientesEmAtraso: { quantidade: 1, vencidoCentavos: 30_000 },
   clientesEmRisco: { alto: 0, medio: 0, calculadoEm: null },
   ultimaSincronizacao: { titulosEm: "2026-11-30T13:05:00.000Z" },

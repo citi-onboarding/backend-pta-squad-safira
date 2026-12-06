@@ -154,7 +154,7 @@ describe("orders OpenAPI contract", () => {
   });
 
   // PM review of PR #41 (2026-12-05): the ERP has no salesperson code, so
-  // codigoVendedor holds the salesperson's name in the ERP (criticos.md).
+  // codigoVendedor holds the salesperson's name in the ERP.
   it("publishes the salesperson filter as the salesperson's name in the ERP", () => {
     const vendedor = document.paths?.["/pedidos"]?.get?.parameters?.find(
       (parameter) => "name" in parameter && parameter.name === "vendedor",
