@@ -48,6 +48,30 @@ describe("customers OpenAPI contract", () => {
     );
   });
 
+  it("publishes the client's latest churn risk, BAIXO included, or null (RN-20)", () => {
+    const schemas = document.components?.schemas ?? {};
+    const profile = schemas.CustomerProfile as {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    const risk = schemas.CustomerChurnRisk as {
+      properties?: Record<string, { enum?: string[] }>;
+      required?: string[];
+    };
+
+    expect(profile.required).toContain("risco");
+    expect(JSON.stringify(profile.properties?.risco)).toContain(
+      "#/components/schemas/CustomerChurnRisk",
+    );
+    expect(JSON.stringify(profile.properties?.risco)).toContain("null");
+    expect(Object.keys(risk.properties ?? {}).sort()).toEqual([
+      "calculadoEm",
+      "faixa",
+      "motivoPrincipal",
+    ]);
+    expect(risk.properties?.faixa?.enum).toEqual(["ALTO", "MEDIO", "BAIXO"]);
+  });
+
   it("describes CustomerListItem available credit with the unbilled orders deduction", () => {
     const schema = document.components?.schemas?.CustomerListItem as {
       properties?: Record<string, { description?: string }>;

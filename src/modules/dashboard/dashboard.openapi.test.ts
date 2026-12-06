@@ -61,4 +61,16 @@ describe("dashboard OpenAPI contract", () => {
     expect(schemas).not.toHaveProperty("SalespersonRevenue");
     expect(schemas).not.toHaveProperty("StateRevenue");
   });
+
+  it("counts the churn risk by the latest calculation and active clients, like the risk list", () => {
+    const summary = document.components?.schemas?.WeeklySummary as {
+      properties?: Record<string, { description?: string }>;
+    };
+    const description = summary.properties?.clientesEmRisco?.description;
+
+    expect(description).toContain("latest calculation");
+    expect(description).toContain("ATIVO");
+    expect(description).toContain("GET /clientes-em-risco");
+    expect(description).not.toContain("each client's latest calculation");
+  });
 });
