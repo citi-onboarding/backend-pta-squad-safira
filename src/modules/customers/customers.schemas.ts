@@ -76,6 +76,19 @@ export const overdueReceivableSchema = z
   })
   .openapi("OverdueReceivable");
 
+// The client's most recent churn-risk calculation (RN-20), BAIXO included.
+export const customerChurnRiskSchema = z
+  .strictObject({
+    faixa: z.enum(["ALTO", "MEDIO", "BAIXO"]),
+    motivoPrincipal: z.string().openapi({
+      example: "Está há 75 dias sem comprar.",
+    }),
+    calculadoEm: z.iso.datetime().openapi({
+      example: "2026-12-07T09:00:00.000Z",
+    }),
+  })
+  .openapi("CustomerChurnRisk");
+
 export const customerProfileSchema = z
   .strictObject({
     id: z.uuid(),
@@ -95,6 +108,12 @@ export const customerProfileSchema = z
       description:
         "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable.",
     }),
+    // A union, not .nullable(): zod-to-openapi 9.1.0 drops the null of a
+    // nullable named schema, and the published contract would lose it.
+    risco: z.union([customerChurnRiskSchema, z.null()]).openapi({
+      description:
+        "The client's most recent churn-risk calculation, any band, or null when none was calculated (RN-20, US-004).",
+    }),
     ultimaSincronizacao: z.strictObject({
       clientesEm: z.iso.datetime().nullable().openapi({
         description: "End time of the last successful client sync.",
@@ -110,4 +129,5 @@ export type CustomerSearchQuery = z.infer<typeof customerSearchQuerySchema>;
 export type CustomerListItem = z.infer<typeof customerListItemSchema>;
 export type CustomerPage = z.infer<typeof customerPageSchema>;
 export type OverdueReceivable = z.infer<typeof overdueReceivableSchema>;
+export type CustomerChurnRisk = z.infer<typeof customerChurnRiskSchema>;
 export type CustomerProfile = z.infer<typeof customerProfileSchema>;

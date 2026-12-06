@@ -9,10 +9,10 @@ import {
   riskIdSchema,
 } from "./risk.schemas.js";
 
-type SchemaObject = {
+interface SchemaObject {
   properties?: Record<string, { enum?: string[]; description?: string }>;
   required?: string[];
-};
+}
 
 const listItem = {
   riscoId: "019a0000-0000-7000-8000-000000000101",
@@ -99,8 +99,8 @@ describe("churn-risk OpenAPI contract", () => {
       "calculadoEm",
       "cliente",
       "codigoVendedor",
-      "contatoAtrasado",
       "contato",
+      "contatoAtrasado",
       "faixa",
       "faturamento12MesesCentavos",
       "motivoPrincipal",
@@ -110,6 +110,7 @@ describe("churn-risk OpenAPI contract", () => {
       "vendedorNome",
     ]);
     expect(item.properties?.faixa?.enum).toEqual(["ALTO", "MEDIO"]);
+    expect(JSON.stringify(item.properties?.contato)).toContain('"type":"null"');
   });
 
   it("states that revenue and last purchase come from receivables, not sales (RN-17, RN-18)", () => {

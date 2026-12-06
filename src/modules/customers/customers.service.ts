@@ -198,6 +198,8 @@ export class CustomersService {
       // RN-17: the cutoff between spreadsheet and ERP is applied when the
       // receivables are written, so the latest of either origin counts.
       ultimoPedidoEm: lastIssueDate?.toISOString() ?? null,
+      // Contract pull request of S3T05: the implementation reads RiscoChurn.
+      risco: null,
       ultimaSincronizacao: {
         clientesEm: syncs.clientesEm?.toISOString() ?? null,
         titulosEm: syncs.titulosEm?.toISOString() ?? null,
