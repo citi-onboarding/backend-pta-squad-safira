@@ -113,7 +113,12 @@ describe("contracts with PostgreSQL", () => {
       TRUST_PROXY: 0,
       corsOrigins: ["http://localhost:5173"],
     };
-    app = createApp({ database, environment, erpClient: {} as ErpClient });
+    app = createApp({
+      database,
+      environment,
+      signInAttemptsPerMinute: 1000,
+      erpClient: {} as ErpClient,
+    });
     runSeed();
     const client = await database.cliente.findUniqueOrThrow({
       where: { codigoErp: "C9001" },
@@ -337,32 +342,63 @@ describe("contracts with PostgreSQL", () => {
       expect(resumo).toEqual(seedSummary);
     });
 
-    it("keeps four seed rows with the same IDs and refreshes outdated deadlines on rerun", async () => {
+    it("keeps the same four contracts and restores their statuses on a later seed date", async () => {
       const db = integrationDatabase();
       const original = await db.contrato.findMany({
-        orderBy: { numero: "asc" },
-        select: { id: true, numero: true },
-      });
-      const outdatedDeadline = new Date("2000-01-01T00:00:00Z");
-      await db.contrato.updateMany({
         where: { numero: { in: seedNumbers } },
-        data: { dataLimiteAviso: outdatedDeadline },
+        orderBy: { numero: "asc" },
+        select: {
+          id: true,
+          numero: true,
+          inicio: true,
+          fim: true,
+          dataLimiteAviso: true,
+        },
       });
+      const daysSincePreviousSeed = 400;
+      function previousSeedDate(date: Date): Date {
+        const shifted = new Date(date.getTime());
+        shifted.setUTCDate(shifted.getUTCDate() - daysSincePreviousSeed);
+        return shifted;
+      }
+      await db.$transaction(
+        original.map(({ id, inicio, fim, dataLimiteAviso }) =>
+          db.contrato.update({
+            where: { id },
+            data: {
+              inicio: previousSeedDate(inicio),
+              fim: previousSeedDate(fim),
+              dataLimiteAviso: previousSeedDate(dataLimiteAviso),
+            },
+          }),
+        ),
+      );
 
       runSeed();
 
-      const refreshed = await db.contrato.findMany({
-        orderBy: { numero: "asc" },
-      });
-      expect(refreshed.map(({ numero }) => numero)).toEqual(seedNumbers);
-      expect(refreshed.map(({ id, numero }) => ({ id, numero }))).toEqual(
-        original,
+      const manager = await signInAsManager();
+      const response = await manager.get(path).expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+      const identities = contratos
+        .map(({ id, numero }) => ({ id, numero }))
+        .sort((a, b) => a.numero.localeCompare(b.numero));
+
+      expect(identities.map(({ numero }) => numero)).toEqual(seedNumbers);
+      expect(identities).toEqual(
+        original.map(({ id, numero }) => ({ id, numero })),
       );
-      for (const { dataLimiteAviso } of refreshed) {
-        expect(dataLimiteAviso.getTime()).toBeGreaterThan(
-          outdatedDeadline.getTime(),
-        );
-      }
+      expect(resumo).toEqual(seedSummary);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .map(({ numero, situacao }) => ({ numero, situacao })),
+      ).toEqual([{ numero: "CT-SEED-04", situacao: "VENCIDO" }]);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9002")
+          .map(({ situacao }) => situacao)
+          .sort(),
+      ).toEqual(["AVISAR", "EM_DIA", "PRAZO_DE_AVISO_VENCIDO"]);
     });
   });
 });
