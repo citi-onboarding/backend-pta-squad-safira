@@ -12,7 +12,7 @@ openspec_change: openspec/changes/add-contract-deadlines/
 
 ## Objective
 
-Give the PM a place to save reviewed supply contracts and see which renewal notices need attention, using the same deadlines in the contract list and the dashboard (US-020, US-021, RN-10, RN-11, RN-19).
+Give the sales manager a place to save reviewed supply contracts and see which renewal notices need attention, using the same deadlines in the contract list and the dashboard (US-020, US-021, RN-10, RN-11, RN-19).
 
 ## Change made
 
@@ -25,7 +25,7 @@ Give the PM a place to save reviewed supply contracts and see which renewal noti
 
 - Status is derived at request time using the Recife calendar date. If `fim` is before today, the status is `VENCIDO`. Otherwise a past deadline is `PRAZO_DE_AVISO_VENCIDO`, a deadline today or within 30 days is `AVISAR`, and a later deadline is `EM_DIA`. `diasAteDataLimite` is a signed calendar-day count.
 - An unauthenticated request receives 401. An authenticated `VENDEDOR`, `FINANCEIRO`, or `ADMINISTRADOR` receives 403. A valid contract UUID with no matching row receives 404.
-- Invalid requests receive 400. When `fim` is before `inicio`, the validation response identifies `fim` in `errors`. The POST also rejects client-supplied `dataLimiteAviso` or `situacao`.
+- Invalid requests receive 400. The validation response identifies `inicio` in `errors` when the start date is before `0001-01-01`, and `fim` when the end date is before the start date. The POST also rejects client-supplied `dataLimiteAviso` or `situacao`.
 - POST uses `ContractCreateProblem` for 409 with `codigo: "CONTRATO_JA_CADASTRADO"`, including concurrent inserts, or 422 with `codigo: "CLIENTE_NAO_ENCONTRADO"` or `codigo: "DOCUMENTO_NAO_ENCONTRADO"`. The frontend uses `codigo` to select the displayed message. `detail` explains the error to developers.
 - On the seed run date, `CT-SEED-04` is the only seeded contract for `C9001` and is `VENCIDO`. The three contracts for `C9002` are `CT-SEED-01` (`EM_DIA`), `CT-SEED-02` (`AVISAR`), and `CT-SEED-03` (`PRAZO_DE_AVISO_VENCIDO`).
 
@@ -47,15 +47,15 @@ Give the PM a place to save reviewed supply contracts and see which renewal noti
 
 ## Validations executed
 
-Run on 2026-12-06 with Node.js 22.23.5.
+Run on 2026-12-06 with Node.js 22.23.5 after the review fixes.
 
 | Command                 | Result                                                                                                                                                                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pnpm format:check`     | All matched files use Prettier code style.                                                                                                                                                                                     |
-| `pnpm verify`           | Typecheck and lint passed. 1,270 tests passed in 75 files, plus a separate run of 3 architecture tests. Strict OpenSpec validation passed 21 of 21 items, including `add-contract-deadlines`. OpenAPI and skill checks passed. |
-| `pnpm test:coverage`    | 1,270 tests passed in 75 files. The configured scope covers `src/shared` and reports 98.45% statements (318/323) and 95.5% branches (170/178).                                                                                 |
+| `pnpm verify`           | Typecheck and lint passed. 1,272 tests passed in 75 files, plus a separate run of 3 architecture tests. Strict OpenSpec validation passed 21 of 21 items, including `add-contract-deadlines`. OpenAPI and skill checks passed. |
+| `pnpm test:coverage`    | 1,272 tests passed in 75 files. The configured scope covers `src/shared` and reports 98.45% statements (318/323) and 95.5% branches (170/178).                                                                                 |
 | `pnpm build`            | Typecheck and TypeScript build exited with code 0.                                                                                                                                                                             |
-| `pnpm test:integration` | 148 tests passed in 13 files with Docker, including 7 contract tests covering persistence, concurrent creates, and seed refresh.                                                                                               |
+| `pnpm test:integration` | 151 tests passed in 13 files with Docker, including 10 contract tests covering persistence, concurrent creates, missing references, a linked document, and seed refresh.                                                       |
 
 ## Related artifacts
 

@@ -133,7 +133,7 @@ openApiRegistry.registerPath({
     201: { description: "Contract saved.", content: detailContent },
     400: {
       description:
-        "Invalid contract body, including an end date before the start date or a notice deadline before 0001-01-01.",
+        "Invalid contract body. A start date before 0001-01-01 is reported in errors with path inicio. An end date before the start date or a notice deadline before 0001-01-01 also returns 400.",
       content: problemContent,
     },
     ...managerAccess,
