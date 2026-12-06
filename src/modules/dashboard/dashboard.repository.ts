@@ -8,6 +8,7 @@ import type {
   PlacementSalesRecord,
   RiskCountsRecord,
   WeekRange,
+  WeekSalesRecord,
 } from "./dashboard.service.js";
 
 // Due and issue dates are stored as dates (no time), read back at midnight UTC.
@@ -19,19 +20,21 @@ function toDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Every order placed, once, as (clienteId, numero, dia, valor), from the first
-// source that knows it (an order is its client and number, as in DATA-05):
+// Every order placed, once, as (clienteId, dia, valor), from the first source
+// that knows its number (the spreadsheet and the ERP share one numbering, so
+// the number alone is the order, whatever client a later source records):
 // 1. a spreadsheet order, on its date, with its lines that are not cancelled;
 // 2. a portal order that reached the ERP, on that day in America/Recife, with
 //    its total;
-// 3. an order known only from its receivables (placed directly in the ERP),
-//    on their earliest issue date, with their sum.
-// A later source skips the orders an earlier one knows, so a spreadsheet
+// 3. an order known only from its ERP receivables (placed directly in the
+//    ERP), on their earliest issue date, with their sum. Spreadsheet
+//    receivables never count: the spreadsheet orders cover their period.
+// A later source skips the numbers an earlier one counted, so a spreadsheet
 // order billed after the cutover, or a portal order's receivables, never
 // count twice. HistoricoStatus.em is stored in UTC without a zone.
 const ordersPlaced = Prisma.sql`
   WITH planilha_conhecidos AS (
-    SELECT DISTINCT "clienteId", numero FROM "PedidoHistorico"
+    SELECT DISTINCT numero FROM "PedidoHistorico"
   ),
   planilha AS (
     SELECT "clienteId", numero, MIN(data) AS dia,
@@ -48,8 +51,7 @@ const ordersPlaced = Prisma.sql`
     JOIN "HistoricoStatus" h ON h."pedidoId" = p.id AND h.para = 'ENVIADO_AO_ERP'
     WHERE p."numeroErp" IS NOT NULL
       AND NOT EXISTS (
-        SELECT 1 FROM planilha_conhecidos k
-        WHERE k."clienteId" = p."clienteId" AND k.numero = p."numeroErp"
+        SELECT 1 FROM planilha_conhecidos k WHERE k.numero = p."numeroErp"
       )
     GROUP BY p.id
   ),
@@ -57,14 +59,11 @@ const ordersPlaced = Prisma.sql`
     SELECT t."clienteId", t."pedidoErp" AS numero, MIN(t.emissao) AS dia,
       SUM(t."valorCentavos")::bigint AS valor
     FROM "Titulo" t
-    WHERE NOT EXISTS (
-        SELECT 1 FROM planilha_conhecidos k
-        WHERE k."clienteId" = t."clienteId" AND k.numero = t."pedidoErp"
-      )
+    WHERE t.origem = 'ERP'
       AND NOT EXISTS (
-        SELECT 1 FROM "Pedido" p
-        WHERE p."clienteId" = t."clienteId" AND p."numeroErp" = t."pedidoErp"
+        SELECT 1 FROM planilha_conhecidos k WHERE k.numero = t."pedidoErp"
       )
+      AND NOT EXISTS (SELECT 1 FROM portal o WHERE o.numero = t."pedidoErp")
     GROUP BY t."clienteId", t."pedidoErp"
   ),
   pedidos AS (
@@ -77,35 +76,43 @@ export class PrismaDashboardRepository implements DashboardRepository {
   constructor(private readonly database: Database) {}
 
   // Question 16 (2026-12-02): sales are the orders placed in the week. One
-  // statement sums them by the client's current salesperson and state, so
-  // the rows read one snapshot and always add up (PM review of #31).
-  async salesByPlacement(week: WeekRange): Promise<PlacementSalesRecord[]> {
+  // statement builds the orders once and sums both weeks by the client's
+  // current salesperson and state, so the rows read one snapshot and always
+  // add up (PM review of #31). The previous week ends the day before the week
+  // starts. The dates go as text, so the session time zone cannot move them.
+  async salesByPlacement(
+    week: WeekRange,
+    previous: WeekRange,
+  ): Promise<WeekSalesRecord> {
     const rows = await this.database.$queryRaw<
-      { codigoVendedor: string; uf: string; vendasCentavos: bigint }[]
+      {
+        naSemana: boolean;
+        codigoVendedor: string;
+        uf: string;
+        vendasCentavos: bigint;
+      }[]
     >`
       ${ordersPlaced}
-      SELECT c."codigoVendedor", c.uf,
-        SUM(o.valor)::bigint AS "vendasCentavos"
+      SELECT o.dia >= ${week.inicio}::date AS "naSemana",
+        c."codigoVendedor", c.uf, SUM(o.valor)::bigint AS "vendasCentavos"
       FROM pedidos o
       JOIN "Cliente" c ON c.id = o."clienteId"
-      WHERE o.dia BETWEEN ${day(week.inicio)}::date AND ${day(week.fim)}::date
-      GROUP BY c."codigoVendedor", c.uf`;
-    return rows.map(({ codigoVendedor, uf, vendasCentavos }) => ({
-      codigoVendedor,
-      uf,
-      vendasCentavos: Number(vendasCentavos),
-    }));
-  }
-
-  async salesTotal(week: WeekRange): Promise<number> {
-    const [row] = await this.database.$queryRaw<
-      { vendasCentavos: bigint | null }[]
-    >`
-      ${ordersPlaced}
-      SELECT SUM(o.valor)::bigint AS "vendasCentavos"
-      FROM pedidos o
-      WHERE o.dia BETWEEN ${day(week.inicio)}::date AND ${day(week.fim)}::date`;
-    return Number(row?.vendasCentavos ?? 0);
+      WHERE o.dia BETWEEN ${previous.inicio}::date AND ${week.fim}::date
+      GROUP BY 1, c."codigoVendedor", c.uf`;
+    const placements: PlacementSalesRecord[] = [];
+    let previousCentavos = 0;
+    for (const { naSemana, codigoVendedor, uf, vendasCentavos } of rows) {
+      if (naSemana) {
+        placements.push({
+          codigoVendedor,
+          uf,
+          vendasCentavos: Number(vendasCentavos),
+        });
+      } else {
+        previousCentavos += Number(vendasCentavos);
+      }
+    }
+    return { placements, previousCentavos };
   }
 
   async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {

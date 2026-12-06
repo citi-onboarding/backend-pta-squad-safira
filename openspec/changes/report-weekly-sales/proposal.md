@@ -5,11 +5,11 @@ At the follow-up meeting of 2026-12-02 (question 16), Fernanda, the sales manage
 ## What Changes
 
 - **BREAKING** `GET /painel/semana` reports the value of the orders placed in the week instead of the receivables issued: `faturamentoCentavos` becomes `vendasCentavos` in the summary, in `semanaAnterior`, in each `porVendedor` entry, and in each `porUf` entry. The variation, the overdue clients, the churn-risk counts, and the sync time do not change.
-- An order counts once, on one day, from the best source the portal has for it:
+- An order, identified by its number, counts once, on one day, from the best source the portal has for it:
   1. an order of the spreadsheet history (`PedidoHistorico`), on its date, with the sum of its lines that were not cancelled;
   2. an order the portal sent to the ERP, on the day (America/Recife) it reached `ENVIADO_AO_ERP`, with its total;
-  3. an order the portal only knows from its receivables (placed directly in the ERP), on the earliest issue date of its receivables, with their sum.
-     A source never counts an order that a source before it in this list already counted.
+  3. an order the portal only knows from its ERP receivables (placed directly in the ERP), on the earliest issue date of its receivables, with their sum; spreadsheet receivables never count.
+     A source never counts an order number that a source before it in this list already counted.
 - The split by salesperson and by state keeps using the client as it is now.
 - `GET /painel/clientes-em-atraso` does not change.
 

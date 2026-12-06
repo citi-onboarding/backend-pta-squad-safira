@@ -19,10 +19,12 @@ The portal knows orders from three places, none complete on its own: the spreads
 ## Decision
 
 - "Sales" on the dashboard and in the app are the value of the orders placed. The revenue figure is not shown next to them.
-- An order is its client and its number (as in the churn dataset, ADR-0006 and DATA-05). It counts once, on one day, from the first source that knows it:
+- An order is its number: the spreadsheet and the ERP share one numbering, and the ERP number identifies the order in the whole ERP (as in ADR-0005). It counts once, on one day, for the client of the first source that knows it:
   1. a spreadsheet order, on its date, with the lines that are not cancelled;
   2. a portal order that reached the ERP, on the America/Recife day of its `ENVIADO_AO_ERP` history entry, with its total;
-  3. an order known only from its receivables, on their earliest issue date, with their sum.
+  3. an order known only from its ERP receivables, on their earliest issue date, with their sum.
+- Spreadsheet receivables never count: the spreadsheet orders cover their period, and their order numbers are not guaranteed to follow the ERP numbering.
+- A credit note reduces only an order known only from its receivables.
 - A portal order that has not reached the ERP is not a sale.
 - The API names the figure `vendasCentavos`; the old `faturamentoCentavos` name is removed, not reused.
 - Future figures of sales (the monthly evolution, E05) follow the same definition.
@@ -33,12 +35,15 @@ The portal knows orders from three places, none complete on its own: the spreads
 
 - The dashboard and the app show the number the sales manager uses.
 - No migration and no new ERP calls: the three sources are already in the database.
-- Skipping by client and number counts a spreadsheet order billed after the cutover, and a portal order with receivables, once.
+- Skipping by number counts a spreadsheet order billed after the cutover, and a portal order with receivables, once, even when the ERP bills it under another client code.
 
 ### Negative
 
 - Orders placed directly in the ERP before the portal is in use are known only from their receivables, so they count on the billing date, not the order date.
-- A spreadsheet order with lines in the load's pending list counts only its loaded lines.
+- A spreadsheet order with lines in the load's pending list counts only its loaded lines; one with every line pending does not count.
+- A portal order cancelled in the ERP after it was sent keeps counting; no source corrects it.
+- An order known only from its receivables takes the value of every installment, so a later installment changes a week already shown.
+- A credit note on an order counted from the spreadsheet or the portal does not reduce sales.
 - Breaking rename of the weekly summary: the manager app must be released with the backend.
 - The PRD's wording (US-013, US-015) says revenue; this ADR records why the dashboard departs from it.
 
@@ -54,7 +59,11 @@ Keeps the PRD's figure and adds the client's. Rejected by the project manager: t
 
 ### A date cutover, as RN-17 does for receivables
 
-Spreadsheet orders before 2026-10-01 and ERP data after. A spreadsheet order billed in October would count twice or not at all, depending on the side the cutover drops. Skipping by client and number counts it once.
+Spreadsheet orders before 2026-10-01 and ERP data after. A spreadsheet order billed in October would count twice or not at all, depending on the side the cutover drops. Skipping by number counts it once.
+
+### Match orders by client and number
+
+What the churn dataset does (DATA-05). Rejected after the code review of 2026-12-06: the spreadsheet picks the client by code or by name and the ERP may bill under another code, so the same order would count twice.
 
 ### Store ERP orders in the portal (`PedidoErp`)
 

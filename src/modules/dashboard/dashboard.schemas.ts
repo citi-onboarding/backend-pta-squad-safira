@@ -39,7 +39,7 @@ const weekRangeFields = {
 // (question 16), not the receivables issued.
 const salesCents = z.int().openapi({
   description:
-    "Value of the orders placed in the week, in cents, each order once: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its receivables on their earliest issue date. May be zero or negative when a credit note is larger than an order's receivables.",
+    "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them.",
 });
 
 // Name of the active portal salesperson with this code, if there is one.

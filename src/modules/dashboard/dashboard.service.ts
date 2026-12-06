@@ -33,6 +33,12 @@ export interface PlacementSalesRecord {
   vendasCentavos: number;
 }
 
+/** A week's sales by salesperson and state, and the previous week's total. */
+export interface WeekSalesRecord {
+  placements: PlacementSalesRecord[];
+  previousCentavos: number;
+}
+
 /** Clients with overdue ERP receivables and their sum, counted in the database. */
 export interface OverdueSummaryRecord {
   quantidade: number;
@@ -62,9 +68,14 @@ export interface RiskCountsRecord {
 }
 
 export interface DashboardRepository {
-  /** Orders placed in the week, each once, by the client's salesperson and state. */
-  salesByPlacement(week: WeekRange): Promise<PlacementSalesRecord[]>;
-  salesTotal(week: WeekRange): Promise<number>;
+  /**
+   * Orders placed, each once: the week's by the client's salesperson and
+   * state, and the previous week's total, read in one snapshot.
+   */
+  salesByPlacement(
+    week: WeekRange,
+    previous: WeekRange,
+  ): Promise<WeekSalesRecord>;
   /** Names of active portal users with the VENDEDOR role, by their code. */
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   /** Unpaid ERP receivables due before `hoje`, grouped by client. */
@@ -147,14 +158,17 @@ export class DashboardService {
     const hoje = businessDate(this.now());
     const { semana, semanaAnterior } = weekContaining(query.data ?? hoje);
 
-    const [sales, anteriorCentavos, clientesEmAtraso, risk, lastSync] =
-      await Promise.all([
-        this.repository.salesByPlacement(semana),
-        this.repository.salesTotal(semanaAnterior),
-        this.repository.overdueSummary(hoje),
-        this.repository.latestRiskCounts(),
-        this.repository.lastCompleteReceivablesSync(),
-      ]);
+    const [
+      { placements: sales, previousCentavos: anteriorCentavos },
+      clientesEmAtraso,
+      risk,
+      lastSync,
+    ] = await Promise.all([
+      this.repository.salesByPlacement(semana, semanaAnterior),
+      this.repository.overdueSummary(hoje),
+      this.repository.latestRiskCounts(),
+      this.repository.lastCompleteReceivablesSync(),
+    ]);
     // The same rows give the total and both lists, so they always add up.
     const vendasCentavos = sales.reduce(
       (total, { vendasCentavos: cents }) => total + cents,

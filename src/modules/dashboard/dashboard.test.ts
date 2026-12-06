@@ -36,16 +36,14 @@ function weekKey(week: WeekRange): string {
 function fakeRepository(data: FakeData = {}) {
   const salesOf = (week: WeekRange) => data.salesByWeek?.[weekKey(week)] ?? [];
   const repository = {
-    salesByPlacement: vi.fn((week: WeekRange) =>
-      Promise.resolve(salesOf(week)),
-    ),
-    salesTotal: vi.fn((week: WeekRange) =>
-      Promise.resolve(
-        salesOf(week).reduce(
+    salesByPlacement: vi.fn((week: WeekRange, previous: WeekRange) =>
+      Promise.resolve({
+        placements: salesOf(week),
+        previousCentavos: salesOf(previous).reduce(
           (total, { vendasCentavos }) => total + vendasCentavos,
           0,
         ),
-      ),
+      }),
     ),
     findSalespersonNames: vi.fn((codes: string[]) =>
       Promise.resolve(
@@ -166,10 +164,10 @@ describe("DashboardService.weeklySummary", () => {
       inicio: "2026-11-23",
       fim: "2026-11-29",
     });
-    expect(repository.salesByPlacement).toHaveBeenCalledWith({
-      inicio: "2026-11-23",
-      fim: "2026-11-29",
-    });
+    expect(repository.salesByPlacement).toHaveBeenCalledWith(
+      { inicio: "2026-11-23", fim: "2026-11-29" },
+      { inicio: "2026-11-16", fim: "2026-11-22" },
+    );
   });
 
   it("sums the week, compares it with the previous one, and splits it by salesperson and by state", async () => {

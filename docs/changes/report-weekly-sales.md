@@ -16,15 +16,16 @@ Show on the dashboard and in the manager app the value of the orders placed in t
 
 ## Change made
 
-- `GET /painel/semana` sums the orders placed in the week. Each order, identified by its client and number, counts once from the first source that knows it: the spreadsheet history (lines not cancelled, on the order date), the portal (orders that reached the ERP, on the America/Recife day of `ENVIADO_AO_ERP`, with their total), or its receivables (orders placed directly in the ERP, on the earliest issue date, with their sum).
-- One SQL statement in `dashboard.repository.ts` builds the orders from the three sources and sums them by the client's current salesperson and state, as the revenue statement did, so the total and both lists still add up.
+- `GET /painel/semana` sums the orders placed in the week. Each order, identified by its number, counts once, for the client of the first source that knows it: the spreadsheet history (lines not cancelled, on the order date), the portal (orders that reached the ERP, on the America/Recife day of `ENVIADO_AO_ERP`, with their total), or its ERP receivables (orders placed directly in the ERP, on the earliest issue date, with their sum). Spreadsheet receivables never count.
+- One SQL statement in `dashboard.repository.ts` builds the orders from the three sources once and sums the week and the previous week by the client's current salesperson and state, so the total and both lists still add up and the previous week comes from the same snapshot.
 - **Breaking:** `faturamentoCentavos` became `vendasCentavos` in the summary, `semanaAnterior`, `porVendedor`, and `porUf`; the OpenAPI components `SalespersonRevenue` and `StateRevenue` became `SalespersonSales` and `StateSales`.
 
 ## Resulting behavior
 
 - A spreadsheet order counts the lines that are not cancelled; an order with every line cancelled counts nothing.
 - A portal order counts on the day it reached the ERP in Recife: one sent at 23:30 on a Sunday counts in that week, not in the next one.
-- The receivables of an order already counted from the spreadsheet or the portal add nothing.
+- The receivables of an order already counted from the spreadsheet or the portal add nothing, even under another client code; neither does a spreadsheet receivable.
+- A credit note reduces only an order known only from its receivables.
 - An order placed directly in the ERP counts on the issue date of its first receivable, with all its installments.
 - Drafts, orders blocked by credit, and orders in send error do not count.
 - Overdue clients, churn-risk counts, and the receivables sync time are unchanged.
@@ -44,7 +45,7 @@ Run on 2026-12-06 (Node 22):
 - `pnpm format:check`: passed for every versioned file.
 - `pnpm verify` (typecheck, lint, unit tests, architecture, `openspec validate --all --strict`, OpenAPI and skills checks): passed; 1166 unit tests, architecture 3, OpenSpec 21/21.
 - `pnpm test:coverage`: 1166 passed.
-- `pnpm test:integration` (Docker, PostgreSQL 17): 143 passed, 17 of them in `dashboard.integration.test.ts`.
+- `pnpm test:integration` (Docker, PostgreSQL 17): 144 passed, 18 of them in `dashboard.integration.test.ts` (after the review fixes of 2026-12-06).
 - `pnpm build`: passed.
 
 ## Related artifacts
@@ -63,4 +64,5 @@ Run on 2026-12-06 (Node 22):
 
 - Archive `add-sales-dashboard-api` before this change: this one renames and modifies two of its requirements.
 - Orders placed directly in the ERP count on their billing date (ADR-0008). After the portal is in use, every order passes through it.
+- Orders are matched by number, not by client and number, after the code review of 2026-12-06: the spreadsheet picks the client by code or by name, and the ERP may bill under another code.
 - The test ERP lists only the portal's own orders (`GET /v1/pedidos`, 2026-12-06), so the portal does not store ERP orders yet.
