@@ -76,6 +76,23 @@ describe("churn-risk OpenAPI contract", () => {
     ]);
   });
 
+  it("answers RISCO_DESATUALIZADO for every risk that is not an item of the current list", () => {
+    const contact =
+      document.paths?.["/clientes-em-risco/{riscoId}/contato"]?.post;
+    const conflict = contact?.responses?.["409"] as
+      { description?: string } | undefined;
+    const codeDescription = schema("ChurnRiskContactProblem").properties?.codigo
+      ?.description;
+
+    for (const description of [conflict?.description, codeDescription]) {
+      expect(description).toContain("not an item of the current list");
+      expect(description).toContain("most recent calculation");
+      expect(description).toContain("latest calculation");
+      expect(description).toContain("BAIXO");
+      expect(description).toContain("ATIVO");
+    }
+  });
+
   it("names the response schemas for the web client and the manager's app", () => {
     expect(Object.keys(schemas)).toEqual(
       expect.arrayContaining([

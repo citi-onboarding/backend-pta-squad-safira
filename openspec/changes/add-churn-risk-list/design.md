@@ -46,7 +46,7 @@ The list uses the rows whose `calculadoEm` equals the largest `calculadoEm` in t
 ### Contact
 
 - `POST /clientes-em-risco/{riscoId}/contato`, no body, `GERENTE` only. It writes `contatoRegistradoEm` (server time) and `contatoRegistradoPorId` (session user) on that row and returns the updated `ChurnRiskListItem`.
-- 409 `CONTATO_JA_REGISTRADO` when the row already has a contact; the first one is kept. 409 `RISCO_DESATUALIZADO` when the row is not the client's newest calculation, so a screen opened before a new calculation cannot mark an old risk. 404 when the row does not exist. The write is conditional on an empty contact, so two simultaneous clicks record one contact and the second answers `CONTATO_JA_REGISTRADO`.
+- 409 `CONTATO_JA_REGISTRADO` when the row already has a contact; the first one is kept. 409 `RISCO_DESATUALIZADO` when the row is not an item of the current list: not the client's newest calculation, outside the latest calculation, in the `BAIXO` band, or of a client no longer `ATIVO`. A screen opened before a new calculation or a status change cannot mark a risk the list no longer shows, and the answer is always a list item (`ALTO` or `MEDIO`). The card names only the first case; the other three were found in the review of PR #48, where the response could not represent them. 404 when the row does not exist. The write is conditional on an empty contact, so two simultaneous clicks record one contact and the second answers `CONTATO_JA_REGISTRADO`.
 - The web shows its own text for each `codigo` ("O contato deste cliente já foi registrado." and "O risco foi recalculado. Atualize a lista."); `detail` is English for developers.
 
 ### Contact deadline (question 20, provisional)

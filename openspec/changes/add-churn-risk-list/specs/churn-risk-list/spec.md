@@ -117,7 +117,7 @@ Each item SHALL carry the client's revenue of the last 12 months, the sum of the
 
 ### Requirement: Contact record
 
-Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not the client's most recent calculation MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400.
+Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not an item of the current list MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`: a risk that is not the client's most recent calculation, a risk outside the latest calculation, a low-risk (`BAIXO`) risk, or a risk of a client that is no longer `ATIVO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400.
 
 #### Scenario: Sales manager records a contact
 
@@ -137,6 +137,11 @@ Each item SHALL carry the client's most recent recorded contact, from any calcul
 #### Scenario: Outdated risk
 
 - **WHEN** the sales manager records the contact of a risk that is not the client's most recent calculation
+- **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
+
+#### Scenario: Risk that is no longer listed
+
+- **WHEN** the sales manager records the contact of a client's most recent risk, and that risk is low risk, or the client is now blocked, or the risk is older than the latest calculation
 - **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
 
 #### Scenario: Risk that does not exist

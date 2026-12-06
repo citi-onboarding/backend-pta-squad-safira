@@ -38,3 +38,9 @@
 
 - [ ] 6.1 Write `docs/changes/add-churn-risk-list.md` with `docs/templates/change.md`, recording the open holiday question, and evaluate whether an ADR is needed.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.
+
+## 7. Contract — review correction (PR #48, 2026-12-06)
+
+- [x] 7.1 SDD: `RISCO_DESATUALIZADO` covers every risk that is not an item of the current list (not the client's newest calculation, outside the latest calculation, `BAIXO`, or client no longer `ATIVO`); spec scenario and design updated.
+- [x] 7.2 Red: developer writes a contract test that the 409 of the contact and the `codigo` description name the four cases; run it and confirm it fails. `pnpm exec vitest run src/modules/risk/risk.openapi.test.ts`: 1 failed (the 409 description does not say "not an item of the current list"), 11 passed.
+- [ ] 7.3 Green: update the descriptions in `risk.openapi.ts` and `risk.schemas.ts`, regenerate `openapi.json`, and run the gates.
