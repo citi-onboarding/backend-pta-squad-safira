@@ -33,7 +33,7 @@ const contractNumber = z
   });
 const nonNegativeInteger = z.int().min(0);
 const postgresNonNegativeInteger = nonNegativeInteger.max(2_147_483_647);
-const earliestNoticeDeadline = "0001-01-01";
+const earliestContractDate = "0001-01-01";
 const contractFilename = z.string().min(1).openapi({
   description: "Filename of the contract PDF.",
 });
@@ -42,7 +42,9 @@ export const createContractBodySchema = z
   .strictObject({
     numero: contractNumber,
     clienteId: z.uuid(),
-    inicio: z.iso.date(),
+    inicio: z.iso.date().refine((date) => date >= earliestContractDate, {
+      error: `The start date must be on or after ${earliestContractDate}.`,
+    }),
     fim: z.iso.date().openapi({
       description:
         "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later.",
@@ -65,7 +67,7 @@ export const createContractBodySchema = z
   })
   .refine(
     ({ fim, avisoPrevioDias }) =>
-      avisoPrevioDias <= daysBetween(earliestNoticeDeadline, fim),
+      avisoPrevioDias <= daysBetween(earliestContractDate, fim),
     {
       path: ["avisoPrevioDias"],
       error: "The notice deadline must be on or after 0001-01-01.",
