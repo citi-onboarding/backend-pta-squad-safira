@@ -10,7 +10,7 @@ import type {
   OverdueClientRecord,
   OverdueGroupRecord,
   OverdueSummaryRecord,
-  PlacementRevenueRecord,
+  PlacementSalesRecord,
   RiskCountsRecord,
   WeekRange,
 } from "./dashboard.service.js";
@@ -19,8 +19,8 @@ import type {
 const MONDAY_MORNING = new Date("2026-11-30T14:00:00.000Z");
 
 interface FakeData {
-  /** Revenue of each week by the client's salesperson and state. */
-  revenueByWeek?: Record<string, PlacementRevenueRecord[]>;
+  /** Sales of each week by the client's salesperson and state. */
+  salesByWeek?: Record<string, PlacementSalesRecord[]>;
   names?: Record<string, string>;
   overdue?: OverdueGroupRecord[];
   overdueSummary?: OverdueSummaryRecord;
@@ -34,16 +34,15 @@ function weekKey(week: WeekRange): string {
 }
 
 function fakeRepository(data: FakeData = {}) {
-  const revenueOf = (week: WeekRange) =>
-    data.revenueByWeek?.[weekKey(week)] ?? [];
+  const salesOf = (week: WeekRange) => data.salesByWeek?.[weekKey(week)] ?? [];
   const repository = {
-    revenueByPlacement: vi.fn((week: WeekRange) =>
-      Promise.resolve(revenueOf(week)),
+    salesByPlacement: vi.fn((week: WeekRange) =>
+      Promise.resolve(salesOf(week)),
     ),
-    revenueTotal: vi.fn((week: WeekRange) =>
+    salesTotal: vi.fn((week: WeekRange) =>
       Promise.resolve(
-        revenueOf(week).reduce(
-          (total, { faturamentoCentavos }) => total + faturamentoCentavos,
+        salesOf(week).reduce(
+          (total, { vendasCentavos }) => total + vendasCentavos,
           0,
         ),
       ),
@@ -131,14 +130,14 @@ describe("variacaoPercentual", () => {
     expect(variacaoPercentual(99_950, 100_000)).toBe(-0.1);
   });
 
-  it("returns 0 for the same revenue, never -0", () => {
+  it("returns 0 for the same sales, never -0", () => {
     expect(Object.is(variacaoPercentual(5_000, 5_000), 0)).toBe(true);
     expect(Object.is(variacaoPercentual(99_999_999, 100_000_000), 0)).toBe(
       true,
     );
   });
 
-  it("returns null when the previous week had no revenue", () => {
+  it("returns null when the previous week had no sales", () => {
     expect(variacaoPercentual(5_000, 0)).toBeNull();
     expect(variacaoPercentual(0, 0)).toBeNull();
   });
@@ -167,7 +166,7 @@ describe("DashboardService.weeklySummary", () => {
       inicio: "2026-11-23",
       fim: "2026-11-29",
     });
-    expect(repository.revenueByPlacement).toHaveBeenCalledWith({
+    expect(repository.salesByPlacement).toHaveBeenCalledWith({
       inicio: "2026-11-23",
       fim: "2026-11-29",
     });
@@ -175,34 +174,34 @@ describe("DashboardService.weeklySummary", () => {
 
   it("sums the week, compares it with the previous one, and splits it by salesperson and by state", async () => {
     const { service } = serviceWith({
-      revenueByWeek: {
+      salesByWeek: {
         [week]: [
           {
             codigoVendedor: "Ana Souza",
             uf: "PE",
-            faturamentoCentavos: 100_000,
+            vendasCentavos: 100_000,
           },
           {
             codigoVendedor: "Bruno Lima",
             uf: "BA",
-            faturamentoCentavos: 300_000,
+            vendasCentavos: 300_000,
           },
           {
             codigoVendedor: "Ana Souza",
             uf: "PB",
-            faturamentoCentavos: 300_000,
+            vendasCentavos: 300_000,
           },
           {
             codigoVendedor: "Bruno Lima",
             uf: "PB",
-            faturamentoCentavos: 400_000,
+            vendasCentavos: 400_000,
           },
         ],
         [previous]: [
           {
             codigoVendedor: "Ana Souza",
             uf: "PE",
-            faturamentoCentavos: 1_000_000,
+            vendasCentavos: 1_000_000,
           },
         ],
       },
@@ -213,11 +212,11 @@ describe("DashboardService.weeklySummary", () => {
 
     expect(summary).toMatchObject({
       semana: { inicio: "2026-11-23", fim: "2026-11-29" },
-      faturamentoCentavos: 1_100_000,
+      vendasCentavos: 1_100_000,
       semanaAnterior: {
         inicio: "2026-11-16",
         fim: "2026-11-22",
-        faturamentoCentavos: 1_000_000,
+        vendasCentavos: 1_000_000,
       },
       variacaoPercentual: 10,
     });
@@ -225,27 +224,27 @@ describe("DashboardService.weeklySummary", () => {
       {
         codigoVendedor: "Bruno Lima",
         vendedorNome: null,
-        faturamentoCentavos: 700_000,
+        vendasCentavos: 700_000,
       },
       {
         codigoVendedor: "Ana Souza",
         vendedorNome: "Ana Souza",
-        faturamentoCentavos: 400_000,
+        vendasCentavos: 400_000,
       },
     ]);
     expect(summary.porUf).toEqual([
-      { uf: "PB", faturamentoCentavos: 700_000 },
-      { uf: "BA", faturamentoCentavos: 300_000 },
-      { uf: "PE", faturamentoCentavos: 100_000 },
+      { uf: "PB", vendasCentavos: 700_000 },
+      { uf: "BA", vendasCentavos: 300_000 },
+      { uf: "PE", vendasCentavos: 100_000 },
     ]);
   });
 
-  it("breaks revenue ties by salesperson code and by state", async () => {
+  it("breaks sales ties by salesperson code and by state", async () => {
     const { service } = serviceWith({
-      revenueByWeek: {
+      salesByWeek: {
         [week]: [
-          { codigoVendedor: "Zeca", uf: "RN", faturamentoCentavos: 500 },
-          { codigoVendedor: "Alice", uf: "AL", faturamentoCentavos: 500 },
+          { codigoVendedor: "Zeca", uf: "RN", vendasCentavos: 500 },
+          { codigoVendedor: "Alice", uf: "AL", vendasCentavos: 500 },
         ],
       },
     });
@@ -259,25 +258,25 @@ describe("DashboardService.weeklySummary", () => {
     expect(summary.porUf.map((item) => item.uf)).toEqual(["AL", "RN"]);
   });
 
-  it("takes the week's revenue from the same rows as the lists, so they always add up to it", async () => {
+  it("takes the week's sales from the same rows as the lists, so they always add up to it", async () => {
     const { service } = serviceWith({
-      revenueByWeek: {
+      salesByWeek: {
         [week]: [
           {
             codigoVendedor: "Ana Souza",
             uf: "PE",
-            faturamentoCentavos: 250_000,
+            vendasCentavos: 250_000,
           },
           {
             codigoVendedor: "Ana Souza",
             uf: "BA",
-            faturamentoCentavos: 50_000,
+            vendasCentavos: 50_000,
           },
-          // A credit note larger than the receivables of this pair.
+          // A credit note larger than the receivables of an order known only from them.
           {
             codigoVendedor: "Bruno Lima",
             uf: "PE",
-            faturamentoCentavos: -20_000,
+            vendasCentavos: -20_000,
           },
         ],
       },
@@ -285,21 +284,21 @@ describe("DashboardService.weeklySummary", () => {
 
     const summary = await service.weeklySummary({ data: "2026-11-26" });
 
-    const sum = (items: { faturamentoCentavos: number }[]) =>
-      items.reduce((total, item) => total + item.faturamentoCentavos, 0);
-    expect(summary.faturamentoCentavos).toBe(280_000);
+    const sum = (items: { vendasCentavos: number }[]) =>
+      items.reduce((total, item) => total + item.vendasCentavos, 0);
+    expect(summary.vendasCentavos).toBe(280_000);
     expect(sum(summary.porVendedor)).toBe(280_000);
     expect(sum(summary.porUf)).toBe(280_000);
   });
 
-  it("returns empty lists and no variation for a week without revenue", async () => {
+  it("returns empty lists and no variation for a week without sales", async () => {
     const { service } = serviceWith();
 
     const summary = await service.weeklySummary({ data: "2026-11-26" });
 
     expect(summary).toMatchObject({
-      faturamentoCentavos: 0,
-      semanaAnterior: { faturamentoCentavos: 0 },
+      vendasCentavos: 0,
+      semanaAnterior: { vendasCentavos: 0 },
       variacaoPercentual: null,
       porVendedor: [],
       porUf: [],

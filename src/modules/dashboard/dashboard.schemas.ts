@@ -35,9 +35,11 @@ const weekRangeFields = {
   }),
 };
 
-const revenueCents = z.int().openapi({
+// "Sales" are the orders placed, as the sales manager answered on 2026-12-02
+// (question 16), not the receivables issued.
+const salesCents = z.int().openapi({
   description:
-    "Sum of the receivables issued in the week, in cents, from the ERP or the spreadsheet history (RN-17). May be zero or negative when a credit note is larger than the receivables.",
+    "Value of the orders placed in the week, in cents, each order once: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its receivables on their earliest issue date. May be zero or negative when a credit note is larger than an order's receivables.",
 });
 
 // Name of the active portal salesperson with this code, if there is one.
@@ -45,41 +47,41 @@ const salespersonName = z.string().nullable().openapi({
   example: "Patrícia Lins",
 });
 
-export const salespersonRevenueSchema = z
+export const salespersonSalesSchema = z
   .strictObject({
     codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
     vendedorNome: salespersonName,
-    faturamentoCentavos: revenueCents,
+    vendasCentavos: salesCents,
   })
-  .openapi("SalespersonRevenue");
+  .openapi("SalespersonSales");
 
-export const stateRevenueSchema = z
+export const stateSalesSchema = z
   .strictObject({
     uf: z.string().length(2).openapi({ example: "PE" }),
-    faturamentoCentavos: revenueCents,
+    vendasCentavos: salesCents,
   })
-  .openapi("StateRevenue");
+  .openapi("StateSales");
 
 export const weeklySummarySchema = z
   .strictObject({
     semana: z.strictObject(weekRangeFields),
-    faturamentoCentavos: revenueCents,
+    vendasCentavos: salesCents,
     semanaAnterior: z.strictObject({
       ...weekRangeFields,
-      faturamentoCentavos: revenueCents,
+      vendasCentavos: salesCents,
     }),
     variacaoPercentual: z.number().nullable().openapi({
       description:
-        "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's revenue is zero or negative.",
+        "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's sales are zero or negative.",
       example: 12.5,
     }),
-    porVendedor: z.array(salespersonRevenueSchema).openapi({
+    porVendedor: z.array(salespersonSalesSchema).openapi({
       description:
-        "Revenue by the client's current salesperson, only salespeople with receivables issued in the week, largest first. Adds up to faturamentoCentavos.",
+        "Sales by the client's current salesperson, only salespeople with orders in the week, largest first. Adds up to vendasCentavos.",
     }),
-    porUf: z.array(stateRevenueSchema).openapi({
+    porUf: z.array(stateSalesSchema).openapi({
       description:
-        "Revenue by the client's state, only states with receivables issued in the week, largest first. Adds up to faturamentoCentavos.",
+        "Sales by the client's state, only states with orders in the week, largest first. Adds up to vendasCentavos.",
     }),
     clientesEmAtraso: z
       .strictObject({
@@ -141,8 +143,8 @@ export const overdueClientListSchema = z
 
 export type WeekQuery = z.infer<typeof weekQuerySchema>;
 export type OverdueClientsQuery = z.infer<typeof overdueClientsQuerySchema>;
-export type SalespersonRevenue = z.infer<typeof salespersonRevenueSchema>;
-export type StateRevenue = z.infer<typeof stateRevenueSchema>;
+export type SalespersonSales = z.infer<typeof salespersonSalesSchema>;
+export type StateSales = z.infer<typeof stateSalesSchema>;
 export type WeeklySummary = z.infer<typeof weeklySummarySchema>;
 export type OverdueClient = z.infer<typeof overdueClientSchema>;
 export type OverdueClientList = z.infer<typeof overdueClientListSchema>;

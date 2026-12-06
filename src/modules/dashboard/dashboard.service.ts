@@ -6,8 +6,8 @@ import type {
   OverdueClient,
   OverdueClientList,
   OverdueClientsQuery,
-  SalespersonRevenue,
-  StateRevenue,
+  SalespersonSales,
+  StateSales,
   WeeklySummary,
   WeekQuery,
 } from "./dashboard.schemas.js";
@@ -24,13 +24,13 @@ export interface WeekAndPrevious {
 }
 
 /**
- * Revenue of a week for one salesperson and state of the client, summed in
- * the database in one statement, so the rows always add up to the week.
+ * Sales of a week for one salesperson and state of the client, summed in the
+ * database in one statement, so the rows always add up to the week.
  */
-export interface PlacementRevenueRecord {
+export interface PlacementSalesRecord {
   codigoVendedor: string;
   uf: string;
-  faturamentoCentavos: number;
+  vendasCentavos: number;
 }
 
 /** Clients with overdue ERP receivables and their sum, counted in the database. */
@@ -62,8 +62,9 @@ export interface RiskCountsRecord {
 }
 
 export interface DashboardRepository {
-  revenueByPlacement(week: WeekRange): Promise<PlacementRevenueRecord[]>;
-  revenueTotal(week: WeekRange): Promise<number>;
+  /** Orders placed in the week, each once, by the client's salesperson and state. */
+  salesByPlacement(week: WeekRange): Promise<PlacementSalesRecord[]>;
+  salesTotal(week: WeekRange): Promise<number>;
   /** Names of active portal users with the VENDEDOR role, by their code. */
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   /** Unpaid ERP receivables due before `hoje`, grouped by client. */
@@ -102,17 +103,17 @@ export function weekContaining(date: string): WeekAndPrevious {
 
 /**
  * (week − previous) ÷ previous × 100, rounded to one decimal place half away
- * from zero; null when the previous week's revenue is zero or negative
- * (a credit note can make it negative, and dividing by it inverts the sign).
+ * from zero; null when the previous week's sales are zero or negative
+ * (a credit note can make them negative, and dividing by them inverts the sign).
  */
 export function variacaoPercentual(
-  faturamentoCentavos: number,
+  vendasCentavos: number,
   anteriorCentavos: number,
 ): number | null {
   if (anteriorCentavos <= 0) {
     return null;
   }
-  const difference = faturamentoCentavos - anteriorCentavos;
+  const difference = vendasCentavos - anteriorCentavos;
   // Tenths of a percent, computed from integers so that an exact half is
   // not lost to floating point; rounding the absolute value rounds away
   // from zero.
@@ -128,8 +129,8 @@ function compareText(first: string, second: string): number {
   return first.localeCompare(second, "pt-BR");
 }
 
-// Largest revenue first, then by key, so the order never changes.
-function byRevenue(totals: Map<string, number>): [string, number][] {
+// Largest sales first, then by key, so the order never changes.
+function bySales(totals: Map<string, number>): [string, number][] {
   return [...totals].sort(
     ([firstKey, first], [secondKey, second]) =>
       second - first || compareText(firstKey, secondKey),
@@ -146,32 +147,29 @@ export class DashboardService {
     const hoje = businessDate(this.now());
     const { semana, semanaAnterior } = weekContaining(query.data ?? hoje);
 
-    const [revenue, anteriorCentavos, clientesEmAtraso, risk, lastSync] =
+    const [sales, anteriorCentavos, clientesEmAtraso, risk, lastSync] =
       await Promise.all([
-        this.repository.revenueByPlacement(semana),
-        this.repository.revenueTotal(semanaAnterior),
+        this.repository.salesByPlacement(semana),
+        this.repository.salesTotal(semanaAnterior),
         this.repository.overdueSummary(hoje),
         this.repository.latestRiskCounts(),
         this.repository.lastCompleteReceivablesSync(),
       ]);
     // The same rows give the total and both lists, so they always add up.
-    const faturamentoCentavos = revenue.reduce(
-      (total, { faturamentoCentavos: cents }) => total + cents,
+    const vendasCentavos = sales.reduce(
+      (total, { vendasCentavos: cents }) => total + cents,
       0,
     );
-    const { porVendedor, porUf } = await this.splitRevenue(revenue);
+    const { porVendedor, porUf } = await this.splitSales(sales);
 
     return {
       semana,
-      faturamentoCentavos,
+      vendasCentavos,
       semanaAnterior: {
         ...semanaAnterior,
-        faturamentoCentavos: anteriorCentavos,
+        vendasCentavos: anteriorCentavos,
       },
-      variacaoPercentual: variacaoPercentual(
-        faturamentoCentavos,
-        anteriorCentavos,
-      ),
+      variacaoPercentual: variacaoPercentual(vendasCentavos, anteriorCentavos),
       porVendedor,
       porUf,
       clientesEmAtraso,
@@ -231,32 +229,32 @@ export class DashboardService {
     return { itens };
   }
 
-  private async splitRevenue(
-    revenue: PlacementRevenueRecord[],
-  ): Promise<{ porVendedor: SalespersonRevenue[]; porUf: StateRevenue[] }> {
-    if (revenue.length === 0) {
+  private async splitSales(
+    sales: PlacementSalesRecord[],
+  ): Promise<{ porVendedor: SalespersonSales[]; porUf: StateSales[] }> {
+    if (sales.length === 0) {
       return { porVendedor: [], porUf: [] };
     }
 
     const bySalesperson = new Map<string, number>();
     const byState = new Map<string, number>();
-    for (const { codigoVendedor, uf, faturamentoCentavos } of revenue) {
-      addTo(bySalesperson, codigoVendedor, faturamentoCentavos);
-      addTo(byState, uf, faturamentoCentavos);
+    for (const { codigoVendedor, uf, vendasCentavos } of sales) {
+      addTo(bySalesperson, codigoVendedor, vendasCentavos);
+      addTo(byState, uf, vendasCentavos);
     }
     const names = await this.repository.findSalespersonNames([
       ...bySalesperson.keys(),
     ]);
 
     return {
-      porVendedor: byRevenue(bySalesperson).map(([codigoVendedor, cents]) => ({
+      porVendedor: bySales(bySalesperson).map(([codigoVendedor, cents]) => ({
         codigoVendedor,
         vendedorNome: names.get(codigoVendedor) ?? null,
-        faturamentoCentavos: cents,
+        vendasCentavos: cents,
       })),
-      porUf: byRevenue(byState).map(([uf, cents]) => ({
+      porUf: bySales(byState).map(([uf, cents]) => ({
         uf,
-        faturamentoCentavos: cents,
+        vendasCentavos: cents,
       })),
     };
   }
