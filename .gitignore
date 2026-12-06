@@ -12,3 +12,6 @@ test-results/
 
 # generated mirror of .agents/skills/citi-* (see scripts/check-agent-skills.mjs)
 /.claude/skills/citi-*
+
+# Generated churn training dataset
+/data/churn-dataset/

@@ -7,12 +7,20 @@ import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
   BlockForCreditInput,
   OrderClientRecord,
+  OrderListCriteria,
+  OrderListRecord,
   OrderProductRecord,
   OrderRecord,
   OrdersRepository,
   OrderUser,
   PortfolioFilter,
   ReplaceItemsInput,
+} from "./orders.service.js";
+
+import { isSubmissionStartStatus } from "./orders.service.js";
+import type {
+  FinishSubmissionInput,
+  LockSubmissionInput,
 } from "./orders.service.js";
 
 // In-memory repository for the orders service: the database is an external
@@ -109,6 +117,14 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     ["Patrícia Lins", "Patrícia"],
     ["Juliana Freitas", "Juliana Freitas"],
   ]);
+  /** CNPJ of each client, digits only, as the database stores it. */
+  readonly cnpjs = new Map([
+    [c9001.id, "11222333000181"],
+    [c9002.id, "22333444000155"],
+    [c9003.id, "33444555000166"],
+    [c9101.id, "44555666000177"],
+    [semVendedor.id, "55666777000188"],
+  ]);
   /** Runs between the service's read and the locked write of the items. */
   beforeReplace: (() => void) | undefined;
 
@@ -183,6 +199,7 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       status,
       totalCentavos: 0,
       numeroErp: null,
+      chaveEnvio: id,
       criadoEm: opened,
       atualizadoEm: opened,
       clienteId,
@@ -191,6 +208,11 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       historico,
     });
     return id;
+  }
+
+  setCreatedAt(id: string, criadoEm: Date): void {
+    const order = this.orders.get(id);
+    if (order !== undefined) order.criadoEm = criadoEm;
   }
 
   setStatus(id: string, status: StatusPedido): void {
@@ -253,6 +275,60 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     return Promise.resolve("replaced");
   }
 
+  lockSubmission({
+    order,
+    usuarioId,
+    now,
+    staleBefore,
+  }: LockSubmissionInput): Promise<boolean> {
+    const current = this.orders.get(order.id);
+    if (current?.atualizadoEm.getTime() !== order.atualizadoEm.getTime())
+      return Promise.resolve(false);
+    const stale =
+      current.status === "ENVIANDO" && current.atualizadoEm < staleBefore;
+    if (!stale && !isSubmissionStartStatus(current.status))
+      return Promise.resolve(false);
+    current.historico.push({
+      de: current.status,
+      para: "ENVIANDO",
+      usuario: this.userRef(usuarioId),
+      motivo: null,
+      em: now,
+    });
+    current.status = "ENVIANDO";
+    current.atualizadoEm = now;
+    return Promise.resolve(true);
+  }
+
+  finishSubmission(input: FinishSubmissionInput): Promise<boolean> {
+    const order = this.orders.get(input.orderId);
+    if (
+      order?.status !== "ENVIANDO" ||
+      order.atualizadoEm.getTime() !== input.expectedUpdatedAt.getTime()
+    )
+      return Promise.resolve(false);
+    order.status = input.status;
+    if (input.numeroErp !== undefined) order.numeroErp = input.numeroErp;
+    if (input.chaveEnvio !== undefined) order.chaveEnvio = input.chaveEnvio;
+    if (input.prices !== undefined) {
+      const { lines, totalCentavos } = input.prices;
+      order.totalCentavos = totalCentavos;
+      order.itens = order.itens.map((item) => ({
+        ...item,
+        ...lines.find((line) => line.produtoId === item.produtoId),
+      }));
+    }
+    order.historico.push({
+      de: "ENVIANDO",
+      para: input.status,
+      usuario: this.userRef(input.usuarioId),
+      motivo: input.motivo ?? null,
+      em: new Date(order.atualizadoEm.getTime() + 1),
+    });
+    order.atualizadoEm = new Date(order.atualizadoEm.getTime() + 1);
+    return Promise.resolve(true);
+  }
+
   findUnpaidReceivables(clienteId: string): Promise<CreditReceivable[]> {
     return Promise.resolve(this.receivables.get(clienteId) ?? []);
   }
@@ -302,6 +378,8 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       return Promise.resolve(false);
     }
     order.status = "BLOQUEADO_POR_CREDITO";
+    if (input.novaChaveEnvio !== undefined)
+      order.chaveEnvio = input.novaChaveEnvio;
     order.atualizadoEm = this.tick();
     order.historico.push({
       de: "ENVIANDO",
@@ -311,5 +389,82 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       em: order.atualizadoEm,
     });
     return Promise.resolve(true);
+  }
+
+  // BACK-10: the same filters, order, and page as the database query.
+  listOrders(
+    criteria: OrderListCriteria,
+  ): Promise<{ orders: OrderListRecord[]; total: number }> {
+    const contains = (value: string, term: string) =>
+      value.toLowerCase().includes(term.toLowerCase());
+    const matching = [...this.orders.values()]
+      .flatMap((order) => {
+        const cliente = this.clients.get(order.clienteId);
+        return cliente === undefined ? [] : [{ order, cliente }];
+      })
+      .filter(({ order, cliente }) => {
+        const { filter, clienteId, status, texto, digitosCnpj } = criteria;
+        if (
+          filter.codigoVendedor !== undefined &&
+          filter.codigoVendedor !== cliente.codigoVendedor
+        ) {
+          return false;
+        }
+        if (clienteId !== undefined && clienteId !== cliente.id) return false;
+        if (status !== undefined && status !== order.status) return false;
+        if (texto === undefined) return true;
+        return (
+          contains(cliente.razaoSocial, texto) ||
+          contains(cliente.codigoErp, texto) ||
+          (digitosCnpj !== undefined &&
+            (this.cnpjs.get(cliente.id) ?? "").includes(digitosCnpj))
+        );
+      })
+      .sort(
+        (a, b) =>
+          b.order.criadoEm.getTime() - a.order.criadoEm.getTime() ||
+          a.order.id.localeCompare(b.order.id),
+      );
+    return Promise.resolve({
+      total: matching.length,
+      orders: matching
+        .slice(criteria.skip, criteria.skip + criteria.take)
+        .map(({ order, cliente }) => ({
+          id: order.id,
+          numero: order.numero,
+          status: order.status,
+          totalCentavos: order.totalCentavos,
+          numeroErp: order.numeroErp,
+          criadoEm: order.criadoEm,
+          cliente: {
+            id: cliente.id,
+            codigoErp: cliente.codigoErp,
+            razaoSocial: cliente.razaoSocial,
+            codigoVendedor: cliente.codigoVendedor,
+          },
+          criadoPor: { ...order.criadoPor },
+        })),
+    });
+  }
+
+  findSalespersonNames(codes: string[]): Promise<Map<string, string>> {
+    return Promise.resolve(
+      new Map(
+        codes.flatMap((code) => {
+          const nome = this.salespersonNames.get(code);
+          return nome === undefined ? [] : [[code, nome] as const];
+        }),
+      ),
+    );
+  }
+
+  listSalespersonCodesWithOrders(): Promise<string[]> {
+    const codes = new Set(
+      [...this.orders.values()].flatMap((order) => {
+        const cliente = this.clients.get(order.clienteId);
+        return cliente === undefined ? [] : [cliente.codigoVendedor];
+      }),
+    );
+    return Promise.resolve([...codes].sort());
   }
 }

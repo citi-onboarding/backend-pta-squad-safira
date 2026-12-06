@@ -7,16 +7,28 @@ import {
   findUnbilledOrderCandidates,
   findUnpaidReceivables,
 } from "../../shared/credit/unpaid-receivables.js";
+import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
   OrderClientRecord,
+  OrderListCriteria,
+  OrderListRecord,
   OrderProductRecord,
   OrderRecord,
   OrdersRepository,
   PortfolioFilter,
   BlockForCreditInput,
   ReplaceItemsInput,
+} from "./orders.service.js";
+
+import {
+  isSubmissionStartStatus,
+  SUBMISSION_START_STATUSES,
+} from "./orders.service.js";
+import type {
+  FinishSubmissionInput,
+  LockSubmissionInput,
 } from "./orders.service.js";
 
 const clientFields = {
@@ -27,6 +39,33 @@ const clientFields = {
   codigoVendedor: true,
   limiteCreditoCentavos: true,
 } as const;
+
+function orderListWhere({
+  filter,
+  clienteId,
+  status,
+  texto,
+  digitosCnpj,
+}: OrderListCriteria) {
+  return {
+    ...(clienteId === undefined ? {} : { clienteId }),
+    ...(status === undefined ? {} : { status }),
+    cliente: {
+      ...filter,
+      ...(texto === undefined
+        ? {}
+        : {
+            OR: [
+              { razaoSocial: containsIgnoringCase(texto) },
+              { codigoErp: containsIgnoringCase(texto) },
+              ...(digitosCnpj === undefined
+                ? []
+                : [{ cnpj: { contains: digitosCnpj } }]),
+            ],
+          }),
+    },
+  };
+}
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
@@ -91,6 +130,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
         status: true,
         totalCentavos: true,
         numeroErp: true,
+        chaveEnvio: true,
         criadoEm: true,
         atualizadoEm: true,
         cliente: { select: clientFields },
@@ -206,6 +246,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     expectedUpdatedAt,
     usuarioId,
     motivo,
+    novaChaveEnvio,
   }: BlockForCreditInput): Promise<boolean> {
     return this.database.$transaction(async (transaction) => {
       // Conditional, so a sending that BACK-08 resumed is never overwritten.
@@ -217,7 +258,12 @@ export class PrismaOrdersRepository implements OrdersRepository {
           status: "ENVIANDO",
           atualizadoEm: expectedUpdatedAt,
         },
-        data: { status: "BLOQUEADO_POR_CREDITO" },
+        data: {
+          status: "BLOQUEADO_POR_CREDITO",
+          ...(novaChaveEnvio === undefined
+            ? {}
+            : { chaveEnvio: novaChaveEnvio }),
+        },
       });
       if (count === 0) return false;
       await transaction.historicoStatus.create({
@@ -233,11 +279,157 @@ export class PrismaOrdersRepository implements OrdersRepository {
     });
   }
 
+  lockSubmission({
+    order,
+    usuarioId,
+    now,
+    staleBefore,
+  }: LockSubmissionInput): Promise<boolean> {
+    const stale =
+      order.status === "ENVIANDO" && order.atualizadoEm < staleBefore;
+    if (!stale && !isSubmissionStartStatus(order.status))
+      return Promise.resolve(false);
+
+    return this.database.$transaction(async (transaction) => {
+      const { count } = await transaction.pedido.updateMany({
+        where: {
+          id: order.id,
+          atualizadoEm: order.atualizadoEm,
+          status: stale ? "ENVIANDO" : { in: [...SUBMISSION_START_STATUSES] },
+        },
+        data: { status: "ENVIANDO", atualizadoEm: now },
+      });
+      if (count === 0) return false;
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: order.id,
+          de: order.status,
+          para: "ENVIANDO",
+          usuarioId,
+        },
+      });
+      return true;
+    });
+  }
+
+  finishSubmission(input: FinishSubmissionInput): Promise<boolean> {
+    return this.database.$transaction(async (transaction) => {
+      const { count } = await transaction.pedido.updateMany({
+        where: {
+          id: input.orderId,
+          status: "ENVIANDO",
+          atualizadoEm: input.expectedUpdatedAt,
+        },
+        data: {
+          status: input.status,
+          ...(input.numeroErp === undefined
+            ? {}
+            : { numeroErp: input.numeroErp }),
+          ...(input.chaveEnvio === undefined
+            ? {}
+            : { chaveEnvio: input.chaveEnvio }),
+          ...(input.prices === undefined
+            ? {}
+            : { totalCentavos: input.prices.totalCentavos }),
+        },
+      });
+      if (count === 0) return false;
+      for (const line of input.prices?.lines ?? []) {
+        await transaction.itemPedido.update({
+          where: {
+            pedidoId_produtoId: {
+              pedidoId: input.orderId,
+              produtoId: line.produtoId,
+            },
+          },
+          data: {
+            precoUnitarioCentavos: line.precoUnitarioCentavos,
+            subtotalCentavos: line.subtotalCentavos,
+          },
+        });
+      }
+      await transaction.historicoStatus.create({
+        data: {
+          pedidoId: input.orderId,
+          de: "ENVIANDO",
+          para: input.status,
+          usuarioId: input.usuarioId,
+          motivo: input.motivo ?? null,
+        },
+      });
+      return true;
+    });
+  }
+
   async findSalespersonName(codigoVendedor: string): Promise<string | null> {
     const user = await this.database.usuario.findFirst({
       where: { codigoVendedor, papel: "VENDEDOR", ativo: true },
       select: { nome: true },
     });
     return user?.nome ?? null;
+  }
+
+  async listOrders(
+    criteria: OrderListCriteria,
+  ): Promise<{ orders: OrderListRecord[]; total: number }> {
+    const where = orderListWhere(criteria);
+    // The order and the page are applied in the database. Under READ COMMITTED
+    // the count may differ by an order created between the two statements.
+    const [rows, total] = await this.database.$transaction([
+      this.database.pedido.findMany({
+        where,
+        select: {
+          id: true,
+          numero: true,
+          status: true,
+          totalCentavos: true,
+          numeroErp: true,
+          criadoEm: true,
+          cliente: {
+            select: {
+              id: true,
+              codigoErp: true,
+              razaoSocial: true,
+              codigoVendedor: true,
+            },
+          },
+          vendedor: { select: { id: true, nome: true } },
+        },
+        orderBy: [{ criadoEm: "desc" }, { id: "asc" }],
+        skip: criteria.skip,
+        take: criteria.take,
+      }),
+      this.database.pedido.count({ where }),
+    ]);
+    return {
+      orders: rows.map(({ vendedor, ...order }) => ({
+        ...order,
+        criadoPor: vendedor,
+      })),
+      total,
+    };
+  }
+
+  async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {
+    if (codes.length === 0) return new Map();
+    const users = await this.database.usuario.findMany({
+      where: { codigoVendedor: { in: codes }, papel: "VENDEDOR", ativo: true },
+      select: { codigoVendedor: true, nome: true },
+    });
+    return new Map(
+      users.flatMap(({ codigoVendedor, nome }) =>
+        codigoVendedor === null ? [] : [[codigoVendedor, nome] as const],
+      ),
+    );
+  }
+
+  async listSalespersonCodesWithOrders(): Promise<string[]> {
+    const clients = await this.database.cliente.findMany({
+      where: { pedidos: { some: {} } },
+      distinct: ["codigoVendedor"],
+      select: { codigoVendedor: true },
+      orderBy: { codigoVendedor: "asc" },
+    });
+    return clients.map(({ codigoVendedor }) => codigoVendedor);
   }
 }
