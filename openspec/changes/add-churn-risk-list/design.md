@@ -58,7 +58,7 @@ The list uses the rows whose `calculadoEm` equals the largest `calculadoEm` in t
 
 ### Revenue and last purchase
 
-Revenue is the sum of `Titulo.valorCentavos` with `emissao` from today minus 365 days to today (America/Recife), both origins, any payment status; last purchase is the largest `emissao`. Never `vendasCentavos` or the dashboard's orders-placed query: churn uses revenue (RN-17, RN-18; Sprint 3 planning, "Vendas ≠ faturamento"). One query computes every item, with no query per client.
+Revenue is the sum of `Titulo.valorCentavos` with `emissao` from today minus 365 days to today (America/Recife), both edges included, both origins, any payment status; last purchase is the largest `emissao`. Including the day exactly 365 days before follows the card, which asks for tests on the 365-day edges: the window runs from the same date last year to today. The RN-17 cutoff between spreadsheet and ERP is applied when receivables are written, as for `ultimoPedidoEm`, so no origin filter is needed and no receivable counts twice (`numero` + `parcela` is unique). Never `vendasCentavos` or the dashboard's orders-placed query: churn uses revenue (RN-17, RN-18; Sprint 3 planning, "Vendas ≠ faturamento"). One query computes every item, with no query per client.
 
 ### Seed
 
