@@ -47,6 +47,6 @@
 ## 7. Review fixes
 
 - [x] 7.1 SDD. Specify the minimum `inicio` date and its 400 field error, align the design, and run strict OpenSpec validation.
-- [ ] 7.2 Red. Add tests for `inicio` before and at the minimum date. Add PostgreSQL integration cases for both 422 reference problems and successful creation with an existing document. Confirm that the invalid start date test fails and the integration cases pass.
+- [x] 7.2 Red. Add tests for `inicio` before and at the minimum date. Add PostgreSQL integration cases for both 422 reference problems and successful creation with an existing document. Confirm that the invalid start date test fails and the integration cases pass.
 - [ ] 7.3 Green. Enforce the minimum `inicio` date in the create schema, update the published POST 400 response, and rerun the focused tests.
 - [ ] 7.4 Rerun gates. Run formatting, verify, coverage, build, and PostgreSQL integration. Record the results in the change summary and review report.

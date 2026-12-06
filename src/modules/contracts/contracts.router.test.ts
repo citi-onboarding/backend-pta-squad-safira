@@ -283,6 +283,40 @@ describe("POST /contratos", () => {
     expect(contractDetailSchema.parse(response.body)).toEqual(expectedDetail);
   });
 
+  it("accepts a contract starting on 0001-01-01 from a sales manager", async () => {
+    const { app, contractsService } = createTestApp();
+    const body = { ...createBody, inicio: "0001-01-01" };
+    contractsService.create.mockResolvedValueOnce({
+      ...detail,
+      inicio: body.inicio,
+    });
+
+    const response = await request(app)
+      .post(listPath)
+      .set("Cookie", await sessionCookie())
+      .send(body)
+      .expect(201);
+
+    expect(contractsService.create).toHaveBeenCalledWith(body);
+    expect(contractDetailSchema.parse(response.body).inicio).toBe(body.inicio);
+  });
+
+  it("responds 400 with an error for inicio when a sales manager submits a year-zero start date", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(listPath)
+      .set("Cookie", await sessionCookie())
+      .send({ ...createBody, inicio: "0000-12-31" })
+      .expect(400);
+
+    expectProblem(response, 400);
+    expect(contractProblemSchema.parse(response.body).errors).toContainEqual(
+      expect.objectContaining({ path: "inicio" }),
+    );
+    expect(contractsService.create).not.toHaveBeenCalled();
+  });
+
   const invalidBodies = [
     ["server-derived deadline", { dataLimiteAviso: "2026-12-15" }],
     ["server-derived status", { situacao: "AVISAR" }],

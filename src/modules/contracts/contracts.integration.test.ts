@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 import request from "supertest";
 import { GenericContainer, Wait } from "testcontainers";
@@ -9,6 +10,7 @@ import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import {
+  CONTRACT_PROBLEM_TYPES,
   contractCreateProblemSchema,
   contractDetailSchema,
   contractListItemSchema,
@@ -24,7 +26,14 @@ let clientId: string;
 
 const seedPassword = "contracts-integration-password";
 const path = "/contratos";
-const apiNumbers = ["CT-EX-FLOW", "CT-EX-DUPLICATE", "CT-EX-RACE"] as const;
+const apiNumbers = [
+  "CT-EX-FLOW",
+  "CT-EX-DUPLICATE",
+  "CT-EX-RACE",
+  "CT-EX-MISSING-CLIENT",
+  "CT-EX-MISSING-DOCUMENT",
+  "CT-EX-WITH-DOCUMENT",
+] as const;
 const seedNumbers = ["CT-SEED-01", "CT-SEED-02", "CT-SEED-03", "CT-SEED-04"];
 const seedSummary = { emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 };
 
@@ -160,6 +169,64 @@ describe("contracts with PostgreSQL", () => {
 
       const fetched = await manager.get(`${path}/${detail.id}`).expect(200);
       expect(contractDetailSchema.parse(fetched.body)).toEqual(detail);
+    });
+
+    it.each([
+      ["CT-EX-MISSING-CLIENT", "clienteId", "CLIENTE_NAO_ENCONTRADO"],
+      ["CT-EX-MISSING-DOCUMENT", "documentoId", "DOCUMENTO_NAO_ENCONTRADO"],
+    ] as const)(
+      "returns 422 for a sales manager submitting %s with a missing %s",
+      async (number, field, codigo) => {
+        const manager = await signInAsManager();
+        const body = { ...createBody(number), [field]: randomUUID() };
+
+        const rejected = await manager
+          .post(path)
+          .send(body)
+          .expect(422)
+          .expect("Content-Type", /application\/problem\+json/);
+
+        expect(contractCreateProblemSchema.parse(rejected.body)).toMatchObject({
+          status: 422,
+          type: CONTRACT_PROBLEM_TYPES[codigo],
+          codigo,
+        });
+        await expect(
+          integrationDatabase().contrato.findUnique({
+            where: { numero: body.numero },
+          }),
+        ).resolves.toBeNull();
+      },
+    );
+
+    it("saves a sales manager's contract with an existing document", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-WITH-DOCUMENT");
+      const db = integrationDatabase();
+      const sender = await db.usuario.findFirstOrThrow({
+        where: { papel: "GERENTE" },
+        select: { id: true },
+      });
+      const document = await db.documento.create({
+        data: {
+          arquivo: body.arquivo,
+          clienteId: body.clienteId,
+          tipo: "CONTRATO",
+          enviadoPorId: sender.id,
+        },
+        select: { id: true },
+      });
+
+      const created = await manager
+        .post(path)
+        .send({ ...body, documentoId: document.id })
+        .expect(201);
+      const detail = contractDetailSchema.parse(created.body);
+
+      expect(detail.documentoId).toBe(document.id);
+      await expect(
+        db.contrato.findUniqueOrThrow({ where: { id: detail.id } }),
+      ).resolves.toMatchObject({ documentoId: document.id });
     });
 
     it("returns 409 for a repeated number and preserves the original contract", async () => {
