@@ -13,7 +13,7 @@
 - [ ] 2.4 Run `pnpm format:check` and `pnpm verify`, including typecheck and strict OpenSpec validation. Finish the contract PR from `feat/contractDeadlines` to `develop` so FRONT-07 and FRONT-09 can use the contract.
 - [x] 2.5 SDD. Update the OpenSpec artifacts for the PM's December 6 adjustments.
 - [x] 2.6 Red. Write schema and OpenAPI tests for `temAditivo` in the list and `ContractCreateProblem` in the POST 409 and 422 responses. Run the tests and confirm they fail for the expected reasons.
-- [ ] 2.7 Green. Update `contracts.schemas.ts` and `contracts.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the schema and OpenAPI tests.
+- [x] 2.7 Green. Update `contracts.schemas.ts` and `contracts.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the schema and OpenAPI tests.
 
 ## 3. Red (stacked implementation pull request)
 

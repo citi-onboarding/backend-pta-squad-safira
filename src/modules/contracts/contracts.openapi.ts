@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
+  CONTRACT_PROBLEM_TYPES,
+  contractCreateProblemSchema,
   contractDetailSchema,
   contractIdSchema,
   type contractListItemSchema,
@@ -34,6 +36,7 @@ const listItemExample = {
   fim: createExample.fim,
   avisoPrevioDias: createExample.avisoPrevioDias,
   renovacaoAutomatica: createExample.renovacaoAutomatica,
+  temAditivo: createExample.temAditivo,
   dataLimiteAviso: "2026-12-15",
   situacao: "AVISAR",
   diasAteDataLimite: 10,
@@ -49,7 +52,6 @@ const detailExample = {
   ...listItemExample,
   prazoPagamentoDias: null,
   volumeMinimoCentavos: null,
-  temAditivo: createExample.temAditivo,
   arquivo: createExample.arquivo,
   documentoId: null,
   criadoEm: "2026-12-05T12:00:00.000Z",
@@ -137,11 +139,37 @@ openApiRegistry.registerPath({
     ...managerAccess,
     409: {
       description: "A contract with this number already exists.",
-      content: problemContent,
+      content: {
+        "application/problem+json": {
+          schema: contractCreateProblemSchema,
+          example: {
+            type: CONTRACT_PROBLEM_TYPES.CONTRATO_JA_CADASTRADO,
+            title: "Conflict",
+            status: 409,
+            detail: "A contract with this number already exists.",
+            instance: "/contratos",
+            requestId: "example-request",
+            codigo: "CONTRATO_JA_CADASTRADO",
+          } satisfies z.output<typeof contractCreateProblemSchema>,
+        },
+      },
     },
     422: {
       description: "The referenced client or document does not exist.",
-      content: problemContent,
+      content: {
+        "application/problem+json": {
+          schema: contractCreateProblemSchema,
+          example: {
+            type: CONTRACT_PROBLEM_TYPES.CLIENTE_NAO_ENCONTRADO,
+            title: "Unprocessable Content",
+            status: 422,
+            detail: "The referenced client does not exist.",
+            instance: "/contratos",
+            requestId: "example-request",
+            codigo: "CLIENTE_NAO_ENCONTRADO",
+          } satisfies z.output<typeof contractCreateProblemSchema>,
+        },
+      },
     },
   },
 });
