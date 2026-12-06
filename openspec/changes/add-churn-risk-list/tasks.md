@@ -1,0 +1,46 @@
+# Tasks
+
+## 1. SDD
+
+- [x] 1.1 Write the proposal, the churn-risk-list, customer-profile, and sales-dashboard specs, and the design for S3T05 (FRONT-10).
+- [x] 1.2 Run `openspec validate --all --strict`.
+
+## 2. Contract (first pull request)
+
+- [x] 2.1 Red: developer writes contract tests for `GET /clientes-em-risco` (query parameters and responses), `POST /clientes-em-risco/{riscoId}/contato` (responses and the two 409 codes), the `ChurnRiskList`, `ChurnRiskListItem`, `ChurnRiskContactProblem`, and `CustomerChurnRisk` components, the examples parsed by their Zod schemas, `CustomerProfile.risco`, and the new description of `WeeklySummary.clientesEmRisco`; tests that compare a whole profile expect `risco: null`. Run them and confirm they fail for the expected reason.
+- [x] 2.2 Green: write `risk.schemas.ts` and `risk.openapi.ts`, add `risco` to `customerProfileSchema` and `risco: null` to the profile, update the `clientesEmRisco` description, and register the risk OpenAPI in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`.
+- [ ] 2.3 Regenerate `openapi.json` with `pnpm openapi:generate`, run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`, and open the contract pull request to `develop`.
+- [x] 2.4 Record the runs. Red (3906557): 4 tests failed for the expected reason (no `risco` in the profile, no risk-count rule in the description) and `risk.openapi.test.ts` could not import the missing module; 41 passed. Green: the same files passed 56 of 56. Green found that zod-to-openapi 9.1.0 drops the null of a nullable named schema (`risco` and `contato` were published as plain `$ref`), so both use `z.union([schema, z.null()])`; it also fixed the field order expected by one Red test. Gates: `format:check` passed, `verify` 1179 tests passed, `test:coverage` passed, `build` passed, `test:integration` 144 passed, `openspec validate --all --strict` 22 of 22.
+
+## 3. Red (implementation pull request)
+
+- [ ] 3.1 Developer writes unit tests for `addBusinessDays`: across a weekend, from a Saturday, and zero days.
+- [ ] 3.2 Developer writes service tests with an in-memory repository: latest calculation only, `ATIVO` only, `ALTO` and `MEDIO` only, order, filters, filter choices before the filters, salesperson portfolio and 403 on `vendedor`, revenue on the 365-day edges, last purchase, contact from an earlier calculation, deadline from the start of the run (three weeks in a row), late on the 6th business day, contact within the run, medium without deadline, the two 409s and the 404.
+- [ ] 3.3 Developer writes router tests: 401, 403 for the administrator and a salesperson without a code, 403 for a salesperson with `vendedor`, 403 for non-managers on the contact, 400 for an unknown parameter and a malformed `riscoId`, all with Problem Details, and responses parsed by the schemas.
+- [ ] 3.4 Developer writes tests for the profile risk (with and without a calculation, `BAIXO` shown, newest calculation wins) and for the dashboard counts (latest calculation, `ATIVO` only, same numbers as the list).
+- [ ] 3.5 Developer writes PostgreSQL integration tests for the list query, the conditional contact write, the profile risk, and the dashboard counts.
+- [ ] 3.6 Run the tests and confirm that they fail for the expected reason.
+
+## 4. Green
+
+- [ ] 4.1 Implement `addBusinessDays` and `PRAZO_CONTATO_DIAS_UTEIS`.
+- [ ] 4.2 Implement the risk repository (one query for the list), service, and router, and mount `/clientes-em-risco` in `create-app.ts`.
+- [ ] 4.3 Fill `CustomerProfile.risco` and change `latestRiskCounts()` to the latest calculation and `ATIVO` clients.
+- [ ] 4.4 Add C9003, the receivables, and the seed calculation to `prisma/seed.ts`.
+- [ ] 4.5 Run the tests until they pass.
+
+## 5. Refactor
+
+- [ ] 5.1 Review names, duplication, and logs (no client data in logs).
+- [ ] 5.2 Run the tests again after refactoring.
+
+## 6. Consolidation
+
+- [ ] 6.1 Write `docs/changes/add-churn-risk-list.md` with `docs/templates/change.md`, recording the open holiday question, and evaluate whether an ADR is needed.
+- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.
+
+## 7. Contract — review correction (PR #48, 2026-12-06)
+
+- [x] 7.1 SDD: `RISCO_DESATUALIZADO` covers every risk that is not an item of the current list (not the client's newest calculation, outside the latest calculation, `BAIXO`, or client no longer `ATIVO`); spec scenario and design updated.
+- [x] 7.2 Red: developer writes a contract test that the 409 of the contact and the `codigo` description name the four cases; run it and confirm it fails. `pnpm exec vitest run src/modules/risk/risk.openapi.test.ts`: 1 failed (the 409 description does not say "not an item of the current list"), 11 passed.
+- [x] 7.3 Green: update the descriptions in `risk.openapi.ts` and `risk.schemas.ts`, regenerate `openapi.json`, and run the gates. The same command passed 12 of 12. Gates: `format:check` passed, `verify` 1180 tests passed, `test:coverage` passed, `build` passed, `test:integration` 144 passed.

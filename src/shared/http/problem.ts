@@ -1,6 +1,8 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
 
+import { loggableError } from "../logging/loggable-error.js";
+
 export class HttpProblem extends Error {
   constructor(
     public readonly status: number,
@@ -35,7 +37,7 @@ export const problemHandler: ErrorRequestHandler = (
       .status(400)
       .type("application/problem+json")
       .json({
-        type: "https://node-boilerplate.dev/problems/validation-error",
+        type: "https://distrilux.dev/problems/validation-error",
         title: "Validation Error",
         status: 400,
         detail: "The request did not satisfy the expected contract.",
@@ -59,7 +61,7 @@ export const problemHandler: ErrorRequestHandler = (
         );
 
   if (!(error instanceof HttpProblem)) {
-    request.log.error({ err: error }, "Unhandled request error");
+    request.log.error({ err: loggableError(error) }, "Unhandled request error");
   }
 
   response

@@ -12,9 +12,4960 @@
     }
   ],
   "components": {
-    "schemas": {},
+    "schemas": {
+      "CurrentUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "VENDEDOR",
+              "GERENTE",
+              "FINANCEIRO",
+              "ADMINISTRADOR"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "papel"
+        ],
+        "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "VENDEDOR",
+              "GERENTE",
+              "FINANCEIRO",
+              "ADMINISTRADOR"
+            ]
+          },
+          "ativo": {
+            "type": "boolean"
+          },
+          "codigoVendedor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "email",
+          "papel",
+          "ativo",
+          "codigoVendedor"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of clients that match the search in the portfolio."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              60
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string",
+            "example": "C0044"
+          },
+          "razaoSocial": {
+            "type": "string"
+          },
+          "cnpj": {
+            "type": "string",
+            "description": "Digits only.",
+            "example": "11222333000181"
+          },
+          "cidade": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ATIVO",
+              "BLOQUEADO",
+              "INATIVO"
+            ]
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "limiteDisponivelCentavos": {
+            "type": "integer",
+            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative."
+          }
+        },
+        "required": [
+          "id",
+          "codigoErp",
+          "razaoSocial",
+          "cnpj",
+          "cidade",
+          "uf",
+          "status",
+          "codigoVendedor",
+          "vendedorNome",
+          "limiteDisponivelCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string"
+          },
+          "razaoSocial": {
+            "type": "string"
+          },
+          "cnpj": {
+            "type": "string"
+          },
+          "cidade": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "segmento": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ATIVO",
+              "BLOQUEADO",
+              "INATIVO"
+            ]
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "titulosVencidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverdueReceivable"
+            },
+            "description": "Oldest due date first."
+          },
+          "ultimoPedidoEm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable."
+          },
+          "risco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerChurnRisk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's most recent churn-risk calculation, any band, or null when none was calculated (RN-20, US-004)."
+          },
+          "ultimaSincronizacao": {
+            "type": "object",
+            "properties": {
+              "clientesEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "End time of the last successful client sync."
+              },
+              "titulosEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "End time of the last successful receivables sync."
+              }
+            },
+            "required": [
+              "clientesEm",
+              "titulosEm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "codigoErp",
+          "razaoSocial",
+          "cnpj",
+          "cidade",
+          "uf",
+          "segmento",
+          "status",
+          "codigoVendedor",
+          "vendedorNome",
+          "credito",
+          "titulosVencidos",
+          "ultimoPedidoEm",
+          "risco",
+          "ultimaSincronizacao"
+        ],
+        "additionalProperties": false
+      },
+      "CreditPosition": {
+        "type": "object",
+        "properties": {
+          "limiteCreditoCentavos": {
+            "type": "integer"
+          },
+          "emAbertoCentavos": {
+            "type": "integer",
+            "description": "Unpaid ERP receivables due today or later. May be negative when a credit note is larger than the receivables."
+          },
+          "vencidoCentavos": {
+            "type": "integer",
+            "description": "Unpaid ERP receivables due before today. May be negative when a credit note is larger than the receivables."
+          },
+          "pedidosNaoFaturadosCentavos": {
+            "type": "integer",
+            "description": "Portal orders sent to the ERP (ENVIADO_AO_ERP) that no ERP receivable mentions yet, plus orders in ENVIANDO, AGUARDANDO_FINANCEIRO, and APROVADO. Deducted from the available credit (RN-01 deviation approved by the PM on 2026-11-30)."
+          },
+          "limiteDisponivelCentavos": {
+            "type": "integer",
+            "description": "limiteCreditoCentavos − emAbertoCentavos − vencidoCentavos − pedidosNaoFaturadosCentavos (RN-01). May be negative."
+          }
+        },
+        "required": [
+          "limiteCreditoCentavos",
+          "emAbertoCentavos",
+          "vencidoCentavos",
+          "pedidosNaoFaturadosCentavos",
+          "limiteDisponivelCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OverdueReceivable": {
+        "type": "object",
+        "properties": {
+          "numero": {
+            "type": "string"
+          },
+          "parcela": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "valorCentavos": {
+            "type": "integer"
+          },
+          "vencimento": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-17"
+          },
+          "diasEmAtraso": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "numero",
+          "parcela",
+          "valorCentavos",
+          "vencimento",
+          "diasEmAtraso"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerChurnRisk": {
+        "type": "object",
+        "properties": {
+          "faixa": {
+            "type": "string",
+            "enum": [
+              "ALTO",
+              "MEDIO",
+              "BAIXO"
+            ]
+          },
+          "motivoPrincipal": {
+            "type": "string",
+            "example": "Está há 75 dias sem comprar."
+          },
+          "calculadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-07T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "faixa",
+          "motivoPrincipal",
+          "calculadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "WeeklySummary": {
+        "type": "object",
+        "properties": {
+          "semana": {
+            "type": "object",
+            "properties": {
+              "inicio": {
+                "type": "string",
+                "format": "date",
+                "description": "Monday of the week.",
+                "example": "2026-11-23"
+              },
+              "fim": {
+                "type": "string",
+                "format": "date",
+                "description": "Sunday of the week.",
+                "example": "2026-11-29"
+              }
+            },
+            "required": [
+              "inicio",
+              "fim"
+            ],
+            "additionalProperties": false
+          },
+          "vendasCentavos": {
+            "type": "integer",
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
+          },
+          "semanaAnterior": {
+            "type": "object",
+            "properties": {
+              "inicio": {
+                "type": "string",
+                "format": "date",
+                "description": "Monday of the week.",
+                "example": "2026-11-23"
+              },
+              "fim": {
+                "type": "string",
+                "format": "date",
+                "description": "Sunday of the week.",
+                "example": "2026-11-29"
+              },
+              "vendasCentavos": {
+                "type": "integer",
+                "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
+              }
+            },
+            "required": [
+              "inicio",
+              "fim",
+              "vendasCentavos"
+            ],
+            "additionalProperties": false
+          },
+          "variacaoPercentual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "(week − previous week) ÷ previous week × 100, rounded to one decimal place. Null when the previous week's sales are zero or negative.",
+            "example": 12.5
+          },
+          "porVendedor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalespersonSales"
+            },
+            "description": "Sales by the client's current salesperson, only salespeople with orders in the week, largest first. Adds up to vendasCentavos."
+          },
+          "porUf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateSales"
+            },
+            "description": "Sales by the client's state, only states with orders in the week, largest first. Adds up to vendasCentavos."
+          },
+          "clientesEmAtraso": {
+            "type": "object",
+            "properties": {
+              "quantidade": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vencidoCentavos": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "quantidade",
+              "vencidoCentavos"
+            ],
+            "additionalProperties": false,
+            "description": "Clients with unpaid ERP receivables due before today (America/Recife), whatever the week asked for."
+          },
+          "clientesEmRisco": {
+            "type": "object",
+            "properties": {
+              "alto": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "medio": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "calculadoEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Time of the latest churn-risk calculation. Null until a risk is calculated (DATA-06)."
+              }
+            },
+            "required": [
+              "alto",
+              "medio",
+              "calculadoEm"
+            ],
+            "additionalProperties": false,
+            "description": "ATIVO clients in the high and medium churn-risk bands of the latest calculation (the largest calculadoEm), the same rule and numbers as GET /clientes-em-risco without filters."
+          },
+          "ultimaSincronizacao": {
+            "type": "object",
+            "properties": {
+              "titulosEm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "End time of the last complete receivables sync (SUCESSO or PARCIAL)."
+              }
+            },
+            "required": [
+              "titulosEm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "semana",
+          "vendasCentavos",
+          "semanaAnterior",
+          "variacaoPercentual",
+          "porVendedor",
+          "porUf",
+          "clientesEmAtraso",
+          "clientesEmRisco",
+          "ultimaSincronizacao"
+        ],
+        "additionalProperties": false
+      },
+      "SalespersonSales": {
+        "type": "object",
+        "properties": {
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "vendasCentavos": {
+            "type": "integer",
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
+          }
+        },
+        "required": [
+          "codigoVendedor",
+          "vendedorNome",
+          "vendasCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "StateSales": {
+        "type": "object",
+        "properties": {
+          "uf": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "example": "PE"
+          },
+          "vendasCentavos": {
+            "type": "integer",
+            "description": "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them."
+          }
+        },
+        "required": [
+          "uf",
+          "vendasCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OverdueClientList": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverdueClient"
+            },
+            "description": "Largest delay first, then largest overdue amount, then company name."
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "OverdueClient": {
+        "type": "object",
+        "properties": {
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C0116"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Patrícia Lins"
+          },
+          "vencidoCentavos": {
+            "type": "integer",
+            "description": "Unpaid ERP receivables due before today, in cents. May be zero or negative when an overdue credit note is larger than the receivables."
+          },
+          "maiorAtrasoDias": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Days since the oldest overdue due date."
+          }
+        },
+        "required": [
+          "cliente",
+          "vendedorNome",
+          "vencidoCentavos",
+          "maiorAtrasoDias"
+        ],
+        "additionalProperties": false
+      },
+      "SyncRunPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRun"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of cycles."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              20
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false
+      },
+      "SyncRun": {
+        "type": "object",
+        "properties": {
+          "iniciouEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "Incremental · clientes, produtos, títulos"
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "EM_ANDAMENTO",
+              "SUCESSO",
+              "PARCIAL",
+              "FALHA"
+            ]
+          },
+          "resultadoTexto": {
+            "type": "string",
+            "example": "Limite de uso atingido (429) · aguardou 60 s e continuou"
+          },
+          "detalhe": {
+            "type": "string",
+            "example": "8 lidos · 2 alterados"
+          }
+        },
+        "required": [
+          "iniciouEm",
+          "tipo",
+          "resultado",
+          "resultadoTexto",
+          "detalhe"
+        ],
+        "additionalProperties": false
+      },
+      "ProductPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of active products that match the search."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              20
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false
+      },
+      "ProductListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string",
+            "example": "P9001"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "categoria": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string",
+            "example": "rolo"
+          },
+          "precoTabelaCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Table price in cents (RN-13).",
+            "example": 28990
+          }
+        },
+        "required": [
+          "id",
+          "codigoErp",
+          "descricao",
+          "categoria",
+          "unidade",
+          "precoTabelaCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens.",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ATIVO",
+                  "BLOQUEADO",
+                  "INATIVO"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "description": "In the order each product first appeared in the request that set the items; repeated products are summed into the first line."
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "numeroErp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ERP order number; null until the order is sent."
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "disponivelAposPedidoCentavos": {
+            "type": "integer",
+            "description": "Available credit minus totalCentavos in RASCUNHO, BLOQUEADO_POR_CREDITO, or AGUARDANDO_FINANCEIRO. In other statuses it equals credito.limiteDisponivelCentavos. May be negative."
+          },
+          "historico": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusChange"
+            },
+            "description": "Newest first, as the order timeline shows it."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "status",
+          "cliente",
+          "vendedor",
+          "criadoPor",
+          "itens",
+          "totalCentavos",
+          "numeroErp",
+          "credito",
+          "disponivelAposPedidoCentavos",
+          "historico",
+          "criadoEm",
+          "atualizadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "OrderItem": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoErp": {
+            "type": "string",
+            "example": "P9001"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "precoUnitarioCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Product table price when the line was last set."
+          },
+          "subtotalCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "quantidade × precoUnitarioCentavos."
+          }
+        },
+        "required": [
+          "produtoId",
+          "codigoErp",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "precoUnitarioCentavos",
+          "subtotalCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OrderStatusChange": {
+        "type": "object",
+        "properties": {
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO",
+              null
+            ],
+            "description": "Null for the entry that opened the order."
+          },
+          "para": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "usuario": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "em": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "de",
+          "para",
+          "usuario",
+          "motivo",
+          "em"
+        ],
+        "additionalProperties": false
+      },
+      "OrderProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CLIENTE_BLOQUEADO",
+              "CLIENTE_INATIVO",
+              "QUANTIDADE_INVALIDA",
+              "LIMITE_DE_ITENS",
+              "PRODUTO_INATIVO",
+              "PRODUTO_NAO_ENCONTRADO",
+              "VALOR_ACIMA_DO_PERMITIDO",
+              "STATUS_NAO_EDITAVEL"
+            ],
+            "description": "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422."
+          },
+          "produtoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, PRODUTO_NAO_ENCONTRADO, and VALOR_ACIMA_DO_PERMITIDO when a line's subtotal is too large)."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OpenOrderDraft": {
+        "type": "object",
+        "properties": {
+          "clienteId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "clienteId"
+        ],
+        "additionalProperties": false
+      },
+      "OrderPage": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderListItem"
+            },
+            "description": "Newest first by creation time, ties by id ascending."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of orders that match the filters."
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tamanhoPagina": {
+            "type": "number",
+            "enum": [
+              25
+            ]
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "tamanhoPagina"
+        ],
+        "additionalProperties": false,
+        "example": {
+          "itens": [
+            {
+              "id": "0b6f4f8e-3c1a-4a52-9d7e-2f1c8a9b7d10",
+              "numero": 42,
+              "cliente": {
+                "id": "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30",
+                "codigoErp": "C9001",
+                "razaoSocial": "Loja Exemplo Ltda"
+              },
+              "vendedor": {
+                "codigoVendedor": "Patrícia Lins",
+                "nome": "Patrícia Lins"
+              },
+              "criadoEm": "2026-12-02T14:30:00.000Z",
+              "status": "ENVIADO_AO_ERP",
+              "numeroErp": "E000123",
+              "totalCentavos": 125990,
+              "criadoPor": {
+                "id": "3f9a2c41-6e8b-4d17-b0a5-9c2e7f1d8a64",
+                "nome": "Patrícia Lins"
+              }
+            },
+            {
+              "id": "5d2e7a10-8b4c-4f3e-a1d2-6c9b0e4f7a21",
+              "numero": 41,
+              "cliente": {
+                "id": "c41e8b07-2d9f-4a63-8e15-0f7b3a9d6c52",
+                "codigoErp": "C9002",
+                "razaoSocial": "Comercial Modelo SA"
+              },
+              "vendedor": {
+                "codigoVendedor": "Juliana Freitas",
+                "nome": null
+              },
+              "criadoEm": "2026-12-01T09:05:00.000Z",
+              "status": "RASCUNHO",
+              "numeroErp": null,
+              "totalCentavos": 0,
+              "criadoPor": {
+                "id": "8b1d5e72-0c3a-4f96-a2e8-4d7c6b9f1e05",
+                "nome": "Fernanda Cavalcanti"
+              }
+            }
+          ],
+          "total": 2,
+          "pagina": 1,
+          "tamanhoPagina": 25
+        }
+      },
+      "OrderListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens."
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "ENVIANDO",
+              "ENVIADO_AO_ERP",
+              "ERRO_DE_ENVIO",
+              "BLOQUEADO_POR_CREDITO",
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ]
+          },
+          "numeroErp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ERP order number; null until the ERP returns an order number."
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft: the salesperson or the sales manager."
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "vendedor",
+          "criadoEm",
+          "status",
+          "numeroErp",
+          "totalCentavos",
+          "criadoPor"
+        ],
+        "additionalProperties": false
+      },
+      "OrderSalespeople": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "codigoVendedor": {
+              "type": "string"
+            },
+            "nome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "codigoVendedor",
+            "nome"
+          ],
+          "additionalProperties": false,
+          "description": "A portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
+        },
+        "description": "The portfolios of the clients that have at least one order. One entry per codigoVendedor, ordered by codigoVendedor.",
+        "example": [
+          {
+            "codigoVendedor": "Juliana Freitas",
+            "nome": null
+          },
+          {
+            "codigoVendedor": "Patrícia Lins",
+            "nome": "Patrícia Lins"
+          }
+        ]
+      },
+      "SetOrderItems": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemLine"
+            },
+            "description": "Replaces every item. Lines of the same product are summed; at most 50 lines after the sum (RN-06). Prices come from the product table."
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "OrderItemLine": {
+        "type": "object",
+        "properties": {
+          "produtoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantidade": {
+            "type": "number",
+            "description": "Whole number from 1 to 9999; checked by the server (422).",
+            "example": 2
+          }
+        },
+        "required": [
+          "produtoId",
+          "quantidade"
+        ]
+      },
+      "OrderSubmitted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sequential order number shown on the screens.",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ENVIADO_AO_ERP"
+            ]
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ATIVO",
+                  "BLOQUEADO",
+                  "INATIVO"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "codigoVendedor": {
+                "type": "string"
+              },
+              "nome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "codigoVendedor",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one."
+          },
+          "criadoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false,
+            "description": "The user who opened the draft."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "description": "In the order each product first appeared in the request that set the items; repeated products are summed into the first line."
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "numeroErp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ERP order number."
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "disponivelAposPedidoCentavos": {
+            "type": "integer",
+            "description": "Available credit minus totalCentavos in RASCUNHO, BLOQUEADO_POR_CREDITO, or AGUARDANDO_FINANCEIRO. In other statuses it equals credito.limiteDisponivelCentavos. May be negative."
+          },
+          "historico": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusChange"
+            },
+            "description": "Newest first, as the order timeline shows it."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "status",
+          "cliente",
+          "vendedor",
+          "criadoPor",
+          "itens",
+          "totalCentavos",
+          "numeroErp",
+          "credito",
+          "disponivelAposPedidoCentavos",
+          "historico",
+          "criadoEm",
+          "atualizadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "OrderAlreadySendingProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "JA_EM_ENVIO"
+            ]
+          },
+          "statusPedido": {
+            "type": "string",
+            "enum": [
+              "ENVIANDO"
+            ],
+            "description": "Another request is sending the order."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "statusPedido"
+        ],
+        "additionalProperties": false
+      },
+      "OrderSubmissionNotAllowedProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "ENVIO_NAO_PERMITIDO"
+            ]
+          },
+          "statusPedido": {
+            "type": "string",
+            "enum": [
+              "AGUARDANDO_FINANCEIRO",
+              "APROVADO",
+              "RECUSADO"
+            ],
+            "description": "The order is already with finance or decided; it cannot be sent again."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "statusPedido"
+        ],
+        "additionalProperties": false
+      },
+      "OrderPricesChangedProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "PRECOS_MUDARAM"
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "produto": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Product label shown in the price confirmation."
+                },
+                "antesCentavos": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "agoraCentavos": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "produto",
+                "antesCentavos",
+                "agoraCentavos"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Changed ERP prices with previous and current values. Empty if individual prices are unchanged and the submitted confirmation total is stale."
+          },
+          "totalAnteriorCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With an empty itens list, the totalConfirmadoCentavos that was sent; otherwise the order total before the new prices were saved."
+          },
+          "novoTotalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "itens",
+          "totalAnteriorCentavos",
+          "novoTotalCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OrderInsufficientCreditProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CREDITO_INSUFICIENTE"
+            ]
+          },
+          "credito": {
+            "$ref": "#/components/schemas/CreditPosition"
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "excedenteCentavos": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "credito",
+          "totalCentavos",
+          "excedenteCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "OrderInactiveCustomerProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CLIENTE_NAO_ATIVO"
+            ]
+          },
+          "statusCliente": {
+            "type": "string",
+            "enum": [
+              "BLOQUEADO",
+              "INATIVO",
+              "NAO_ENCONTRADO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "statusCliente"
+        ],
+        "additionalProperties": false
+      },
+      "OrderErpRejectedProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "ERP_RECUSOU"
+            ]
+          },
+          "motivo": {
+            "type": "string",
+            "pattern": "^(?![A-ZÀ-ÖØ-Þ])[\\s\\S]*[^.\\s]$",
+            "description": "Portuguese reason that starts without an uppercase letter and ends without a period or whitespace.",
+            "example": "produto Cabo Flexível indisponível"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "motivo"
+        ],
+        "additionalProperties": false
+      },
+      "OrderProductUnavailableProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "PRODUTO_INDISPONIVEL"
+            ]
+          },
+          "produtos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "produto": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "ERP product code; the label is in descricao. In PRECOS_MUDARAM, produto is the label.",
+                  "example": "P9001"
+                },
+                "descricao": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "produto",
+                "descricao"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "description": "Products missing or inactive in the ERP; the user must remove them."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo",
+          "produtos"
+        ],
+        "additionalProperties": false
+      },
+      "OrderEmptyProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "PEDIDO_SEM_ITENS"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OrderSubmissionFailedProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              502
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "ERRO_DE_ENVIO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OrderCreditUnavailableProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              503
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CREDITO_NAO_CONFERIDO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OrderPricesUnavailableProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              503
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "PRECOS_NAO_CONFERIDOS"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "status",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "SubmitOrder": {
+        "type": "object",
+        "properties": {
+          "totalConfirmadoCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The order total the user confirmed on screen. If the total computed with the current ERP prices differs, the order is not sent and PRECOS_MUDARAM answers.",
+            "example": 12500
+          }
+        },
+        "required": [
+          "totalConfirmadoCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskList": {
+        "type": "object",
+        "properties": {
+          "calculadoEm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Time of the latest calculation (the largest calculadoEm), or null when no risk was ever calculated.",
+            "example": "2026-12-07T09:00:00.000Z"
+          },
+          "segmentos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter choices: the distinct segments of the listed clients before the vendedor and segmento filters, within the user's portfolio, sorted.",
+            "example": [
+              "Construtora",
+              "Revenda"
+            ]
+          },
+          "vendedores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "codigoVendedor": {
+                  "type": "string",
+                  "example": "Patrícia Lins"
+                },
+                "nome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "Patrícia"
+                }
+              },
+              "required": [
+                "codigoVendedor",
+                "nome"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Filter choices: the distinct salespeople of the listed clients before the vendedor and segmento filters, within the user's portfolio, one per codigoVendedor, sorted by it."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChurnRiskListItem"
+            },
+            "description": "ATIVO clients of the latest calculation in the ALTO and MEDIO bands: ALTO before MEDIO, larger probability first, then company name, then client id. Not paged."
+          }
+        },
+        "required": [
+          "calculadoEm",
+          "segmentos",
+          "vendedores",
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskListItem": {
+        "type": "object",
+        "properties": {
+          "riscoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The risk row of the latest calculation; the contact is recorded on it."
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string",
+                "example": "Construtora Exemplo Ltda"
+              },
+              "segmento": {
+                "type": "string",
+                "example": "Construtora"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "segmento"
+            ],
+            "additionalProperties": false
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "description": "Salesperson's name in the ERP.",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the active portal user with this codigoVendedor, or null.",
+            "example": "Patrícia"
+          },
+          "faixa": {
+            "type": "string",
+            "enum": [
+              "ALTO",
+              "MEDIO"
+            ],
+            "description": "Only the high and medium bands are listed."
+          },
+          "motivoPrincipal": {
+            "type": "string",
+            "example": "Está há 75 dias sem comprar."
+          },
+          "calculadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the calculation this risk belongs to.",
+            "example": "2026-12-07T09:00:00.000Z"
+          },
+          "ultimaCompraEm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Latest issue date of the client's receivables, ERP or spreadsheet (RN-17), never the dashboard's orders placed; null when the client has no receivable.",
+            "example": "2026-09-23"
+          },
+          "faturamento12MesesCentavos": {
+            "type": "integer",
+            "description": "Sum of the client's receivables issued from 365 days before today up to today (America/Recife), ERP and spreadsheet, any payment status (RN-17), never the dashboard's orders placed. May be zero or negative when an unpaid credit note is larger than the receivables.",
+            "example": 4830000
+          },
+          "contato": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChurnRiskContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's most recent recorded contact, from any calculation, or null."
+          },
+          "prazoContato": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "High band only: 5 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20, provisional). Null in the medium band.",
+            "example": "2026-12-14"
+          },
+          "contatoAtrasado": {
+            "type": "boolean",
+            "description": "True when today (America/Recife) is after prazoContato and no contact was recorded since the start of the run. Always false in the medium band."
+          }
+        },
+        "required": [
+          "riscoId",
+          "cliente",
+          "codigoVendedor",
+          "vendedorNome",
+          "faixa",
+          "motivoPrincipal",
+          "calculadoEm",
+          "ultimaCompraEm",
+          "faturamento12MesesCentavos",
+          "contato",
+          "prazoContato",
+          "contatoAtrasado"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskContact": {
+        "type": "object",
+        "properties": {
+          "em": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T13:30:00.000Z"
+          },
+          "porNome": {
+            "type": "string",
+            "description": "Name of the user who recorded the contact.",
+            "example": "Fernanda Cavalcanti"
+          }
+        },
+        "required": [
+          "em",
+          "porNome"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskContactProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/churn-risk-contact"
+          },
+          "title": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CONTATO_JA_REGISTRADO",
+              "RISCO_DESATUALIZADO"
+            ],
+            "description": "CONTATO_JA_REGISTRADO: the risk already has a contact, which is kept. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "ContractList": {
+        "type": "object",
+        "properties": {
+          "contratos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListItem"
+            }
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ContractSummary"
+          }
+        },
+        "required": [
+          "contratos",
+          "resumo"
+        ],
+        "additionalProperties": false
+      },
+      "ContractListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "dataLimiteAviso": {
+            "type": "string",
+            "format": "date",
+            "description": "End date minus the notice period in calendar days."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/ContractNoticeStatus"
+          },
+          "diasAteDataLimite": {
+            "type": "integer",
+            "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
+          },
+          "avisoTratadoEm": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "dataLimiteAviso",
+          "situacao",
+          "diasAteDataLimite",
+          "avisoTratadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "ContractNoticeStatus": {
+        "type": "string",
+        "enum": [
+          "EM_DIA",
+          "AVISAR",
+          "PRAZO_DE_AVISO_VENCIDO",
+          "VENCIDO"
+        ]
+      },
+      "ContractSummary": {
+        "type": "object",
+        "properties": {
+          "emDia": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "avisar": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "prazoDeAvisoVencido": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "vencido": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "emDia",
+          "avisar",
+          "prazoDeAvisoVencido",
+          "vencido"
+        ],
+        "additionalProperties": false,
+        "description": "Status counts for all contracts, regardless of list filters."
+      },
+      "ContractProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId"
+        ],
+        "additionalProperties": {}
+      },
+      "ContractDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "dataLimiteAviso": {
+            "type": "string",
+            "format": "date",
+            "description": "End date minus the notice period in calendar days."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/ContractNoticeStatus"
+          },
+          "diasAteDataLimite": {
+            "type": "integer",
+            "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
+          },
+          "avisoTratadoEm": {
+            "type": "null"
+          },
+          "prazoPagamentoDias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "volumeMinimoCentavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "arquivo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Filename of the contract PDF."
+          },
+          "documentoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "dataLimiteAviso",
+          "situacao",
+          "diasAteDataLimite",
+          "avisoTratadoEm",
+          "prazoPagamentoDias",
+          "volumeMinimoCentavos",
+          "arquivo",
+          "documentoId",
+          "criadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "ContractCreateProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation for developers."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CONTRATO_JA_CADASTRADO",
+              "CLIENTE_NAO_ENCONTRADO",
+              "DOCUMENTO_NAO_ENCONTRADO"
+            ],
+            "description": "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "CreateContract": {
+        "type": "object",
+        "properties": {
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "clienteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date",
+            "description": "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later."
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "prazoPagamentoDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "volumeMinimoCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "arquivo": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/\\\\]*$",
+            "description": "Filename of the contract PDF without a path."
+          },
+          "documentoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "numero",
+          "clienteId",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "arquivo"
+        ],
+        "additionalProperties": false
+      }
+    },
     "parameters": {}
   },
-  "paths": {},
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with email and password",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "email",
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. Sets the HttpOnly session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "nome": {
+                      "type": "string"
+                    },
+                    "papel": {
+                      "type": "string",
+                      "enum": [
+                        "VENDEDOR",
+                        "GERENTE",
+                        "FINANCEIRO",
+                        "ADMINISTRADOR"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nome",
+                    "papel"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid email or password"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out and remove the session cookie",
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Get the signed-in user",
+        "responses": {
+          "200": {
+            "description": "Signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "nome": {
+                      "type": "string"
+                    },
+                    "papel": {
+                      "type": "string",
+                      "enum": [
+                        "VENDEDOR",
+                        "GERENTE",
+                        "FINANCEIRO",
+                        "ADMINISTRADOR"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nome",
+                    "papel"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        }
+      }
+    },
+    "/clientes": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Search clients of the signed-in user's portfolio",
+        "description": "A salesperson only finds clients of their own portfolio (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the company name, the ERP code, or the CNPJ (with or without punctuation). Empty returns the whole portfolio.",
+              "example": "11.222.333/0001-81"
+            },
+            "required": false,
+            "description": "Part of the company name, the ERP code, or the CNPJ (with or without punctuation). Empty returns the whole portfolio.",
+            "name": "busca",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "description": "Page number, from 1 to 10000.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, from 1 to 10000.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page or search term"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role has no access to clients (Administrator, or a salesperson without a salesperson code)"
+          }
+        }
+      }
+    },
+    "/clientes/{id}": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Get a client's profile and credit position",
+        "description": "A client of another portfolio answers 404, the same as a client that does not exist.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed client id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role has no access to clients (Administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client not found in the user's portfolio"
+          }
+        }
+      }
+    },
+    "/painel/semana": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Weekly sales summary",
+        "description": "Sales (orders placed, question 16) of the Monday-to-Sunday week (America/Recife) against the previous week, by salesperson and by state, plus the overdue clients, the churn-risk counts, and the last receivables sync.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
+              "example": "2026-11-26"
+            },
+            "required": false,
+            "description": "Any day of the week to summarize (Monday to Sunday, America/Recife). Without it, or empty, the current week.",
+            "name": "data",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Weekly summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager and the finance role see the dashboard (salesperson and administrator do not)"
+          }
+        }
+      }
+    },
+    "/painel/clientes-em-atraso": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Clients with overdue receivables",
+        "description": "Clients with unpaid ERP receivables due before today (America/Recife), the same rule as the client profile, largest delay first (US-014).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
+              "example": "Patrícia Lins"
+            },
+            "required": false,
+            "description": "Salesperson code, as the ERP writes it. Lists only that salesperson's clients; empty lists every client.",
+            "name": "vendedor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Overdue clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverdueClientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid salesperson code"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager and the finance role see the dashboard (salesperson and administrator do not)"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "List users",
+        "responses": {
+          "200": {
+            "description": "Users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "nome": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "papel": {
+                        "type": "string",
+                        "enum": [
+                          "VENDEDOR",
+                          "GERENTE",
+                          "FINANCEIRO",
+                          "ADMINISTRADOR"
+                        ]
+                      },
+                      "ativo": {
+                        "type": "boolean"
+                      },
+                      "codigoVendedor": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "nome",
+                      "email",
+                      "papel",
+                      "ativo",
+                      "codigoVendedor"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may manage users"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create a user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "papel": {
+                    "type": "string",
+                    "enum": [
+                      "VENDEDOR",
+                      "GERENTE",
+                      "FINANCEIRO",
+                      "ADMINISTRADOR"
+                    ]
+                  },
+                  "codigoVendedor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "nome",
+                  "email",
+                  "senha",
+                  "papel"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "nome": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "papel": {
+                      "type": "string",
+                      "enum": [
+                        "VENDEDOR",
+                        "GERENTE",
+                        "FINANCEIRO",
+                        "ADMINISTRADOR"
+                      ]
+                    },
+                    "ativo": {
+                      "type": "boolean"
+                    },
+                    "codigoVendedor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nome",
+                    "email",
+                    "papel",
+                    "ativo",
+                    "codigoVendedor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may manage users"
+          },
+          "409": {
+            "description": "Email or salesperson code already in use"
+          },
+          "422": {
+            "description": "No synchronized client has this salesperson"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Change a user's name, role, active flag, or salesperson code",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "papel": {
+                    "type": "string",
+                    "enum": [
+                      "VENDEDOR",
+                      "GERENTE",
+                      "FINANCEIRO",
+                      "ADMINISTRADOR"
+                    ]
+                  },
+                  "ativo": {
+                    "type": "boolean"
+                  },
+                  "codigoVendedor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "nome": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "papel": {
+                      "type": "string",
+                      "enum": [
+                        "VENDEDOR",
+                        "GERENTE",
+                        "FINANCEIRO",
+                        "ADMINISTRADOR"
+                      ]
+                    },
+                    "ativo": {
+                      "type": "boolean"
+                    },
+                    "codigoVendedor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nome",
+                    "email",
+                    "papel",
+                    "ativo",
+                    "codigoVendedor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may manage users"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "409": {
+            "description": "Salesperson code already in use, or the last active administrator would be lost"
+          },
+          "422": {
+            "description": "No synchronized client has this salesperson"
+          }
+        }
+      }
+    },
+    "/users/{id}/redefinir-senha": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Set a new password for a user",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "senha": {
+                    "type": "string",
+                    "minLength": 8
+                  }
+                },
+                "required": [
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may manage users"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        }
+      }
+    },
+    "/sync/status": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "Get the last successful ERP synchronization and the latest result",
+        "responses": {
+          "200": {
+            "description": "Synchronization status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ultimaSincronizacaoOk": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "ultimoResultado": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "EM_ANDAMENTO",
+                        "SUCESSO",
+                        "PARCIAL",
+                        "FALHA",
+                        null
+                      ]
+                    },
+                    "ultimaSincronizacaoOkPorTipo": {
+                      "type": "object",
+                      "properties": {
+                        "clientes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "produtos": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "titulos": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "clientes",
+                        "produtos",
+                        "titulos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ultimaSincronizacaoOk",
+                    "ultimoResultado",
+                    "ultimaSincronizacaoOkPorTipo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        }
+      }
+    },
+    "/sync/registros": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "List the scheduled ERP synchronization cycles, newest first, 20 per page",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "description": "Page number, starting at 1.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, starting at 1.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of cycles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may list the runs"
+          }
+        }
+      }
+    },
+    "/sync/clientes/{codigo}": {
+      "post": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "Synchronize one client from the ERP now",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "required": true,
+            "name": "codigo",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client synchronized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "codigo": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ATIVO",
+                        "BLOQUEADO",
+                        "INATIVO"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "codigo",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client code"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may trigger it"
+          },
+          "404": {
+            "description": "The ERP has no client with this code"
+          },
+          "409": {
+            "description": "A synchronization is already in progress, the ERP reported a conflict, or the client's data conflicts with another client"
+          },
+          "422": {
+            "description": "The ERP refused the request"
+          },
+          "503": {
+            "description": "The ERP is unavailable or its usage limit was reached"
+          }
+        }
+      }
+    },
+    "/produtos": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Search active products to add to an order",
+        "description": "Matches part of the description or the ERP code, ignoring letter case; % and _ are plain characters. Only active products. At most 20 products per page, ordered by description.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the description or the ERP code. Empty returns every active product.",
+              "example": "cabo flex"
+            },
+            "required": false,
+            "description": "Part of the description or the ERP code. Empty returns every active product.",
+            "name": "busca",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "description": "Page number, from 1 to 10000.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, from 1 to 10000.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching active products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page or search term"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role has no access to products (finance or administrator)"
+          }
+        }
+      }
+    },
+    "/pedidos": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Open an order draft for a client",
+        "description": "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO or BLOQUEADO_POR_CREDITO order of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenOrderDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The user's open order for this client, in RASCUNHO or BLOQUEADO_POR_CREDITO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body or client id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot open orders (finance, administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          },
+          "422": {
+            "description": "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List the orders the signed-in user can see",
+        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Every character is literal: % and _ are ordinary characters, not wildcards. Empty or only spaces is the same as omitting it: every order the user can see.",
+              "example": "C9001"
+            },
+            "required": false,
+            "description": "Part of the client's company name, ERP code, or CNPJ (with or without punctuation). Every character is literal: % and _ are ordinary characters, not wildcards. Empty or only spaces is the same as omitting it: every order the user can see.",
+            "name": "cliente",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Lists only orders of this client (the same id as Order.cliente.id). A client the user cannot see gives an empty page, never an error.",
+              "example": "7a3c9e21-4b6d-4f80-9c12-5e8d7b6a4f30"
+            },
+            "required": false,
+            "description": "Lists only orders of this client (the same id as Order.cliente.id). A client the user cannot see gives an empty page, never an error.",
+            "name": "clienteId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RASCUNHO",
+                "ENVIANDO",
+                "ENVIADO_AO_ERP",
+                "ERRO_DE_ENVIO",
+                "BLOQUEADO_POR_CREDITO",
+                "AGUARDANDO_FINANCEIRO",
+                "APROVADO",
+                "RECUSADO"
+              ],
+              "description": "Lists only orders in this status.",
+              "example": "RASCUNHO"
+            },
+            "required": false,
+            "description": "Lists only orders in this status.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+              "example": "Patrícia Lins"
+            },
+            "required": false,
+            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+            "name": "vendedor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "description": "Page number, from 1 to 10000. A page past the last one answers 200 with no itens, the real total, and the requested pagina.",
+              "example": 1
+            },
+            "required": false,
+            "description": "Page number, from 1 to 10000. A page past the last one answers 200 with no itens, the real total, and the requested pagina.",
+            "name": "pagina",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page, status, client search, client id, or salesperson code, or an unknown query parameter"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot read orders (administrator, on any call, or a salesperson without a salesperson code), or a salesperson sent a non-empty vendedor filter"
+          }
+        }
+      }
+    },
+    "/pedidos/vendedores": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List the salespeople the order list can be filtered by",
+        "description": "For the sales manager and the finance role: the codigoVendedor to send as the vendedor filter of GET /pedidos, with the salesperson's name.",
+        "responses": {
+          "200": {
+            "description": "The salespeople",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSalespeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot filter orders by salesperson (salesperson or administrator)"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get an order with its items, credit position, and history",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed order id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot read orders (administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          }
+        }
+      }
+    },
+    "/pedidos/{id}/itens": {
+      "put": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Replace an order's items",
+        "description": "Sums lines of the same product, uses the product table price, and recomputes subtotals and the total. A BLOQUEADO_POR_CREDITO order goes back to RASCUNHO.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOrderItems"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order with its new items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed order id or body (no item list, a line without a valid produtoId, or a quantity that is not a number)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role cannot change orders (finance, administrator, or a salesperson without a salesperson code)"
+          },
+          "404": {
+            "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
+          },
+          "409": {
+            "description": "The order's status does not accept item changes (only RASCUNHO and BLOQUEADO_POR_CREDITO do): codigo STATUS_NAO_EDITAVEL. In ENVIANDO or ERRO_DE_ENVIO, the items must remain unchanged so the same submission key can be reused with the same payload.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An order rule failed: QUANTIDADE_INVALIDA (a summed quantity is not a whole number from 1 to 9999), LIMITE_DE_ITENS (more than 50 lines after the sum), PRODUTO_INATIVO (an inactive product), PRODUTO_NAO_ENCONTRADO (a product that does not exist), or VALOR_ACIMA_DO_PERMITIDO (a subtotal or the order total above 2147483647 cents, the database limit). QUANTIDADE_INVALIDA, PRODUTO_INATIVO, and PRODUTO_NAO_ENCONTRADO carry the produtoId of the line; VALOR_ACIMA_DO_PERMITIDO carries it only when a line's subtotal is too large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pedidos/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Submit an order to the ERP",
+        "description": "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "submit": {
+                  "value": {
+                    "totalConfirmadoCentavos": 10000
+                  }
+                },
+                "confirmPrices": {
+                  "value": {
+                    "totalConfirmadoCentavos": 12500
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SubmitOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The full order, including numeroErp, when submitted now, found during reconciliation, or already sent (ENVIADO_AO_ERP). Repeating a successful request returns the same order without sending it again.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "019a0000-0000-7000-8000-000000000001",
+                  "numero": 1,
+                  "status": "ENVIADO_AO_ERP",
+                  "cliente": {
+                    "id": "019a0000-0000-7000-8000-000000000002",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example customer",
+                    "status": "ATIVO"
+                  },
+                  "vendedor": {
+                    "codigoVendedor": "V001",
+                    "nome": "Example salesperson"
+                  },
+                  "criadoPor": {
+                    "id": "019a0000-0000-7000-8000-000000000003",
+                    "nome": "Example salesperson"
+                  },
+                  "itens": [
+                    {
+                      "produtoId": "019a0000-0000-7000-8000-000000000004",
+                      "codigoErp": "P9001",
+                      "descricao": "Cabo flexível",
+                      "unidade": "UN",
+                      "quantidade": 1,
+                      "precoUnitarioCentavos": 12500,
+                      "subtotalCentavos": 12500
+                    }
+                  ],
+                  "totalCentavos": 12500,
+                  "numeroErp": "P-1001",
+                  "credito": {
+                    "limiteCreditoCentavos": 50000,
+                    "emAbertoCentavos": 0,
+                    "vencidoCentavos": 0,
+                    "pedidosNaoFaturadosCentavos": 12500,
+                    "limiteDisponivelCentavos": 37500
+                  },
+                  "disponivelAposPedidoCentavos": 37500,
+                  "historico": [],
+                  "criadoEm": "2026-12-03T12:00:00.000Z",
+                  "atualizadoEm": "2026-12-03T12:01:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSubmitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed order id or submission body"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The role or salesperson cannot submit orders"
+          },
+          "404": {
+            "description": "Order not found or outside the user's portfolio (same response, RN-08)"
+          },
+          "409": {
+            "description": "JA_EM_ENVIO: another request is sending the order (statusPedido ENVIANDO). An ENVIANDO order last updated more than three minutes ago is taken over by a new submission, which reconciles it with the ERP first. ENVIO_NAO_PERMITIDO: the order is with finance or decided (statusPedido AGUARDANDO_FINANCEIRO, APROVADO, or RECUSADO). RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO acquire the lock; ENVIADO_AO_ERP returns 200. PRECOS_MUDARAM: when the total computed with the current ERP prices differs from totalConfirmadoCentavos, the server saves the new prices and does not send. A nonempty itens list reports individual price changes, with antesCentavos and agoraCentavos; an empty list means individual prices are unchanged but totalConfirmadoCentavos is stale. The screen uses totalAnteriorCentavos and novoTotalCentavos, the amount to confirm. Reconciliation and an already-sent order skip the price check. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), PRECOS_MUDARAM still saves the new prices, but the order stays in ERRO_DE_ENVIO with its items locked, and a new submission with novoTotalCentavos is accepted from there. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "alreadySending": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-already-sending",
+                      "title": "Conflict",
+                      "detail": "The order is already being sent.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 409,
+                      "codigo": "JA_EM_ENVIO",
+                      "statusPedido": "ENVIANDO"
+                    }
+                  },
+                  "notAllowed": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-submission-not-allowed",
+                      "title": "Conflict",
+                      "detail": "The order status does not allow a submission.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 409,
+                      "codigo": "ENVIO_NAO_PERMITIDO",
+                      "statusPedido": "AGUARDANDO_FINANCEIRO"
+                    }
+                  },
+                  "pricesChanged": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-prices-changed",
+                      "title": "Conflict",
+                      "detail": "Order prices changed.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 409,
+                      "codigo": "PRECOS_MUDARAM",
+                      "itens": [
+                        {
+                          "produto": "Cabo flexível",
+                          "antesCentavos": 10000,
+                          "agoraCentavos": 12500
+                        }
+                      ],
+                      "totalAnteriorCentavos": 10000,
+                      "novoTotalCentavos": 12500
+                    }
+                  },
+                  "staleConfirmation": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-prices-changed",
+                      "title": "Conflict",
+                      "detail": "The confirmed total differs from the current order total.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 409,
+                      "codigo": "PRECOS_MUDARAM",
+                      "itens": [],
+                      "totalAnteriorCentavos": 10000,
+                      "novoTotalCentavos": 12500
+                    }
+                  }
+                },
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderAlreadySendingProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderSubmissionNotAllowedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderPricesChangedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "codigo",
+                    "mapping": {
+                      "JA_EM_ENVIO": "#/components/schemas/OrderAlreadySendingProblem",
+                      "ENVIO_NAO_PERMITIDO": "#/components/schemas/OrderSubmissionNotAllowedProblem",
+                      "PRECOS_MUDARAM": "#/components/schemas/OrderPricesChangedProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio, except after an inconclusive reconciliation or a retried create attempt in the same request: then the order stays in ERRO_DE_ENVIO with the original chaveEnvio and its items locked, because the ERP may already hold it and refuse the repeat. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "insufficientCredit": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/insufficient-order-credit",
+                      "title": "Unprocessable Content",
+                      "detail": "The order exceeds the available credit.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 422,
+                      "codigo": "CREDITO_INSUFICIENTE",
+                      "credito": {
+                        "limiteCreditoCentavos": 10000,
+                        "emAbertoCentavos": 0,
+                        "vencidoCentavos": 0,
+                        "pedidosNaoFaturadosCentavos": 0,
+                        "limiteDisponivelCentavos": 10000
+                      },
+                      "totalCentavos": 12500,
+                      "excedenteCentavos": 2500
+                    }
+                  },
+                  "inactiveCustomer": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-customer-not-active",
+                      "title": "Unprocessable Content",
+                      "detail": "The order customer is not active.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 422,
+                      "codigo": "CLIENTE_NAO_ATIVO",
+                      "statusCliente": "NAO_ENCONTRADO"
+                    }
+                  },
+                  "erpRejected": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/erp-rejected-order",
+                      "title": "Unprocessable Content",
+                      "detail": "The ERP rejected the order.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 422,
+                      "codigo": "ERP_RECUSOU",
+                      "motivo": "produto Cabo Flexível indisponível"
+                    }
+                  },
+                  "productUnavailable": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-product-unavailable",
+                      "title": "Unprocessable Content",
+                      "detail": "A product is missing or inactive in the ERP.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 422,
+                      "codigo": "PRODUTO_INDISPONIVEL",
+                      "produtos": [
+                        {
+                          "produto": "P9001",
+                          "descricao": "Cabo flexível"
+                        }
+                      ]
+                    }
+                  },
+                  "emptyOrder": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-without-items",
+                      "title": "Unprocessable Content",
+                      "detail": "The order has no items.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 422,
+                      "codigo": "PEDIDO_SEM_ITENS"
+                    }
+                  }
+                },
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderInsufficientCreditProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderInactiveCustomerProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderErpRejectedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderProductUnavailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderEmptyProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "codigo",
+                    "mapping": {
+                      "CREDITO_INSUFICIENTE": "#/components/schemas/OrderInsufficientCreditProblem",
+                      "CLIENTE_NAO_ATIVO": "#/components/schemas/OrderInactiveCustomerProblem",
+                      "ERP_RECUSOU": "#/components/schemas/OrderErpRejectedProblem",
+                      "PRODUTO_INDISPONIVEL": "#/components/schemas/OrderProductUnavailableProblem",
+                      "PEDIDO_SEM_ITENS": "#/components/schemas/OrderEmptyProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ERRO_DE_ENVIO: no confirmation after up to three create attempts, deadline exceeded after the ERP create call, failure after order creation in the ERP, or an ERP order whose items differ from the portal order (found by the create or by reconciliation). Except in the case below, the order is in ERRO_DE_ENVIO with no numeroErp, and the history reason names the case. The ERP may already have created the order. When the failure happens after the ERP number was saved, the order is already ENVIADO_AO_ERP with its numeroErp; read the order (GET /pedidos/{id}) for the stored status and ERP number. A deadline exceeded before the create call answers 503 CREDITO_NAO_CONFERIDO, or PRECOS_NAO_CONFERIDOS while the prices are read.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "submissionFailed": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-submission-failed",
+                      "title": "Bad Gateway",
+                      "detail": "The order submission could not be completed.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 502,
+                      "codigo": "ERRO_DE_ENVIO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSubmissionFailedProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CREDITO_NAO_CONFERIDO: the ERP is unavailable and credit could not be verified, or the submission deadline is exhausted before the ERP create call (during reconciliation, the credit check, or while the lock is confirmed for the create). PRECOS_NAO_CONFERIDOS: the ERP failed, or the submission deadline was exhausted, while reading the current prices. This request did not call the ERP create. The order goes back to its previous status, except after an inconclusive or unfinished reconciliation: then it stays in ERRO_DE_ENVIO with its items locked, because an earlier send may already be in the ERP. Do not infer the order status from codigo; read the order (GET /pedidos/{id}). Neither carries extra fields.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "creditUnavailable": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-credit-unavailable",
+                      "title": "Service Unavailable",
+                      "detail": "The ERP is unavailable for the order credit check.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 503,
+                      "codigo": "CREDITO_NAO_CONFERIDO"
+                    }
+                  },
+                  "pricesUnavailable": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/order-prices-unavailable",
+                      "title": "Service Unavailable",
+                      "detail": "The ERP is unavailable for the order price check.",
+                      "instance": "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+                      "requestId": "example-request",
+                      "status": 503,
+                      "codigo": "PRECOS_NAO_CONFERIDOS"
+                    }
+                  }
+                },
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderCreditUnavailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderPricesUnavailableProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "codigo",
+                    "mapping": {
+                      "CREDITO_NAO_CONFERIDO": "#/components/schemas/OrderCreditUnavailableProblem",
+                      "PRECOS_NAO_CONFERIDOS": "#/components/schemas/OrderPricesUnavailableProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clientes-em-risco": {
+      "get": {
+        "tags": [
+          "Churn risk"
+        ],
+        "summary": "Clients at high and medium churn risk",
+        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20, provisional). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Salesperson's name in the ERP (codigoVendedor), sent URL-encoded, exact match. Only the sales manager and the finance role may send a non-empty value; a salesperson gets 403. Empty is the same as absent.",
+              "example": "Patrícia Lins"
+            },
+            "required": false,
+            "description": "Salesperson's name in the ERP (codigoVendedor), sent URL-encoded, exact match. Only the sales manager and the finance role may send a non-empty value; a salesperson gets 403. Empty is the same as absent.",
+            "name": "vendedor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Client segment, exact match, one of segmentos. Empty is the same as absent.",
+              "example": "Construtora"
+            },
+            "required": false,
+            "description": "Client segment, exact match, one of segmentos. Empty is the same as absent.",
+            "name": "segmento",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list of the latest calculation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown query parameter"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Administrator, a salesperson without a salesperson code, or a salesperson who sends a non-empty vendedor"
+          }
+        }
+      }
+    },
+    "/clientes-em-risco/{riscoId}/contato": {
+      "post": {
+        "tags": [
+          "Churn risk"
+        ],
+        "summary": "Record that the salesperson contacted the client",
+        "description": "Sales manager only (US-027, criterion 3). Records the current time and the signed-in user on the client's current risk and returns the updated item. No body.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "riscoId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The updated item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskListItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed risk id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager records a contact"
+          },
+          "404": {
+            "description": "Risk not found"
+          },
+          "409": {
+            "description": "CONTATO_JA_REGISTRADO: the risk already has a contact. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again. Nothing is recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskContactProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contratos": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "List contracts and notice status counts",
+        "description": "Returns all matching contracts without pagination, ordered by notice deadline and then contract number. Status counts include all contracts regardless of filters.",
+        "parameters": [
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ContractNoticeStatus"
+                },
+                {
+                  "description": "Include only contracts with the given current notice status."
+                }
+              ]
+            },
+            "required": false,
+            "description": "Include only contracts with the given current notice status.",
+            "example": "AVISAR",
+            "name": "situacao",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Include only contracts for this client UUID."
+            },
+            "required": false,
+            "description": "Include only contracts for this client UUID.",
+            "example": "20000000-0000-4000-8000-000000000001",
+            "name": "clienteId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contracts with their current notice status and unfiltered counts.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "contratos": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000001",
+                      "numero": "CT-EX-01",
+                      "cliente": {
+                        "id": "20000000-0000-4000-8000-000000000001",
+                        "codigoErp": "C9001",
+                        "razaoSocial": "Example Supply Client"
+                      },
+                      "inicio": "2026-01-15",
+                      "fim": "2027-01-14",
+                      "avisoPrevioDias": 30,
+                      "renovacaoAutomatica": false,
+                      "temAditivo": false,
+                      "dataLimiteAviso": "2026-12-15",
+                      "situacao": "AVISAR",
+                      "diasAteDataLimite": 10,
+                      "avisoTratadoEm": null
+                    }
+                  ],
+                  "resumo": {
+                    "emDia": 0,
+                    "avisar": 1,
+                    "prazoDeAvisoVencido": 0,
+                    "vencido": 0
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Save a reviewed contract",
+        "description": "Calculates and stores the notice deadline from the supplied end date and notice period.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "numero": "CT-EX-01",
+                "clienteId": "20000000-0000-4000-8000-000000000001",
+                "inicio": "2026-01-15",
+                "fim": "2027-01-14",
+                "avisoPrevioDias": 30,
+                "renovacaoAutomatica": false,
+                "temAditivo": false,
+                "arquivo": "CT-EX-01.pdf"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateContract"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Contract saved.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "numero": "CT-EX-01",
+                  "cliente": {
+                    "id": "20000000-0000-4000-8000-000000000001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example Supply Client"
+                  },
+                  "inicio": "2026-01-15",
+                  "fim": "2027-01-14",
+                  "avisoPrevioDias": 30,
+                  "renovacaoAutomatica": false,
+                  "temAditivo": false,
+                  "dataLimiteAviso": "2026-12-15",
+                  "situacao": "AVISAR",
+                  "diasAteDataLimite": 10,
+                  "avisoTratadoEm": null,
+                  "prazoPagamentoDias": null,
+                  "volumeMinimoCentavos": null,
+                  "arquivo": "CT-EX-01.pdf",
+                  "documentoId": null,
+                  "criadoEm": "2026-12-05T12:00:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract body. A start date before 0001-01-01 is reported in errors with path inicio. An end date before the start date or a notice deadline before 0001-01-01 also returns 400.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A contract with this number already exists.",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/contract-already-registered",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "A contract with this number already exists.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CONTRATO_JA_CADASTRADO"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractCreateProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The referenced client or document does not exist.",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/client-not-found",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "The referenced client does not exist.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CLIENTE_NAO_ENCONTRADO"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractCreateProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contratos/{id}": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Get a contract by ID",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "10000000-0000-4000-8000-000000000001",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contract detail.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "numero": "CT-EX-01",
+                  "cliente": {
+                    "id": "20000000-0000-4000-8000-000000000001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example Supply Client"
+                  },
+                  "inicio": "2026-01-15",
+                  "fim": "2027-01-14",
+                  "avisoPrevioDias": 30,
+                  "renovacaoAutomatica": false,
+                  "temAditivo": false,
+                  "dataLimiteAviso": "2026-12-15",
+                  "situacao": "AVISAR",
+                  "diasAteDataLimite": 10,
+                  "avisoTratadoEm": null,
+                  "prazoPagamentoDias": null,
+                  "volumeMinimoCentavos": null,
+                  "arquivo": "CT-EX-01.pdf",
+                  "documentoId": null,
+                  "criadoEm": "2026-12-05T12:00:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contract not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "webhooks": {}
 }

@@ -1,6 +1,9 @@
 import type { Request, Response } from "express";
+import { stdSerializers } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+
+import { Prisma } from "../database/generated/client.js";
 
 import { HttpProblem, notFoundHandler, problemHandler } from "./problem.js";
 
@@ -57,6 +60,29 @@ describe("problem handlers", () => {
     expect(response.json).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Validation Error" }),
     );
+  });
+
+  it("logs a database error without the values of its query", () => {
+    const log = { error: vi.fn() };
+    const response = responseDouble();
+    problemHandler(
+      new Prisma.PrismaClientValidationError(
+        'Invalid invocation: contains: "11222333000181"',
+        { clientVersion: "7.0.0" },
+      ),
+      { ...request, log } as unknown as Request,
+      response,
+      vi.fn(),
+    );
+    const [[{ err }]] = log.error.mock.calls as [[{ err: Error }]];
+    expect(JSON.stringify(stdSerializers.err(err))).not.toContain(
+      "11222333000181",
+    );
+    expect(log.error).toHaveBeenCalledWith(
+      { err: expect.objectContaining({ type: "PrismaClientValidationError" }) },
+      "Unhandled request error",
+    );
+    expect(response.status).toHaveBeenCalledWith(500);
   });
 
   it("logs and hides unexpected errors", () => {

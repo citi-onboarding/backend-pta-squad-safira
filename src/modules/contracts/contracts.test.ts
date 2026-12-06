@@ -1,0 +1,307 @@
+import { randomUUID } from "node:crypto";
+
+import { describe, expect, it, vi } from "vitest";
+
+import { contractListSchema } from "./contracts.schemas.js";
+import { ContractsService, getNoticeStatus } from "./contracts.service.js";
+import type {
+  ContractRecord,
+  ContractsRepository,
+} from "./contracts.service.js";
+
+const today = "2026-12-05";
+const now = new Date(`${today}T14:00:00Z`);
+const firstClient = {
+  id: "20000000-0000-4000-8000-000000000001",
+  codigoErp: "C9001",
+  razaoSocial: "Construtora Exemplo Ltda",
+};
+const secondClient = {
+  id: "20000000-0000-4000-8000-000000000002",
+  codigoErp: "C9002",
+  razaoSocial: "Revenda Exemplo ME",
+};
+
+function contract(overrides: Partial<ContractRecord> = {}): ContractRecord {
+  return {
+    id: randomUUID(),
+    numero: "CT-EX-01",
+    cliente: firstClient,
+    inicio: "2026-10-01",
+    fim: "2027-01-14",
+    avisoPrevioDias: 30,
+    renovacaoAutomatica: false,
+    temAditivo: false,
+    dataLimiteAviso: "2026-12-15",
+    avisoTratadoEm: null,
+    prazoPagamentoDias: null,
+    volumeMinimoCentavos: null,
+    arquivo: "CT-EX-01.pdf",
+    documentoId: null,
+    criadoEm: new Date("2026-10-01T15:00:00Z"),
+    ...overrides,
+  };
+}
+
+function serviceWith(records: ContractRecord[] = [], clock = () => now) {
+  const repository = {
+    list: vi.fn<ContractsRepository["list"]>().mockResolvedValue(records),
+    findById: vi
+      .fn<ContractsRepository["findById"]>()
+      .mockImplementation((id) =>
+        Promise.resolve(records.find((record) => record.id === id) ?? null),
+      ),
+    create: vi.fn<ContractsRepository["create"]>(),
+  } satisfies ContractsRepository;
+  return new ContractsService(repository, clock);
+}
+
+describe("getNoticeStatus", () => {
+  it.each([
+    ["deadline in 60 days", "2027-03-05", "2027-02-03", "EM_DIA", 60],
+    ["deadline in 10 days", "2027-01-14", "2026-12-15", "AVISAR", 10],
+    [
+      "deadline passed during the term",
+      "2026-12-30",
+      "2026-11-30",
+      "PRAZO_DE_AVISO_VENCIDO",
+      -5,
+    ],
+    [
+      "term expiration takes precedence",
+      "2026-11-25",
+      "2026-10-26",
+      "VENCIDO",
+      -40,
+    ],
+    ["deadline in exactly 30 days", "2027-02-03", "2027-01-04", "AVISAR", 30],
+    ["deadline in exactly 31 days", "2027-02-04", "2027-01-05", "EM_DIA", 31],
+    [
+      "last day of the term",
+      "2026-12-05",
+      "2026-11-05",
+      "PRAZO_DE_AVISO_VENCIDO",
+      -30,
+    ],
+    ["day after the term", "2026-12-04", "2026-11-04", "VENCIDO", -31],
+    [
+      "triage spike deadline",
+      "2026-12-24",
+      "2026-11-24",
+      "PRAZO_DE_AVISO_VENCIDO",
+      -11,
+    ],
+  ])(
+    "calculates status and signed days for %s",
+    (_name, fim, dataLimiteAviso, situacao, diasAteDataLimite) => {
+      expect(getNoticeStatus({ fim, dataLimiteAviso }, today)).toEqual({
+        situacao,
+        diasAteDataLimite,
+      });
+    },
+  );
+});
+
+describe("ContractsService notice status", () => {
+  it("uses the Recife date when UTC is already on the next day", async () => {
+    const record = contract({
+      fim: "2027-01-03",
+      dataLimiteAviso: "2026-12-04",
+    });
+    const service = serviceWith(
+      [record],
+      () => new Date("2026-12-05T02:30:00Z"),
+    );
+
+    await expect(service.getById(record.id)).resolves.toMatchObject({
+      situacao: "AVISAR",
+      diasAteDataLimite: 0,
+    });
+  });
+
+  it("recalculates an unchanged contract on the deadline and the following day", async () => {
+    const record = contract({ fim: "2027-01-04", dataLimiteAviso: today });
+    let readingTime = now;
+    const service = serviceWith([record], () => readingTime);
+
+    await expect(service.getById(record.id)).resolves.toMatchObject({
+      situacao: "AVISAR",
+      diasAteDataLimite: 0,
+    });
+    readingTime = new Date("2026-12-06T14:00:00Z");
+    await expect(service.getById(record.id)).resolves.toMatchObject({
+      situacao: "PRAZO_DE_AVISO_VENCIDO",
+      diasAteDataLimite: -1,
+    });
+  });
+
+  it("shows a notice window that opens before the term starts", async () => {
+    const record = contract({ inicio: "2026-12-25" });
+
+    await expect(
+      serviceWith([record]).getById(record.id),
+    ).resolves.toMatchObject({
+      situacao: "AVISAR",
+      diasAteDataLimite: 10,
+    });
+  });
+
+  it("derives the same status and day count with or without automatic renewal", async () => {
+    const manual = contract();
+    const automatic = contract({
+      numero: "CT-EX-02",
+      renovacaoAutomatica: true,
+    });
+    const service = serviceWith([manual, automatic]);
+
+    const { contratos } = await service.list({});
+
+    expect(contratos).toMatchObject([
+      {
+        id: manual.id,
+        renovacaoAutomatica: false,
+        situacao: "AVISAR",
+        diasAteDataLimite: 10,
+      },
+      {
+        id: automatic.id,
+        renovacaoAutomatica: true,
+        situacao: "AVISAR",
+        diasAteDataLimite: 10,
+      },
+    ]);
+  });
+});
+
+describe("ContractsService list", () => {
+  function recordsByStatus() {
+    return [
+      contract({
+        numero: "CT-EX-01",
+        cliente: secondClient,
+        fim: "2027-03-05",
+        dataLimiteAviso: "2027-02-03",
+      }),
+      contract({ numero: "CT-EX-02", cliente: secondClient }),
+      contract({
+        numero: "CT-EX-03",
+        cliente: secondClient,
+        fim: "2026-12-30",
+        dataLimiteAviso: "2026-11-30",
+      }),
+      contract({
+        numero: "CT-EX-04",
+        fim: "2026-11-25",
+        dataLimiteAviso: "2026-10-26",
+      }),
+    ];
+  }
+
+  const summary = { emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 };
+
+  it("returns all 26 rows with the list fields and without pagination", async () => {
+    const records = Array.from({ length: 26 }, (_, index) =>
+      contract({
+        numero: `CT-EX-${String(index + 1).padStart(2, "0")}`,
+        temAditivo: index % 2 === 1,
+        avisoTratadoEm: new Date("2026-12-01T14:00:00Z"),
+      }),
+    );
+
+    const result = contractListSchema.parse(
+      await serviceWith(records).list({}),
+    );
+
+    expect(result.contratos.map(({ id }) => id)).toEqual(
+      records.map(({ id }) => id),
+    );
+    expect(result.contratos.map(({ temAditivo }) => temAditivo)).toEqual(
+      records.map(({ temAditivo }) => temAditivo),
+    );
+    expect(result.contratos[0]).toEqual({
+      id: records[0]?.id,
+      numero: "CT-EX-01",
+      cliente: firstClient,
+      inicio: "2026-10-01",
+      fim: "2027-01-14",
+      avisoPrevioDias: 30,
+      renovacaoAutomatica: false,
+      temAditivo: false,
+      dataLimiteAviso: "2026-12-15",
+      situacao: "AVISAR",
+      diasAteDataLimite: 10,
+      avisoTratadoEm: null,
+    });
+    expect(result.resumo).toEqual({
+      emDia: 0,
+      avisar: 26,
+      prazoDeAvisoVencido: 0,
+      vencido: 0,
+    });
+  });
+
+  it("sorts by deadline first and contract number on ties", async () => {
+    const records = [
+      contract({ fim: "2027-03-05", dataLimiteAviso: "2027-02-03" }),
+      contract({ numero: "CT-EX-03" }),
+      contract({ numero: "CT-EX-02" }),
+    ];
+
+    const { contratos } = await serviceWith(records).list({});
+
+    expect(contratos.map(({ numero }) => numero)).toEqual([
+      "CT-EX-02",
+      "CT-EX-03",
+      "CT-EX-01",
+    ]);
+  });
+
+  it.each([
+    {
+      scenario: "status",
+      query: { situacao: "AVISAR" },
+      numbers: ["CT-EX-02"],
+    },
+    {
+      scenario: "client",
+      query: { clienteId: firstClient.id },
+      numbers: ["CT-EX-04"],
+    },
+    {
+      scenario: "both filters",
+      query: { situacao: "AVISAR", clienteId: secondClient.id },
+      numbers: ["CT-EX-02"],
+    },
+    {
+      scenario: "a client without contracts",
+      query: { clienteId: "20000000-0000-4000-8000-000000000003" },
+      numbers: [],
+    },
+  ] as const)(
+    "filters by $scenario and keeps the unfiltered summary",
+    async ({ query, numbers }) => {
+      const { contratos, resumo } =
+        await serviceWith(recordsByStatus()).list(query);
+
+      expect(contratos.map(({ numero }) => numero)).toEqual(numbers);
+      expect(resumo).toEqual(summary);
+    },
+  );
+
+  it("applies both filters when only the client matches", async () => {
+    const { contratos, resumo } = await serviceWith(recordsByStatus()).list({
+      clienteId: firstClient.id,
+      situacao: "EM_DIA",
+    });
+
+    expect(contratos).toEqual([]);
+    expect(resumo).toEqual(summary);
+  });
+
+  it("returns an empty list and zero counts for an empty registry", async () => {
+    await expect(serviceWith().list({})).resolves.toEqual({
+      contratos: [],
+      resumo: { emDia: 0, avisar: 0, prazoDeAvisoVencido: 0, vencido: 0 },
+    });
+  });
+});
