@@ -491,9 +491,8 @@ function submissionProblem(
   );
 }
 
-// With finance or decided: never sent again (PM decision, 2026-12-03). The
-// squad's criticos.md: APROVADO must not be accepted before the approved total
-// is recorded.
+// With finance or decided: never sent again (PM decision, 2026-12-03).
+// APROVADO must not be accepted before the approved total is recorded.
 const SUBMISSION_NOT_ALLOWED_STATUSES: readonly StatusPedido[] = [
   "AGUARDANDO_FINANCEIRO",
   "APROVADO",
