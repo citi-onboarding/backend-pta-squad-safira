@@ -34,8 +34,8 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, shared logic, module boundaries, and error handling while preserving the behavior specified by the delta.
-- [ ] 5.2 Rerun the targeted tests and the gates from the prior phases.
+- [x] 5.1 Review names, shared logic, module boundaries, and error handling while preserving the behavior specified by the delta.
+- [x] 5.2 Rerun the targeted tests and the gates from the prior phases.
 
 ## 6. Consolidation
 

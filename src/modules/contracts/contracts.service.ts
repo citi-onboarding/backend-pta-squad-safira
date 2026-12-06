@@ -6,6 +6,7 @@ import {
   daysBetween,
 } from "../../shared/credit/business-date.js";
 import { HttpProblem } from "../../shared/http/problem.js";
+import { ContractCreateError } from "./contracts.errors.js";
 import { CONTRACT_PROBLEM_TYPES } from "./contracts.schemas.js";
 import type {
   contractDetailSchema,
@@ -44,13 +45,6 @@ export interface ContractsRepository {
   create(
     input: CreateContract & { dataLimiteAviso: string },
   ): Promise<ContractRecord>;
-}
-
-export class ContractCreateError extends Error {
-  constructor(readonly codigo: ContractProblemCode) {
-    super(codigo);
-    this.name = "ContractCreateError";
-  }
 }
 
 const createProblems = {

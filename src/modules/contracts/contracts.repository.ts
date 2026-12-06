@@ -1,6 +1,7 @@
+import { toDateOnly, toUtcDate } from "../../shared/credit/business-date.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
-import { ContractCreateError } from "./contracts.service.js";
+import { ContractCreateError } from "./contracts.errors.js";
 import type {
   ContractRecord,
   ContractsRepository,
@@ -26,14 +27,6 @@ const contractFields = {
 } as const satisfies Prisma.ContratoSelect;
 
 type ContractRow = Prisma.ContratoGetPayload<{ select: typeof contractFields }>;
-
-function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function toUtcDate(date: string): Date {
-  return new Date(`${date}T00:00:00Z`);
-}
 
 function toRecord(row: ContractRow): ContractRecord {
   return {
@@ -80,13 +73,14 @@ export class PrismaContractsRepository implements ContractsRepository {
       });
       return toRecord(row);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === "P2002") {
-          throw new ContractCreateError("CONTRATO_JA_CADASTRADO");
-        }
-        if (error.code === "P2003") {
-          await this.checkReferences(input);
-        }
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+        throw error;
+      }
+      if (error.code === "P2002") {
+        throw new ContractCreateError("CONTRATO_JA_CADASTRADO");
+      }
+      if (error.code === "P2003") {
+        await this.checkReferences(input);
       }
       throw error;
     }
@@ -100,14 +94,15 @@ export class PrismaContractsRepository implements ContractsRepository {
     if (!client) {
       throw new ContractCreateError("CLIENTE_NAO_ENCONTRADO");
     }
-    if (documentoId !== undefined) {
-      const document = await this.database.documento.findUnique({
-        where: { id: documentoId },
-        select: { id: true },
-      });
-      if (!document) {
-        throw new ContractCreateError("DOCUMENTO_NAO_ENCONTRADO");
-      }
+    if (documentoId === undefined) {
+      return;
+    }
+    const document = await this.database.documento.findUnique({
+      where: { id: documentoId },
+      select: { id: true },
+    });
+    if (!document) {
+      throw new ContractCreateError("DOCUMENTO_NAO_ENCONTRADO");
     }
   }
 }
