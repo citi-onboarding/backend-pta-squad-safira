@@ -31,6 +31,7 @@ to date as the change evolves.
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
 | add-contract-deadlines               | Contract deadlines API (BACK-11)                              | in-progress | —            |
+| report-weekly-sales                  | Weekly sales are the orders placed (question 16)              | in-progress | ADR-0008     |
 | build-churn-dataset                  | Churn training dataset (DATA-05)                              | in-progress | ADR-0006     |
 | add-order-list                       | Order list API (BACK-10)                                      | in-progress | —            |
 | add-authentication-and-users         | Authentication and user management (BACK-01)                  | shipped     | ADR-0002     |

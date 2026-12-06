@@ -50,7 +50,7 @@ const orderSalespersonSchema = z.strictObject({
   nome: z.string().nullable(),
 });
 // The ERP has no salesperson code: codigoVendedor holds the salesperson's
-// name in the ERP, such as "Patrícia Lins" (criticos.md).
+// name in the ERP, such as "Patrícia Lins".
 const ORDER_SALESPERSON_DESCRIPTION =
   "The client's portfolio: codigoVendedor is the salesperson's name in the ERP, and nome the name of the active salesperson user with that codigoVendedor, if there is one.";
 

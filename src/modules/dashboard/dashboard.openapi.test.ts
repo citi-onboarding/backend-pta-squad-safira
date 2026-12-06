@@ -38,11 +38,27 @@ describe("dashboard OpenAPI contract", () => {
     expect(Object.keys(document.components?.schemas ?? {})).toEqual(
       expect.arrayContaining([
         "WeeklySummary",
-        "SalespersonRevenue",
-        "StateRevenue",
+        "SalespersonSales",
+        "StateSales",
         "OverdueClientList",
         "OverdueClient",
       ]),
     );
+  });
+
+  it("reports sales, not revenue, in the weekly summary (question 16)", () => {
+    const schemas = document.components?.schemas ?? {};
+    const propertiesOf = (name: string) =>
+      Object.keys(
+        (schemas[name] as { properties?: Record<string, unknown> } | undefined)
+          ?.properties ?? {},
+      );
+
+    expect(propertiesOf("WeeklySummary")).toContain("vendasCentavos");
+    expect(propertiesOf("SalespersonSales")).toContain("vendasCentavos");
+    expect(propertiesOf("StateSales")).toContain("vendasCentavos");
+    expect(JSON.stringify(schemas)).not.toContain("faturamentoCentavos");
+    expect(schemas).not.toHaveProperty("SalespersonRevenue");
+    expect(schemas).not.toHaveProperty("StateRevenue");
   });
 });
