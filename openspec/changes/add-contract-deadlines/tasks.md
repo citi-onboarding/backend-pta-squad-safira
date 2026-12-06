@@ -14,11 +14,11 @@
 
 ## 3. Red (stacked implementation pull request)
 
-- [ ] 3.1 Create `feat/contractDeadlinesImpl` from `feat/contractDeadlines` and use the contract branch as the initial implementation PR base.
-- [ ] 3.2 The developer writes `contracts.test.ts` for all four statuses, rule precedence, the 30- and 31-day boundaries, the deadline and term-end days and their following days, Recife near midnight UTC, the spike deadline, automatic renewal, ordering, filtering, and unfiltered summary counts.
-- [ ] 3.3 The developer writes `contracts.router.test.ts` for access, strict query and body validation, malformed and missing detail IDs, invalid term dates, absent client or document references, duplicate numbers, Problem Details, and success response shapes.
-- [ ] 3.4 The developer writes `contracts.integration.test.ts` with PostgreSQL for POST → GET list → GET detail, stored deadline, duplicate and concurrent contract numbers, and four relative-date seed contracts with idempotent reseeding.
-- [ ] 3.5 Run the new tests and confirm they fail for the expected reasons.
+- [x] 3.1 Create `feat/contractDeadlinesImpl` from `feat/contractDeadlines` and use the contract branch as the initial implementation PR base.
+- [x] 3.2 The developer writes `contracts.test.ts` for all four statuses, rule precedence, the 30- and 31-day boundaries, the deadline and term-end days and their following days, Recife near midnight UTC, the spike deadline, automatic renewal, ordering, filtering, and unfiltered summary counts.
+- [x] 3.3 The developer writes `contracts.router.test.ts` for access, strict query and body validation, malformed and missing detail IDs, invalid term dates, absent client or document references, duplicate numbers, Problem Details, and success response shapes.
+- [x] 3.4 The developer writes `contracts.integration.test.ts` with PostgreSQL for POST → GET list → GET detail, stored deadline, duplicate and concurrent contract numbers, and four relative-date seed contracts with idempotent reseeding.
+- [x] 3.5 Run the new tests and confirm they fail for the expected reasons.
 
 ## 4. Green
 

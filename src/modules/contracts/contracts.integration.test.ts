@@ -1,0 +1,267 @@
+import { execFileSync } from "node:child_process";
+
+import request from "supertest";
+import { GenericContainer, Wait } from "testcontainers";
+import type { StartedTestContainer } from "testcontainers";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import type { Environment } from "../../shared/config/env.js";
+import type { Database } from "../../shared/database/create-database.js";
+import type { ErpClient } from "../../shared/erp/erp-client.service.js";
+import {
+  contractDetailSchema,
+  contractListItemSchema,
+  contractListSchema,
+  contractProblemSchema,
+} from "./contracts.schemas.js";
+import type { CreateContract } from "./contracts.service.js";
+
+let container: StartedTestContainer | undefined;
+let database: Database | undefined;
+let databaseUrl: string;
+let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
+let clientId: string;
+
+const seedPassword = "contracts-integration-password";
+const path = "/contratos";
+const apiNumbers = ["CT-EX-FLOW", "CT-EX-DUPLICATE", "CT-EX-RACE"] as const;
+const seedNumbers = ["CT-SEED-01", "CT-SEED-02", "CT-SEED-03", "CT-SEED-04"];
+
+function integrationDatabase(): Database {
+  if (!database) {
+    throw new Error("The PostgreSQL integration database was not initialized.");
+  }
+  return database;
+}
+
+function runSeed() {
+  execFileSync(process.execPath, ["--import", "tsx", "prisma/seed.ts"], {
+    env: {
+      ...process.env,
+      DATABASE_URL: databaseUrl,
+      SEED_PASSWORD: seedPassword,
+    },
+    stdio: "pipe",
+  });
+}
+
+async function signInAsManager() {
+  const agent = request.agent(app);
+  await agent
+    .post("/auth/login")
+    .send({ email: "fernanda@distrilux.test", senha: seedPassword })
+    .expect(200);
+  return agent;
+}
+
+function createBody(numero: (typeof apiNumbers)[number]): CreateContract {
+  return {
+    numero,
+    clienteId: clientId,
+    inicio: "2026-10-01",
+    fim: "2027-01-14",
+    avisoPrevioDias: 30,
+    renovacaoAutomatica: true,
+    temAditivo: true,
+    arquivo: `${numero}.pdf`,
+  };
+}
+
+describe("contracts with PostgreSQL", () => {
+  beforeAll(async () => {
+    container = await new GenericContainer("postgres:17-alpine")
+      .withEnvironment({
+        POSTGRES_USER: "postgres",
+        POSTGRES_PASSWORD: "postgres",
+        POSTGRES_DB: "integration",
+      })
+      .withExposedPorts(5432)
+      .withWaitStrategy(
+        Wait.forLogMessage(/database system is ready to accept connections/, 2),
+      )
+      .start();
+    databaseUrl = `postgresql://postgres:postgres@${container.getHost()}:${String(container.getMappedPort(5432))}/integration`;
+    execFileSync(
+      process.execPath,
+      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+      { env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "pipe" },
+    );
+    const { createDatabase } =
+      await import("../../shared/database/create-database.js");
+    const { createApp } = await import("../../app/create-app.js");
+    database = createDatabase(databaseUrl);
+    const environment: Environment = {
+      NODE_ENV: "test",
+      SERVER_HOST: "0.0.0.0",
+      SERVER_PORT: 3001,
+      LOG_LEVEL: "silent",
+      CORS_ORIGINS: "http://localhost:5173",
+      DATABASE_URL: databaseUrl,
+      ERP_API_URL: "https://erp.example.com",
+      ERP_API_KEY: "erp-test-key",
+      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
+      TRUST_PROXY: 0,
+      corsOrigins: ["http://localhost:5173"],
+    };
+    app = createApp({ database, environment, erpClient: {} as ErpClient });
+    runSeed();
+    const client = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C9001" },
+    });
+    clientId = client.id;
+  });
+
+  afterAll(async () => {
+    try {
+      await database?.$disconnect();
+    } finally {
+      await container?.stop();
+    }
+  });
+
+  describe("contract creation", () => {
+    afterEach(async () => {
+      await database?.contrato.deleteMany({
+        where: { numero: { in: [...apiNumbers] } },
+      });
+    });
+
+    it("saves the reviewed term and persisted deadline, then lists and reads the contract", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-FLOW");
+      const created = await manager.post(path).send(body).expect(201);
+      const detail = contractDetailSchema.parse(created.body);
+
+      expect(detail).toMatchObject({
+        numero: body.numero,
+        cliente: { id: clientId, codigoErp: "C9001" },
+        inicio: body.inicio,
+        fim: body.fim,
+        avisoPrevioDias: 30,
+        renovacaoAutomatica: true,
+        temAditivo: true,
+        dataLimiteAviso: "2026-12-15",
+        avisoTratadoEm: null,
+        prazoPagamentoDias: null,
+        volumeMinimoCentavos: null,
+        documentoId: null,
+      });
+
+      const stored = await integrationDatabase().contrato.findUniqueOrThrow({
+        where: { id: detail.id },
+      });
+      expect(stored.dataLimiteAviso).toEqual(new Date("2026-12-15T00:00:00Z"));
+
+      const listed = await manager.get(path).expect(200);
+      const list = contractListSchema.parse(listed.body);
+      const listItem = contractListItemSchema.strip().parse(detail);
+      expect(list.contratos).toContainEqual(listItem);
+
+      const fetched = await manager.get(`${path}/${detail.id}`).expect(200);
+      expect(contractDetailSchema.parse(fetched.body)).toEqual(detail);
+    });
+
+    it("returns 409 for a repeated number and preserves the original contract", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-DUPLICATE");
+      const created = await manager.post(path).send(body).expect(201);
+      const original = contractDetailSchema.parse(created.body);
+
+      const duplicate = await manager
+        .post(path)
+        .send({ ...body, arquivo: "different-file.pdf" })
+        .expect(409)
+        .expect("Content-Type", /application\/problem\+json/);
+
+      expect(contractProblemSchema.parse(duplicate.body).status).toBe(409);
+      const stored = await integrationDatabase().contrato.findMany({
+        where: { numero: body.numero },
+        select: { id: true, arquivo: true },
+      });
+      expect(stored).toEqual([{ id: original.id, arquivo: body.arquivo }]);
+    });
+
+    it("returns one 201 and one 409 for concurrent requests for a new number", async () => {
+      const [firstManager, secondManager] = await Promise.all([
+        signInAsManager(),
+        signInAsManager(),
+      ]);
+      const body = createBody("CT-EX-RACE");
+
+      const responses = await Promise.all([
+        firstManager.post(path).send(body),
+        secondManager.post(path).send(body),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const created = responses.find(({ status }) => status === 201);
+      const conflict = responses.find(({ status }) => status === 409);
+      const detail = contractDetailSchema.parse(created?.body);
+      expect(conflict?.headers["content-type"]).toMatch(
+        /^application\/problem\+json\b/,
+      );
+      expect(contractProblemSchema.parse(conflict?.body).status).toBe(409);
+      await expect(
+        integrationDatabase().contrato.findMany({
+          where: { numero: body.numero },
+          select: { id: true },
+        }),
+      ).resolves.toEqual([{ id: detail.id }]);
+    });
+  });
+
+  describe("development seed", () => {
+    it("lists four seed contracts in deadline order with one in each status", async () => {
+      const manager = await signInAsManager();
+      const response = await manager.get(path).expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+
+      expect(contratos.map(({ numero }) => numero).sort()).toEqual(seedNumbers);
+      expect(
+        new Set(contratos.map(({ cliente }) => cliente.codigoErp)),
+      ).toEqual(new Set(["C9001", "C9002"]));
+      expect(contratos.map(({ situacao }) => situacao).sort()).toEqual([
+        "AVISAR",
+        "EM_DIA",
+        "PRAZO_DE_AVISO_VENCIDO",
+        "VENCIDO",
+      ]);
+      const deadlines = contratos.map(({ dataLimiteAviso }) => dataLimiteAviso);
+      expect(deadlines).toEqual(deadlines.toSorted());
+      expect(resumo).toEqual({
+        emDia: 1,
+        avisar: 1,
+        prazoDeAvisoVencido: 1,
+        vencido: 1,
+      });
+    });
+
+    it("keeps four seed rows with the same IDs and refreshes outdated deadlines on rerun", async () => {
+      const db = integrationDatabase();
+      const original = await db.contrato.findMany({
+        orderBy: { numero: "asc" },
+        select: { id: true, numero: true },
+      });
+      const outdatedDeadline = new Date("2000-01-01T00:00:00Z");
+      await db.contrato.updateMany({
+        where: { numero: { in: seedNumbers } },
+        data: { dataLimiteAviso: outdatedDeadline },
+      });
+
+      runSeed();
+
+      const refreshed = await db.contrato.findMany({
+        orderBy: { numero: "asc" },
+      });
+      expect(refreshed.map(({ numero }) => numero)).toEqual(seedNumbers);
+      expect(refreshed.map(({ id, numero }) => ({ id, numero }))).toEqual(
+        original,
+      );
+      for (const { dataLimiteAviso } of refreshed) {
+        expect(dataLimiteAviso.getTime()).toBeGreaterThan(
+          outdatedDeadline.getTime(),
+        );
+      }
+    });
+  });
+});
