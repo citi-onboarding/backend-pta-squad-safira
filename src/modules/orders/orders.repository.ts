@@ -7,10 +7,13 @@ import {
   findUnbilledOrderCandidates,
   findUnpaidReceivables,
 } from "../../shared/credit/unpaid-receivables.js";
+import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
 import type {
   OrderClientRecord,
+  OrderListCriteria,
+  OrderListRecord,
   OrderProductRecord,
   OrderRecord,
   OrdersRepository,
@@ -36,6 +39,33 @@ const clientFields = {
   codigoVendedor: true,
   limiteCreditoCentavos: true,
 } as const;
+
+function orderListWhere({
+  filter,
+  clienteId,
+  status,
+  texto,
+  digitosCnpj,
+}: OrderListCriteria) {
+  return {
+    ...(clienteId === undefined ? {} : { clienteId }),
+    ...(status === undefined ? {} : { status }),
+    cliente: {
+      ...filter,
+      ...(texto === undefined
+        ? {}
+        : {
+            OR: [
+              { razaoSocial: containsIgnoringCase(texto) },
+              { codigoErp: containsIgnoringCase(texto) },
+              ...(digitosCnpj === undefined
+                ? []
+                : [{ cnpj: { contains: digitosCnpj } }]),
+            ],
+          }),
+    },
+  };
+}
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
@@ -337,5 +367,69 @@ export class PrismaOrdersRepository implements OrdersRepository {
       select: { nome: true },
     });
     return user?.nome ?? null;
+  }
+
+  async listOrders(
+    criteria: OrderListCriteria,
+  ): Promise<{ orders: OrderListRecord[]; total: number }> {
+    const where = orderListWhere(criteria);
+    // The order and the page are applied in the database. Under READ COMMITTED
+    // the count may differ by an order created between the two statements.
+    const [rows, total] = await this.database.$transaction([
+      this.database.pedido.findMany({
+        where,
+        select: {
+          id: true,
+          numero: true,
+          status: true,
+          totalCentavos: true,
+          numeroErp: true,
+          criadoEm: true,
+          cliente: {
+            select: {
+              id: true,
+              codigoErp: true,
+              razaoSocial: true,
+              codigoVendedor: true,
+            },
+          },
+          vendedor: { select: { id: true, nome: true } },
+        },
+        orderBy: [{ criadoEm: "desc" }, { id: "asc" }],
+        skip: criteria.skip,
+        take: criteria.take,
+      }),
+      this.database.pedido.count({ where }),
+    ]);
+    return {
+      orders: rows.map(({ vendedor, ...order }) => ({
+        ...order,
+        criadoPor: vendedor,
+      })),
+      total,
+    };
+  }
+
+  async findSalespersonNames(codes: string[]): Promise<Map<string, string>> {
+    if (codes.length === 0) return new Map();
+    const users = await this.database.usuario.findMany({
+      where: { codigoVendedor: { in: codes }, papel: "VENDEDOR", ativo: true },
+      select: { codigoVendedor: true, nome: true },
+    });
+    return new Map(
+      users.flatMap(({ codigoVendedor, nome }) =>
+        codigoVendedor === null ? [] : [[codigoVendedor, nome] as const],
+      ),
+    );
+  }
+
+  async listSalespersonCodesWithOrders(): Promise<string[]> {
+    const clients = await this.database.cliente.findMany({
+      where: { pedidos: { some: {} } },
+      distinct: ["codigoVendedor"],
+      select: { codigoVendedor: true },
+      orderBy: { codigoVendedor: "asc" },
+    });
+    return clients.map(({ codigoVendedor }) => codigoVendedor);
   }
 }

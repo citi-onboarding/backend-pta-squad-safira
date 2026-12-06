@@ -73,11 +73,13 @@ function createService({
   total = customers.length,
   unbilledOrders = [],
   invoicedOrderNumbers = [],
+  lastReceivableIssueDate = null,
 }: {
   customers?: CustomerRecord[];
   total?: number;
   unbilledOrders?: UnbilledOrderRecord[];
   invoicedOrderNumbers?: string[];
+  lastReceivableIssueDate?: Date | null;
 } = {}) {
   const repository = {
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
@@ -118,6 +120,9 @@ function createService({
         clientesEm: new Date("2026-11-27T14:00:00Z"),
         titulosEm: null,
       }),
+    ),
+    findLastReceivableIssueDate: vi.fn((_customerId: string) =>
+      Promise.resolve(lastReceivableIssueDate),
     ),
   };
 
@@ -360,5 +365,28 @@ describe("CustomersService.getProfile", () => {
         titulosEm: null,
       },
     });
+  });
+});
+
+describe("CustomersService.getProfile last order (RN-17)", () => {
+  it("shows the latest receivable issue date of the client as the last order", async () => {
+    const { service, repository } = createService({
+      lastReceivableIssueDate: new Date("2026-11-20T00:00:00.000Z"),
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.ultimoPedidoEm).toBe("2026-11-20T00:00:00.000Z");
+    expect(repository.findLastReceivableIssueDate).toHaveBeenCalledWith(
+      exemplo.id,
+    );
+  });
+
+  it("shows no last order for a client without receivables", async () => {
+    const { service } = createService({ lastReceivableIssueDate: null });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.ultimoPedidoEm).toBeNull();
   });
 });
