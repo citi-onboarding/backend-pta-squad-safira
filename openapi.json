@@ -244,6 +244,17 @@
             "format": "date-time",
             "description": "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable."
           },
+          "risco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerChurnRisk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's most recent churn-risk calculation, any band, or null when none was calculated (RN-20, US-004)."
+          },
           "ultimaSincronizacao": {
             "type": "object",
             "properties": {
@@ -285,6 +296,7 @@
           "credito",
           "titulosVencidos",
           "ultimoPedidoEm",
+          "risco",
           "ultimaSincronizacao"
         ],
         "additionalProperties": false
@@ -350,6 +362,34 @@
           "valorCentavos",
           "vencimento",
           "diasEmAtraso"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerChurnRisk": {
+        "type": "object",
+        "properties": {
+          "faixa": {
+            "type": "string",
+            "enum": [
+              "ALTO",
+              "MEDIO",
+              "BAIXO"
+            ]
+          },
+          "motivoPrincipal": {
+            "type": "string",
+            "example": "Está há 75 dias sem comprar."
+          },
+          "calculadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-07T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "faixa",
+          "motivoPrincipal",
+          "calculadoEm"
         ],
         "additionalProperties": false
       },
@@ -466,7 +506,7 @@
                   "null"
                 ],
                 "format": "date-time",
-                "description": "Most recent churn-risk calculation. Null until a risk is calculated (DATA-06)."
+                "description": "Time of the latest churn-risk calculation. Null until a risk is calculated (DATA-06)."
               }
             },
             "required": [
@@ -475,7 +515,7 @@
               "calculadoEm"
             ],
             "additionalProperties": false,
-            "description": "Clients in the high and medium churn-risk bands, by each client's latest calculation."
+            "description": "ATIVO clients in the high and medium churn-risk bands of the latest calculation (the largest calculadoEm), the same rule and numbers as GET /clientes-em-risco without filters."
           },
           "ultimaSincronizacao": {
             "type": "object",
@@ -2154,6 +2194,260 @@
         },
         "required": [
           "totalConfirmadoCentavos"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskList": {
+        "type": "object",
+        "properties": {
+          "calculadoEm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Time of the latest calculation (the largest calculadoEm), or null when no risk was ever calculated.",
+            "example": "2026-12-07T09:00:00.000Z"
+          },
+          "segmentos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter choices: the distinct segments of the listed clients before the vendedor and segmento filters, within the user's portfolio, sorted.",
+            "example": [
+              "Construtora",
+              "Revenda"
+            ]
+          },
+          "vendedores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "codigoVendedor": {
+                  "type": "string",
+                  "example": "Patrícia Lins"
+                },
+                "nome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "Patrícia"
+                }
+              },
+              "required": [
+                "codigoVendedor",
+                "nome"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Filter choices: the distinct salespeople of the listed clients before the vendedor and segmento filters, within the user's portfolio, one per codigoVendedor, sorted by it."
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChurnRiskListItem"
+            },
+            "description": "ATIVO clients of the latest calculation in the ALTO and MEDIO bands: ALTO before MEDIO, larger probability first, then company name, then client id. Not paged."
+          }
+        },
+        "required": [
+          "calculadoEm",
+          "segmentos",
+          "vendedores",
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskListItem": {
+        "type": "object",
+        "properties": {
+          "riscoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The risk row of the latest calculation; the contact is recorded on it."
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string",
+                "example": "C9001"
+              },
+              "razaoSocial": {
+                "type": "string",
+                "example": "Construtora Exemplo Ltda"
+              },
+              "segmento": {
+                "type": "string",
+                "example": "Construtora"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial",
+              "segmento"
+            ],
+            "additionalProperties": false
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "description": "Salesperson's name in the ERP.",
+            "example": "Patrícia Lins"
+          },
+          "vendedorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the active portal user with this codigoVendedor, or null.",
+            "example": "Patrícia"
+          },
+          "faixa": {
+            "type": "string",
+            "enum": [
+              "ALTO",
+              "MEDIO"
+            ],
+            "description": "Only the high and medium bands are listed."
+          },
+          "motivoPrincipal": {
+            "type": "string",
+            "example": "Está há 75 dias sem comprar."
+          },
+          "calculadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the calculation this risk belongs to.",
+            "example": "2026-12-07T09:00:00.000Z"
+          },
+          "ultimaCompraEm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Latest issue date of the client's receivables, ERP or spreadsheet (RN-17), never the dashboard's orders placed; null when the client has no receivable.",
+            "example": "2026-09-23"
+          },
+          "faturamento12MesesCentavos": {
+            "type": "integer",
+            "description": "Sum of the client's receivables issued from 365 days before today up to today (America/Recife), ERP and spreadsheet, any payment status (RN-17), never the dashboard's orders placed. May be zero or negative when an unpaid credit note is larger than the receivables.",
+            "example": 4830000
+          },
+          "contato": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChurnRiskContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's most recent recorded contact, from any calculation, or null."
+          },
+          "prazoContato": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "High band only: 5 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20, provisional). Null in the medium band.",
+            "example": "2026-12-14"
+          },
+          "contatoAtrasado": {
+            "type": "boolean",
+            "description": "True when today (America/Recife) is after prazoContato and no contact was recorded since the start of the run. Always false in the medium band."
+          }
+        },
+        "required": [
+          "riscoId",
+          "cliente",
+          "codigoVendedor",
+          "vendedorNome",
+          "faixa",
+          "motivoPrincipal",
+          "calculadoEm",
+          "ultimaCompraEm",
+          "faturamento12MesesCentavos",
+          "contato",
+          "prazoContato",
+          "contatoAtrasado"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskContact": {
+        "type": "object",
+        "properties": {
+          "em": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T13:30:00.000Z"
+          },
+          "porNome": {
+            "type": "string",
+            "description": "Name of the user who recorded the contact.",
+            "example": "Fernanda Cavalcanti"
+          }
+        },
+        "required": [
+          "em",
+          "porNome"
+        ],
+        "additionalProperties": false
+      },
+      "ChurnRiskContactProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/churn-risk-contact"
+          },
+          "title": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CONTATO_JA_REGISTRADO",
+              "RISCO_DESATUALIZADO"
+            ],
+            "description": "CONTATO_JA_REGISTRADO: the risk already has a contact, which is kept. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
         ],
         "additionalProperties": false
       },
@@ -4220,6 +4514,116 @@
                       "PRECOS_NAO_CONFERIDOS": "#/components/schemas/OrderPricesUnavailableProblem"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clientes-em-risco": {
+      "get": {
+        "tags": [
+          "Churn risk"
+        ],
+        "summary": "Clients at high and medium churn risk",
+        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20, provisional). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Salesperson's name in the ERP (codigoVendedor), sent URL-encoded, exact match. Only the sales manager and the finance role may send a non-empty value; a salesperson gets 403. Empty is the same as absent.",
+              "example": "Patrícia Lins"
+            },
+            "required": false,
+            "description": "Salesperson's name in the ERP (codigoVendedor), sent URL-encoded, exact match. Only the sales manager and the finance role may send a non-empty value; a salesperson gets 403. Empty is the same as absent.",
+            "name": "vendedor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Client segment, exact match, one of segmentos. Empty is the same as absent.",
+              "example": "Construtora"
+            },
+            "required": false,
+            "description": "Client segment, exact match, one of segmentos. Empty is the same as absent.",
+            "name": "segmento",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list of the latest calculation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown query parameter"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Administrator, a salesperson without a salesperson code, or a salesperson who sends a non-empty vendedor"
+          }
+        }
+      }
+    },
+    "/clientes-em-risco/{riscoId}/contato": {
+      "post": {
+        "tags": [
+          "Churn risk"
+        ],
+        "summary": "Record that the salesperson contacted the client",
+        "description": "Sales manager only (US-027, criterion 3). Records the current time and the signed-in user on the client's current risk and returns the updated item. No body.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "riscoId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The updated item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskListItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed risk id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager records a contact"
+          },
+          "404": {
+            "description": "Risk not found"
+          },
+          "409": {
+            "description": "CONTATO_JA_REGISTRADO: the risk already has a contact. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again. Nothing is recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChurnRiskContactProblem"
                 }
               }
             }

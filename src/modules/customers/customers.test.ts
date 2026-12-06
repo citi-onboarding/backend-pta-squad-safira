@@ -360,6 +360,8 @@ describe("CustomersService.getProfile", () => {
         },
       ],
       ultimoPedidoEm: null,
+      // Contract pull request: always null until the implementation reads RiscoChurn.
+      risco: null,
       ultimaSincronizacao: {
         clientesEm: "2026-11-27T14:00:00.000Z",
         titulosEm: null,

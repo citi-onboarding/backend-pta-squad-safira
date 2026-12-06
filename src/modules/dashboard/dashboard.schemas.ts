@@ -98,12 +98,12 @@ export const weeklySummarySchema = z
         medio: z.int().min(0),
         calculadoEm: z.iso.datetime().nullable().openapi({
           description:
-            "Most recent churn-risk calculation. Null until a risk is calculated (DATA-06).",
+            "Time of the latest churn-risk calculation. Null until a risk is calculated (DATA-06).",
         }),
       })
       .openapi({
         description:
-          "Clients in the high and medium churn-risk bands, by each client's latest calculation.",
+          "ATIVO clients in the high and medium churn-risk bands of the latest calculation (the largest calculadoEm), the same rule and numbers as GET /clientes-em-risco without filters.",
       }),
     ultimaSincronizacao: z.strictObject({
       titulosEm: z.iso.datetime().nullable().openapi({

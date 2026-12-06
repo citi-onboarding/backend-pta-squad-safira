@@ -59,6 +59,7 @@ const profile: CustomerProfile = {
   },
   titulosVencidos: [],
   ultimoPedidoEm: null,
+  risco: null,
   ultimaSincronizacao: { clientesEm: null, titulosEm: null },
 };
 
