@@ -21,7 +21,7 @@ BACK-08 branches from the BACK-07 implementation. BACK-06 defines the shared Ord
   | ENVIADO_AO_ERP                                 | 200 OrderSubmitted, the same order, not sent to the ERP again                                                                       |
   | AGUARDANDO_FINANCEIRO, APROVADO, RECUSADO      | 409 ENVIO_NAO_PERMITIDO, statusPedido one of these three                                                                            |
 
-- Note from the squad's criticos.md, recalled by the PM in the BACK-08 review on 03/12: the submission must not accept APROVADO before the approved total is recorded. APROVADO therefore answers ENVIO_NAO_PERMITIDO.
+- Recalled by the PM in the BACK-08 review on 03/12: the submission must not accept APROVADO before the approved total is recorded. APROVADO therefore answers ENVIO_NAO_PERMITIDO.
 - The 200 has its own schema, OrderSubmitted: status ENVIADO_AO_ERP and a required numeroErp. The generic Order would accept a RASCUNHO with numeroErp null.
 - The body is required, and totalConfirmadoCentavos is required in it, so every request carries the total the user confirmed, including the one after updated prices were saved (PM decision, BACK-08 review on 2026-12-03): the request body is `required: true`, consistent with the strict object. Every published example is parsed with its own schema.
 - PUT /pedidos/{id}/itens retains 409 STATUS_NAO_EDITAVEL during ENVIANDO and ERRO_DE_ENVIO. The prototype allows edits after a send error. The portal contract blocks those edits because retries with the same submission key must keep the same payload under RN-07, including when the ERP may already have created an order.
