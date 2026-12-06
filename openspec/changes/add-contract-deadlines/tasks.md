@@ -41,7 +41,7 @@
 
 - [x] 6.1 Write `docs/changes/add-contract-deadlines.md` using `docs/templates/change.md` and update `docs/changes/README.md` according to the index instructions. Evaluate the ADR criteria for the shared helper move.
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the results and mark completed tasks.
-- [ ] 6.3 Verify against the seed that the manager sees all four statuses in deadline order and can save a contract with a calculated deadline. Verify that the salesperson receives 403.
+- [x] 6.3 Verify against the seed that the manager sees all four statuses in deadline order and can save a contract with a calculated deadline. Verify that the salesperson receives 403.
 - [ ] 6.4 Retarget the implementation PR to `develop` and update its branch after the contract PR merges. Run the final review (`/review`), with peer review before PM review, and include FRONT-07, FRONT-09, IA-04, S3T15 and BACK-12 in the handoff.
 
 ## 7. Review fixes
