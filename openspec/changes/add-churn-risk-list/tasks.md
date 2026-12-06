@@ -9,7 +9,7 @@
 
 - [x] 2.1 Red: developer writes contract tests for `GET /clientes-em-risco` (query parameters and responses), `POST /clientes-em-risco/{riscoId}/contato` (responses and the two 409 codes), the `ChurnRiskList`, `ChurnRiskListItem`, `ChurnRiskContactProblem`, and `CustomerChurnRisk` components, the examples parsed by their Zod schemas, `CustomerProfile.risco`, and the new description of `WeeklySummary.clientesEmRisco`; tests that compare a whole profile expect `risco: null`. Run them and confirm they fail for the expected reason.
 - [x] 2.2 Green: write `risk.schemas.ts` and `risk.openapi.ts`, add `risco` to `customerProfileSchema` and `risco: null` to the profile, update the `clientesEmRisco` description, and register the risk OpenAPI in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`.
-- [ ] 2.3 Regenerate `openapi.json` with `pnpm openapi:generate`, run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`, and open the contract pull request to `develop`.
+- [x] 2.3 Regenerate `openapi.json` with `pnpm openapi:generate`, run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, and `pnpm build`, and open the contract pull request to `develop` (PR #48).
 - [x] 2.4 Record the runs. Red (3906557): 4 tests failed for the expected reason (no `risco` in the profile, no risk-count rule in the description) and `risk.openapi.test.ts` could not import the missing module; 41 passed. Green: the same files passed 56 of 56. Green found that zod-to-openapi 9.1.0 drops the null of a nullable named schema (`risco` and `contato` were published as plain `$ref`), so both use `z.union([schema, z.null()])`; it also fixed the field order expected by one Red test. Gates: `format:check` passed, `verify` 1179 tests passed, `test:coverage` passed, `build` passed, `test:integration` 144 passed, `openspec validate --all --strict` 22 of 22.
 
 ## 3. Red (implementation pull request)
@@ -35,6 +35,8 @@
 - [ ] 5.2 Run the tests again after refactoring.
 
 ## 6. Consolidation
+
+- [ ] 6.0 Archive only after `add-sales-dashboard-api` and `report-weekly-sales`, which create the `sales-dashboard` capability this change modifies.
 
 - [ ] 6.1 Write `docs/changes/add-churn-risk-list.md` with `docs/templates/change.md`, recording the open holiday question, and evaluate whether an ADR is needed.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.

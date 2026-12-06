@@ -74,3 +74,5 @@ C9003 "Elétrica Exemplo Ltda" (`ATIVO`, Patrícia Lins, Recife/PE, Revenda) and
 ## Migration Plan
 
 No migration. Deploy the contract, then the implementation; `risco` changes from always `null` to the real value without changing its type.
+
+Archive order: the `sales-dashboard` delta modifies "Churn-risk counts", a requirement that `add-sales-dashboard-api` adds and that is not in `openspec/specs/` yet. Archive this change only after `add-sales-dashboard-api` and `report-weekly-sales`.

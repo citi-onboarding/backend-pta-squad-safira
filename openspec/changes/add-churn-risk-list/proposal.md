@@ -29,7 +29,7 @@ DATA-06 will write a churn risk for every active client each week, but a risk on
 ## Impact
 
 - Business: the manager sees whom to chase and whether the salesperson already called; the deadline makes a late contact visible (question 20, provisional).
-- API: two new operations (`GET /clientes-em-risco`, `POST /clientes-em-risco/{riscoId}/contato`), the new `ChurnRiskList`, `ChurnRiskListItem`, `ChurnRiskContactProblem`, and `CustomerChurnRisk` components, a new required nullable `risco` field in `CustomerProfile` (additive for readers), and a new description of `WeeklySummary.clientesEmRisco` (same shape).
+- API: two new operations (`GET /clientes-em-risco`, `POST /clientes-em-risco/{riscoId}/contato`), the new `ChurnRiskList`, `ChurnRiskListItem`, `ChurnRiskContact`, `ChurnRiskContactProblem`, and `CustomerChurnRisk` components, a new required nullable `risco` field in `CustomerProfile` (additive for readers), and a new description of `WeeklySummary.clientesEmRisco` (same shape).
 - Database: no migration. `RiscoChurn` already has `contatoRegistradoEm` and `contatoRegistradoPorId`. The implementation reads `RiscoChurn`, `Cliente`, `Titulo`, and `Usuario`, and writes only the two contact columns.
 - Security: both routes require a session. The portfolio of a salesperson is decided by the server from the session, never by the query. Only the sales manager writes a contact.
 - Observability: no new log lines; no client data in logs.
