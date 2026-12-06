@@ -27,7 +27,7 @@ See `proposal.md` for the motivation and `specs/contract-deadlines/spec.md` for 
 
 The first PR targets `develop` from `feat/contractDeadlines`. It includes the OpenSpec change, `contracts.schemas.ts`, `contracts.openapi.ts`, `contracts.openapi.test.ts`, registration in both `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, and regenerated `openapi.json`. The router, service, and repository belong to the implementation PR. This lets the frontend start with mocks and avoids the duplicated contract changes that led to conflicts between PRs #33 and #34.
 
-The implementation uses `feat/contractDeadlinesImpl`, created from `feat/contractDeadlines` and initially targeting that branch. After the first PR merges, retarget the second to `develop` and update its branch from `develop` before final review, since the update resets approvals. The peer reviews first and the PM follows because the seed and triage paths require critical-area review. Include IA-02 in the handoff for the import path change.
+The implementation uses `feat/contractDeadlinesImpl`, created from `feat/contractDeadlines` and initially targeting that branch. After the first PR merges, retarget the second to `develop` and update its branch from `develop` before final review, since the update resets approvals. The peer reviews first and the PM follows because the seed and triage paths require critical-area review. Include FRONT-07, FRONT-09, IA-04, S3T15, and BACK-12 in the handoff; IA-04 imports `calcularDataLimiteAviso` from `src/shared/contracts/`.
 
 ### Module and access
 
@@ -73,16 +73,32 @@ Use Zod for query, path, and body validation and parse responses with the same s
 - **422 and 409 on create.** A well-formed but missing client or document UUID returns 422 because the requested relation cannot be resolved. A duplicate `numero` returns 409 because it conflicts with an existing contract. Map Prisma's contract-number uniqueness violation to 409 so concurrent valid requests produce one 201 and one 409.
 - Use `src/shared/http/problem.ts` for error responses so clients can handle them using the API's existing Problem Details format.
 
+### Problem codes for contract creation
+
+Define `CONTRACT_PROBLEM_CODES` as a single `as const` tuple in `contracts.schemas.ts`, following `ORDER_PROBLEM_CODES` in `orders.schemas.ts`. Define `CONTRACT_PROBLEM_TYPES` in the same file as a map from each code to its Problem Details `type` URI.
+
+| Code                       | HTTP status | Problem type                                                 |
+| -------------------------- | ----------- | ------------------------------------------------------------ |
+| `CONTRATO_JA_CADASTRADO`   | 409         | `https://distrilux.dev/problems/contract-already-registered` |
+| `CLIENTE_NAO_ENCONTRADO`   | 422         | `https://distrilux.dev/problems/client-not-found`            |
+| `DOCUMENTO_NAO_ENCONTRADO` | 422         | `https://distrilux.dev/problems/document-not-found`          |
+
+Publish `ContractCreateProblem` for the POST 409 and 422 responses. Use `z.strictObject` with `type`, `title`, `status` (409 or 422), `detail`, `instance`, `requestId`, and `codigo` drawn from the tuple. Describe the status associated with each code in the OpenAPI description of `codigo`. The frontend selects the message using `codigo`, which lets the API keep `detail` as a developer-facing explanation. In the implementation PR, the service passes `codigo` in the `extensions` of `HttpProblem`. IA-04 will extend the same definitions with the 409 code `DOCUMENTO_JA_CONFIRMADO`.
+
+The 400 validation response continues to use `ContractProblem` with no `codigo`. Keep the `["fim"]` validation path for an end date before the start date so the response identifies `fim` in `errors`.
+
 ### Relative seed dates
 
 Use fictional contract numbers `CT-SEED-01` through `CT-SEED-04` for the seeded clients `C9001` and `C9002`. Count offsets from the seed run's Recife business date so the frontends have all four statuses regardless of the day the environment is set up.
 
-| Status                   | Example dates relative to the seed run       |
-| ------------------------ | -------------------------------------------- |
-| `EM_DIA`                 | Deadline in 60 days                          |
-| `AVISAR`                 | Deadline in 10 days                          |
-| `PRAZO_DE_AVISO_VENCIDO` | Deadline 5 days ago and term ends in 25 days |
-| `VENCIDO`                | Term ended 10 days ago                       |
+| Status                   | Seeded client | Example dates relative to the seed run       |
+| ------------------------ | ------------- | -------------------------------------------- |
+| `EM_DIA`                 | `C9002`       | Deadline in 60 days                          |
+| `AVISAR`                 | `C9002`       | Deadline in 10 days                          |
+| `PRAZO_DE_AVISO_VENCIDO` | `C9002`       | Deadline 5 days ago and term ends in 25 days |
+| `VENCIDO`                | `C9001`       | Term ended 10 days ago                       |
+
+The expired fixture is the only contract for `C9001` so S3T15 can show the expired-contract notice for that active client.
 
 Keep each stored deadline consistent with its end date and notice period. Upsert by `numero` to refresh the dates on later runs while keeping one row per fixture.
 

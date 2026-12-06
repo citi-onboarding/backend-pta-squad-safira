@@ -11,6 +11,9 @@
 - [x] 2.2 Green. Scaffold with `pnpm gen:module contracts` and keep the contract files for the first PR. Add `contracts.schemas.ts` for the path, query, create body, list, and detail, and add `contracts.openapi.ts` with the three operations, documented errors, and synthetic examples.
 - [x] 2.3 Import the registration in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun `contracts.openapi.test.ts`.
 - [ ] 2.4 Run `pnpm format:check` and `pnpm verify`, including typecheck and strict OpenSpec validation. Finish the contract PR from `feat/contractDeadlines` to `develop` so FRONT-07 and FRONT-09 can use the contract.
+- [x] 2.5 SDD. Update the OpenSpec artifacts for the PM's December 6 adjustments.
+- [ ] 2.6 Red. Write schema and OpenAPI tests for `temAditivo` in the list and `ContractCreateProblem` in the POST 409 and 422 responses. Run the tests and confirm they fail for the expected reasons.
+- [ ] 2.7 Green. Update `contracts.schemas.ts` and `contracts.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the schema and OpenAPI tests.
 
 ## 3. Red (stacked implementation pull request)
 
@@ -25,7 +28,7 @@
 - [ ] 4.1 Use `git mv` to move `notice-deadline.ts` and its test from `src/modules/triage/` to `src/shared/contracts/`. Update the existing import in `scripts/agent-spike/grader.ts` and run the moved tests.
 - [ ] 4.2 Implement `contracts.repository.ts` for list, lookup, and creation, and `contracts.service.ts` for the injected Recife clock, status, filters, summary, and deadline persistence. Map a Prisma contract-number uniqueness violation to 409.
 - [ ] 4.3 Implement `contracts.router.ts` with manager-only access, request and response validation, and Problem Details. Mount it at `/contratos` in `src/app/create-app.ts`.
-- [ ] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife.
+- [ ] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife. Assign the `VENCIDO` contract to `C9001` as its only contract and the `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts to `C9002`.
 - [ ] 4.5 Run the service, router, OpenAPI, and PostgreSQL integration tests until they pass.
 
 ## 5. Refactor
@@ -38,4 +41,4 @@
 - [ ] 6.1 Write `docs/changes/add-contract-deadlines.md` using `docs/templates/change.md` and update `docs/changes/README.md` according to the index instructions. Evaluate the ADR criteria for the shared helper move.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the results and mark completed tasks.
 - [ ] 6.3 Verify against the seed that the manager sees all four statuses in deadline order and can save a contract with a calculated deadline. Verify that the salesperson receives 403.
-- [ ] 6.4 Retarget the implementation PR to `develop` and update its branch after the contract PR merges. Run the final review (`/review`), with peer review before PM review, and include IA-02 in the handoff.
+- [ ] 6.4 Retarget the implementation PR to `develop` and update its branch after the contract PR merges. Run the final review (`/review`), with peer review before PM review, and include FRONT-07, FRONT-09, IA-04, S3T15 and BACK-12 in the handoff.
