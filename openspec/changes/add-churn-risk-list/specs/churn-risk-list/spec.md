@@ -1,0 +1,189 @@
+## ADDED Requirements
+
+### Requirement: Access to the churn-risk list
+
+The churn-risk list SHALL require a session; a request without one MUST receive 401. The sales manager, the finance role, and salespeople with a salesperson code SHALL read the list. The administrator and a salesperson without a salesperson code MUST receive 403. Every 400, 401, 403, 404, and 409 answer SHALL be an RFC 9457 Problem Details body.
+
+#### Scenario: Request without a session
+
+- **WHEN** a request without a session reads the churn-risk list
+- **THEN** the system responds 401 with a Problem Details body
+
+#### Scenario: Administrator reads the list
+
+- **WHEN** an administrator reads the churn-risk list
+- **THEN** the system responds 403 with a Problem Details body
+
+#### Scenario: Salesperson without a salesperson code
+
+- **WHEN** a salesperson without a salesperson code reads the churn-risk list
+- **THEN** the system responds 403
+
+### Requirement: Latest calculation only
+
+The list SHALL contain only the risks of the latest calculation, that is, the risk rows with the largest calculation time, and only those in the high (`ALTO`) and medium (`MEDIO`) bands. A client SHALL appear only while its status is `ATIVO`. A client that is missing from the latest calculation, or that is blocked or inactive, MUST NOT appear through an older risk row. The list SHALL carry the time of the latest calculation, or `null` when no risk was ever calculated.
+
+#### Scenario: No risk calculated yet
+
+- **WHEN** no churn risk was ever calculated
+- **THEN** the system responds 200 with `calculadoEm` null and an empty list
+
+#### Scenario: Only the latest calculation counts
+
+- **WHEN** a client was high risk in the calculation of 2026-11-30 and low risk in the calculation of 2026-12-07
+- **THEN** the list of 2026-12-07 does not contain that client
+
+#### Scenario: Blocked client with an older high risk
+
+- **WHEN** a client was high risk in the latest calculation and is now blocked in the ERP
+- **THEN** the list does not contain that client
+
+#### Scenario: Client missing from the latest calculation
+
+- **WHEN** a client was high risk on 2026-11-30 and has no row in the calculation of 2026-12-07
+- **THEN** the list of 2026-12-07 does not contain that client
+
+#### Scenario: Low risk is not listed
+
+- **WHEN** a client is low risk (`BAIXO`) in the latest calculation
+- **THEN** the list does not contain that client
+
+### Requirement: Order of the list
+
+The list SHALL be ordered from the highest risk to the lowest: high band before medium band, then the larger probability first, then the company name, then the client id.
+
+#### Scenario: High before medium
+
+- **WHEN** C9001 is high risk and C9003 is medium risk in the latest calculation
+- **THEN** C9001 comes before C9003
+
+#### Scenario: Same band, larger probability first
+
+- **WHEN** two clients are high risk with probabilities 0.91 and 0.78
+- **THEN** the client with 0.91 comes first
+
+### Requirement: Portfolio and filters
+
+A salesperson SHALL see only the clients of their own portfolio (RN-08) and MUST receive 403 when sending a non-empty `vendedor` filter. The sales manager and the finance role SHALL see every portfolio and MAY filter by `vendedor`, the salesperson's name in the ERP (`codigoVendedor`). Every role MAY filter by `segmento`, the client's segment, matched exactly. An empty filter SHALL be the same as omitting it. The list SHALL also carry, for the filter choices, the distinct segments and the distinct salespeople (`codigoVendedor` with the portal name or `null`) of the listed clients before the `vendedor` and `segmento` filters, within the user's portfolio, each ordered by its value.
+
+#### Scenario: Sales manager filters by segment
+
+- **WHEN** the sales manager filters by the segment Construtora
+- **THEN** only clients of the segment Construtora are listed, and `segmentos` still contains every segment of the unfiltered list
+
+#### Scenario: Sales manager filters by salesperson
+
+- **WHEN** the sales manager filters by the salesperson "Patrícia Lins"
+- **THEN** only clients whose salesperson in the ERP is "Patrícia Lins" are listed
+
+#### Scenario: Salesperson sees only their portfolio
+
+- **WHEN** the salesperson whose ERP name is Patrícia Lins reads the list
+- **THEN** only clients of Patrícia Lins are listed, and `vendedores` contains only Patrícia Lins
+
+#### Scenario: Salesperson sends the salesperson filter
+
+- **WHEN** a salesperson sends a non-empty `vendedor`
+- **THEN** the system responds 403
+
+#### Scenario: Unknown query parameter
+
+- **WHEN** a request sends a query parameter other than `vendedor` and `segmento`
+- **THEN** the system responds 400
+
+### Requirement: Revenue and last purchase from receivables
+
+Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17). Each item SHALL carry the date of the last purchase, the latest issue date of the client's receivables from either origin, or `null` when the client has none. Neither value SHALL use the orders placed shown as sales in the dashboard.
+
+#### Scenario: Receivable on the 365-day edge
+
+- **WHEN** today is 2026-12-07 and a receivable was issued on 2025-12-07
+- **THEN** its amount counts in the revenue of the last 12 months
+
+#### Scenario: Receivable older than 365 days
+
+- **WHEN** today is 2026-12-07 and a receivable was issued on 2025-12-06
+- **THEN** its amount does not count in the revenue of the last 12 months
+
+#### Scenario: Client without receivables
+
+- **WHEN** a listed client has no receivable
+- **THEN** its revenue is 0 and its last purchase is `null`
+
+#### Scenario: Portal order without receivable
+
+- **WHEN** a client has an order sent to the ERP and no receivable for it yet
+- **THEN** the order changes neither the revenue nor the last purchase
+
+### Requirement: Contact record
+
+Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not the client's most recent calculation MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400.
+
+#### Scenario: Sales manager records a contact
+
+- **WHEN** the sales manager Fernanda records the contact of the current risk of C9001
+- **THEN** the system responds 200 with the item, whose `contato` has the current time and "Fernanda Cavalcanti"
+
+#### Scenario: Contact from an earlier calculation
+
+- **WHEN** a contact was recorded on the calculation of 2026-11-30 and the client is still listed on 2026-12-07
+- **THEN** the item of 2026-12-07 shows that contact
+
+#### Scenario: Contact already recorded
+
+- **WHEN** the sales manager records the contact of a risk that already has one
+- **THEN** the system responds 409 with `codigo` `CONTATO_JA_REGISTRADO` and the first contact is kept
+
+#### Scenario: Outdated risk
+
+- **WHEN** the sales manager records the contact of a risk that is not the client's most recent calculation
+- **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
+
+#### Scenario: Risk that does not exist
+
+- **WHEN** the sales manager records the contact of a risk id that does not exist
+- **THEN** the system responds 404
+
+#### Scenario: Other roles record a contact
+
+- **WHEN** a salesperson, a finance user, or an administrator records a contact
+- **THEN** the system responds 403 and nothing is recorded
+
+### Requirement: Contact deadline for high risk
+
+A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Friday; holidays do not count, provisional until DistriLux answers) after the calculation date (America/Recife) of the first calculation of the client's current run in the high band, the consecutive calculations of that client, up to the latest, in which it was high risk. The item SHALL be marked as late contact when today (America/Recife) is after the deadline and no contact was recorded since the start of that run. A medium-risk item SHALL have no deadline and SHALL never be late. (Question 20, provisional PM decision of 2026-12-06.)
+
+#### Scenario: Deadline across a weekend
+
+- **WHEN** a client became high risk in a calculation on Thursday 2026-12-03
+- **THEN** its deadline is Thursday 2026-12-10
+
+#### Scenario: Three weeks in a row do not restart the deadline
+
+- **WHEN** a client was high risk in the calculations of 2026-11-23, 2026-11-30, and 2026-12-07
+- **THEN** its deadline is 2026-11-30, counted from 2026-11-23
+
+#### Scenario: Last day of the deadline
+
+- **WHEN** a client became high risk on Monday 2026-12-07, has no contact, and today is Monday 2026-12-14
+- **THEN** the item is not late
+
+#### Scenario: Sixth business day without contact
+
+- **WHEN** a client became high risk on Monday 2026-12-07, has no contact, and today is Tuesday 2026-12-15
+- **THEN** the item is late
+
+#### Scenario: Contact within the run
+
+- **WHEN** a client became high risk on 2026-12-07, a contact was recorded on 2026-12-09, and today is 2026-12-21
+- **THEN** the item is not late
+
+#### Scenario: Contact before the run
+
+- **WHEN** a contact was recorded on 2026-11-02, the client became high risk again on 2026-12-07 after a medium-risk calculation, and today is 2026-12-15
+- **THEN** the item shows the contact of 2026-11-02 and is late
+
+#### Scenario: Medium risk has no deadline
+
+- **WHEN** a client is medium risk
+- **THEN** its deadline is `null` and it is not late
