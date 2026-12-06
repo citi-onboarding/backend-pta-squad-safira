@@ -43,3 +43,10 @@
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the results and mark completed tasks.
 - [ ] 6.3 Verify against the seed that the manager sees all four statuses in deadline order and can save a contract with a calculated deadline. Verify that the salesperson receives 403.
 - [ ] 6.4 Retarget the implementation PR to `develop` and update its branch after the contract PR merges. Run the final review (`/review`), with peer review before PM review, and include FRONT-07, FRONT-09, IA-04, S3T15 and BACK-12 in the handoff.
+
+## 7. Review fixes
+
+- [x] 7.1 SDD. Specify the minimum `inicio` date and its 400 field error, align the design, and run strict OpenSpec validation.
+- [ ] 7.2 Red. Add tests for `inicio` before and at the minimum date. Add PostgreSQL integration cases for both 422 reference problems and successful creation with an existing document. Confirm that the invalid start date test fails and the integration cases pass.
+- [ ] 7.3 Green. Enforce the minimum `inicio` date in the create schema, update the published POST 400 response, and rerun the focused tests.
+- [ ] 7.4 Rerun gates. Run formatting, verify, coverage, build, and PostgreSQL integration. Record the results in the change summary and review report.
