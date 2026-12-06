@@ -16,6 +16,14 @@ export function businessDate(now: Date): string {
   return dateFormatter.format(now);
 }
 
+export function toDateOnly(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function toUtcDate(date: string): Date {
+  return new Date(`${date}T00:00:00Z`);
+}
+
 /** Whole days from one calendar date (YYYY-MM-DD) to another. */
 export function daysBetween(from: string, to: string): number {
   return Math.round(

@@ -7,6 +7,7 @@ import "../src/modules/sync/sync.openapi.js";
 import "../src/modules/products/products.openapi.js";
 import "../src/modules/orders/orders.openapi.js";
 import "../src/modules/risk/risk.openapi.js";
+import "../src/modules/contracts/contracts.openapi.js";
 import { createOpenApiDocument } from "../src/shared/http/openapi.js";
 
 const expected = `${JSON.stringify(createOpenApiDocument(), null, 2)}\n`;
