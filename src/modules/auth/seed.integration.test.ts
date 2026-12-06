@@ -111,4 +111,63 @@ describe("development seed", () => {
       await agent.get("/users").expect(manageUsers);
     }
   });
+
+  // S3T05: until the churn model (S3T06) runs, the seed shows one risk
+  // calculation with receivables, so the list has revenue and last purchase.
+  it("seeds a churn-risk calculation with receivables, shown on the list", async () => {
+    runSeed(seedPassword);
+    runSeed(seedPassword);
+
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Recife",
+    }).format(new Date());
+    const lastPurchase = new Date(`${today}T00:00:00Z`);
+    lastPurchase.setUTCDate(lastPurchase.getUTCDate() - 75);
+
+    await expect(
+      database.riscoChurn.count({ where: { versaoModelo: "seed" } }),
+    ).resolves.toBe(2);
+    const agent = request.agent(app);
+    await agent
+      .post("/auth/login")
+      .send({ email: "fernanda@distrilux.test", senha: seedPassword })
+      .expect(200);
+    const response = await agent.get("/clientes-em-risco").expect(200);
+
+    expect(response.body.itens).toMatchObject([
+      {
+        cliente: {
+          codigoErp: "C9001",
+          razaoSocial: "Construtora Exemplo Ltda",
+        },
+        codigoVendedor: "Patrícia Lins",
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 75 dias sem comprar.",
+        ultimaCompraEm: lastPurchase.toISOString().slice(0, 10),
+        contato: null,
+        contatoAtrasado: false,
+      },
+      {
+        cliente: {
+          codigoErp: "C9003",
+          razaoSocial: "Elétrica Exemplo Ltda",
+          segmento: "Revenda",
+        },
+        codigoVendedor: "Patrícia Lins",
+        faixa: "MEDIO",
+        motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
+        prazoContato: null,
+      },
+    ]);
+    expect(businessDateOf(response.body.calculadoEm)).toBe(today);
+    for (const item of response.body.itens) {
+      expect(item.faturamento12MesesCentavos).toBeGreaterThan(0);
+    }
+  });
 });
+
+function businessDateOf(isoDateTime: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Recife",
+  }).format(new Date(isoDateTime));
+}
