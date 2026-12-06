@@ -27,7 +27,7 @@ None.
 - Database. Use the existing `Contrato`, client, and document relations and the unique contract number. No schema change or migration is needed.
 - Security. Reuse session authentication and manager-only authorization. Examples, tests, and seed data use fictional contracts and clients.
 - Observability. Use the existing Problem Details handler and request IDs. The change introduces no log events.
-- Documentation. Publish the OpenAPI contract for FRONT-07 and FRONT-09, then add a change summary and include IA-02 in the handoff for the shared helper path.
+- Documentation. Publish the OpenAPI contract for FRONT-07 and FRONT-09, then add a change summary and include FRONT-07, FRONT-09, IA-04, S3T15, and BACK-12 in the handoff, noting the shared helper path for IA-04.
 
 ## In scope
 

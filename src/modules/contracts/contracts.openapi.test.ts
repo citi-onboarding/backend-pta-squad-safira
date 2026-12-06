@@ -9,19 +9,20 @@ import {
   type ResponseObject,
 } from "openapi3-ts/oas31";
 import { describe, expect, it } from "vitest";
-import type { ZodType } from "zod";
+import { ZodType } from "zod";
 
 import * as schemas from "./contracts.schemas.js";
 
 const document = JSON.parse(
   readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
 ) as OpenAPIObject;
-const runtimeSchemas: Record<string, ZodType | undefined> = schemas;
+const runtimeSchemas: Record<string, unknown> = schemas;
 const accessErrors = ["400", "401", "403"];
+const createProblemStatuses = ["409", "422"];
 
 function runtimeSchema(name: string): ZodType {
   const schema = runtimeSchemas[name];
-  assert(schema, `Missing runtime schema: ${name}`);
+  assert(schema instanceof ZodType, `Missing runtime schema: ${name}`);
   return schema;
 }
 
@@ -100,6 +101,7 @@ function expectContent(
     const result = schema.safeParse(example);
     expect(result.success, `${label} example ${index + 1}`).toBe(true);
   }
+  return examples;
 }
 
 function expectResponses(
@@ -108,11 +110,13 @@ function expectResponses(
   successSchema: string,
   successComponent: string,
   errorCodes: string[],
+  additionalErrorStatuses: string[] = [],
 ) {
   const responses = operation.responses;
   expect(Object.keys(responses ?? {}).sort()).toEqual([
     successCode,
     ...errorCodes,
+    ...additionalErrorStatuses,
   ]);
 
   for (const status of errorCodes) {
@@ -127,7 +131,7 @@ function expectResponses(
   }
 
   const success: ResponseObject | undefined = responses?.[successCode];
-  expectContent(
+  return expectContent(
     success?.content?.["application/json"],
     successSchema,
     successComponent,
@@ -151,13 +155,22 @@ describe("contracts OpenAPI contract", () => {
       ],
       "contractsQuerySchema",
     );
-    expectResponses(
+    const examples = expectResponses(
       list,
       "200",
       "contractListSchema",
       "ContractList",
       accessErrors,
     );
+    for (const example of examples) {
+      const { contratos } = example as { contratos: unknown[] };
+      for (const item of contratos) {
+        expect(
+          item,
+          "List example item must include boolean temAditivo",
+        ).toHaveProperty("temAditivo", expect.any(Boolean));
+      }
+    }
   });
 
   it("publishes GET /contratos/{id} with its path parameter, responses, and valid examples", () => {
@@ -190,11 +203,46 @@ describe("contracts OpenAPI contract", () => {
       "request body",
       true,
     );
-    expectResponses(create, "201", "contractDetailSchema", "ContractDetail", [
-      ...accessErrors,
-      "409",
-      "422",
-    ]);
+    expectResponses(
+      create,
+      "201",
+      "contractDetailSchema",
+      "ContractDetail",
+      accessErrors,
+      createProblemStatuses,
+    );
+  });
+
+  it.each(createProblemStatuses)(
+    "publishes POST /contratos %s with ContractCreateProblem",
+    (status) => {
+      const response: ResponseObject | undefined =
+        contracts?.post?.responses?.[status];
+      expectContent(
+        response?.content?.["application/problem+json"],
+        "contractCreateProblemSchema",
+        "ContractCreateProblem",
+        `response ${status}`,
+        false,
+      );
+    },
+  );
+
+  it("publishes the three contract creation problem codes as an enum", () => {
+    const problem = document.components?.schemas?.ContractCreateProblem;
+    assert(
+      problem && !isReferenceObject(problem),
+      "Missing ContractCreateProblem component",
+    );
+    expect(problem.properties?.codigo).toMatchObject({
+      type: "string",
+      enum: [
+        "CONTRATO_JA_CADASTRADO",
+        "CLIENTE_NAO_ENCONTRADO",
+        "DOCUMENTO_NAO_ENCONTRADO",
+      ],
+    });
+    expect(problem.required).toContain("codigo");
   });
 
   it("publishes the POST numeric limits and describes the end date constraint", () => {

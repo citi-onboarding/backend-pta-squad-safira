@@ -2224,6 +2224,9 @@
           "renovacaoAutomatica": {
             "type": "boolean"
           },
+          "temAditivo": {
+            "type": "boolean"
+          },
           "dataLimiteAviso": {
             "type": "string",
             "format": "date",
@@ -2248,6 +2251,7 @@
           "fim",
           "avisoPrevioDias",
           "renovacaoAutomatica",
+          "temAditivo",
           "dataLimiteAviso",
           "situacao",
           "diasAteDataLimite",
@@ -2395,6 +2399,9 @@
           "renovacaoAutomatica": {
             "type": "boolean"
           },
+          "temAditivo": {
+            "type": "boolean"
+          },
           "dataLimiteAviso": {
             "type": "string",
             "format": "date",
@@ -2424,9 +2431,6 @@
             ],
             "minimum": 0
           },
-          "temAditivo": {
-            "type": "boolean"
-          },
           "arquivo": {
             "type": "string",
             "minLength": 1,
@@ -2452,16 +2456,73 @@
           "fim",
           "avisoPrevioDias",
           "renovacaoAutomatica",
+          "temAditivo",
           "dataLimiteAviso",
           "situacao",
           "diasAteDataLimite",
           "avisoTratadoEm",
           "prazoPagamentoDias",
           "volumeMinimoCentavos",
-          "temAditivo",
           "arquivo",
           "documentoId",
           "criadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "ContractCreateProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation for developers."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CONTRATO_JA_CADASTRADO",
+              "CLIENTE_NAO_ENCONTRADO",
+              "DOCUMENTO_NAO_ENCONTRADO"
+            ],
+            "description": "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
         ],
         "additionalProperties": false
       },
@@ -4223,6 +4284,7 @@
                       "fim": "2027-01-14",
                       "avisoPrevioDias": 30,
                       "renovacaoAutomatica": false,
+                      "temAditivo": false,
                       "dataLimiteAviso": "2026-12-15",
                       "situacao": "AVISAR",
                       "diasAteDataLimite": 10,
@@ -4317,13 +4379,13 @@
                   "fim": "2027-01-14",
                   "avisoPrevioDias": 30,
                   "renovacaoAutomatica": false,
+                  "temAditivo": false,
                   "dataLimiteAviso": "2026-12-15",
                   "situacao": "AVISAR",
                   "diasAteDataLimite": 10,
                   "avisoTratadoEm": null,
                   "prazoPagamentoDias": null,
                   "volumeMinimoCentavos": null,
-                  "temAditivo": false,
                   "arquivo": "CT-EX-01.pdf",
                   "documentoId": null,
                   "criadoEm": "2026-12-05T12:00:00.000Z"
@@ -4368,8 +4430,17 @@
             "description": "A contract with this number already exists.",
             "content": {
               "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/contract-already-registered",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "A contract with this number already exists.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CONTRATO_JA_CADASTRADO"
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/ContractProblem"
+                  "$ref": "#/components/schemas/ContractCreateProblem"
                 }
               }
             }
@@ -4378,8 +4449,17 @@
             "description": "The referenced client or document does not exist.",
             "content": {
               "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/client-not-found",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "The referenced client does not exist.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CLIENTE_NAO_ENCONTRADO"
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/ContractProblem"
+                  "$ref": "#/components/schemas/ContractCreateProblem"
                 }
               }
             }
@@ -4422,13 +4502,13 @@
                   "fim": "2027-01-14",
                   "avisoPrevioDias": 30,
                   "renovacaoAutomatica": false,
+                  "temAditivo": false,
                   "dataLimiteAviso": "2026-12-15",
                   "situacao": "AVISAR",
                   "diasAteDataLimite": 10,
                   "avisoTratadoEm": null,
                   "prazoPagamentoDias": null,
                   "volumeMinimoCentavos": null,
-                  "temAditivo": false,
                   "arquivo": "CT-EX-01.pdf",
                   "documentoId": null,
                   "criadoEm": "2026-12-05T12:00:00.000Z"

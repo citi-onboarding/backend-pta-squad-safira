@@ -116,7 +116,7 @@ The value of `renovacaoAutomatica` MUST have no effect on status or the day coun
 
 ### Requirement: Contract list, filters, and unfiltered summary
 
-`GET /contratos` SHALL return 200 with `{ contratos, resumo }`. Each item SHALL contain `id`, `numero`, `cliente: { id, codigoErp, razaoSocial }`, `inicio`, `fim`, `avisoPrevioDias`, `renovacaoAutomatica`, `dataLimiteAviso`, `situacao`, `diasAteDataLimite`, and `avisoTratadoEm`.
+`GET /contratos` SHALL return 200 with `{ contratos, resumo }`. Each item SHALL contain `id`, `numero`, `cliente: { id, codigoErp, razaoSocial }`, `inicio`, `fim`, `avisoPrevioDias`, `renovacaoAutomatica`, `temAditivo`, `dataLimiteAviso`, `situacao`, `diasAteDataLimite`, and `avisoTratadoEm`.
 
 The query MUST accept only optional `situacao` (one of the four notice statuses) and optional `clienteId` (UUID). An invalid value or unknown parameter MUST return 400. The list SHALL include every matching contract without server pagination, ordered by ascending `dataLimiteAviso` and then ascending `numero`. The response SHALL count all contracts regardless of filters in `resumo: { emDia, avisar, prazoDeAvisoVencido, vencido }`. The list, detail, and create responses MUST serialize `inicio`, `fim`, and `dataLimiteAviso` as `YYYY-MM-DD` and MUST return `avisoTratadoEm: null` until BACK-12.
 
@@ -137,13 +137,13 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 
 #### Scenario: Filter by client
 
-- **WHEN** a sales manager supplies the UUID of seeded client `C9001` as `clienteId`
-- **THEN** `contratos` contains only that client's contracts
+- **WHEN** the seed has run in a fresh development database and a sales manager supplies the UUID of `C9001` as `clienteId` on the same Recife date
+- **THEN** `contratos` contains exactly one contract, belonging to `C9001` and classified as `VENCIDO`
 
 #### Scenario: Combine filters without affecting the summary
 
-- **WHEN** the four stored contracts cover the four statuses, the `AVISAR` contract belongs to `C9001`, and a sales manager filters by `AVISAR` and the UUID of `C9001`
-- **THEN** the list contains only that contract and `resumo` is `{ emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 }`
+- **WHEN** the seed has run in a fresh development database and a sales manager filters by `AVISAR` and the UUID of `C9002` on the same Recife date
+- **THEN** the list contains exactly one contract, classified as `AVISAR` and belonging to `C9002`, and `resumo` is `{ emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 }`
 
 #### Scenario: Filters match no contracts
 
@@ -172,7 +172,7 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 
 ### Requirement: Contract detail
 
-`GET /contratos/:id` SHALL return 200 with the contract's list item fields and `prazoPagamentoDias`, `volumeMinimoCentavos`, `temAditivo`, `arquivo`, `documentoId`, and `criadoEm`. The response SHALL serialize `criadoEm` as a full ISO date-time. Absent `prazoPagamentoDias`, `volumeMinimoCentavos`, and `documentoId` values SHALL appear as `null`. A malformed UUID MUST produce 400. A well-formed UUID without a contract MUST produce 404.
+`GET /contratos/:id` SHALL return 200 with the contract's list item fields, including `temAditivo`, and the additional fields `prazoPagamentoDias`, `volumeMinimoCentavos`, `arquivo`, `documentoId`, and `criadoEm`. The response SHALL serialize `criadoEm` as a full ISO date-time. Absent `prazoPagamentoDias`, `volumeMinimoCentavos`, and `documentoId` values SHALL appear as `null`. A malformed UUID MUST produce 400. A well-formed UUID without a contract MUST produce 404.
 
 #### Scenario: Existing contract
 
@@ -204,7 +204,9 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 | `arquivo`                                    | Yes      | Nonempty PDF filename without slash or backslash characters          |
 | `documentoId`                                | No       | UUID of an existing document                                         |
 
-The API MUST reject invalid inputs and undeclared fields, including `dataLimiteAviso` and `situacao`, with 400. It SHALL calculate and persist `dataLimiteAviso` as the supplied `fim` minus `avisoPrevioDias` calendar days (RN-11, RN-19). If the calculated deadline is before `0001-01-01`, the API MUST return 400. For a contract with an addendum, the submitted term already describes the latest addendum and MUST be used as supplied. A well-formed reference to an absent client or document MUST return 422. A duplicate `numero` MUST return 409, including when creates race. Successful creation SHALL return 201 with the same fields and formats as the detail response.
+The API MUST reject invalid inputs and undeclared fields, including `dataLimiteAviso` and `situacao`, with 400. If `fim` precedes `inicio`, the API MUST return a 400 validation problem with an `errors` entry whose `path` is `fim` and with no `codigo` field. The API SHALL calculate and persist `dataLimiteAviso` as the supplied `fim` minus `avisoPrevioDias` calendar days (RN-11, RN-19). If the calculated deadline is before `0001-01-01`, the API MUST return 400. For a contract with an addendum, the submitted term already describes the latest addendum and MUST be used as supplied.
+
+The 409 and 422 Problem Details responses MUST include `codigo`. A duplicate `numero` MUST return 409 with `codigo: "CONTRATO_JA_CADASTRADO"`, including when creates race. A well-formed reference to an absent client MUST return 422 with `codigo: "CLIENTE_NAO_ENCONTRADO"`. A well-formed reference to an absent document MUST return 422 with `codigo: "DOCUMENTO_NAO_ENCONTRADO"`. Successful creation SHALL return 201 with the same fields and formats as the detail response.
 
 #### Scenario: Save, list, and read a reviewed contract
 
@@ -244,7 +246,7 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 #### Scenario: End before start
 
 - **WHEN** a sales manager submits an otherwise valid contract with `fim` before `inicio`
-- **THEN** the response is 400 in Problem Details format
+- **THEN** the response is 400 in Problem Details format, `errors` contains an entry with `path: "fim"`, and `codigo` is absent
 
 #### Scenario: Invalid term date
 
@@ -319,12 +321,12 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 #### Scenario: Missing client reference
 
 - **WHEN** a sales manager submits a well-formed `clienteId` that identifies no client
-- **THEN** the response is 422 in Problem Details format
+- **THEN** the response is 422 in Problem Details format with `codigo: "CLIENTE_NAO_ENCONTRADO"`
 
 #### Scenario: Missing document reference
 
 - **WHEN** a sales manager submits a well-formed `documentoId` that identifies no document
-- **THEN** the response is 422 in Problem Details format
+- **THEN** the response is 422 in Problem Details format with `codigo: "DOCUMENTO_NAO_ENCONTRADO"`
 
 #### Scenario: Contract has an addendum
 
@@ -334,21 +336,21 @@ The API MUST reject invalid inputs and undeclared fields, including `dataLimiteA
 #### Scenario: Duplicate contract number
 
 - **WHEN** a sales manager submits a valid contract with a `numero` that is already stored
-- **THEN** the response is 409 in Problem Details format and the existing contract is preserved
+- **THEN** the response is 409 in Problem Details format with `codigo: "CONTRATO_JA_CADASTRADO"` and the existing contract is preserved
 
 #### Scenario: Concurrent requests for the same new number
 
 - **WHEN** two otherwise valid requests concurrently submit the same unused `numero`
-- **THEN** one returns 201, the other returns 409 in Problem Details format, and only one contract is stored for that number
+- **THEN** one returns 201, the other returns 409 in Problem Details format with `codigo: "CONTRATO_JA_CADASTRADO"`, and only one contract is stored for that number
 
 ### Requirement: Published contract for frontend consumers
 
-The OpenAPI document SHALL publish the two `/contratos` operations and `GET /contratos/{id}` with their request schemas, response schemas, status codes, and schema-valid examples.
+The OpenAPI document SHALL publish the two `/contratos` operations and `GET /contratos/{id}` with their request schemas, response schemas, status codes, and schema-valid examples. The 409 and 422 responses for `POST /contratos` SHALL use the `ContractCreateProblem` schema.
 
 #### Scenario: Generated list, detail, and create definitions
 
 - **WHEN** a consumer reads the generated contract in `openapi.json`
-- **THEN** it describes list (200, 400, 401, 403), detail (200, 400, 401, 403, 404), and create (201, 400, 401, 403, 409, 422) with their parameters, request body where applicable, and response schemas
+- **THEN** it describes list (200, 400, 401, 403), detail (200, 400, 401, 403, 404), and create (201, 400, 401, 403, 409, 422) with their parameters, request body where applicable, and response schemas, including `ContractCreateProblem` for both create errors 409 and 422
 
 #### Scenario: Published examples match the runtime contract
 
@@ -362,12 +364,17 @@ The OpenAPI document SHALL publish the two `/contratos` operations and `GET /con
 
 ### Requirement: Representative contracts in the development seed
 
-The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9001` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. Repeated runs MUST preserve a single row per seed number and refresh dates.
+The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9001` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. The `VENCIDO` contract SHALL be the only contract for `C9001` so S3T15 can show the expired-contract notice for that active client. The `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts SHALL belong to `C9002`. Repeated runs MUST preserve a single row per seed number and refresh dates.
 
 #### Scenario: A manager lists the seeded examples
 
 - **WHEN** the seed has run in a fresh development database and a sales manager lists contracts on the same Recife date
 - **THEN** the four seed contracts appear in ascending notice deadline order, with one in each status and a count of one in each `resumo` field
+
+#### Scenario: Seed contracts are assigned to the expected clients
+
+- **WHEN** the seed has run in a fresh development database and a sales manager lists contracts on the same Recife date
+- **THEN** the only contract for `C9001` is the `VENCIDO` fixture and the three contracts for `C9002` have statuses `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO`
 
 #### Scenario: Rerun the seed on a later business date
 

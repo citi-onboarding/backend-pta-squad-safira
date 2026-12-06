@@ -86,6 +86,7 @@ export const contractListItemSchema = z
     fim: z.iso.date(),
     avisoPrevioDias: nonNegativeInteger,
     renovacaoAutomatica: z.boolean(),
+    temAditivo: z.boolean(),
     dataLimiteAviso: z.iso.date().openapi({
       description: "End date minus the notice period in calendar days.",
     }),
@@ -121,7 +122,6 @@ export const contractDetailSchema = z
     ...contractListItemSchema.shape,
     prazoPagamentoDias: nonNegativeInteger.nullable(),
     volumeMinimoCentavos: nonNegativeInteger.nullable(),
-    temAditivo: z.boolean(),
     arquivo: contractFilename,
     documentoId: z.uuid().nullable(),
     criadoEm: z.iso.datetime(),
@@ -141,3 +141,33 @@ export const contractProblemSchema = z
       .optional(),
   })
   .openapi("ContractProblem");
+
+export const CONTRACT_PROBLEM_CODES = [
+  "CONTRATO_JA_CADASTRADO",
+  "CLIENTE_NAO_ENCONTRADO",
+  "DOCUMENTO_NAO_ENCONTRADO",
+] as const;
+
+export type ContractProblemCode = (typeof CONTRACT_PROBLEM_CODES)[number];
+
+export const CONTRACT_PROBLEM_TYPES: Record<ContractProblemCode, string> = {
+  CONTRATO_JA_CADASTRADO:
+    "https://distrilux.dev/problems/contract-already-registered",
+  CLIENTE_NAO_ENCONTRADO: "https://distrilux.dev/problems/client-not-found",
+  DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+};
+
+export const contractCreateProblemSchema = z
+  .strictObject({
+    type: z.url(),
+    title: z.string(),
+    status: z.union([z.literal(409), z.literal(422)]),
+    detail: z.string().openapi({ description: "Explanation for developers." }),
+    instance: z.string(),
+    requestId: z.string(),
+    codigo: z.enum(CONTRACT_PROBLEM_CODES).openapi({
+      description:
+        "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409.",
+    }),
+  })
+  .openapi("ContractCreateProblem");
