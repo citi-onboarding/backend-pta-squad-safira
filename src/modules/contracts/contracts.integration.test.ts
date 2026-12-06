@@ -1,0 +1,404 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+
+import request from "supertest";
+import { GenericContainer, Wait } from "testcontainers";
+import type { StartedTestContainer } from "testcontainers";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import type { Environment } from "../../shared/config/env.js";
+import type { Database } from "../../shared/database/create-database.js";
+import type { ErpClient } from "../../shared/erp/erp-client.service.js";
+import {
+  CONTRACT_PROBLEM_TYPES,
+  contractCreateProblemSchema,
+  contractDetailSchema,
+  contractListItemSchema,
+  contractListSchema,
+} from "./contracts.schemas.js";
+import type { CreateContract } from "./contracts.service.js";
+
+let container: StartedTestContainer | undefined;
+let database: Database | undefined;
+let databaseUrl: string;
+let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
+let clientId: string;
+
+const seedPassword = "contracts-integration-password";
+const path = "/contratos";
+const apiNumbers = [
+  "CT-EX-FLOW",
+  "CT-EX-DUPLICATE",
+  "CT-EX-RACE",
+  "CT-EX-MISSING-CLIENT",
+  "CT-EX-MISSING-DOCUMENT",
+  "CT-EX-WITH-DOCUMENT",
+] as const;
+const seedNumbers = ["CT-SEED-01", "CT-SEED-02", "CT-SEED-03", "CT-SEED-04"];
+const seedSummary = { emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 };
+
+function integrationDatabase(): Database {
+  if (!database) {
+    throw new Error("The PostgreSQL integration database was not initialized.");
+  }
+  return database;
+}
+
+function runSeed() {
+  execFileSync(process.execPath, ["--import", "tsx", "prisma/seed.ts"], {
+    env: {
+      ...process.env,
+      DATABASE_URL: databaseUrl,
+      SEED_PASSWORD: seedPassword,
+    },
+    stdio: "pipe",
+  });
+}
+
+async function signInAsManager() {
+  const agent = request.agent(app);
+  await agent
+    .post("/auth/login")
+    .send({ email: "fernanda@distrilux.test", senha: seedPassword })
+    .expect(200);
+  return agent;
+}
+
+function createBody(numero: (typeof apiNumbers)[number]): CreateContract {
+  return {
+    numero,
+    clienteId: clientId,
+    inicio: "2026-10-01",
+    fim: "2027-01-14",
+    avisoPrevioDias: 30,
+    renovacaoAutomatica: true,
+    temAditivo: true,
+    arquivo: `${numero}.pdf`,
+  };
+}
+
+describe("contracts with PostgreSQL", () => {
+  beforeAll(async () => {
+    container = await new GenericContainer("postgres:17-alpine")
+      .withEnvironment({
+        POSTGRES_USER: "postgres",
+        POSTGRES_PASSWORD: "postgres",
+        POSTGRES_DB: "integration",
+      })
+      .withExposedPorts(5432)
+      .withWaitStrategy(
+        Wait.forLogMessage(/database system is ready to accept connections/, 2),
+      )
+      .start();
+    databaseUrl = `postgresql://postgres:postgres@${container.getHost()}:${String(container.getMappedPort(5432))}/integration`;
+    execFileSync(
+      process.execPath,
+      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+      { env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "pipe" },
+    );
+    const { createDatabase } =
+      await import("../../shared/database/create-database.js");
+    const { createApp } = await import("../../app/create-app.js");
+    database = createDatabase(databaseUrl);
+    const environment: Environment = {
+      NODE_ENV: "test",
+      SERVER_HOST: "0.0.0.0",
+      SERVER_PORT: 3001,
+      LOG_LEVEL: "silent",
+      CORS_ORIGINS: "http://localhost:5173",
+      DATABASE_URL: databaseUrl,
+      ERP_API_URL: "https://erp.example.com",
+      ERP_API_KEY: "erp-test-key",
+      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
+      TRUST_PROXY: 0,
+      corsOrigins: ["http://localhost:5173"],
+    };
+    app = createApp({
+      database,
+      environment,
+      signInAttemptsPerMinute: 1000,
+      erpClient: {} as ErpClient,
+    });
+    runSeed();
+    const client = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C9001" },
+    });
+    clientId = client.id;
+  });
+
+  afterAll(async () => {
+    try {
+      await database?.$disconnect();
+    } finally {
+      await container?.stop();
+    }
+  });
+
+  describe("contract creation", () => {
+    afterEach(async () => {
+      await database?.contrato.deleteMany({
+        where: { numero: { in: [...apiNumbers] } },
+      });
+    });
+
+    it("saves the reviewed term and persisted deadline, then lists and reads the contract", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-FLOW");
+      const created = await manager.post(path).send(body).expect(201);
+      const detail = contractDetailSchema.parse(created.body);
+
+      expect(detail).toMatchObject({
+        numero: body.numero,
+        cliente: { id: clientId, codigoErp: "C9001" },
+        inicio: body.inicio,
+        fim: body.fim,
+        avisoPrevioDias: 30,
+        renovacaoAutomatica: true,
+        temAditivo: true,
+        dataLimiteAviso: "2026-12-15",
+        avisoTratadoEm: null,
+        prazoPagamentoDias: null,
+        volumeMinimoCentavos: null,
+        documentoId: null,
+      });
+
+      const stored = await integrationDatabase().contrato.findUniqueOrThrow({
+        where: { id: detail.id },
+      });
+      expect(stored.dataLimiteAviso).toEqual(new Date("2026-12-15T00:00:00Z"));
+
+      const listed = await manager.get(path).expect(200);
+      const list = contractListSchema.parse(listed.body);
+      const listItem = contractListItemSchema.strip().parse(detail);
+      expect(list.contratos).toContainEqual(listItem);
+
+      const fetched = await manager.get(`${path}/${detail.id}`).expect(200);
+      expect(contractDetailSchema.parse(fetched.body)).toEqual(detail);
+    });
+
+    it.each([
+      ["CT-EX-MISSING-CLIENT", "clienteId", "CLIENTE_NAO_ENCONTRADO"],
+      ["CT-EX-MISSING-DOCUMENT", "documentoId", "DOCUMENTO_NAO_ENCONTRADO"],
+    ] as const)(
+      "returns 422 for a sales manager submitting %s with a missing %s",
+      async (number, field, codigo) => {
+        const manager = await signInAsManager();
+        const body = { ...createBody(number), [field]: randomUUID() };
+
+        const rejected = await manager
+          .post(path)
+          .send(body)
+          .expect(422)
+          .expect("Content-Type", /application\/problem\+json/);
+
+        expect(contractCreateProblemSchema.parse(rejected.body)).toMatchObject({
+          status: 422,
+          type: CONTRACT_PROBLEM_TYPES[codigo],
+          codigo,
+        });
+        await expect(
+          integrationDatabase().contrato.findUnique({
+            where: { numero: body.numero },
+          }),
+        ).resolves.toBeNull();
+      },
+    );
+
+    it("saves a sales manager's contract with an existing document", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-WITH-DOCUMENT");
+      const db = integrationDatabase();
+      const sender = await db.usuario.findFirstOrThrow({
+        where: { papel: "GERENTE" },
+        select: { id: true },
+      });
+      const document = await db.documento.create({
+        data: {
+          arquivo: body.arquivo,
+          clienteId: body.clienteId,
+          tipo: "CONTRATO",
+          enviadoPorId: sender.id,
+        },
+        select: { id: true },
+      });
+
+      const created = await manager
+        .post(path)
+        .send({ ...body, documentoId: document.id })
+        .expect(201);
+      const detail = contractDetailSchema.parse(created.body);
+
+      expect(detail.documentoId).toBe(document.id);
+      await expect(
+        db.contrato.findUniqueOrThrow({ where: { id: detail.id } }),
+      ).resolves.toMatchObject({ documentoId: document.id });
+    });
+
+    it("returns 409 for a repeated number and preserves the original contract", async () => {
+      const manager = await signInAsManager();
+      const body = createBody("CT-EX-DUPLICATE");
+      const created = await manager.post(path).send(body).expect(201);
+      const original = contractDetailSchema.parse(created.body);
+
+      const duplicate = await manager
+        .post(path)
+        .send({ ...body, arquivo: "different-file.pdf" })
+        .expect(409)
+        .expect("Content-Type", /application\/problem\+json/);
+
+      expect(contractCreateProblemSchema.parse(duplicate.body)).toMatchObject({
+        status: 409,
+        codigo: "CONTRATO_JA_CADASTRADO",
+      });
+      const stored = await integrationDatabase().contrato.findMany({
+        where: { numero: body.numero },
+        select: { id: true, arquivo: true },
+      });
+      expect(stored).toEqual([{ id: original.id, arquivo: body.arquivo }]);
+    });
+
+    it("returns one 201 and one 409 for concurrent requests for a new number", async () => {
+      const [firstManager, secondManager] = await Promise.all([
+        signInAsManager(),
+        signInAsManager(),
+      ]);
+      const body = createBody("CT-EX-RACE");
+
+      const responses = await Promise.all([
+        firstManager.post(path).send(body),
+        secondManager.post(path).send(body),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const created = responses.find(({ status }) => status === 201);
+      const conflict = responses.find(({ status }) => status === 409);
+      const detail = contractDetailSchema.parse(created?.body);
+      expect(conflict?.headers["content-type"]).toMatch(
+        /^application\/problem\+json\b/,
+      );
+      expect(contractCreateProblemSchema.parse(conflict?.body)).toMatchObject({
+        status: 409,
+        codigo: "CONTRATO_JA_CADASTRADO",
+      });
+      await expect(
+        integrationDatabase().contrato.findMany({
+          where: { numero: body.numero },
+          select: { id: true },
+        }),
+      ).resolves.toEqual([{ id: detail.id }]);
+    });
+  });
+
+  describe("development seed", () => {
+    it("lists four seed contracts in deadline order with one in each status", async () => {
+      const manager = await signInAsManager();
+      const response = await manager.get(path).expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+
+      expect(contratos.map(({ numero }) => numero).sort()).toEqual(seedNumbers);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .map(({ situacao }) => situacao),
+      ).toEqual(["VENCIDO"]);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9002")
+          .map(({ situacao }) => situacao)
+          .sort(),
+      ).toEqual(["AVISAR", "EM_DIA", "PRAZO_DE_AVISO_VENCIDO"]);
+      const deadlines = contratos.map(({ dataLimiteAviso }) => dataLimiteAviso);
+      expect(deadlines).toEqual(deadlines.toSorted());
+      expect(resumo).toEqual(seedSummary);
+    });
+
+    it("lists only the expired contract when filtering by C9001", async () => {
+      const manager = await signInAsManager();
+      const response = await manager
+        .get(path)
+        .query({ clienteId: clientId })
+        .expect(200);
+      const { contratos } = contractListSchema.parse(response.body);
+
+      expect(contratos).toMatchObject([
+        { cliente: { id: clientId, codigoErp: "C9001" }, situacao: "VENCIDO" },
+      ]);
+    });
+
+    it("lists one AVISAR contract for C9002 and keeps the unfiltered summary", async () => {
+      const client = await integrationDatabase().cliente.findUniqueOrThrow({
+        where: { codigoErp: "C9002" },
+      });
+      const manager = await signInAsManager();
+      const response = await manager
+        .get(path)
+        .query({ clienteId: client.id, situacao: "AVISAR" })
+        .expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+
+      expect(contratos).toMatchObject([
+        { cliente: { id: client.id, codigoErp: "C9002" }, situacao: "AVISAR" },
+      ]);
+      expect(resumo).toEqual(seedSummary);
+    });
+
+    it("keeps the same four contracts and restores their statuses on a later seed date", async () => {
+      const db = integrationDatabase();
+      const original = await db.contrato.findMany({
+        where: { numero: { in: seedNumbers } },
+        orderBy: { numero: "asc" },
+        select: {
+          id: true,
+          numero: true,
+          inicio: true,
+          fim: true,
+          dataLimiteAviso: true,
+        },
+      });
+      const daysSincePreviousSeed = 400;
+      function previousSeedDate(date: Date): Date {
+        const shifted = new Date(date.getTime());
+        shifted.setUTCDate(shifted.getUTCDate() - daysSincePreviousSeed);
+        return shifted;
+      }
+      await db.$transaction(
+        original.map(({ id, inicio, fim, dataLimiteAviso }) =>
+          db.contrato.update({
+            where: { id },
+            data: {
+              inicio: previousSeedDate(inicio),
+              fim: previousSeedDate(fim),
+              dataLimiteAviso: previousSeedDate(dataLimiteAviso),
+            },
+          }),
+        ),
+      );
+
+      runSeed();
+
+      const manager = await signInAsManager();
+      const response = await manager.get(path).expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+      const identities = contratos
+        .map(({ id, numero }) => ({ id, numero }))
+        .sort((a, b) => a.numero.localeCompare(b.numero));
+
+      expect(identities.map(({ numero }) => numero)).toEqual(seedNumbers);
+      expect(identities).toEqual(
+        original.map(({ id, numero }) => ({ id, numero })),
+      );
+      expect(resumo).toEqual(seedSummary);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .map(({ numero, situacao }) => ({ numero, situacao })),
+      ).toEqual([{ numero: "CT-SEED-04", situacao: "VENCIDO" }]);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9002")
+          .map(({ situacao }) => situacao)
+          .sort(),
+      ).toEqual(["AVISAR", "EM_DIA", "PRAZO_DE_AVISO_VENCIDO"]);
+    });
+  });
+});

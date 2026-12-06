@@ -2156,6 +2156,440 @@
           "totalConfirmadoCentavos"
         ],
         "additionalProperties": false
+      },
+      "ContractList": {
+        "type": "object",
+        "properties": {
+          "contratos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListItem"
+            }
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ContractSummary"
+          }
+        },
+        "required": [
+          "contratos",
+          "resumo"
+        ],
+        "additionalProperties": false
+      },
+      "ContractListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "dataLimiteAviso": {
+            "type": "string",
+            "format": "date",
+            "description": "End date minus the notice period in calendar days."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/ContractNoticeStatus"
+          },
+          "diasAteDataLimite": {
+            "type": "integer",
+            "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
+          },
+          "avisoTratadoEm": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "dataLimiteAviso",
+          "situacao",
+          "diasAteDataLimite",
+          "avisoTratadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "ContractNoticeStatus": {
+        "type": "string",
+        "enum": [
+          "EM_DIA",
+          "AVISAR",
+          "PRAZO_DE_AVISO_VENCIDO",
+          "VENCIDO"
+        ]
+      },
+      "ContractSummary": {
+        "type": "object",
+        "properties": {
+          "emDia": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "avisar": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "prazoDeAvisoVencido": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "vencido": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "emDia",
+          "avisar",
+          "prazoDeAvisoVencido",
+          "vencido"
+        ],
+        "additionalProperties": false,
+        "description": "Status counts for all contracts, regardless of list filters."
+      },
+      "ContractProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId"
+        ],
+        "additionalProperties": {}
+      },
+      "ContractDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "dataLimiteAviso": {
+            "type": "string",
+            "format": "date",
+            "description": "End date minus the notice period in calendar days."
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/ContractNoticeStatus"
+          },
+          "diasAteDataLimite": {
+            "type": "integer",
+            "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
+          },
+          "avisoTratadoEm": {
+            "type": "null"
+          },
+          "prazoPagamentoDias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "volumeMinimoCentavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "arquivo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Filename of the contract PDF."
+          },
+          "documentoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "dataLimiteAviso",
+          "situacao",
+          "diasAteDataLimite",
+          "avisoTratadoEm",
+          "prazoPagamentoDias",
+          "volumeMinimoCentavos",
+          "arquivo",
+          "documentoId",
+          "criadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "ContractCreateProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation for developers."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CONTRATO_JA_CADASTRADO",
+              "CLIENTE_NAO_ENCONTRADO",
+              "DOCUMENTO_NAO_ENCONTRADO"
+            ],
+            "description": "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "CreateContract": {
+        "type": "object",
+        "properties": {
+          "numero": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "clienteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date",
+            "description": "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later."
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "prazoPagamentoDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "volumeMinimoCentavos": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "arquivo": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/\\\\]*$",
+            "description": "Filename of the contract PDF without a path."
+          },
+          "documentoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "numero",
+          "clienteId",
+          "inicio",
+          "fim",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "temAditivo",
+          "arquivo"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -3786,6 +4220,341 @@
                       "PRECOS_NAO_CONFERIDOS": "#/components/schemas/OrderPricesUnavailableProblem"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contratos": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "List contracts and notice status counts",
+        "description": "Returns all matching contracts without pagination, ordered by notice deadline and then contract number. Status counts include all contracts regardless of filters.",
+        "parameters": [
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ContractNoticeStatus"
+                },
+                {
+                  "description": "Include only contracts with the given current notice status."
+                }
+              ]
+            },
+            "required": false,
+            "description": "Include only contracts with the given current notice status.",
+            "example": "AVISAR",
+            "name": "situacao",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Include only contracts for this client UUID."
+            },
+            "required": false,
+            "description": "Include only contracts for this client UUID.",
+            "example": "20000000-0000-4000-8000-000000000001",
+            "name": "clienteId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contracts with their current notice status and unfiltered counts.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "contratos": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000001",
+                      "numero": "CT-EX-01",
+                      "cliente": {
+                        "id": "20000000-0000-4000-8000-000000000001",
+                        "codigoErp": "C9001",
+                        "razaoSocial": "Example Supply Client"
+                      },
+                      "inicio": "2026-01-15",
+                      "fim": "2027-01-14",
+                      "avisoPrevioDias": 30,
+                      "renovacaoAutomatica": false,
+                      "temAditivo": false,
+                      "dataLimiteAviso": "2026-12-15",
+                      "situacao": "AVISAR",
+                      "diasAteDataLimite": 10,
+                      "avisoTratadoEm": null
+                    }
+                  ],
+                  "resumo": {
+                    "emDia": 0,
+                    "avisar": 1,
+                    "prazoDeAvisoVencido": 0,
+                    "vencido": 0
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Save a reviewed contract",
+        "description": "Calculates and stores the notice deadline from the supplied end date and notice period.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "numero": "CT-EX-01",
+                "clienteId": "20000000-0000-4000-8000-000000000001",
+                "inicio": "2026-01-15",
+                "fim": "2027-01-14",
+                "avisoPrevioDias": 30,
+                "renovacaoAutomatica": false,
+                "temAditivo": false,
+                "arquivo": "CT-EX-01.pdf"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateContract"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Contract saved.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "numero": "CT-EX-01",
+                  "cliente": {
+                    "id": "20000000-0000-4000-8000-000000000001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example Supply Client"
+                  },
+                  "inicio": "2026-01-15",
+                  "fim": "2027-01-14",
+                  "avisoPrevioDias": 30,
+                  "renovacaoAutomatica": false,
+                  "temAditivo": false,
+                  "dataLimiteAviso": "2026-12-15",
+                  "situacao": "AVISAR",
+                  "diasAteDataLimite": 10,
+                  "avisoTratadoEm": null,
+                  "prazoPagamentoDias": null,
+                  "volumeMinimoCentavos": null,
+                  "arquivo": "CT-EX-01.pdf",
+                  "documentoId": null,
+                  "criadoEm": "2026-12-05T12:00:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract body. A start date before 0001-01-01 is reported in errors with path inicio. An end date before the start date or a notice deadline before 0001-01-01 also returns 400.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A contract with this number already exists.",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/contract-already-registered",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "A contract with this number already exists.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CONTRATO_JA_CADASTRADO"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractCreateProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The referenced client or document does not exist.",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "https://distrilux.dev/problems/client-not-found",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "The referenced client does not exist.",
+                  "instance": "/contratos",
+                  "requestId": "example-request",
+                  "codigo": "CLIENTE_NAO_ENCONTRADO"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractCreateProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contratos/{id}": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Get a contract by ID",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "10000000-0000-4000-8000-000000000001",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contract detail.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "numero": "CT-EX-01",
+                  "cliente": {
+                    "id": "20000000-0000-4000-8000-000000000001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example Supply Client"
+                  },
+                  "inicio": "2026-01-15",
+                  "fim": "2027-01-14",
+                  "avisoPrevioDias": 30,
+                  "renovacaoAutomatica": false,
+                  "temAditivo": false,
+                  "dataLimiteAviso": "2026-12-15",
+                  "situacao": "AVISAR",
+                  "diasAteDataLimite": 10,
+                  "avisoTratadoEm": null,
+                  "prazoPagamentoDias": null,
+                  "volumeMinimoCentavos": null,
+                  "arquivo": "CT-EX-01.pdf",
+                  "documentoId": null,
+                  "criadoEm": "2026-12-05T12:00:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contract not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
                 }
               }
             }
