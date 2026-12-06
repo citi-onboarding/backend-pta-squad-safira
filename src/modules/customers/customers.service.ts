@@ -5,6 +5,7 @@ import {
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import { businessDate } from "../../shared/credit/business-date.js";
+import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import type {
   ClientReceivable,
   ClientUnbilledOrder,
@@ -71,20 +72,8 @@ export interface CustomersRepository {
   findInvoicedOrderNumbers(numerosErp: string[]): Promise<string[]>;
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   findLastCompleteSyncs(): Promise<LastCompleteSyncs>;
-}
-
-// A term made only of digits and CNPJ punctuation is also a CNPJ search.
-// Terms with letters, such as the code C0001, are not: their digits would
-// match almost every CNPJ branch number (0001).
-const CNPJ_TERM = /^[\d./\-\s]+$/;
-const MINIMUM_CNPJ_DIGITS = 3;
-
-function cnpjDigits(term: string): string | undefined {
-  if (!CNPJ_TERM.test(term)) {
-    return undefined;
-  }
-  const digits = term.replace(/\D/g, "");
-  return digits.length >= MINIMUM_CNPJ_DIGITS ? digits : undefined;
+  /** Latest issue date of the client's receivables, of any origin. */
+  findLastReceivableIssueDate(customerId: string): Promise<Date | null>;
 }
 
 function groupByCustomer<T extends { clienteId: string }>(
@@ -124,7 +113,7 @@ export class CustomersService {
     const term = query.busca?.trim() ?? "";
     if (term !== "") {
       criteria.texto = term;
-      criteria.digitosCnpj = cnpjDigits(term);
+      criteria.digitosCnpj = cnpjSearchDigits(term);
     }
 
     const { customers, total } = await this.repository.search(criteria);
@@ -184,9 +173,11 @@ export class CustomersService {
     const [
       { receivables, unbilledOrders, invoicedOrderNumbers },
       salespersonNames,
+      lastIssueDate,
     ] = await Promise.all([
       this.loadCreditData([customer.id]),
       this.repository.findSalespersonNames([customer.codigoVendedor]),
+      this.repository.findLastReceivableIssueDate(customer.id),
     ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;
@@ -204,8 +195,9 @@ export class CustomersService {
         hoje,
       }),
       titulosVencidos: listOverdueReceivables(receivables, hoje),
-      // Orders exist only after BACK-06 and the history load after DATA-03/04.
-      ultimoPedidoEm: null,
+      // RN-17: the cutoff between spreadsheet and ERP is applied when the
+      // receivables are written, so the latest of either origin counts.
+      ultimoPedidoEm: lastIssueDate?.toISOString() ?? null,
       ultimaSincronizacao: {
         clientesEm: syncs.clientesEm?.toISOString() ?? null,
         titulosEm: syncs.titulosEm?.toISOString() ?? null,

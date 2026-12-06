@@ -103,6 +103,14 @@ export class PrismaCustomersRepository implements CustomersRepository {
     );
   }
 
+  async findLastReceivableIssueDate(customerId: string): Promise<Date | null> {
+    const { _max } = await this.database.titulo.aggregate({
+      where: { clienteId: customerId },
+      _max: { emissao: true },
+    });
+    return _max.emissao;
+  }
+
   async findLastCompleteSyncs(): Promise<LastCompleteSyncs> {
     const [clientesEm, titulosEm] = await Promise.all([
       this.lastCompleteSync("SINCRONIZACAO_CLIENTES"),
