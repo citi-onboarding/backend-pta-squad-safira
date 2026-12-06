@@ -50,7 +50,7 @@ openApiRegistry.registerPath({
     404: { description: "Risk not found" },
     409: {
       description:
-        "CONTATO_JA_REGISTRADO: the risk already has a contact. RISCO_DESATUALIZADO: the risk is not the client's most recent calculation. Nothing is recorded.",
+        "CONTATO_JA_REGISTRADO: the risk already has a contact. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again. Nothing is recorded.",
       content: {
         "application/problem+json": { schema: churnRiskContactProblemSchema },
       },

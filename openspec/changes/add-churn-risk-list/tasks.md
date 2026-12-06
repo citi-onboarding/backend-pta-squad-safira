@@ -43,4 +43,4 @@
 
 - [x] 7.1 SDD: `RISCO_DESATUALIZADO` covers every risk that is not an item of the current list (not the client's newest calculation, outside the latest calculation, `BAIXO`, or client no longer `ATIVO`); spec scenario and design updated.
 - [x] 7.2 Red: developer writes a contract test that the 409 of the contact and the `codigo` description name the four cases; run it and confirm it fails. `pnpm exec vitest run src/modules/risk/risk.openapi.test.ts`: 1 failed (the 409 description does not say "not an item of the current list"), 11 passed.
-- [ ] 7.3 Green: update the descriptions in `risk.openapi.ts` and `risk.schemas.ts`, regenerate `openapi.json`, and run the gates.
+- [x] 7.3 Green: update the descriptions in `risk.openapi.ts` and `risk.schemas.ts`, regenerate `openapi.json`, and run the gates. The same command passed 12 of 12. Gates: `format:check` passed, `verify` 1180 tests passed, `test:coverage` passed, `build` passed, `test:integration` 144 passed.

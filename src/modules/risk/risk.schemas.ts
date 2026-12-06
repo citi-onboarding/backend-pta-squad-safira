@@ -137,7 +137,7 @@ export const churnRiskContactProblemSchema = z
     requestId: z.string(),
     codigo: z.enum(CHURN_RISK_CONTACT_PROBLEM_CODES).openapi({
       description:
-        "CONTATO_JA_REGISTRADO: the risk already has a contact, which is kept. RISCO_DESATUALIZADO: the risk is not the client's most recent calculation; read the list again.",
+        "CONTATO_JA_REGISTRADO: the risk already has a contact, which is kept. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again.",
     }),
   })
   .openapi("ChurnRiskContactProblem");
