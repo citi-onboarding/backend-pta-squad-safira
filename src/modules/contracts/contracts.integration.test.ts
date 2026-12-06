@@ -9,10 +9,10 @@ import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import {
+  contractCreateProblemSchema,
   contractDetailSchema,
   contractListItemSchema,
   contractListSchema,
-  contractProblemSchema,
 } from "./contracts.schemas.js";
 import type { CreateContract } from "./contracts.service.js";
 
@@ -26,6 +26,7 @@ const seedPassword = "contracts-integration-password";
 const path = "/contratos";
 const apiNumbers = ["CT-EX-FLOW", "CT-EX-DUPLICATE", "CT-EX-RACE"] as const;
 const seedNumbers = ["CT-SEED-01", "CT-SEED-02", "CT-SEED-03", "CT-SEED-04"];
+const seedSummary = { emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 };
 
 function integrationDatabase(): Database {
   if (!database) {
@@ -173,7 +174,10 @@ describe("contracts with PostgreSQL", () => {
         .expect(409)
         .expect("Content-Type", /application\/problem\+json/);
 
-      expect(contractProblemSchema.parse(duplicate.body).status).toBe(409);
+      expect(contractCreateProblemSchema.parse(duplicate.body)).toMatchObject({
+        status: 409,
+        codigo: "CONTRATO_JA_CADASTRADO",
+      });
       const stored = await integrationDatabase().contrato.findMany({
         where: { numero: body.numero },
         select: { id: true, arquivo: true },
@@ -200,7 +204,10 @@ describe("contracts with PostgreSQL", () => {
       expect(conflict?.headers["content-type"]).toMatch(
         /^application\/problem\+json\b/,
       );
-      expect(contractProblemSchema.parse(conflict?.body).status).toBe(409);
+      expect(contractCreateProblemSchema.parse(conflict?.body)).toMatchObject({
+        status: 409,
+        codigo: "CONTRATO_JA_CADASTRADO",
+      });
       await expect(
         integrationDatabase().contrato.findMany({
           where: { numero: body.numero },
@@ -218,22 +225,49 @@ describe("contracts with PostgreSQL", () => {
 
       expect(contratos.map(({ numero }) => numero).sort()).toEqual(seedNumbers);
       expect(
-        new Set(contratos.map(({ cliente }) => cliente.codigoErp)),
-      ).toEqual(new Set(["C9001", "C9002"]));
-      expect(contratos.map(({ situacao }) => situacao).sort()).toEqual([
-        "AVISAR",
-        "EM_DIA",
-        "PRAZO_DE_AVISO_VENCIDO",
-        "VENCIDO",
-      ]);
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .map(({ situacao }) => situacao),
+      ).toEqual(["VENCIDO"]);
+      expect(
+        contratos
+          .filter(({ cliente }) => cliente.codigoErp === "C9002")
+          .map(({ situacao }) => situacao)
+          .sort(),
+      ).toEqual(["AVISAR", "EM_DIA", "PRAZO_DE_AVISO_VENCIDO"]);
       const deadlines = contratos.map(({ dataLimiteAviso }) => dataLimiteAviso);
       expect(deadlines).toEqual(deadlines.toSorted());
-      expect(resumo).toEqual({
-        emDia: 1,
-        avisar: 1,
-        prazoDeAvisoVencido: 1,
-        vencido: 1,
+      expect(resumo).toEqual(seedSummary);
+    });
+
+    it("lists only the expired contract when filtering by C9001", async () => {
+      const manager = await signInAsManager();
+      const response = await manager
+        .get(path)
+        .query({ clienteId: clientId })
+        .expect(200);
+      const { contratos } = contractListSchema.parse(response.body);
+
+      expect(contratos).toMatchObject([
+        { cliente: { id: clientId, codigoErp: "C9001" }, situacao: "VENCIDO" },
+      ]);
+    });
+
+    it("lists one AVISAR contract for C9002 and keeps the unfiltered summary", async () => {
+      const client = await integrationDatabase().cliente.findUniqueOrThrow({
+        where: { codigoErp: "C9002" },
       });
+      const manager = await signInAsManager();
+      const response = await manager
+        .get(path)
+        .query({ clienteId: client.id, situacao: "AVISAR" })
+        .expect(200);
+      const { contratos, resumo } = contractListSchema.parse(response.body);
+
+      expect(contratos).toMatchObject([
+        { cliente: { id: client.id, codigoErp: "C9002" }, situacao: "AVISAR" },
+      ]);
+      expect(resumo).toEqual(seedSummary);
     });
 
     it("keeps four seed rows with the same IDs and refreshes outdated deadlines on rerun", async () => {

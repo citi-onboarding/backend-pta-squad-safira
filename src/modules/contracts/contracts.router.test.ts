@@ -14,6 +14,8 @@ import {
 import { createSessionToken } from "../../shared/security/session-token.js";
 import { createContractsRouter } from "./contracts.router.js";
 import {
+  CONTRACT_PROBLEM_TYPES,
+  contractCreateProblemSchema,
   contractDetailSchema,
   contractListSchema,
   contractProblemSchema,
@@ -24,9 +26,9 @@ const secret = "a-test-secret-that-is-long-enough-for-hs256";
 const signedInUserId = "30000000-0000-4000-8000-000000000001";
 const contractId = "10000000-0000-4000-8000-000000000001";
 const client = {
-  id: "20000000-0000-4000-8000-000000000001",
-  codigoErp: "C9001",
-  razaoSocial: "Construtora Exemplo Ltda",
+  id: "20000000-0000-4000-8000-000000000002",
+  codigoErp: "C9002",
+  razaoSocial: "Revenda Exemplo ME",
 };
 const documentId = "40000000-0000-4000-8000-000000000001";
 const requestId = "contracts-test-request";
@@ -40,7 +42,7 @@ const createBody = {
   fim: "2027-01-14",
   avisoPrevioDias: 30,
   renovacaoAutomatica: false,
-  temAditivo: false,
+  temAditivo: true,
   arquivo: "CT-EX-01.pdf",
 } satisfies CreateContract;
 
@@ -52,6 +54,7 @@ const item = {
   fim: createBody.fim,
   avisoPrevioDias: createBody.avisoPrevioDias,
   renovacaoAutomatica: createBody.renovacaoAutomatica,
+  temAditivo: createBody.temAditivo,
   dataLimiteAviso: "2026-12-15",
   situacao: "AVISAR",
   diasAteDataLimite: 10,
@@ -65,7 +68,6 @@ const detail = {
   ...item,
   prazoPagamentoDias: null,
   volumeMinimoCentavos: null,
-  temAditivo: createBody.temAditivo,
   arquivo: createBody.arquivo,
   documentoId: null,
   criadoEm: "2026-10-01T15:00:00.000Z",
@@ -285,7 +287,6 @@ describe("POST /contratos", () => {
     ["server-derived deadline", { dataLimiteAviso: "2026-12-15" }],
     ["server-derived status", { situacao: "AVISAR" }],
     ["unknown field", { notes: "Example" }],
-    ["end before start", { fim: "2026-09-30" }],
     ["impossible date", { inicio: "2026-02-30" }],
     ["date-time instead of date", { fim: "2027-01-14T00:00:00Z" }],
     [
@@ -335,25 +336,47 @@ describe("POST /contratos", () => {
     expect(contractsService.create).not.toHaveBeenCalled();
   });
 
+  it("responds 400 with an error for fim and no problem code when the end precedes the start", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(listPath)
+      .set("Cookie", await sessionCookie())
+      .send({ ...createBody, fim: "2026-09-30" })
+      .expect(400);
+
+    expectProblem(response, 400);
+    expect(contractProblemSchema.parse(response.body).errors).toContainEqual(
+      expect.objectContaining({ path: "fim" }),
+    );
+    expect(response.body).not.toHaveProperty("codigo");
+    expect(contractsService.create).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["duplicate number", 409, "Conflict", createBody],
+    ["duplicate number", 409, "Conflict", "CONTRATO_JA_CADASTRADO", createBody],
     [
       "missing client",
       422,
       "Unprocessable Entity",
+      "CLIENTE_NAO_ENCONTRADO",
       { ...createBody, clienteId: "20000000-0000-4000-8000-000000000003" },
     ],
     [
       "missing document",
       422,
       "Unprocessable Entity",
+      "DOCUMENTO_NAO_ENCONTRADO",
       { ...createBody, documentoId: documentId },
     ],
   ] as const)(
     "responds %s with the service problem",
-    async (scenario, status, title, body) => {
+    async (scenario, status, title, codigo, body) => {
       const { app, contractsService } = createTestApp();
-      const problem = new HttpProblem(status, title, scenario);
+      const type = CONTRACT_PROBLEM_TYPES[codigo];
+      const problem = new HttpProblem(status, title, scenario, type, {
+        codigo,
+      });
       contractsService.create.mockRejectedValueOnce(problem);
 
       const response = await request(app)
@@ -364,7 +387,12 @@ describe("POST /contratos", () => {
 
       expect(contractsService.create).toHaveBeenCalledWith(body);
       expectProblem(response, status);
-      expect(response.body).toMatchObject({ title, detail: scenario });
+      expect(contractCreateProblemSchema.parse(response.body)).toMatchObject({
+        type,
+        title,
+        detail: scenario,
+        codigo,
+      });
     },
   );
 });

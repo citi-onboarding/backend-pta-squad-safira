@@ -22,6 +22,7 @@
 - [x] 3.3 The developer writes `contracts.router.test.ts` for access, strict query and body validation, malformed and missing detail IDs, invalid term dates, absent client or document references, duplicate numbers, Problem Details, and success response shapes.
 - [x] 3.4 The developer writes `contracts.integration.test.ts` with PostgreSQL for POST → GET list → GET detail, stored deadline, duplicate and concurrent contract numbers, and four relative-date seed contracts with idempotent reseeding.
 - [x] 3.5 Run the new tests and confirm they fail for the expected reasons.
+- [x] 3.6 Update the Red tests for the PM's December 6 adjustments (temAditivo in list items, problem codes on 409/422, seed contracts by client)
 
 ## 4. Green
 

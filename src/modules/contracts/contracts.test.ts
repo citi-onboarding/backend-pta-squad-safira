@@ -31,11 +31,11 @@ function contract(overrides: Partial<ContractRecord> = {}): ContractRecord {
     fim: "2027-01-14",
     avisoPrevioDias: 30,
     renovacaoAutomatica: false,
+    temAditivo: false,
     dataLimiteAviso: "2026-12-15",
     avisoTratadoEm: null,
     prazoPagamentoDias: null,
     volumeMinimoCentavos: null,
-    temAditivo: false,
     arquivo: "CT-EX-01.pdf",
     documentoId: null,
     criadoEm: new Date("2026-10-01T15:00:00Z"),
@@ -182,15 +182,15 @@ describe("ContractsService list", () => {
         fim: "2027-03-05",
         dataLimiteAviso: "2027-02-03",
       }),
-      contract({ numero: "CT-EX-02" }),
+      contract({ numero: "CT-EX-02", cliente: secondClient }),
       contract({
         numero: "CT-EX-03",
+        cliente: secondClient,
         fim: "2026-12-30",
         dataLimiteAviso: "2026-11-30",
       }),
       contract({
         numero: "CT-EX-04",
-        cliente: secondClient,
         fim: "2026-11-25",
         dataLimiteAviso: "2026-10-26",
       }),
@@ -203,6 +203,7 @@ describe("ContractsService list", () => {
     const records = Array.from({ length: 26 }, (_, index) =>
       contract({
         numero: `CT-EX-${String(index + 1).padStart(2, "0")}`,
+        temAditivo: index % 2 === 1,
         avisoTratadoEm: new Date("2026-12-01T14:00:00Z"),
       }),
     );
@@ -214,6 +215,9 @@ describe("ContractsService list", () => {
     expect(result.contratos.map(({ id }) => id)).toEqual(
       records.map(({ id }) => id),
     );
+    expect(result.contratos.map(({ temAditivo }) => temAditivo)).toEqual(
+      records.map(({ temAditivo }) => temAditivo),
+    );
     expect(result.contratos[0]).toEqual({
       id: records[0]?.id,
       numero: "CT-EX-01",
@@ -222,6 +226,7 @@ describe("ContractsService list", () => {
       fim: "2027-01-14",
       avisoPrevioDias: 30,
       renovacaoAutomatica: false,
+      temAditivo: false,
       dataLimiteAviso: "2026-12-15",
       situacao: "AVISAR",
       diasAteDataLimite: 10,
@@ -260,11 +265,11 @@ describe("ContractsService list", () => {
     {
       scenario: "client",
       query: { clienteId: firstClient.id },
-      numbers: ["CT-EX-03", "CT-EX-02"],
+      numbers: ["CT-EX-04"],
     },
     {
       scenario: "both filters",
-      query: { situacao: "AVISAR", clienteId: firstClient.id },
+      query: { situacao: "AVISAR", clienteId: secondClient.id },
       numbers: ["CT-EX-02"],
     },
     {
