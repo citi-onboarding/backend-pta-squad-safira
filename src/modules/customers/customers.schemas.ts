@@ -30,9 +30,9 @@ export const customerSearchQuerySchema = z.strictObject({
 export const customerIdSchema = z.strictObject({ id: z.uuid() });
 
 const salespersonFields = {
-  codigoVendedor: z.string().openapi({ example: "V01" }),
+  codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
   // Name of the portal user linked to the salesperson code, if there is one.
-  vendedorNome: z.string().nullable().openapi({ example: "Patrícia Lima" }),
+  vendedorNome: z.string().nullable().openapi({ example: "Patrícia Lins" }),
 };
 
 export const customerListItemSchema = z
@@ -93,7 +93,7 @@ export const customerProfileSchema = z
     }),
     ultimoPedidoEm: z.iso.datetime().nullable().openapi({
       description:
-        "Always null until orders (BACK-06) or the history load (DATA-03 and DATA-04) exist.",
+        "Latest issue date (Titulo.emissao) of the client's receivables, from any origin, ERP or spreadsheet (RN-17); null when the client has no receivable.",
     }),
     ultimaSincronizacao: z.strictObject({
       clientesEm: z.iso.datetime().nullable().openapi({
