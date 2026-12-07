@@ -31,10 +31,57 @@ const erpSalespersonNames = [
   "V20",
 ];
 
-async function signInAsAdmin() {
-  const agent = request.agent(app);
+async function signInAsAdmin(testApp = app) {
+  const agent = request.agent(testApp);
   await agent.post("/auth/login").send(admin).expect(200);
   return agent;
+}
+
+async function createUserManagementFixture(databaseName: string) {
+  const databaseUrl = `postgresql://postgres:postgres@${container.getHost()}:${String(container.getMappedPort(5432))}/${databaseName}`;
+  execFileSync(
+    process.execPath,
+    ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      stdio: "pipe",
+    },
+  );
+  const { createDatabase } =
+    await import("../../shared/database/create-database.js");
+  const { createApp } = await import("../../app/create-app.js");
+  const database = createDatabase(databaseUrl);
+  await database.usuario.create({
+    data: {
+      nome: "Lucas",
+      email: admin.email,
+      senhaHash: await hashPassword(admin.senha),
+      papel: "ADMINISTRADOR",
+    },
+  });
+  const environment: Environment = {
+    NODE_ENV: "test",
+    SERVER_HOST: "0.0.0.0",
+    SERVER_PORT: 3001,
+    LOG_LEVEL: "silent",
+    CORS_ORIGINS: "http://localhost:5173",
+    DATABASE_URL: databaseUrl,
+    ERP_API_URL: "https://erp.example.com",
+    ERP_API_KEY: "erp-test-key",
+    SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
+    TRUST_PROXY: 0,
+    corsOrigins: ["http://localhost:5173"],
+  };
+  // These tests sign in more than 10 times a minute; the 10-attempt limit
+  // itself is covered by the auth router tests.
+  const app = createApp({
+    database,
+    environment,
+    erpClient: {} as ErpClient,
+    signInAttemptsPerMinute: 1000,
+  });
+  return { database, app };
 }
 
 describe("user management with PostgreSQL", () => {
@@ -50,28 +97,7 @@ describe("user management with PostgreSQL", () => {
         Wait.forLogMessage(/database system is ready to accept connections/),
       )
       .start();
-    const databaseUrl = `postgresql://postgres:postgres@${container.getHost()}:${String(container.getMappedPort(5432))}/integration`;
-    execFileSync(
-      process.execPath,
-      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
-      {
-        cwd: process.cwd(),
-        env: { ...process.env, DATABASE_URL: databaseUrl },
-        stdio: "pipe",
-      },
-    );
-    const { createDatabase } =
-      await import("../../shared/database/create-database.js");
-    const { createApp } = await import("../../app/create-app.js");
-    database = createDatabase(databaseUrl);
-    await database.usuario.create({
-      data: {
-        nome: "Lucas",
-        email: admin.email,
-        senhaHash: await hashPassword(admin.senha),
-        papel: "ADMINISTRADOR",
-      },
-    });
+    ({ database, app } = await createUserManagementFixture("integration"));
     // Clients synced from the ERP; a salesperson code must be one of their
     // salespeople.
     await database.cliente.createMany({
@@ -88,32 +114,32 @@ describe("user management with PostgreSQL", () => {
         atualizadoNoErpEm: new Date("2026-11-01T09:00:00.000Z"),
       })),
     });
-    const environment: Environment = {
-      NODE_ENV: "test",
-      SERVER_HOST: "0.0.0.0",
-      SERVER_PORT: 3001,
-      LOG_LEVEL: "silent",
-      CORS_ORIGINS: "http://localhost:5173",
-      DATABASE_URL: databaseUrl,
-      ERP_API_URL: "https://erp.example.com",
-      ERP_API_KEY: "erp-test-key",
-      SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
-      TRUST_PROXY: 0,
-      corsOrigins: ["http://localhost:5173"],
-    };
-    // These tests sign in more than 10 times a minute; the 10-attempt limit
-    // itself is covered by the auth router tests.
-    app = createApp({
-      database,
-      environment,
-      erpClient: {} as ErpClient,
-      signInAttemptsPerMinute: 1000,
-    });
   });
 
   afterAll(async () => {
     await database.$disconnect();
     await container.stop();
+  });
+
+  it("returns an empty ERP salesperson list when no clients are synchronized", async () => {
+    const databaseName = "integration_no_clients";
+    const created = await container.exec([
+      "createdb",
+      "-U",
+      "postgres",
+      databaseName,
+    ]);
+    expect(created.exitCode, created.output).toBe(0);
+
+    const fixture = await createUserManagementFixture(databaseName);
+    try {
+      await expect(fixture.database.cliente.count()).resolves.toBe(0);
+      const agent = await signInAsAdmin(fixture.app);
+
+      await agent.get("/users/vendedores-erp").expect(200, []);
+    } finally {
+      await fixture.database.$disconnect();
+    }
   });
 
   it("lists distinct ERP names in Portuguese order with their current occupants", async () => {

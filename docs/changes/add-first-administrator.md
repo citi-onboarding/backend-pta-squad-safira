@@ -80,4 +80,4 @@ During Green, the concurrent email conflict case passed three consecutive runs. 
 
 - The command opens Prisma through `PrismaPg` without loading the application's ERP or session configuration. Normalization is shared with the user creation schema through `account-email.ts`.
 - The unique constraints also protect concurrent user requests. Bootstrap retries serialization conflicts, including conflicts surfaced by the PostgreSQL adapter at commit, and returns an email conflict for a duplicate email.
-- Implementation review identified two open issues. The Prisma adapter can log the bootstrap password hash under diagnostic logging, and the write schemas trim ERP names that the list returns verbatim.
+- An ERP name with leading or trailing whitespace can appear available and return HTTP 422 on creation. The list returns the stored name verbatim, and the write schemas trim it. This can also cause two names that differ only in surrounding whitespace to be confused. Normalize salesperson names during ERP synchronization in a separate change to the `sync` module.
