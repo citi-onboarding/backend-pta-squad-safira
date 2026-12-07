@@ -8,10 +8,12 @@ import {
   createUserSchema,
   resetPasswordSchema,
   updateUserSchema,
+  USER_PROBLEM_TYPES,
   userIdSchema,
   userListSchema,
   userSchema,
 } from "./users.schemas.js";
+import type { UserProblemCode } from "./users.schemas.js";
 import {
   LastAdministratorError,
   SalespersonCodeRequiredError,
@@ -30,18 +32,46 @@ function userNotFound(): HttpProblem {
   return new HttpProblem(404, "Not Found", "User not found.");
 }
 
+function codedUserProblem(
+  status: 400 | 409 | 422,
+  title: string,
+  detail: string,
+  codigo: UserProblemCode,
+): HttpProblem {
+  return new HttpProblem(status, title, detail, USER_PROBLEM_TYPES[codigo], {
+    codigo,
+  });
+}
+
 function toProblem(error: unknown): unknown {
   if (error instanceof SalespersonCodeRequiredError) {
-    return new HttpProblem(400, "Bad Request", error.message);
+    return codedUserProblem(
+      400,
+      "Bad Request",
+      error.message,
+      "VENDEDOR_SEM_CODIGO",
+    );
   }
-  if (
-    error instanceof UserConflictError ||
-    error instanceof LastAdministratorError
-  ) {
-    return new HttpProblem(409, "Conflict", error.message);
+  if (error instanceof UserConflictError) {
+    const codigo =
+      error.field === "email" ? "EMAIL_JA_CADASTRADO" : "VENDEDOR_JA_LIGADO";
+    return codedUserProblem(409, "Conflict", error.message, codigo);
+  }
+  if (error instanceof LastAdministratorError) {
+    return codedUserProblem(
+      409,
+      "Conflict",
+      error.message,
+      "ULTIMO_ADMINISTRADOR",
+    );
   }
   if (error instanceof UnknownSalespersonError) {
-    return new HttpProblem(422, "Unprocessable Content", error.message);
+    return codedUserProblem(
+      422,
+      "Unprocessable Content",
+      error.message,
+      "VENDEDOR_DESCONHECIDO",
+    );
   }
   return error;
 }
@@ -55,6 +85,10 @@ export function createUsersRouter({
 
   router.get("/", async (_request, response) => {
     response.json(userListSchema.parse(await usersService.list()));
+  });
+
+  router.get("/vendedores-erp", async (_request, response) => {
+    response.json(await usersService.listErpSalespeople());
   });
 
   router.post(

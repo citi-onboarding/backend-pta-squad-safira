@@ -166,4 +166,12 @@ curl --fail http://localhost:3001/health/ready
 
 The image is provider-neutral. Deployment credentials, infrastructure creation, and production migrations belong to an environment-specific delivery repository or workflow.
 
+After applying the migrations, run the first-administrator command once. Load `ADMIN_PASSWORD` into the shell environment from your secret store before starting the command.
+
+```sh
+docker compose run --rm -e ADMIN_NAME=… -e ADMIN_EMAIL=… -e ADMIN_PASSWORD migrate node --import tsx prisma/create-admin.ts
+```
+
+Sign in with the new account and create subsequent administrators through the user management screen.
+
 See [Architecture](docs/architecture.md), [Contributing](CONTRIBUTING.md), and the [Boilerplate Guide](docs/boilerplate-guide.md).

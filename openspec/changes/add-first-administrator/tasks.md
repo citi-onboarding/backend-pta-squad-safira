@@ -22,10 +22,10 @@
 
 ## 4. Green
 
-- [ ] 4.1 Implement the ERP salesperson lookup in the users repository and service and expose the administrator-only route before the parameterized routes. Validate the response with `erpSalespeopleSchema`.
-- [ ] 4.2 Move the required-code rule from the create schema to the service and map the five business errors to coded Problem Details in the router. Keep the existing validation response shape and preserve the coded uniqueness conflicts on race paths.
-- [ ] 4.3 Implement the first-administrator command with validated environment variables, direct Prisma initialization, a concurrency-safe transaction, shared password hashing, and safe Portuguese output. Add the package script and Docker README instructions.
-- [ ] 4.4 Rerun the focused contract, service, router, and PostgreSQL integration tests until they pass.
+- [x] 4.1 Implement the ERP salesperson lookup in the users repository and service and expose the administrator-only route before the parameterized routes. Validate the response with `erpSalespeopleSchema`.
+- [x] 4.2 Move the required-code rule from the create schema to the service and map the five business errors to coded Problem Details in the router. Keep the existing validation response shape and preserve the coded uniqueness conflicts on race paths.
+- [x] 4.3 Implement the first-administrator command with validated environment variables, direct Prisma initialization, a concurrency-safe transaction, shared password hashing, and safe Portuguese output. Add the package script and Docker README instructions.
+- [x] 4.4 Rerun the focused contract, service, router, and PostgreSQL integration tests until they pass.
 
 ## 5. Refactor
 
