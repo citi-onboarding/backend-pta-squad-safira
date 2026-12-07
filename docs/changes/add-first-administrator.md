@@ -60,7 +60,11 @@ Focused checks recorded during Refactor on 2026-12-07 with Node.js 22.23.5.
 | `pnpm openapi:check` and `pnpm format:check`                                                                           | Both exited with code 0.                                              |
 | `pnpm exec openspec validate add-first-administrator --strict --no-interactive`                                        | The change passed strict validation during the contract review.       |
 
-During Green, the concurrent email conflict case passed three consecutive runs. The Refactor check with PostgreSQL unavailable confirmed exit code 1 and the fixed operator message. The full Consolidation gates in task 6.2 and the manual migration-image verification in 6.3 are pending.
+During Green, the concurrent email conflict case passed three consecutive runs. The Refactor check with PostgreSQL unavailable confirmed exit code 1 and the fixed operator message.
+
+Consolidation gates on 2026-12-07: `pnpm format:check` passed. `pnpm verify` passed with 77 test files and 1,310 tests, 3 architecture tests, and strict OpenSpec validation of 24 items. `pnpm test:coverage` reported 99.07% statements and 95.5% branches. `pnpm build` passed. `pnpm test:integration` passed 172 tests in 14 files.
+
+Manual check on a migration-only database with synthetic ERP data: the command in the migration image created the administrator with exit code 0, sign-in returned 200, and the rerun exited with code 1 and the refusal message. After the client sync, the list returned two distinct names in order. After a salesperson was created, the matching item showed the occupant. The sync run ended as failed because the synthetic ERP returned no products, which the existing full-load guard refuses. The client load completed.
 
 ## Related artifacts
 
