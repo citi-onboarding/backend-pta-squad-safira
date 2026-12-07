@@ -236,8 +236,10 @@ try {
     });
   }
 
-  // 09:00 in Recife on the seed day; a recorded contact is kept on a rerun.
-  const calculadoEm = new Date(`${today}T12:00:00Z`);
+  // Midnight in Recife (UTC-3, no daylight saving) on the seed day, so the
+  // calculation is never later than the run itself and a contact recorded
+  // today counts within the ALTO run. A rerun keeps a recorded contact.
+  const calculadoEm = new Date(`${today}T03:00:00Z`);
   for (const { clientCode, ...risk } of seedRisks) {
     const { id: clienteId } = await database.cliente.findUniqueOrThrow({
       where: { codigoErp: clientCode },

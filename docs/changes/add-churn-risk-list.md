@@ -24,7 +24,7 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 - The contact is an `updateMany` conditional on `contatoRegistradoEm IS NULL`. The service checks `RISCO_DESATUALIZADO` before `CONTATO_JA_REGISTRADO`.
 - `CustomerProfile.risco` reads the client's newest `RiscoChurn` row.
 - `latestRiskCounts()` on the dashboard counts the ATIVO clients of the latest calculation. It still returns that calculation's time when no ATIVO client is in it.
-- Seed: client C9003, four ERP receivables for C9001 and C9003, and one calculation with `versaoModelo = "seed"` at 09:00 Recife on the seed day (an upsert, so a second run on the same day keeps a recorded contact).
+- Seed: client C9003, four ERP receivables for C9001 and C9003, and one calculation with `versaoModelo = "seed"` at midnight in Recife on the seed day, never later than the run (an upsert, so a second run on the same day keeps a recorded contact).
 
 ## Resulting behavior
 
@@ -46,6 +46,7 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 - Red (c1e587d): unit tests failed for the expected reason (7 failed, and the two new test files could not import the missing service and router); integration 22 failed (routes answered 404, profile risk null, old dashboard counts, no seed calculation).
 - Green: `pnpm format:check` passed; `pnpm verify` 1345 tests passed (typecheck, lint, unit, architecture, spec, OpenAPI, skills); `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 176 passed; `openspec validate --all --strict` 23 of 23.
 - Refactor: `pnpm format:check` passed; `pnpm verify` 1345 tests passed; `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 176 passed.
+- Review (Red 5f5273e, then the Green commit that follows it): the seed calculation moved to midnight in Recife and six scenarios got an exact test. `pnpm format:check` passed; `pnpm verify` 1346 tests passed; `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 178 passed. The manual steps and an `EXPLAIN ANALYZE` with 100,000 risk rows are recorded in task 8.4.
 
 ## Related artifacts
 
