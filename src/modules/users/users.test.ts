@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ErpSalesperson } from "./users.schemas.js";
 import type {
   NewUserData,
   UpdateOptions,
@@ -34,6 +35,7 @@ function createService(
       Promise.resolve(clientSalespeople.includes(name)),
     ),
     list: vi.fn().mockResolvedValue(existingUsers),
+    listErpSalespeople: vi.fn<() => Promise<ErpSalesperson[]>>(),
     findByEmail: vi.fn((email: string) =>
       Promise.resolve(
         existingUsers.find((user) => user.email === email) ?? null,
@@ -85,7 +87,7 @@ function createService(
 
 const newSeller = {
   nome: "Juliana",
-  email: "juliana@distrilux.com.br",
+  email: "juliana@distrilux.test",
   senha: "initial-password",
   papel: "VENDEDOR" as const,
   codigoVendedor: "V02",
@@ -99,7 +101,35 @@ describe("list users", () => {
   });
 });
 
+describe("list ERP salespeople", () => {
+  it("sorts accented names in Portuguese alphabetical order", async () => {
+    const { service, repository } = createService();
+    const bruna = { codigoVendedor: "Bruna Dias", usuario: null };
+    const alvaro = { codigoVendedor: "Álvaro Nunes", usuario: null };
+    repository.listErpSalespeople.mockResolvedValueOnce([bruna, alvaro]);
+
+    await expect(service.listErpSalespeople()).resolves.toEqual([
+      alvaro,
+      bruna,
+    ]);
+  });
+});
+
 describe("create a user", () => {
+  it.each([undefined, null])(
+    "rejects a salesperson code of %s before calling the repository",
+    async (codigoVendedor) => {
+      const { service, repository } = createService();
+
+      await expect(
+        service.create({ ...newSeller, codigoVendedor }),
+      ).rejects.toBeInstanceOf(SalespersonCodeRequiredError);
+      for (const method of Object.values(repository)) {
+        expect(method).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("stores only the hash of the initial password", async () => {
     const { service, repository } = createService();
 
@@ -118,7 +148,7 @@ describe("create a user", () => {
     expect(user).toEqual({
       id: "new-user",
       nome: "Juliana",
-      email: "juliana@distrilux.com.br",
+      email: "juliana@distrilux.test",
       papel: "VENDEDOR",
       ativo: true,
       codigoVendedor: "V02",

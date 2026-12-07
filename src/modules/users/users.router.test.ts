@@ -11,6 +11,11 @@ import {
 } from "../../shared/http/require-role.js";
 import { createSessionToken } from "../../shared/security/session-token.js";
 import { createUsersRouter } from "./users.router.js";
+import {
+  erpSalespeopleSchema,
+  USER_PROBLEM_TYPES,
+  USER_VALIDATION_PROBLEM_TYPE,
+} from "./users.schemas.js";
 import type { UserRecord, UsersService } from "./users.service.js";
 import {
   LastAdministratorError,
@@ -27,15 +32,24 @@ const unknownId = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 const patricia: UserRecord = {
   id: patriciaId,
   nome: "Patrícia",
-  email: "patricia@distrilux.com.br",
+  email: "patricia@distrilux.test",
   papel: "VENDEDOR",
   ativo: true,
   codigoVendedor: "V01",
 };
 
+const erpSalespeople = [
+  { codigoVendedor: "Álvaro Nunes", usuario: null },
+  {
+    codigoVendedor: "Patrícia Lins",
+    usuario: { id: patricia.id, nome: patricia.nome, ativo: patricia.ativo },
+  },
+];
+
 function createTestApp(signedInRole: Papel = "ADMINISTRADOR") {
   const usersService = {
     list: vi.fn().mockResolvedValue([patricia]),
+    listErpSalespeople: vi.fn().mockResolvedValue(erpSalespeople),
     create: vi.fn((input: { email: string; codigoVendedor?: string | null }) =>
       input.email === patricia.email
         ? Promise.reject(new UserConflictError("email"))
@@ -85,7 +99,7 @@ async function sessionCookie(): Promise<string> {
 
 const newSeller = {
   nome: "Juliana",
-  email: "juliana@distrilux.com.br",
+  email: "juliana@distrilux.test",
   senha: "initial-password",
   papel: "VENDEDOR",
   codigoVendedor: "V02",
@@ -125,6 +139,39 @@ describe("GET /users", () => {
   });
 });
 
+describe("GET /users/vendedores-erp", () => {
+  it("returns the ERP salesperson names and their occupants", async () => {
+    const { app } = createTestApp();
+
+    const response = await request(app)
+      .get("/users/vendedores-erp")
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(erpSalespeopleSchema.parse(response.body)).toEqual(erpSalespeople);
+  });
+
+  it("responds 401 without a session", async () => {
+    const { app, usersService } = createTestApp();
+
+    await request(app).get("/users/vendedores-erp").expect(401);
+    expect(usersService.listErpSalespeople).not.toHaveBeenCalled();
+  });
+
+  it.each(["VENDEDOR", "GERENTE", "FINANCEIRO"] as const)(
+    "responds 403 to the %s role",
+    async (role) => {
+      const { app, usersService } = createTestApp(role);
+
+      await request(app)
+        .get("/users/vendedores-erp")
+        .set("Cookie", await sessionCookie())
+        .expect(403);
+      expect(usersService.listErpSalespeople).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("POST /users", () => {
   it("creates a user and never returns the password", async () => {
     const { app } = createTestApp();
@@ -136,23 +183,35 @@ describe("POST /users", () => {
       .expect(201);
 
     expect(response.body).toMatchObject({
-      email: "juliana@distrilux.com.br",
+      email: "juliana@distrilux.test",
       codigoVendedor: "V02",
     });
     expect(JSON.stringify(response.body)).not.toContain("senha");
   });
 
-  it("responds 400 for a salesperson without a salesperson code", async () => {
-    const { app, usersService } = createTestApp();
-    const withoutCode = { ...newSeller, codigoVendedor: undefined };
+  it.each([undefined, null])(
+    "responds with VENDEDOR_SEM_CODIGO when the service rejects a salesperson code of %s",
+    async (codigoVendedor) => {
+      const { app, usersService } = createTestApp();
+      usersService.create.mockRejectedValueOnce(
+        new SalespersonCodeRequiredError(),
+      );
 
-    await request(app)
-      .post("/users")
-      .set("Cookie", await sessionCookie())
-      .send(withoutCode)
-      .expect(400);
-    expect(usersService.create).not.toHaveBeenCalled();
-  });
+      const response = await request(app)
+        .post("/users")
+        .set("Cookie", await sessionCookie())
+        .send({ ...newSeller, codigoVendedor })
+        .expect("Content-Type", /application\/problem\+json/)
+        .expect(400);
+
+      expect(response.body).toMatchObject({
+        status: 400,
+        type: USER_PROBLEM_TYPES.VENDEDOR_SEM_CODIGO,
+        codigo: "VENDEDOR_SEM_CODIGO",
+      });
+      expect(usersService.create).toHaveBeenCalledOnce();
+    },
+  );
 
   it("creates a sales manager without a salesperson code", async () => {
     const { app } = createTestApp();
@@ -219,11 +278,18 @@ describe("POST /users", () => {
   it("responds 409 for an email that is already registered", async () => {
     const { app } = createTestApp();
 
-    await request(app)
+    const response = await request(app)
       .post("/users")
       .set("Cookie", await sessionCookie())
       .send({ ...newSeller, email: patricia.email })
+      .expect("Content-Type", /application\/problem\+json/)
       .expect(409);
+
+    expect(response.body).toMatchObject({
+      status: 409,
+      type: USER_PROBLEM_TYPES.EMAIL_JA_CADASTRADO,
+      codigo: "EMAIL_JA_CADASTRADO",
+    });
   });
 
   it.each([
@@ -231,14 +297,24 @@ describe("POST /users", () => {
     ["an empty name", { nome: "" }],
     ["an empty password", { senha: "" }],
     ["a password shorter than 8 characters", { senha: "1234567" }],
+    ["a blank salesperson code", { codigoVendedor: " " }],
   ])("responds 400 for %s", async (_case, change) => {
     const { app, usersService } = createTestApp();
 
-    await request(app)
+    const response = await request(app)
       .post("/users")
       .set("Cookie", await sessionCookie())
       .send({ ...newSeller, ...change })
       .expect(400);
+
+    expect(response.body).toMatchObject({
+      status: 400,
+      type: USER_VALIDATION_PROBLEM_TYPE,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: Object.keys(change)[0] }),
+      ]),
+    });
+    expect(response.body).not.toHaveProperty("codigo");
     expect(usersService.create).not.toHaveBeenCalled();
   });
 });
@@ -285,41 +361,60 @@ describe("PATCH /users/:id", () => {
       "400 when a salesperson would have no salesperson code",
       new SalespersonCodeRequiredError(),
       400,
+      "VENDEDOR_SEM_CODIGO",
     ],
     [
       "409 when the salesperson code is linked to another user",
       new UserConflictError("codigoVendedor"),
       409,
+      "VENDEDOR_JA_LIGADO",
     ],
     [
       "422 when no client has the new salesperson name",
       new UnknownSalespersonError(),
       422,
+      "VENDEDOR_DESCONHECIDO",
     ],
     [
       "409 when the last active administrator would be lost",
       new LastAdministratorError(),
       409,
+      "ULTIMO_ADMINISTRADOR",
     ],
-  ])("responds %s", async (_case, error, status) => {
+  ] as const)("responds %s", async (_case, error, status, codigo) => {
     const { app, usersService } = createTestApp();
     usersService.update.mockRejectedValueOnce(error);
 
-    await request(app)
+    const response = await request(app)
       .patch(`/users/${patriciaId}`)
       .set("Cookie", await sessionCookie())
       .send({ papel: "VENDEDOR" })
+      .expect("Content-Type", /application\/problem\+json/)
       .expect(status);
+
+    expect(response.body).toMatchObject({
+      status,
+      type: USER_PROBLEM_TYPES[codigo],
+      codigo,
+    });
   });
 
   it("responds 400 when there is nothing to change", async () => {
-    const { app } = createTestApp();
+    const { app, usersService } = createTestApp();
 
-    await request(app)
+    const response = await request(app)
       .patch(`/users/${patriciaId}`)
       .set("Cookie", await sessionCookie())
       .send({})
       .expect(400);
+
+    expect(response.body).toMatchObject({
+      status: 400,
+      type: USER_VALIDATION_PROBLEM_TYPE,
+      errors: [expect.objectContaining({ path: "" })],
+    });
+    expect(response.body).not.toHaveProperty("codigo");
+    expect(usersService.update).not.toHaveBeenCalled();
   });
 });
 

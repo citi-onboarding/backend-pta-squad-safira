@@ -9,12 +9,27 @@ import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import { hashPassword } from "../../shared/security/password.js";
+import { erpSalespeopleSchema, USER_PROBLEM_TYPES } from "./users.schemas.js";
 
 let container: StartedTestContainer;
 let database: Database;
 let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
 
-const admin = { email: "lucas@distrilux.com.br", senha: "admin-password" };
+const admin = { email: "lucas@distrilux.test", senha: "admin-password" };
+const erpSalespersonNames = [
+  "Bruna Dias",
+  "Álvaro Nunes",
+  "Álvaro Nunes",
+  "Célia Rocha",
+  "Davi Neves",
+  "Érica Luz",
+  "Murilo Prado",
+  "V02",
+  "V03",
+  "V04",
+  "V05",
+  "V20",
+];
 
 async function signInAsAdmin() {
   const agent = request.agent(app);
@@ -60,9 +75,9 @@ describe("user management with PostgreSQL", () => {
     // Clients synced from the ERP; a salesperson code must be one of their
     // salespeople.
     await database.cliente.createMany({
-      data: ["V02", "V03", "V04", "V05", "V20"].map((vendedor, index) => ({
+      data: erpSalespersonNames.map((vendedor, index) => ({
         codigoErp: `C90${String(index)}`,
-        razaoSocial: `Cliente ${vendedor} Ltda`,
+        razaoSocial: `Cliente de teste ${String(index)}`,
         cnpj: String(11_111_111_000_100 + index),
         cidade: "Recife",
         uf: "PE",
@@ -99,6 +114,105 @@ describe("user management with PostgreSQL", () => {
   afterAll(async () => {
     await database.$disconnect();
     await container.stop();
+  });
+
+  it("lists distinct ERP names in Portuguese order with their current occupants", async () => {
+    const agent = await signInAsAdmin();
+    const senhaHash = await hashPassword("synthetic-password");
+    const [active, inactive, former] = await Promise.all(
+      [
+        { nome: "Álvaro Nunes", email: "alvaro@distrilux.test", ativo: true },
+        { nome: "Célia Rocha", email: "celia@distrilux.test", ativo: false },
+        { nome: "Érica Luz", email: "erica@distrilux.test", ativo: true },
+      ].map(({ nome, email, ativo }) =>
+        database.usuario.create({
+          data: {
+            nome,
+            email,
+            ativo,
+            senhaHash,
+            papel: "VENDEDOR",
+            codigoVendedor: nome,
+          },
+          select: { id: true, nome: true, ativo: true },
+        }),
+      ),
+    );
+    if (!active || !inactive || !former) {
+      throw new Error("The three salesperson fixtures must be created.");
+    }
+
+    await agent
+      .patch(`/users/${former.id}`)
+      .send({ papel: "GERENTE" })
+      .expect(200);
+
+    const response = await agent.get("/users/vendedores-erp").expect(200);
+    const salespeople = erpSalespeopleSchema.parse(response.body);
+
+    expect(salespeople.map(({ codigoVendedor }) => codigoVendedor)).toEqual([
+      "Álvaro Nunes",
+      "Bruna Dias",
+      "Célia Rocha",
+      "Davi Neves",
+      "Érica Luz",
+      "Murilo Prado",
+      "V02",
+      "V03",
+      "V04",
+      "V05",
+      "V20",
+    ]);
+    expect(salespeople).toEqual(
+      expect.arrayContaining([
+        { codigoVendedor: "Álvaro Nunes", usuario: active },
+        { codigoVendedor: "Bruna Dias", usuario: null },
+        {
+          codigoVendedor: "Célia Rocha",
+          usuario: { ...inactive, ativo: false },
+        },
+        { codigoVendedor: "Érica Luz", usuario: former },
+      ]),
+    );
+  });
+
+  it("rejects a name occupied by an inactive salesperson and preserves its assignment", async () => {
+    const agent = await signInAsAdmin();
+    const codigoVendedor = "Davi Neves";
+    const owner = await database.usuario.create({
+      data: {
+        nome: codigoVendedor,
+        email: "davi@distrilux.test",
+        senhaHash: await hashPassword("synthetic-password"),
+        papel: "VENDEDOR",
+        ativo: false,
+        codigoVendedor,
+      },
+    });
+    const email = "paulo@distrilux.test";
+
+    const response = await agent
+      .post("/users")
+      .send({
+        nome: "Paulo Reis",
+        email,
+        senha: "synthetic-password",
+        papel: "VENDEDOR",
+        codigoVendedor,
+      })
+      .expect(409);
+
+    expect(response.body).toMatchObject({
+      status: 409,
+      type: USER_PROBLEM_TYPES.VENDEDOR_JA_LIGADO,
+      codigo: "VENDEDOR_JA_LIGADO",
+    });
+    await expect(
+      database.usuario.findUnique({ where: { codigoVendedor } }),
+    ).resolves.toEqual(owner);
+    await expect(
+      database.usuario.findUnique({ where: { email } }),
+    ).resolves.toBeNull();
   });
 
   it("creates a user who can then sign in, and stores only a hash", async () => {
@@ -270,11 +384,11 @@ describe("user management with PostgreSQL", () => {
       .expect(200);
   });
 
-  it("answers one of two simultaneous creations with 201 and the other with 409", async () => {
+  it("creates one user and returns EMAIL_JA_CADASTRADO when two requests claim the same email", async () => {
     const agent = await signInAsAdmin();
     const user = {
       nome: "Daniel",
-      email: "daniel@distrilux.com.br",
+      email: "daniel@distrilux.test",
       senha: "daniel-password",
       papel: "FINANCEIRO",
     };
@@ -287,6 +401,49 @@ describe("user management with PostgreSQL", () => {
     expect(responses.map((response) => response.status).sort()).toEqual([
       201, 409,
     ]);
+    expect(
+      responses.find((response) => response.status === 409)?.body,
+    ).toMatchObject({
+      status: 409,
+      type: USER_PROBLEM_TYPES.EMAIL_JA_CADASTRADO,
+      codigo: "EMAIL_JA_CADASTRADO",
+    });
+    await expect(
+      database.usuario.count({ where: { email: user.email } }),
+    ).resolves.toBe(1);
+  });
+
+  it("creates one user and returns VENDEDOR_JA_LIGADO when two requests claim the same ERP name", async () => {
+    const agent = await signInAsAdmin();
+    const codigoVendedor = "Murilo Prado";
+    const emails = ["mateus@distrilux.test", "guilherme@distrilux.test"];
+
+    const responses = await Promise.all(
+      emails.map((email) =>
+        agent.post("/users").send({
+          nome: "Vendedor de teste",
+          email,
+          senha: "synthetic-password",
+          papel: "VENDEDOR",
+          codigoVendedor,
+        }),
+      ),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      201, 409,
+    ]);
+    expect(
+      responses.find((response) => response.status === 409)?.body,
+    ).toMatchObject({
+      status: 409,
+      type: USER_PROBLEM_TYPES.VENDEDOR_JA_LIGADO,
+      codigo: "VENDEDOR_JA_LIGADO",
+    });
+    const users = await database.usuario.findMany({
+      where: { email: { in: emails } },
+    });
+    expect(users).toEqual([expect.objectContaining({ codigoVendedor })]);
   });
 
   it("rejects passwords shorter than 8 characters", async () => {

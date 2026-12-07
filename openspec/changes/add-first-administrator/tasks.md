@@ -9,16 +9,16 @@
 
 - [x] 2.1 Red. Write `users.openapi.test.ts`, using the contracts and dashboard OpenAPI tests as references. Assert the list operation, its authorization responses and example, `UserProblem` on each coded response, both 400 forms, and schema-valid examples. Run the test and record the expected contract failures.
 - [x] 2.2 Green. Add `ErpSalesperson`, `erpSalespeopleSchema`, the user code tuple and type URI map, and the error schemas in `users.schemas.ts`. Publish the list and error responses in `users.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the contract tests. Keep the existing create validation guard until the service check ships with PR 2.
-- [ ] 2.3 Run `pnpm format:check` and `pnpm verify` on `feat/firstAdministrator`. Finish the contract PR against `develop` so FRONT-12 can build mocks.
+- [x] 2.3 Run `pnpm format:check` and `pnpm verify` on `feat/firstAdministrator`. Finish the contract PR against `develop` so FRONT-12 can build mocks.
 
 ## 3. Red (stacked implementation pull request)
 
-- [ ] 3.1 Create `feat/firstAdministratorImpl` from `feat/firstAdministrator` and use the contract branch as the initial implementation PR base.
-- [ ] 3.2 Extend `users.test.ts` for the missing-code create guard before any repository call and for Portuguese sorting of accented ERP names.
-- [ ] 3.3 Extend `users.router.test.ts` for the five status, type, and code combinations, the coded 400 on salesperson creation, the existing uncoded validation 400, and 200, 401, and 403 on the list. Update the old create-without-code test to expect the service error.
-- [ ] 3.4 Extend `users.integration.test.ts` for distinct ordered ERP names, linked and free names, inactive and former-salesperson occupants, the occupied-name conflict, and coded conflicts when requests race for an email or salesperson name.
-- [ ] 3.5 Add administrator command tests under the existing integration runner's `src/` scope. Use PostgreSQL with migrations applied and synthetic fixtures. Cover a fresh database, trimmed inputs, password verification, an existing active administrator with the exact refusal and preserved credentials, only inactive administrators, duplicate emails including a uniqueness race, concurrent bootstrap, missing variables, and invalid account details. Run the real script in a child process for exit-code and stdout/stderr coverage.
-- [ ] 3.6 Run the focused service, router, and PostgreSQL checks and record the failures that demonstrate the missing implementation.
+- [x] 3.1 Create `feat/firstAdministratorImpl` from `feat/firstAdministrator` and use the contract branch as the initial implementation PR base.
+- [x] 3.2 Extend `users.test.ts` for the missing-code create guard before any repository call and for Portuguese sorting of accented ERP names.
+- [x] 3.3 Extend `users.router.test.ts` for the five status, type, and code combinations, the coded 400 on salesperson creation, the existing uncoded validation 400, and 200, 401, and 403 on the list. Update the old create-without-code test to expect the service error.
+- [x] 3.4 Extend `users.integration.test.ts` for distinct ordered ERP names, linked and free names, inactive and former-salesperson occupants, the occupied-name conflict, and coded conflicts when requests race for an email or salesperson name.
+- [x] 3.5 Add administrator command tests under the existing integration runner's `src/` scope. Use PostgreSQL with migrations applied and synthetic fixtures. Cover a fresh database, trimmed inputs, password verification, an existing active administrator with the exact refusal and preserved credentials, only inactive administrators, duplicate emails including a uniqueness race, concurrent bootstrap, missing variables, and invalid account details. Run the real script in a child process for exit-code and stdout/stderr coverage.
+- [x] 3.6 Run the focused service, router, and PostgreSQL checks and record the failures that demonstrate the missing implementation.
 
 ## 4. Green
 
