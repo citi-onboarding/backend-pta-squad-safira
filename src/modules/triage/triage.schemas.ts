@@ -98,6 +98,30 @@ export const classificacaoComMotivoSchema = classificacaoSchema.extend({
   motivo: z.string().trim().min(1),
 });
 
+export const agentClassificationSchema = classificacaoComMotivoSchema
+  .partial()
+  .extend({
+    legivel: z.boolean(),
+    observacoes: z.array(alertaSchema),
+  })
+  .refine(
+    ({ legivel, tipo, motivo }) =>
+      legivel
+        ? tipo !== undefined && motivo !== undefined
+        : tipo === undefined && motivo === undefined,
+    {
+      message:
+        "A readable document requires a type and reason. An unreadable document omits both.",
+    },
+  );
+
+export const customerToolArguments = {
+  buscar_cliente_por_cnpj: z.strictObject({ cnpj: z.string().trim().min(1) }),
+  buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
+};
+
+export type ModelObservation = z.infer<typeof alertaSchema>;
+
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
 export type PropostaPedido = z.infer<typeof propostaPedidoSchema>;

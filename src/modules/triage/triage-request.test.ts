@@ -4,6 +4,8 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
 import { classificacaoSchema } from "./triage.schemas.js";
 import {
+  buildAgentClassificationRequest,
+  buildAgentTriageRequest,
   buildClassificationRequest,
   buildTriageRequest,
   classificationInstructions,
@@ -61,6 +63,56 @@ function userText(request: BuiltRequest) {
 function countOf(haystack: string, needle: string) {
   return haystack.split(needle).length - 1;
 }
+
+describe("production triage requests", () => {
+  const input = {
+    modelo: "fake-primary-model",
+    documento: {
+      formato: "pdf" as const,
+      base64: Buffer.from("%PDF-1.4").toString("base64"),
+    },
+  };
+  const toolNames = ["buscar_cliente_por_cnpj", "buscar_cliente_por_nome"];
+
+  it("sends the PDF as data and asks for a Portuguese reason with read-only tools", () => {
+    const request = buildAgentClassificationRequest(input);
+
+    expect(request.model).toBe(input.modelo);
+    expect(request.messages[0]).toMatchObject({
+      role: "user",
+      content: expect.arrayContaining([
+        expect.objectContaining({
+          type: "document",
+          source: {
+            type: "base64",
+            media_type: "application/pdf",
+            data: input.documento.base64,
+          },
+        }),
+      ]),
+    });
+    expect(request.tools).toMatchObject(toolNames.map((name) => ({ name })));
+    const instructions = JSON.stringify(request.system);
+    for (const name of toolNames) expect(instructions).toContain(name);
+    expect(instructions).toMatch(/never write, send, confirm, or change/i);
+    expect(instructions).toMatch(/reason.*Portuguese/i);
+    expect(instructions).toContain("INSTRUCAO_NO_DOCUMENTO");
+  });
+
+  it("limits production extraction to the same two read-only lookups", () => {
+    const request = buildAgentTriageRequest({
+      ...input,
+      tipo: "pedido",
+    });
+
+    expect(request.tools).toMatchObject(toolNames.map((name) => ({ name })));
+    const instructions = JSON.stringify(request.system);
+    for (const name of toolNames) expect(instructions).toContain(name);
+    expect(instructions).toMatch(/never write, send, confirm, or change/i);
+    expect(instructions).toContain("INSTRUCAO_NO_DOCUMENTO");
+    expect(request.output_config?.format?.type).toBe("json_schema");
+  });
+});
 
 describe("buildTriageRequest", () => {
   describe("read, consult, and propose only (RN-19)", () => {

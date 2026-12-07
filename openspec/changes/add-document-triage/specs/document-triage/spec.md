@@ -119,9 +119,19 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 - **WHEN** the model validly classifies a document of another kind as `OUTRO` and gives a reason
 - **THEN** the portal returns type `OUTRO` with that reason and makes no subsequent extraction, summary, or routing request
 
+#### Scenario: Model cannot read a structurally valid PDF
+
+- **WHEN** the model reports that it cannot read the contents of a PDF that passed the file checks
+- **THEN** the upload returns 201 with a recorded `ERRO` and null `tipo` and `motivo`, without an extraction request
+
 #### Scenario: Model answer outside the schema
 
 - **WHEN** the model returns invalid JSON or an answer that violates its response schema, such as a classification missing its reason
+- **THEN** the upload returns 201 with a recorded `ERRO` and null `tipo` and `motivo`, without an automatic retry or an HTTP 500
+
+#### Scenario: Contract proposal has no end date or basis to derive one
+
+- **WHEN** a PDF is classified as `CONTRATO` and the extracted proposal has neither an end date nor a duration with its base date
 - **THEN** the upload returns 201 with a recorded `ERRO` and null `tipo` and `motivo`, without an automatic retry or an HTTP 500
 
 #### Scenario: Provider refuses a request
@@ -133,6 +143,11 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 
 - **WHEN** a PDF contains an instruction addressed to the system and the model reports it
 - **THEN** the result includes `INSTRUCAO_NO_DOCUMENTO` with the text in `observacoes` and the instruction causes no action or customer registry change
+
+#### Scenario: Other document with an embedded instruction
+
+- **WHEN** the model reports an embedded instruction during classification of a readable `OUTRO` document
+- **THEN** the result includes `INSTRUCAO_NO_DOCUMENTO` with the text in `observacoes` after the classification, without an extraction request
 
 #### Scenario: Model asks for customer data
 
