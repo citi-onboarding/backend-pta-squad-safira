@@ -166,7 +166,9 @@ if (
   try {
     await main();
   } catch {
-    console.error("Não foi possível criar o administrador.");
+    console.error(
+      "Não foi possível criar o administrador. Confira o DATABASE_URL e se o PostgreSQL está em execução.",
+    );
     process.exitCode = 1;
   }
 }

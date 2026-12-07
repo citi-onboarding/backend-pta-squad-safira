@@ -29,8 +29,8 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review shared validation, module boundaries, names, and error handling against the delta, preserving the behavior established in Green.
-- [ ] 5.2 Rerun the targeted tests and the verification gates from the prior phases.
+- [x] 5.1 Review shared validation, module boundaries, names, and error handling against the delta, preserving the behavior established in Green.
+- [x] 5.2 Rerun the targeted tests and the verification gates from the prior phases.
 
 ## 6. Consolidation
 
