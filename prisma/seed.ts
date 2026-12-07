@@ -240,7 +240,12 @@ try {
   // calculation is never later than the run itself and a contact recorded
   // today counts within the ALTO run. A rerun keeps a recorded contact.
   const calculadoEm = new Date(`${today}T03:00:00Z`);
-  for (const { clientCode, ...risk } of seedRisks) {
+  // Once the churn model (S3T06) has written a real calculation, a newer seed
+  // calculation would hide it from the list and the dashboard.
+  const realCalculations = await database.riscoChurn.count({
+    where: { versaoModelo: { not: "seed" } },
+  });
+  for (const { clientCode, ...risk } of realCalculations > 0 ? [] : seedRisks) {
     const { id: clienteId } = await database.cliente.findUniqueOrThrow({
       where: { codigoErp: clientCode },
       select: { id: true },

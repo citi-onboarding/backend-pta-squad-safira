@@ -2,9 +2,11 @@ import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
 import type { FaixaRisco } from "../../shared/database/generated/enums.js";
 import type {
+  ChurnRiskItemCriteria,
   ChurnRiskListCriteria,
   ChurnRiskRecord,
   ChurnRiskRepository,
+  RevenueWindow,
   RiskForContact,
 } from "./risk.service.js";
 
@@ -26,7 +28,7 @@ interface ListRow {
   inicioSequenciaAltoEm: Date | null;
 }
 
-// calculadoEm is a timestamp without time zone holding UTC: the parameter is
+// The timestamps are stored without time zone, holding UTC: a parameter is
 // sent as text and converted in UTC, whatever the session time zone.
 function utcTimestamp(date: Date): Prisma.Sql {
   return Prisma.sql`(${date.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
@@ -42,24 +44,45 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
     return _max.calculadoEm;
   }
 
-  // One query for the whole list. Per client: the receivables (RN-17: the
-  // cutoff between spreadsheet and ERP is applied when they are written, so
-  // both origins count), the most recent contact of any calculation, and the
-  // start of the current ALTO run (the oldest ALTO row after the newest
-  // non-ALTO row up to this calculation).
   async listLatest(
     criteria: ChurnRiskListCriteria,
   ): Promise<ChurnRiskRecord[]> {
-    const calculadoEm = utcTimestamp(criteria.calculadoEm);
     const portfolio =
       criteria.codigoVendedor === undefined
         ? Prisma.empty
         : Prisma.sql`AND c."codigoVendedor" = ${criteria.codigoVendedor}`;
-    const client =
-      criteria.clienteId === undefined
-        ? Prisma.empty
-        : Prisma.sql`AND c.id = ${criteria.clienteId}`;
+    return this.selectItems(
+      Prisma.sql`r."calculadoEm" = ${utcTimestamp(criteria.calculadoEm)}
+        AND r.faixa IN ('ALTO', 'MEDIO')
+        AND c.status = 'ATIVO'
+        ${portfolio}`,
+      criteria,
+    );
+  }
 
+  // By the risk id only: the contact write already checked that the row is a
+  // list item, so the answer always describes the row that was written.
+  async findListItem(
+    criteria: ChurnRiskItemCriteria,
+  ): Promise<ChurnRiskRecord | null> {
+    const [record] = await this.selectItems(
+      Prisma.sql`r.id = ${criteria.riscoId} AND r.faixa IN ('ALTO', 'MEDIO')`,
+      criteria,
+    );
+    return record ?? null;
+  }
+
+  // One query for every item. Per client: the receivables (RN-17: the cutoff
+  // between spreadsheet and ERP is applied when they are written, so both
+  // origins count), the most recent contact of any calculation, and the start
+  // of the current ALTO run (the oldest ALTO row after the newest non-ALTO row
+  // up to this calculation). The last purchase follows the churn dataset
+  // (DATA-05): one order (pedidoErp) is one purchase, dated by its earliest
+  // receivable, so a later installment or a credit note does not move it.
+  private async selectItems(
+    where: Prisma.Sql,
+    window: RevenueWindow,
+  ): Promise<ChurnRiskRecord[]> {
     const rows = await this.database.$queryRaw<ListRow[]>`
       SELECT r.id AS "riscoId", r."calculadoEm", r.probabilidade,
         r.faixa::text AS faixa, r."motivoPrincipal",
@@ -69,15 +92,25 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
         k.em AS "contatoEm", k."porNome" AS "contatoPorNome",
         s.inicio AS "inicioSequenciaAltoEm"
       FROM "RiscoChurn" r
-      JOIN "Cliente" c ON c.id = r."clienteId" AND c.status = 'ATIVO'
+      JOIN "Cliente" c ON c.id = r."clienteId"
       LEFT JOIN LATERAL (
-        SELECT MAX(emissao) AS "ultimaCompraEm",
-          SUM("valorCentavos") FILTER (
-            WHERE emissao BETWEEN ${criteria.faturamentoDesde}::date
-              AND ${criteria.faturamentoAte}::date
+        SELECT
+          (
+            SELECT MAX(pedido.primeiraEmissao)
+            FROM (
+              SELECT MIN(emissao) AS primeiraEmissao
+              FROM "Titulo"
+              WHERE "clienteId" = c.id
+              GROUP BY "pedidoErp"
+            ) pedido
+          ) AS "ultimaCompraEm",
+          (
+            SELECT SUM("valorCentavos")
+            FROM "Titulo"
+            WHERE "clienteId" = c.id
+              AND emissao BETWEEN ${window.faturamentoDesde}::date
+                AND ${window.faturamentoAte}::date
           ) AS faturamento
-        FROM "Titulo"
-        WHERE "clienteId" = c.id
       ) t ON true
       LEFT JOIN LATERAL (
         SELECT x."contatoRegistradoEm" AS em, u.nome AS "porNome"
@@ -101,10 +134,7 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
               AND b."calculadoEm" <= r."calculadoEm"
           ), '-infinity'::timestamp)
       ) s ON r.faixa = 'ALTO'
-      WHERE r."calculadoEm" = ${calculadoEm}
-        AND r.faixa IN ('ALTO', 'MEDIO')
-        ${portfolio}
-        ${client}`;
+      WHERE ${where}`;
 
     return rows.map((row) => ({
       riscoId: row.riscoId,
@@ -167,17 +197,35 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
     return row ?? null;
   }
 
-  // Conditional on an empty contact: of two simultaneous clicks, only one
-  // writes and the first contact is kept.
+  // One statement checks and writes: the risk must still be an item of the
+  // current list (the latest calculation, the client's newest row, ALTO or
+  // MEDIO, an ATIVO client) and have no contact. Of two simultaneous clicks
+  // only one writes, and a recalculation or a status change at the same
+  // moment leaves the row untouched.
   async recordContact(
     riscoId: string,
     userId: string,
     at: Date,
+    calculadoEm: Date,
   ): Promise<boolean> {
-    const { count } = await this.database.riscoChurn.updateMany({
-      where: { id: riscoId, contatoRegistradoEm: null },
-      data: { contatoRegistradoEm: at, contatoRegistradoPorId: userId },
-    });
+    const count = await this.database.$executeRaw`
+      UPDATE "RiscoChurn" r
+      SET "contatoRegistradoEm" = ${utcTimestamp(at)},
+        "contatoRegistradoPorId" = ${userId}
+      WHERE r.id = ${riscoId}
+        AND r."contatoRegistradoEm" IS NULL
+        AND r.faixa IN ('ALTO', 'MEDIO')
+        AND r."calculadoEm" = ${utcTimestamp(calculadoEm)}
+        AND r."calculadoEm" = (SELECT MAX("calculadoEm") FROM "RiscoChurn")
+        AND EXISTS (
+          SELECT 1 FROM "Cliente" c
+          WHERE c.id = r."clienteId" AND c.status = 'ATIVO'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "RiscoChurn" n
+          WHERE n."clienteId" = r."clienteId"
+            AND n."calculadoEm" > r."calculadoEm"
+        )`;
     return count === 1;
   }
 }

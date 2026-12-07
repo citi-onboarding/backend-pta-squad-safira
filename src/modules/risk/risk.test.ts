@@ -113,9 +113,7 @@ function createService({
           (row) =>
             row.calculadoEm.getTime() === criteria.calculadoEm.getTime() &&
             (criteria.codigoVendedor === undefined ||
-              row.codigoVendedor === criteria.codigoVendedor) &&
-            (criteria.clienteId === undefined ||
-              row.cliente.id === criteria.clienteId),
+              row.codigoVendedor === criteria.codigoVendedor),
         ),
       ),
     ),

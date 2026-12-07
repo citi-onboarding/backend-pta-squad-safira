@@ -53,13 +53,19 @@ export interface ChurnRiskRecord {
   inicioSequenciaAltoEm: Date | null;
 }
 
-export interface ChurnRiskListCriteria {
-  calculadoEm: Date;
-  /** Calendar dates (YYYY-MM-DD) of the revenue window, both included. */
+/** Calendar dates (YYYY-MM-DD) of the revenue window, both included. */
+export interface RevenueWindow {
   faturamentoDesde: string;
   faturamentoAte: string;
+}
+
+export interface ChurnRiskListCriteria extends RevenueWindow {
+  calculadoEm: Date;
   codigoVendedor?: string;
-  clienteId?: string;
+}
+
+export interface ChurnRiskItemCriteria extends RevenueWindow {
+  riscoId: string;
 }
 
 export interface RiskForContact {
@@ -76,10 +82,22 @@ export interface RiskForContact {
 export interface ChurnRiskRepository {
   latestCalculationAt(): Promise<Date | null>;
   listLatest(criteria: ChurnRiskListCriteria): Promise<ChurnRiskRecord[]>;
+  /** One ALTO or MEDIO risk by its id, whatever the client's status. */
+  findListItem(
+    criteria: ChurnRiskItemCriteria,
+  ): Promise<ChurnRiskRecord | null>;
   findSalespersonNames(codes: string[]): Promise<Map<string, string>>;
   findRiskForContact(riscoId: string): Promise<RiskForContact | null>;
-  /** Writes the contact only if the risk has none; false when it had one. */
-  recordContact(riscoId: string, userId: string, at: Date): Promise<boolean>;
+  /**
+   * Writes the contact only while the risk is an item of the list of
+   * `calculadoEm` and has no contact, in one statement; false otherwise.
+   */
+  recordContact(
+    riscoId: string,
+    userId: string,
+    at: Date,
+    calculadoEm: Date,
+  ): Promise<boolean>;
 }
 
 const collator = new Intl.Collator("pt-BR");
@@ -110,6 +128,10 @@ function contactConflict(
     CHURN_RISK_CONTACT_PROBLEM_TYPE,
     { codigo },
   );
+}
+
+function riskNotFound(): HttpProblem {
+  return new HttpProblem(404, "Not Found", "Churn risk not found.");
 }
 
 function staleRisk(): HttpProblem {
@@ -194,12 +216,44 @@ export class ChurnRiskService {
     user: SessionUser,
     riscoId: string,
   ): Promise<ChurnRiskListItem> {
+    const calculadoEm = await this.ensureContactAllowed(riscoId);
+
+    const at = this.now();
+    const written = await this.repository.recordContact(
+      riscoId,
+      user.id,
+      at,
+      calculadoEm,
+    );
+    if (!written) {
+      // Another click, a recalculation, or a status change came first: read
+      // the risk again to answer the right code.
+      await this.ensureContactAllowed(riscoId);
+      throw contactAlreadyRecorded();
+    }
+
+    const today = businessDate(at);
+    const record = await this.repository.findListItem({
+      riscoId,
+      ...this.revenueWindow(today),
+    });
+    if (record === null) {
+      throw riskNotFound();
+    }
+    const names = await this.repository.findSalespersonNames([
+      record.codigoVendedor,
+    ]);
+    return this.toItem(record, names, today);
+  }
+
+  /** The latest calculation time, when the risk is a list item without contact. */
+  private async ensureContactAllowed(riscoId: string): Promise<Date> {
     const [risk, calculadoEm] = await Promise.all([
       this.repository.findRiskForContact(riscoId),
       this.repository.latestCalculationAt(),
     ]);
     if (risk === null || calculadoEm === null) {
-      throw new HttpProblem(404, "Not Found", "Churn risk not found.");
+      throw riskNotFound();
     }
     const isListItem =
       risk.maisRecenteDoCliente &&
@@ -212,30 +266,10 @@ export class ChurnRiskService {
     if (risk.contatoRegistrado) {
       throw contactAlreadyRecorded();
     }
-
-    const at = this.now();
-    const written = await this.repository.recordContact(riscoId, user.id, at);
-    if (!written) {
-      throw contactAlreadyRecorded();
-    }
-
-    const today = businessDate(at);
-    const [record] = await this.repository.listLatest({
-      calculadoEm,
-      ...this.revenueWindow(today),
-      clienteId: risk.clienteId,
-    });
-    if (record === undefined) {
-      // The client changed status between the check and the write.
-      throw staleRisk();
-    }
-    const names = await this.repository.findSalespersonNames([
-      record.codigoVendedor,
-    ]);
-    return this.toItem(record, names, today);
+    return calculadoEm;
   }
 
-  private revenueWindow(today: string) {
+  private revenueWindow(today: string): RevenueWindow {
     const from = toUtcDate(today);
     from.setUTCDate(from.getUTCDate() - FATURAMENTO_JANELA_DIAS);
     return { faturamentoDesde: toDateOnly(from), faturamentoAte: today };
