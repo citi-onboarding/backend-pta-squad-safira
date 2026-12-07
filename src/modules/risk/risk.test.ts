@@ -501,6 +501,20 @@ describe("ChurnRiskService.recordContact", () => {
     });
   });
 
+  it("answers RISCO_DESATUALIZADO when the client leaves the list between the check and the write", async () => {
+    const { service } = createService({
+      contactRisk: riskForContact(),
+      records: [],
+    });
+
+    await expect(
+      service.recordContact(gerente, uuid(101)),
+    ).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "RISCO_DESATUALIZADO" },
+    });
+  });
+
   it("answers 404 when the risk does not exist", async () => {
     const { service, repository } = createService({ contactRisk: null });
 

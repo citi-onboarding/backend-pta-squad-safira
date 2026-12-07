@@ -256,7 +256,26 @@ describe("churn-risk list with PostgreSQL", () => {
         segmento: "Revenda",
       },
     );
-    await createRisk(ids.beta, latest, "MEDIO", { probabilidade: 0.7 });
+    // High on week 2, medium now: the profile shows the newer MEDIO.
+    await createRisk(ids.beta, week2, "ALTO");
+    await createRisk(ids.beta, latest, "MEDIO", {
+      probabilidade: 0.7,
+      motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
+    });
+    // An order sent to the ERP with no receivable yet changes neither the
+    // revenue nor the last purchase.
+    const patricia = await database.usuario.findUniqueOrThrow({
+      where: { email: users.patricia.email },
+    });
+    await database.pedido.create({
+      data: {
+        clienteId: ids.beta,
+        vendedorId: patricia.id,
+        status: "ENVIADO_AO_ERP",
+        totalCentavos: 900_000,
+        numeroErp: "PE-9102",
+      },
+    });
 
     // Blocked after the calculation.
     ids.casa = await createClient(
@@ -267,12 +286,13 @@ describe("churn-risk list with PostgreSQL", () => {
     );
     risks.casaLatest = await createRisk(ids.casa, latest, "ALTO");
 
-    // BAIXO in the latest calculation.
+    // High on week 2, BAIXO in the latest calculation.
     ids.delta = await createClient(
       "C9104",
       "Delta Baixo Ltda",
       "10000000000104",
     );
+    await createRisk(ids.delta, week2, "ALTO");
     risks.deltaLatest = await createRisk(ids.delta, latest, "BAIXO", {
       motivoPrincipal: "Compra com regularidade.",
     });
@@ -385,6 +405,17 @@ describe("churn-risk list with PostgreSQL", () => {
       });
     });
 
+    it("lists every portfolio for finance, the same as for the sales manager", async () => {
+      const finance = await signInAs("sergio");
+      const manager = await signInAs("fernanda");
+
+      const forFinance = await finance.get("/clientes-em-risco").expect(200);
+      const forManager = await manager.get("/clientes-em-risco").expect(200);
+
+      expect(forFinance.body).toEqual(forManager.body);
+      expect(forFinance.body.itens).toHaveLength(3);
+    });
+
     it("filters by segment and keeps the filter choices", async () => {
       const agent = await signInAs("sergio");
 
@@ -467,6 +498,15 @@ describe("churn-risk list with PostgreSQL", () => {
         {
           faixa: "BAIXO",
           motivoPrincipal: "Compra com regularidade.",
+          calculadoEm: "2026-11-30T09:00:00.000Z",
+        },
+      ],
+      // The newer MEDIO wins over the older ALTO.
+      [
+        "beta",
+        {
+          faixa: "MEDIO",
+          motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
           calculadoEm: "2026-11-30T09:00:00.000Z",
         },
       ],

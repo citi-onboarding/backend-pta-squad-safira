@@ -204,9 +204,10 @@ describe("GET /clientes-em-risco", () => {
 
 describe("POST /clientes-em-risco/:riscoId/contato", () => {
   it("responds 401 without a session", async () => {
-    const { app } = createTestApp();
+    const { app, repository } = createTestApp();
 
     expectProblem(await request(app).post(contactPath), 401);
+    expect(repository.recordContact).not.toHaveBeenCalled();
   });
 
   it.each(["FINANCEIRO", "VENDEDOR", "ADMINISTRADOR"] as const)(

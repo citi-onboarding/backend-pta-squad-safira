@@ -159,15 +159,10 @@ describe("development seed", () => {
         prazoContato: null,
       },
     ]);
-    expect(businessDateOf(response.body.calculadoEm)).toBe(today);
+    // The start of the seed day in Recife, never later than the run itself.
+    expect(response.body.calculadoEm).toBe(`${today}T03:00:00.000Z`);
     for (const item of response.body.itens) {
       expect(item.faturamento12MesesCentavos).toBeGreaterThan(0);
     }
   });
 });
-
-function businessDateOf(isoDateTime: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Recife",
-  }).format(new Date(isoDateTime));
-}
