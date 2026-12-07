@@ -20,6 +20,7 @@ const seededUsers = [
   { email: "sergio@distrilux.test", papel: "FINANCEIRO", manageUsers: 403 },
   { email: "lucas@distrilux.test", papel: "ADMINISTRADOR", manageUsers: 200 },
   { email: "patricia@distrilux.test", papel: "VENDEDOR", manageUsers: 403 },
+  { email: "juliana@distrilux.test", papel: "VENDEDOR", manageUsers: 403 },
 ];
 
 function runSeed(password: string) {
@@ -88,13 +89,30 @@ describe("development seed", () => {
   it("links the seeded salesperson to the ERP salesperson name of the seeded clients", async () => {
     runSeed(seedPassword);
 
-    const salesperson = await database.usuario.findFirstOrThrow({
-      where: { papel: "VENDEDOR" },
+    const salesperson = await database.usuario.findUniqueOrThrow({
+      where: { email: "patricia@distrilux.test" },
     });
     expect(salesperson.codigoVendedor).toBe("Patrícia Lins");
     await expect(
       database.cliente.count({ where: { codigoVendedor: "Patrícia Lins" } }),
     ).resolves.toBeGreaterThan(0);
+  });
+
+  it("gives each seeded salesperson a portfolio of their own", async () => {
+    runSeed(seedPassword);
+
+    for (const [email, codigoVendedor] of [
+      ["patricia@distrilux.test", "Patrícia Lins"],
+      ["juliana@distrilux.test", "Juliana Freitas"],
+    ] as const) {
+      const salesperson = await database.usuario.findUniqueOrThrow({
+        where: { email },
+      });
+      expect(salesperson).toMatchObject({ papel: "VENDEDOR", codigoVendedor });
+      await expect(
+        database.cliente.count({ where: { codigoVendedor } }),
+      ).resolves.toBeGreaterThan(0);
+    }
   });
 
   it("creates one user per role who can sign in, and only the administrator manages users", async () => {
