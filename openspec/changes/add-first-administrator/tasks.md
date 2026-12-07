@@ -7,8 +7,8 @@
 
 ## 2. Contract (first pull request)
 
-- [ ] 2.1 Red. Write `users.openapi.test.ts`, using the contracts and dashboard OpenAPI tests as references. Assert the list operation, its authorization responses and example, `UserProblem` on each coded response, both 400 forms, and schema-valid examples. Run the test and record the expected contract failures.
-- [ ] 2.2 Green. Add `ErpSalesperson`, `erpSalespeopleSchema`, the user code tuple and type URI map, and the error schemas in `users.schemas.ts`. Publish the list and error responses in `users.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the contract tests. Keep the existing create validation guard until the service check ships with PR 2.
+- [x] 2.1 Red. Write `users.openapi.test.ts`, using the contracts and dashboard OpenAPI tests as references. Assert the list operation, its authorization responses and example, `UserProblem` on each coded response, both 400 forms, and schema-valid examples. Run the test and record the expected contract failures.
+- [x] 2.2 Green. Add `ErpSalesperson`, `erpSalespeopleSchema`, the user code tuple and type URI map, and the error schemas in `users.schemas.ts`. Publish the list and error responses in `users.openapi.ts`, regenerate `openapi.json` with `pnpm openapi:generate`, and rerun the contract tests. Keep the existing create validation guard until the service check ships with PR 2.
 - [ ] 2.3 Run `pnpm format:check` and `pnpm verify` on `feat/firstAdministrator`. Finish the contract PR against `develop` so FRONT-12 can build mocks.
 
 ## 3. Red (stacked implementation pull request)

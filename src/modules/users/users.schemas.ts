@@ -51,3 +51,76 @@ export const userSchema = z.strictObject({
 });
 
 export const userListSchema = z.array(userSchema);
+
+const erpSalespersonSchema = z
+  .strictObject({
+    codigoVendedor: z.string(),
+    usuario: z
+      .strictObject({ id: z.uuid(), nome: z.string(), ativo: z.boolean() })
+      .nullable()
+      .openapi({
+        description:
+          "User occupying this ERP name, regardless of role or active status. Null when the name is available.",
+      }),
+  })
+  .openapi("ErpSalesperson");
+
+export type ErpSalesperson = z.infer<typeof erpSalespersonSchema>;
+export const erpSalespeopleSchema = z.array(erpSalespersonSchema);
+
+export const USER_PROBLEM_CODES = [
+  "EMAIL_JA_CADASTRADO",
+  "VENDEDOR_JA_LIGADO",
+  "ULTIMO_ADMINISTRADOR",
+  "VENDEDOR_DESCONHECIDO",
+  "VENDEDOR_SEM_CODIGO",
+] as const;
+
+export type UserProblemCode = (typeof USER_PROBLEM_CODES)[number];
+
+export const USER_PROBLEM_TYPES: Record<UserProblemCode, string> = {
+  EMAIL_JA_CADASTRADO:
+    "https://distrilux.dev/problems/email-already-registered",
+  VENDEDOR_JA_LIGADO:
+    "https://distrilux.dev/problems/salesperson-already-linked",
+  ULTIMO_ADMINISTRADOR: "https://distrilux.dev/problems/last-administrator",
+  VENDEDOR_DESCONHECIDO: "https://distrilux.dev/problems/unknown-salesperson",
+  VENDEDOR_SEM_CODIGO:
+    "https://distrilux.dev/problems/salesperson-code-required",
+};
+
+export const USER_VALIDATION_PROBLEM_TYPE =
+  "https://distrilux.dev/problems/validation-error";
+
+const problemFields = {
+  title: z.string(),
+  detail: z
+    .string()
+    .openapi({ description: "Explanation for developers in English." }),
+  instance: z.string(),
+  requestId: z.string(),
+};
+
+export const userProblemSchema = z
+  .strictObject({
+    type: z.url(),
+    status: z.union([z.literal(400), z.literal(409), z.literal(422)]),
+    ...problemFields,
+    codigo: z.enum(USER_PROBLEM_CODES).openapi({
+      description:
+        "EMAIL_JA_CADASTRADO, VENDEDOR_JA_LIGADO, and ULTIMO_ADMINISTRADOR return 409. VENDEDOR_DESCONHECIDO returns 422. VENDEDOR_SEM_CODIGO returns 400. The web client selects its display message using codigo alone.",
+    }),
+  })
+  .openapi("UserProblem");
+
+const userValidationProblemSchema = z.strictObject({
+  type: z.literal(USER_VALIDATION_PROBLEM_TYPE),
+  status: z.literal(400),
+  ...problemFields,
+  errors: z.array(z.strictObject({ path: z.string(), message: z.string() })),
+});
+
+export const userBadRequestSchema = z.union([
+  userValidationProblemSchema,
+  userProblemSchema,
+]);
