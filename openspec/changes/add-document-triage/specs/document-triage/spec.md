@@ -59,16 +59,26 @@ The portal SHALL accept one multipart `arquivo` and an optional UUID `clienteId`
 
 ### Requirement: File limits and unread records
 
-The portal SHALL accept PDFs of up to 5 MB and three pages for reading by the model. A file above either limit or a non-PDF upload SHALL produce a recorded `ERRO` result before any model call. An `ERRO` result SHALL have null `tipo` and `motivo`, including when retrieval follows a model error after classification. FRONT-08 SHALL show `Não foi possível ler este arquivo` based on `situacao`. The stored document type for an unread result SHALL be `OUTRO`. The original filename SHALL be available in the result. Files above the size limit MUST remain off disk.
+The portal SHALL accept PDFs of up to 5,242,880 bytes (5 MiB) and three pages for reading by the model. The file MUST start with `%PDF-` and open as a PDF. The original filename and browser media type MUST NOT determine whether the content is a PDF. A file above either limit, content without the PDF header, or a PDF that cannot be opened SHALL produce a recorded `ERRO` result before any model call. An `ERRO` result SHALL have null `tipo` and `motivo`, including when retrieval follows a model error after classification. FRONT-08 SHALL show `Não foi possível ler este arquivo` based on `situacao`. The stored document type for an unread result SHALL be `OUTRO`. The original filename SHALL be available in the result. Files above the byte limit and content that cannot be opened as a PDF MUST remain off disk. A valid PDF within the byte limit SHALL remain available for review when it exceeds the page limit.
+
+#### Scenario: Valid one-page PDF
+
+- **WHEN** an authorized user uploads a one-page PDF within the byte limit
+- **THEN** the portal stores the PDF, makes its original bytes available, and submits it for classification
 
 #### Scenario: PDF on the page limit
 
 - **WHEN** an authorized user uploads a readable three-page PDF below the size limit
 - **THEN** the portal sends the original PDF to the configured model for classification
 
+#### Scenario: PDF on the byte limit
+
+- **WHEN** an authorized user uploads a readable PDF of exactly 5,242,880 bytes and at most three pages
+- **THEN** the portal stores the original bytes and submits the PDF for classification
+
 #### Scenario: File exceeds the size limit
 
-- **WHEN** an authorized user uploads a file above 5 MB
+- **WHEN** an authorized user uploads a file above 5,242,880 bytes
 - **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
 - **AND** an authorized request for the file returns a 404 Problem Details with `codigo` equal to `ARQUIVO_NAO_GUARDADO`
 
@@ -76,11 +86,19 @@ The portal SHALL accept PDFs of up to 5 MB and three pages for reading by the mo
 
 - **WHEN** an authorized user uploads a PDF of four pages within the size limit
 - **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
+- **AND** the portal keeps the original PDF available to authorized viewers for manual review
 
 #### Scenario: Uploaded contents are not a PDF
 
-- **WHEN** an authorized user uploads a file within the byte limit whose contents are not PDF, even if it has a PDF filename
+- **WHEN** an authorized user uploads a file within the byte limit without the `%PDF-` header at the start, even if the filename or the browser's media type identifies it as a PDF
 - **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
+- **AND** an authorized request for the file returns `404 ARQUIVO_NAO_GUARDADO`
+
+#### Scenario: Corrupt PDF has a PDF header
+
+- **WHEN** an authorized user uploads bytes within the size limit that start with `%PDF-` and cannot be opened as a PDF
+- **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
+- **AND** an authorized request for the file returns `404 ARQUIVO_NAO_GUARDADO`
 
 ### Requirement: Classification, document safety, and provider failures
 
