@@ -52,9 +52,14 @@
 
 ## 6. Customer identification — Red, Green, and Refactor
 
-- [ ] 6.1 Red: Write and run tests for automatic CNPJ matching, a compatible upload indication, a conflicting indicated customer, name candidates with case and accent differences, the five-candidate limit, blocked or inactive customers, and viewer-specific `naCarteira`. Use the confirmed identification rules for the remaining branches. Obtain approval before Green.
-- [ ] 6.2 Green: Implement the deterministic customer rules and persist automatic matches through the injected repository. Rerun the narrow tests.
-- [ ] 6.3 Refactor: After approval, simplify ranking, projection, and alerts without changing the decided behavior. Rerun the narrow tests.
+- [x] 6.1 Red: Record provisional customer identification decisions and run tests for automatic CNPJ matching, compatible and conflicting upload indications, name candidates and their order, no match, blocked and inactive customers, and viewer-specific `naCarteira`.
+  - `node node_modules/vitest/vitest.mjs run src/modules/triage/customer-identification.test.ts --pool=threads --maxWorkers=1 -t "matches the complete CNPJ"` reported 1 expected assertion failure at `Triage customer identification is missing` and 12 skipped tests.
+  - `node node_modules/vitest/vitest.mjs run src/modules/triage --pool=threads --maxWorkers=1` reported 13 expected assertion failures at that same check and 112 passing existing tests. TypeScript, targeted ESLint and strict OpenSpec validation passed.
+  - After clarifying the unregistered CNPJ decision, the isolated `-t "conflicting CNPJ"` run reported two expected assertion failures at the same missing-module check. The cases cover an indicated customer included among the candidates and no matching candidates, with the original CNPJ preserved in both.
+- [x] 6.2 Green: Implement deterministic identification and portfolio projection against the injected customer directory. Pass the selected record to the triage result so Phase 7 can persist the customer ID.
+  - The two conflicting CNPJ cases passed. `node node_modules/vitest/vitest.mjs run src/modules/triage --pool=threads --maxWorkers=1` then passed all 126 tests after a retry by itself. The parallel run hit Vitest's five-second timeout on the first dynamically imported identification test. The shared CNPJ and portfolio suites passed all 31 tests. TypeScript and targeted ESLint passed.
+- [x] 6.3 Refactor: Use direct imports in the identification tests and make exact-name priority explicit. Keep the tested, deterministic tie-break by the unique ERP customer code.
+  - `node node_modules/vitest/vitest.mjs run src/modules/triage/customer-identification.test.ts --pool=threads --maxWorkers=1` passed all 14 tests. The combined triage, spike, CNPJ, and role suites passed all 285 tests in 19 files. TypeScript and targeted ESLint passed.
 
 ## 7. Routes and execution record — Red, Green, and Refactor
 

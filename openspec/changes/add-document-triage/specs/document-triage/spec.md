@@ -158,6 +158,8 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 
 The portal SHALL derive customer identification and status alerts from the synchronized customer registry. A conclusive CNPJ match SHALL identify the customer automatically. An upload context that the document does not contradict SHALL support identification as `INDICADO`. An exact CNPJ pointing to another registered customer SHALL take precedence over the uploaded indication and add `NOME_DIFERENTE_DO_CADASTRO`. Name matching SHALL compare words without differences in case or accents and offer up to five candidates for human selection. The uploader or a manager SHALL be able to select an existing customer with `PUT /triagem/:id/cliente` only in `AGUARDANDO_CONFIRMACAO`, returning 200 with the updated result. A well-formed reference to an absent customer in an otherwise valid upload or selection SHALL produce `422 CLIENTE_NAO_ENCONTRADO`. An invalid UUID format SHALL produce 400.
 
+The portal SHALL ignore formatting punctuation when comparing the full CNPJ. An exact registered CNPJ takes precedence when it agrees with the upload indication. Without a conclusive CNPJ match, a different CNPJ or, in the absence of a CNPJ, a conflicting documented name SHALL prevent automatic association to the indicated customer. Name matching SHALL require all normalized words in the document name to occur in the registered company name. The candidate list SHALL rank the exact normalized name first, then break ties by `codigoErp`. One or more candidates SHALL produce `NOME` and a null `cliente`. No candidates SHALL produce `NAO_IDENTIFICADO` after automatic matching and upload indication have been evaluated.
+
 #### Scenario: Purchase order with a CNPJ match
 
 - **WHEN** the model reads a purchase order with a CNPJ matching one registered customer and the upload has no customer indication
@@ -168,10 +170,20 @@ The portal SHALL derive customer identification and status alerts from the synch
 - **WHEN** a purchase order has no CNPJ and a name that matches two registered customers by words with different casing or accents
 - **THEN** the result reports `NOME` with the two candidates and a null `cliente` until a person chooses
 
+#### Scenario: Indicated customer has the document CNPJ
+
+- **WHEN** the complete CNPJ from the PDF, ignoring formatting punctuation, matches the customer indicated at upload
+- **THEN** the portal identifies the customer by `CNPJ` and stores that customer's ID
+
+#### Scenario: Only one registered company contains all document-name words
+
+- **WHEN** exactly one company name contains all the document-name words and the document has no automatic match or compatible indication
+- **THEN** the result reports `NOME` with the one candidate and a null `cliente`
+
 #### Scenario: More than five name candidates
 
 - **WHEN** the name of a customer in the document yields more than five possible candidates
-- **THEN** the result exposes at most five candidates and leaves `cliente` null pending human selection
+- **THEN** the result exposes the first five candidates, giving priority to an exact normalized full name and breaking ties by `codigoErp`, and leaves `cliente` null pending human selection
 
 #### Scenario: Upload context agrees with the document
 
@@ -183,15 +195,36 @@ The portal SHALL derive customer identification and status alerts from the synch
 - **WHEN** the upload indicates one customer and the document's CNPJ matches a different registered customer
 - **THEN** the portal identifies and stores the customer matched by CNPJ and includes `NOME_DIFERENTE_DO_CADASTRO` in `alertas`
 
+#### Scenario: Unregistered document CNPJ contradicts the indicated customer
+
+- **WHEN** the document CNPJ differs from the indicated customer's CNPJ and is absent from the registry
+- **THEN** the portal leaves `cliente` null and preserves the original `cnpjNoDocumento`
+- **AND** the portal reports `NOME` with up to five name candidates, which may include the indicated customer, or `NAO_IDENTIFICADO` with an empty list when no name candidate matches
+
+#### Scenario: Document name contradicts the indicated customer without a CNPJ
+
+- **WHEN** a document has no CNPJ and its name includes a word absent from the indicated customer's registered name
+- **THEN** the portal leaves `cliente` null and offers registered candidates by the document name when available
+
+#### Scenario: No customer or name candidate can be found
+
+- **WHEN** the document has no conclusive CNPJ match, compatible indication, or registered name candidate
+- **THEN** the result reports `NAO_IDENTIFICADO` with a null `cliente` and empty `candidatos`
+
+#### Scenario: Other document was uploaded from a customer profile
+
+- **WHEN** classification returns a readable `OUTRO` for a document uploaded with an existing customer indication
+- **THEN** the portal retains that customer as `INDICADO` and makes no extraction request
+
 #### Scenario: Customer is blocked or inactive
 
 - **WHEN** the customer identified for a document has status `BLOQUEADO` or `INATIVO`
-- **THEN** the result includes `CLIENTE_BLOQUEADO` or `CLIENTE_INATIVO` respectively in `alertas`
+- **THEN** the result includes `CLIENTE_BLOQUEADO` or `CLIENTE_INATIVO` respectively in `alertas`, including when the association comes from the upload indication
 
 #### Scenario: Uploader selects a customer
 
 - **WHEN** a salesperson who owns a triage awaiting human selection submits an existing customer's UUID to `PUT /triagem/:id/cliente`
-- **THEN** the portal persists the selected customer and returns 200 with the updated result
+- **THEN** the portal persists the selected customer, preserves the original `identificacao`, records the human choice in `passos`, and returns 200 with the updated result
 
 #### Scenario: Select a customer outside the salesperson's portfolio
 
