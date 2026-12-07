@@ -23,11 +23,11 @@
 
 ## 4. Green
 
-- [ ] 4.1 Implement `addBusinessDays` and `PRAZO_CONTATO_DIAS_UTEIS`.
-- [ ] 4.2 Implement the risk repository (one query for the list), service, and router, and mount `/clientes-em-risco` in `create-app.ts`.
-- [ ] 4.3 Fill `CustomerProfile.risco` and change `latestRiskCounts()` to the latest calculation and `ATIVO` clients.
-- [ ] 4.4 Add C9003, the receivables, and the seed calculation to `prisma/seed.ts`.
-- [ ] 4.5 Run the tests until they pass.
+- [x] 4.1 Implement `addBusinessDays` and `PRAZO_CONTATO_DIAS_UTEIS`.
+- [x] 4.2 Implement the risk repository (one query for the list), service, and router, and mount `/clientes-em-risco` in `create-app.ts`.
+- [x] 4.3 Fill `CustomerProfile.risco` and change `latestRiskCounts()` to the latest calculation and `ATIVO` clients.
+- [x] 4.4 Add C9003, the receivables, and the seed calculation to `prisma/seed.ts`.
+- [x] 4.5 Run the tests until they pass. Green also fixed the Red fixtures: `ChurnRiskRecord` carries `motivoPrincipal`, the test helpers got typed options (lint removed the inline assertions), and the integration client status accepts `BLOQUEADO`. The same unit files passed 160 of 160 and the same integration files 43 of 43. Gates: `format:check` passed, `verify` 1345 tests passed, `test:coverage` passed, `build` passed, `test:integration` 176 passed, `openspec validate --all --strict` 23 of 23.
 
 ## 5. Refactor
 

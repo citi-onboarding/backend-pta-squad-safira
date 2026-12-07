@@ -81,7 +81,7 @@ const clientDefaults = {
   cidade: "Recife",
   uf: "PE",
   segmento: "Construtora",
-  status: "ATIVO" as const,
+  status: "ATIVO" as "ATIVO" | "BLOQUEADO",
   codigoVendedor: "Patrícia Lins",
   limiteCreditoCentavos: 1_000_000,
   atualizadoNoErpEm: new Date("2026-11-27T10:00:00Z"),

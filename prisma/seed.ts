@@ -61,6 +61,17 @@ const clientes = [
     limiteCreditoCentavos: 850_000,
     status: "BLOQUEADO",
   },
+  {
+    codigoErp: "C9003",
+    razaoSocial: "Elétrica Exemplo Ltda",
+    cnpj: "77788899900095",
+    cidade: "Recife",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Patrícia Lins",
+    limiteCreditoCentavos: 1_200_000,
+    status: "ATIVO",
+  },
 ] as const;
 
 // Fixed, so a second run writes the same rows.
@@ -92,6 +103,55 @@ const contracts = [
   { numero: "CT-SEED-04", clientCode: "C9001", endOffset: -10 },
 ];
 const avisoPrevioDias = 30;
+
+// S3T05: ERP receivables, so the churn-risk list shows revenue and last
+// purchase. C9001's last purchase is 75 days ago, as its risk reason says.
+const receivables = [
+  {
+    numero: "NF-SEED-01",
+    clientCode: "C9001",
+    issueOffset: -75,
+    valorCentavos: 1_250_000,
+  },
+  {
+    numero: "NF-SEED-02",
+    clientCode: "C9001",
+    issueOffset: -140,
+    valorCentavos: 980_000,
+  },
+  {
+    numero: "NF-SEED-03",
+    clientCode: "C9003",
+    issueOffset: -20,
+    valorCentavos: 310_000,
+  },
+  {
+    numero: "NF-SEED-04",
+    clientCode: "C9003",
+    issueOffset: -110,
+    valorCentavos: 520_000,
+  },
+];
+const receivableTermDays = 30;
+
+// S3T05: one churn-risk calculation dated the day the seed runs, until the
+// weekly calculation of S3T06 writes real ones. S3T06 should not count
+// versaoModelo "seed" when it checks for a recent calculation. C9002 is
+// blocked, so it gets no risk.
+const seedRisks = [
+  {
+    clientCode: "C9001",
+    faixa: "ALTO",
+    probabilidade: 0.82,
+    motivoPrincipal: "Está há 75 dias sem comprar.",
+  },
+  {
+    clientCode: "C9003",
+    faixa: "MEDIO",
+    probabilidade: 0.48,
+    motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
+  },
+] as const;
 
 function offsetDate(date: string, days: number): Date {
   const shifted = toUtcDate(date);
@@ -143,6 +203,51 @@ try {
       where: { numero },
       update: data,
       create: { ...data, numero },
+    });
+  }
+
+  for (const {
+    numero,
+    clientCode,
+    issueOffset,
+    valorCentavos,
+  } of receivables) {
+    const { id: clienteId } = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: clientCode },
+      select: { id: true },
+    });
+    const vencimento = offsetDate(today, issueOffset + receivableTermDays);
+    const paid = toDateOnly(vencimento) < today;
+    const data = {
+      clienteId,
+      pedidoErp: numero.replace("NF", "PE"),
+      valorCentavos,
+      emissao: offsetDate(today, issueOffset),
+      vencimento,
+      pagamento: paid ? vencimento : null,
+      status: paid ? ("PAGO" as const) : ("EM_ABERTO" as const),
+      origem: "ERP" as const,
+      atualizadoNoErpEm,
+    };
+    await database.titulo.upsert({
+      where: { numero_parcela: { numero, parcela: 1 } },
+      update: data,
+      create: { ...data, numero, parcela: 1 },
+    });
+  }
+
+  // 09:00 in Recife on the seed day; a recorded contact is kept on a rerun.
+  const calculadoEm = new Date(`${today}T12:00:00Z`);
+  for (const { clientCode, ...risk } of seedRisks) {
+    const { id: clienteId } = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: clientCode },
+      select: { id: true },
+    });
+    const data = { ...risk, versaoModelo: "seed" };
+    await database.riscoChurn.upsert({
+      where: { clienteId_calculadoEm: { clienteId, calculadoEm } },
+      update: data,
+      create: { ...data, clienteId, calculadoEm },
     });
   }
 

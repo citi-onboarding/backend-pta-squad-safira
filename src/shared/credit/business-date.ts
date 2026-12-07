@@ -31,3 +31,21 @@ export function daysBetween(from: string, to: string): number {
       MILLISECONDS_PER_DAY,
   );
 }
+
+/**
+ * Adds business days (Monday to Friday, holidays not counted) to a calendar
+ * date (YYYY-MM-DD). Counting starts on the next business day, so from a
+ * Saturday the first business day is Monday.
+ */
+export function addBusinessDays(date: string, days: number): string {
+  const result = toUtcDate(date);
+  let remaining = days;
+  while (remaining > 0) {
+    result.setUTCDate(result.getUTCDate() + 1);
+    const weekday = result.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) {
+      remaining -= 1;
+    }
+  }
+  return toDateOnly(result);
+}

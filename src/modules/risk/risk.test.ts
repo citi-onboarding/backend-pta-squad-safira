@@ -49,6 +49,7 @@ function record(
     calculadoEm: latest,
     probabilidade: 0.5,
     faixa: "MEDIO",
+    motivoPrincipal: "Sem compras recentes.",
     cliente: {
       id: uuid(n),
       codigoErp: `C${String(9000 + n)}`,
@@ -82,14 +83,23 @@ function riskForContact(
 // In-memory repository. The real one returns only the ATIVO clients of the
 // given calculation in the ALTO and MEDIO bands, already joined with their
 // receivables, contact, and ALTO run (covered by the integration tests).
+interface ServiceOptions {
+  latestCalculationAt?: Date | null;
+  records?: ChurnRiskRecord[];
+  salespersonNames?: Map<string, string>;
+  contactRisk?: RiskForContact | null;
+  contactWritten?: boolean;
+  at?: Date;
+}
+
 function createService({
-  latestCalculationAt = latest as Date | null,
-  records = [] as ChurnRiskRecord[],
+  latestCalculationAt = latest,
+  records = [],
   salespersonNames = new Map([["Patrícia Lins", "Patrícia"]]),
-  contactRisk = null as RiskForContact | null,
+  contactRisk = null,
   contactWritten = true,
   at = now,
-} = {}) {
+}: ServiceOptions = {}) {
   const repository = {
     latestCalculationAt: vi.fn(() => Promise.resolve(latestCalculationAt)),
     listLatest: vi.fn((criteria: ChurnRiskListCriteria) =>
@@ -333,7 +343,7 @@ describe("ChurnRiskService.list", () => {
             em: new Date("2026-12-08T13:30:00Z"),
             porNome: "Fernanda Cavalcanti",
           },
-        } as Partial<ChurnRiskRecord>),
+        }),
         record(2, { codigoVendedor: "Sem Usuário" }),
       ],
     });
@@ -376,7 +386,7 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
       faixa: "ALTO",
       motivoPrincipal: "Está há 75 dias sem comprar.",
       ...overrides,
-    } as Partial<ChurnRiskRecord>);
+    });
   }
 
   async function itemAt(at: Date, overrides: Partial<ChurnRiskRecord>) {

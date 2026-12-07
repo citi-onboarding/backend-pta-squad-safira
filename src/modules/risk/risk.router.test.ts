@@ -29,6 +29,7 @@ const alto: ChurnRiskRecord = {
   calculadoEm,
   probabilidade: 0.82,
   faixa: "ALTO",
+  motivoPrincipal: "Está há 75 dias sem comprar.",
   cliente: {
     id: "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b",
     codigoErp: "C9001",
@@ -57,8 +58,11 @@ const currentRisk: RiskForContact = {
 function createTestApp(
   signedInRole: Papel = "GERENTE",
   {
-    codigoVendedor = "Patrícia Lins" as string | null,
-    contactRisk = currentRisk as RiskForContact | null,
+    codigoVendedor = "Patrícia Lins",
+    contactRisk = currentRisk,
+  }: {
+    codigoVendedor?: string | null;
+    contactRisk?: RiskForContact | null;
   } = {},
 ) {
   const repository = {
