@@ -72,6 +72,7 @@ function createTestApp(
       Promise.resolve(new Map([["Patrícia Lins", "Patrícia"]])),
     ),
     findRiskForContact: vi.fn(() => Promise.resolve(contactRisk)),
+    findListItem: vi.fn(() => Promise.resolve(alto)),
     recordContact: vi.fn(() => Promise.resolve(true)),
   };
   const riskService = new ChurnRiskService(
@@ -247,6 +248,7 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
       riscoId,
       signedInUserId,
       new Date("2026-12-09T15:00:00Z"),
+      calculadoEm,
     );
     expect(churnRiskListItemSchema.parse(response.body).riscoId).toBe(riscoId);
   });

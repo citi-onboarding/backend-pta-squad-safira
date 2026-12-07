@@ -204,6 +204,8 @@ describe("churn-risk list with PostgreSQL", () => {
       probabilidade: 0.6,
       motivoPrincipal: "Está há 75 dias sem comprar.",
     });
+    // Each order has its own pedidoErp; a purchase is dated by the earliest
+    // receivable of its order (the churn dataset rule).
     await database.titulo.createMany({
       data: [
         // The first day of the window counts; the day before does not.
@@ -211,6 +213,7 @@ describe("churn-risk list with PostgreSQL", () => {
           ...receivableDefaults,
           numero: "NF-9101",
           parcela: 1,
+          pedidoErp: "PE-9101",
           clienteId: ids.alfa,
           valorCentavos: 100_000,
           emissao: recifeDate(-365),
@@ -219,29 +222,52 @@ describe("churn-risk list with PostgreSQL", () => {
           ...receivableDefaults,
           numero: "NF-9102",
           parcela: 1,
+          pedidoErp: "PE-9102",
           clienteId: ids.alfa,
           valorCentavos: 1_000_000,
           emissao: recifeDate(-366),
         },
-        // Today counts, paid or not, from either origin.
+        // The most recent order, paid, so any payment status counts.
         {
           ...receivableDefaults,
           numero: "NF-9103",
           parcela: 1,
+          pedidoErp: "PE-9103",
           clienteId: ids.alfa,
           valorCentavos: 20_000,
-          emissao: recifeDate(0),
-          pagamento: recifeDate(0),
+          emissao: recifeDate(-30),
+          pagamento: recifeDate(-1),
           status: "PAGO",
         },
         {
           ...receivableDefaults,
           numero: "PL-9104",
           parcela: 1,
+          pedidoErp: "PE-9104",
           clienteId: ids.alfa,
           valorCentavos: 3_000,
           emissao: recifeDate(-100),
           origem: "PLANILHA",
+        },
+        // A later installment of an old order and a credit note issued today:
+        // both count in the revenue, neither is a new purchase.
+        {
+          ...receivableDefaults,
+          numero: "NF-9101",
+          parcela: 2,
+          pedidoErp: "PE-9101",
+          clienteId: ids.alfa,
+          valorCentavos: 50_000,
+          emissao: recifeDate(-5),
+        },
+        {
+          ...receivableDefaults,
+          numero: "NC-9105",
+          parcela: 1,
+          pedidoErp: "PE-9103",
+          clienteId: ids.alfa,
+          valorCentavos: -10_000,
+          emissao: recifeDate(0),
         },
       ],
     });
@@ -361,7 +387,7 @@ describe("churn-risk list with PostgreSQL", () => {
       ]);
     });
 
-    it("computes revenue on the 365-day edges, the last purchase, and the contact deadline from the start of the run", async () => {
+    it("computes revenue on the 365-day edges, the last purchase by order, and the contact deadline from the start of the run", async () => {
       const agent = await signInAs("fernanda");
 
       const response = await agent.get("/clientes-em-risco").expect(200);
@@ -383,8 +409,8 @@ describe("churn-risk list with PostgreSQL", () => {
         faixa: "ALTO",
         motivoPrincipal: "Está há 75 dias sem comprar.",
         calculadoEm: "2026-11-30T09:00:00.000Z",
-        ultimaCompraEm: recifeDate(0).toISOString().slice(0, 10),
-        faturamento12MesesCentavos: 123_000,
+        ultimaCompraEm: recifeDate(-30).toISOString().slice(0, 10),
+        faturamento12MesesCentavos: 163_000,
         // The most recent contact, from an earlier calculation.
         contato: {
           em: "2026-11-10T14:00:00.000Z",
@@ -570,6 +596,44 @@ describe("churn-risk list with PostgreSQL", () => {
         expect(row.contatoRegistradoEm).toBeNull();
       },
     );
+
+    it("writes nothing when the risk stopped being a list item after it was read", async () => {
+      const { PrismaChurnRiskRepository } =
+        await import("./risk.repository.js");
+      const repository = new PrismaChurnRiskRepository(database);
+      const fernanda = await database.usuario.findUniqueOrThrow({
+        where: { email: users.fernanda.email },
+      });
+
+      // The service read these risks as current; the write checks again.
+      const writes = await Promise.all(
+        [
+          risks.casaLatest,
+          risks.deltaLatest,
+          risks.alfaWeek2,
+          risks.ecoWeek2,
+        ].map((id) =>
+          repository.recordContact(id, fernanda.id, new Date(), latest),
+        ),
+      );
+
+      expect(writes).toEqual([false, false, false, false]);
+      await expect(
+        database.riscoChurn.count({
+          where: {
+            id: {
+              in: [
+                risks.casaLatest,
+                risks.deltaLatest,
+                risks.alfaWeek2,
+                risks.ecoWeek2,
+              ],
+            },
+            contatoRegistradoEm: { not: null },
+          },
+        }),
+      ).resolves.toBe(0);
+    });
 
     it("records the contact and returns the updated item", async () => {
       const agent = await signInAs("fernanda");

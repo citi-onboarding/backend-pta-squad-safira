@@ -6,6 +6,7 @@ import {
   churnRiskListSchema,
 } from "./risk.schemas.js";
 import type {
+  ChurnRiskItemCriteria,
   ChurnRiskListCriteria,
   ChurnRiskRecord,
   RiskForContact,
@@ -88,6 +89,8 @@ interface ServiceOptions {
   records?: ChurnRiskRecord[];
   salespersonNames?: Map<string, string>;
   contactRisk?: RiskForContact | null;
+  /** Answers of successive reads of the risk, before falling back to contactRisk. */
+  contactRisks?: RiskForContact[];
   contactWritten?: boolean;
   at?: Date;
 }
@@ -97,9 +100,11 @@ function createService({
   records = [],
   salespersonNames = new Map([["Patrícia Lins", "Patrícia"]]),
   contactRisk = null,
+  contactRisks = [],
   contactWritten = true,
   at = now,
 }: ServiceOptions = {}) {
+  const contactRisksInOrder = [...contactRisks];
   const repository = {
     latestCalculationAt: vi.fn(() => Promise.resolve(latestCalculationAt)),
     listLatest: vi.fn((criteria: ChurnRiskListCriteria) =>
@@ -120,10 +125,20 @@ function createService({
       ),
     ),
     findRiskForContact: vi.fn((_riscoId: string) =>
-      Promise.resolve(contactRisk),
+      Promise.resolve(
+        contactRisksInOrder.length > 0
+          ? (contactRisksInOrder.shift() ?? null)
+          : contactRisk,
+      ),
     ),
-    recordContact: vi.fn((_riscoId: string, _userId: string, _at: Date) =>
-      Promise.resolve(contactWritten),
+    findListItem: vi.fn((criteria: ChurnRiskItemCriteria) =>
+      Promise.resolve(
+        records.find((row) => row.riscoId === criteria.riscoId) ?? null,
+      ),
+    ),
+    recordContact: vi.fn(
+      (_riscoId: string, _userId: string, _at: Date, _calculadoEm: Date) =>
+        Promise.resolve(contactWritten),
     ),
   };
 
@@ -482,14 +497,19 @@ describe("ChurnRiskService.recordContact", () => {
 
     const item = await service.recordContact(gerente, uuid(101));
 
+    // The write itself checks that the risk is still a list item.
     expect(repository.recordContact).toHaveBeenCalledWith(
       uuid(101),
       gerente.id,
       now,
+      latest,
     );
-    expect(repository.listLatest).toHaveBeenCalledWith(
-      expect.objectContaining({ calculadoEm: latest, clienteId: uuid(1) }),
-    );
+    // The answer is read by the risk id, so it describes the written row.
+    expect(repository.findListItem).toHaveBeenCalledWith({
+      riscoId: uuid(101),
+      faturamentoDesde: "2025-12-09",
+      faturamentoAte: "2026-12-09",
+    });
     expect(churnRiskListItemSchema.parse(item)).toMatchObject({
       riscoId: uuid(101),
       contato: {
@@ -501,10 +521,10 @@ describe("ChurnRiskService.recordContact", () => {
     });
   });
 
-  it("answers RISCO_DESATUALIZADO when the client leaves the list between the check and the write", async () => {
-    const { service } = createService({
-      contactRisk: riskForContact(),
-      records: [],
+  it("answers RISCO_DESATUALIZADO when the write records nothing because the client left the list meanwhile", async () => {
+    const { service, repository } = createService({
+      contactRisks: [riskForContact(), riskForContact({ clienteAtivo: false })],
+      contactWritten: false,
     });
 
     await expect(
@@ -513,6 +533,26 @@ describe("ChurnRiskService.recordContact", () => {
       status: 409,
       extensions: { codigo: "RISCO_DESATUALIZADO" },
     });
+    expect(repository.findRiskForContact).toHaveBeenCalledTimes(2);
+    expect(repository.findListItem).not.toHaveBeenCalled();
+  });
+
+  it("answers RISCO_DESATUALIZADO when a new calculation arrives between the read and the write", async () => {
+    const newer = new Date("2026-12-14T09:00:00Z");
+    const { service, repository } = createService({
+      contactRisks: [
+        riskForContact(),
+        riskForContact({ maisRecenteDoCliente: false }),
+      ],
+      contactWritten: false,
+    });
+    repository.latestCalculationAt
+      .mockResolvedValueOnce(latest)
+      .mockResolvedValueOnce(newer);
+
+    await expect(
+      service.recordContact(gerente, uuid(101)),
+    ).rejects.toMatchObject({ extensions: { codigo: "RISCO_DESATUALIZADO" } });
   });
 
   it("answers 404 when the risk does not exist", async () => {
@@ -580,7 +620,10 @@ describe("ChurnRiskService.recordContact", () => {
 
   it("answers CONTATO_JA_REGISTRADO when another click recorded the contact first", async () => {
     const { service } = createService({
-      contactRisk: riskForContact(),
+      contactRisks: [
+        riskForContact(),
+        riskForContact({ contatoRegistrado: true }),
+      ],
       contactWritten: false,
     });
 

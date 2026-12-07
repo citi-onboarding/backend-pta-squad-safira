@@ -165,4 +165,37 @@ describe("development seed", () => {
       expect(item.faturamento12MesesCentavos).toBeGreaterThan(0);
     }
   });
+
+  // Review of PR #53: on a database the churn model already scored, the seed
+  // must not hide the real calculation behind a newer seed one.
+  it("writes no seed calculation when a real calculation exists", async () => {
+    await database.riscoChurn.deleteMany();
+    const client = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C9001" },
+    });
+    const real = new Date("2026-11-30T09:00:00.000Z");
+    await database.riscoChurn.create({
+      data: {
+        clienteId: client.id,
+        calculadoEm: real,
+        probabilidade: 0.4,
+        faixa: "MEDIO",
+        motivoPrincipal: "Comprou menos nos últimos 3 meses.",
+        versaoModelo: "2026.11",
+      },
+    });
+
+    runSeed(seedPassword);
+
+    await expect(
+      database.riscoChurn.count({ where: { versaoModelo: "seed" } }),
+    ).resolves.toBe(0);
+    const agent = request.agent(app);
+    await agent
+      .post("/auth/login")
+      .send({ email: "fernanda@distrilux.test", senha: seedPassword })
+      .expect(200);
+    const response = await agent.get("/clientes-em-risco").expect(200);
+    expect(response.body.calculadoEm).toBe(real.toISOString());
+  });
 });

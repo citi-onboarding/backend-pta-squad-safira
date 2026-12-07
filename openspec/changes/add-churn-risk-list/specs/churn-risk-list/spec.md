@@ -108,7 +108,7 @@ A salesperson SHALL see only the clients of their own portfolio (RN-08) and MUST
 
 ### Requirement: Revenue and last purchase from receivables
 
-Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17), whatever their payment status. Each item SHALL carry the date of the last purchase, the latest issue date of the client's receivables from either origin, or `null` when the client has none. Neither value SHALL use the orders placed shown as sales in the dashboard.
+Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17), whatever their payment status. Each item SHALL carry the date of the last purchase, or `null` when the client has no receivable. A purchase SHALL be one order of the client in the receivables (`pedidoErp`, either origin), dated by the earliest issue date of its receivables, the same purchase rule as the churn dataset (DATA-05); the last purchase SHALL be the latest of those dates, so a later installment or a credit note of an older order does not change it. Neither value SHALL use the orders placed shown as sales in the dashboard.
 
 #### Scenario: Receivable on the 365-day edge
 
@@ -119,6 +119,16 @@ Each item SHALL carry the client's revenue of the last 12 months, the sum of the
 
 - **WHEN** today is 2026-12-07 and a receivable was issued on 2025-12-06
 - **THEN** its amount does not count in the revenue of the last 12 months
+
+#### Scenario: Later installment of an older order
+
+- **WHEN** a client's most recent order was first issued on 2026-11-06 and a second installment of an older order was issued on 2026-12-02
+- **THEN** its last purchase is 2026-11-06 and the installment counts in the revenue
+
+#### Scenario: Credit note of an older order
+
+- **WHEN** a client's most recent order was first issued on 2026-11-06 and a credit note of that order was issued on 2026-12-07
+- **THEN** its last purchase is 2026-11-06 and the credit note reduces the revenue
 
 #### Scenario: Client without receivables
 
@@ -132,7 +142,7 @@ Each item SHALL carry the client's revenue of the last 12 months, the sum of the
 
 ### Requirement: Contact record
 
-Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not an item of the current list MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`: a risk that is not the client's most recent calculation, a risk outside the latest calculation, a low-risk (`BAIXO`) risk, or a risk of a client that is no longer `ATIVO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400.
+Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not an item of the current list MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`: a risk that is not the client's most recent calculation, a risk outside the latest calculation, a low-risk (`BAIXO`) risk, or a risk of a client that is no longer `ATIVO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400. The contact SHALL be recorded only while the risk is still an item of the current list and has no contact, checked in the same statement that writes it, so a recalculation or a status change at the same moment never records a contact on a risk that is no longer listed.
 
 #### Scenario: Sales manager records a contact
 
@@ -157,6 +167,11 @@ Each item SHALL carry the client's most recent recorded contact, from any calcul
 #### Scenario: Risk that is no longer listed
 
 - **WHEN** the sales manager records the contact of a client's most recent risk, and that risk is low risk, or the client is now blocked, or the risk is older than the latest calculation
+- **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
+
+#### Scenario: Client blocked at the moment of the contact
+
+- **WHEN** the ERP sync blocks the client after the risk was read and before the contact is written
 - **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
 
 #### Scenario: Risk that does not exist
