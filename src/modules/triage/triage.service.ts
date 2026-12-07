@@ -1,6 +1,22 @@
+import { randomUUID } from "node:crypto";
+
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ZodType } from "zod";
 
+import { HttpProblem } from "../../shared/http/problem.js";
+import type { SessionUser } from "../../shared/http/require-role.js";
+import {
+  completeCnpj,
+  customerForViewer,
+  customerStatusAlerts,
+  findCustomersByName,
+  identifyCustomer,
+} from "./customer-identification.js";
+import type {
+  CustomerDirectory,
+  CustomerRecord,
+} from "./customer-identification.js";
+import type { createDocumentStorage } from "./document-storage.js";
 import {
   buildAgentClassificationRequest,
   buildAgentTriageRequest,
@@ -16,6 +32,8 @@ import type {
   ModelObservation,
   PropostaContrato,
   PropostaPedido,
+  TriageExecution,
+  TriageResult,
 } from "./triage.schemas.js";
 
 type AgentRequest = Anthropic.MessageCreateParamsNonStreaming;
@@ -56,8 +74,12 @@ interface AgentTrace {
 
 type AgentFailure =
   | "INVALID_MODEL_RESPONSE"
+  | "PROVIDER_UNAVAILABLE"
   | "PROVIDER_REJECTED_DOCUMENT"
   | "UNREADABLE_DOCUMENT";
+
+type FileFailure =
+  "FILE_TOO_LARGE" | "INVALID_PDF" | "TOO_MANY_PAGES" | "STORAGE_UNAVAILABLE";
 
 type AgentResult = AgentTrace & {
   cnpjNoDocumento: string | null;
@@ -70,7 +92,12 @@ type AgentResult = AgentTrace & {
         motivo: string;
         erro: null;
       }
-    | { situacao: "ERRO"; tipo: null; motivo: null; erro: AgentFailure }
+    | {
+        situacao: "ERRO";
+        tipo: null;
+        motivo: null;
+        erro: AgentFailure | FileFailure;
+      }
   );
 
 type TurnResult<T> =
@@ -149,7 +176,7 @@ async function runStructuredTurn<T>(
       ) {
         return { ok: false, error: "PROVIDER_REJECTED_DOCUMENT" };
       }
-      throw error;
+      return { ok: false, error: "PROVIDER_UNAVAILABLE" };
     }
 
     if (response.stop_reason === "end_turn") {
@@ -286,4 +313,364 @@ export async function runDocumentTriageAgent(
     observacoes,
     erro: null,
   };
+}
+
+type ReviewState = TriageResult["situacao"];
+type Viewer = Pick<SessionUser, "id" | "papel" | "codigoVendedor">;
+
+export interface NewTriage {
+  id: string;
+  arquivo: string;
+  enviadoPorId: string;
+  enviadoEm: Date;
+  tipo: NonNullable<TriageResult["tipo"]>;
+  situacao: ReviewState;
+  clienteId: string | null;
+  execucao: TriageExecution;
+}
+
+export interface StoredTriage extends Omit<NewTriage, "clienteId"> {
+  cliente: CustomerRecord | null;
+}
+
+export interface ReviewUpdate {
+  clienteId?: string;
+  situacao?: "DESCARTADO";
+  passo?: TriageResult["passos"][number];
+}
+
+export interface TriageRepository extends CustomerDirectory {
+  findCustomerById(id: string): Promise<CustomerRecord | null>;
+  record(triage: NewTriage): Promise<StoredTriage>;
+  documentExists(id: string): Promise<boolean>;
+  findById(id: string): Promise<StoredTriage | null>;
+  updateReview(
+    id: string,
+    allowedStates: readonly ReviewState[],
+    update: ReviewUpdate,
+  ): Promise<StoredTriage | null>;
+}
+
+export class TriageWriteRejected extends Error {
+  constructor() {
+    super("The database rejected the triage write.");
+    this.name = "TriageWriteRejected";
+  }
+}
+
+interface TriageServiceOptions {
+  repository: TriageRepository;
+  storage: ReturnType<typeof createDocumentStorage>;
+  client: TriageModelClient | null;
+  model: string;
+  logger: { warn(fields: { documentoId: string }, message: string): void };
+}
+
+type Upload =
+  | { filename: string; bytes: Buffer; clienteId?: string | undefined }
+  | { filename: string; bytes: null; clienteId?: undefined };
+
+function triageProblem(
+  status: number,
+  title: string,
+  detail: string,
+  codigo: string,
+) {
+  return new HttpProblem(status, title, detail, "about:blank", { codigo });
+}
+
+function internalTriageError(): HttpProblem {
+  return new HttpProblem(
+    500,
+    "Internal Server Error",
+    "An unexpected error occurred.",
+  );
+}
+
+function asReviewResult(record: StoredTriage, viewer: Viewer): TriageResult {
+  const { cliente, execucao, situacao } = record;
+  const snapshot = execucao.resultado;
+  const common = {
+    ...snapshot,
+    id: record.id,
+    arquivo: record.arquivo,
+    enviadoEm: record.enviadoEm.toISOString(),
+    cliente: cliente ? customerForViewer(cliente, viewer) : null,
+    alertas: [
+      ...(cliente ? customerStatusAlerts(cliente) : []),
+      ...snapshot.alertas.filter(
+        ({ categoria }) =>
+          categoria !== "CLIENTE_BLOQUEADO" && categoria !== "CLIENTE_INATIVO",
+      ),
+    ],
+    passos: execucao.passos,
+    pedido: null,
+    contrato: null,
+  };
+  return situacao === "ERRO"
+    ? { ...common, situacao, tipo: null, motivo: null }
+    : { ...common, situacao };
+}
+
+function unreadUpload(error: FileFailure): AgentResult {
+  return {
+    situacao: "ERRO",
+    tipo: null,
+    motivo: null,
+    cnpjNoDocumento: null,
+    nomeNoDocumento: null,
+    observacoes: [],
+    passos: [{ acao: "DOCUMENT_READ_FAILED", detalhe: error }],
+    ferramentasChamadas: [],
+    erro: error,
+  };
+}
+
+export function createTriageService({
+  repository,
+  storage,
+  client,
+  model,
+  logger,
+}: TriageServiceOptions) {
+  function requireModel(): TriageModelClient {
+    if (client) return client;
+    throw triageProblem(
+      503,
+      "Service Unavailable",
+      "Document triage is unavailable.",
+      "IA_INDISPONIVEL",
+    );
+  }
+
+  async function requiredCustomer(id: string): Promise<CustomerRecord> {
+    const customer = await repository.findCustomerById(id);
+    if (customer) return customer;
+    throw triageProblem(
+      422,
+      "Unprocessable Content",
+      "The referenced customer does not exist.",
+      "CLIENTE_NAO_ENCONTRADO",
+    );
+  }
+
+  async function visibleDocument(
+    id: string,
+    viewer: Viewer,
+  ): Promise<StoredTriage> {
+    const document = await repository.findById(id);
+    if (
+      document &&
+      (viewer.papel === "GERENTE" || document.enviadoPorId === viewer.id)
+    ) {
+      return document;
+    }
+    throw triageProblem(
+      404,
+      "Not Found",
+      "The document does not exist or is not visible.",
+      "TRIAGEM_NAO_ENCONTRADA",
+    );
+  }
+
+  function guardReview(state: ReviewState, allowed: readonly ReviewState[]) {
+    if (allowed.includes(state)) return;
+    if (state === "AGUARDANDO_CONFIRMACAO") throw internalTriageError();
+    const codes = {
+      ERRO: "DOCUMENTO_EM_ERRO",
+      CONFIRMADO: "DOCUMENTO_JA_CONFIRMADO",
+      DESCARTADO: "DOCUMENTO_JA_DESCARTADO",
+    } as const;
+    throw triageProblem(
+      409,
+      "Conflict",
+      "The document state does not allow this operation.",
+      codes[state],
+    );
+  }
+
+  async function review(
+    id: string,
+    viewer: Viewer,
+    allowed: readonly ReviewState[],
+    update: ReviewUpdate,
+  ): Promise<TriageResult> {
+    const record = await repository.updateReview(id, allowed, update);
+    if (record) return asReviewResult(record, viewer);
+
+    const current = await visibleDocument(id, viewer);
+    guardReview(current.situacao, allowed);
+    throw internalTriageError();
+  }
+
+  async function cleanupRejectedWrite(documentoId: string, error: unknown) {
+    try {
+      if (
+        error instanceof TriageWriteRejected &&
+        !(await repository.documentExists(documentoId))
+      ) {
+        await storage.remove(documentoId);
+        return;
+      }
+    } catch {
+      // Keep the file available when verification or removal fails.
+    }
+    logger.warn(
+      { documentoId },
+      "Triage PDF retained after a database write failure.",
+    );
+  }
+
+  async function inspectUpload(
+    id: string,
+    bytes: Buffer | null,
+  ): Promise<{ status: "READABLE"; bytes: Buffer } | { status: FileFailure }> {
+    if (bytes === null) return { status: "FILE_TOO_LARGE" };
+    try {
+      const status = await storage.store(id, bytes);
+      return status === "READABLE" ? { status, bytes } : { status };
+    } catch {
+      return { status: "STORAGE_UNAVAILABLE" };
+    }
+  }
+
+  const selectedStates = ["AGUARDANDO_CONFIRMACAO"] as const;
+  const discardStates = ["AGUARDANDO_CONFIRMACAO", "ERRO"] as const;
+
+  return {
+    requireModel,
+
+    async submit(upload: Upload, viewer: Viewer): Promise<TriageResult> {
+      const availableClient = requireModel();
+      const started = performance.now();
+      const indicado = upload.clienteId
+        ? await requiredCustomer(upload.clienteId)
+        : null;
+      const id = randomUUID();
+      const enviadoEm = new Date();
+      const file = await inspectUpload(id, upload.bytes);
+      const keptFile =
+        file.status === "READABLE" || file.status === "TOO_MANY_PAGES";
+      const agent =
+        file.status === "READABLE"
+          ? await runDocumentTriageAgent(
+              {
+                client: availableClient,
+                customers: {
+                  async findByCnpj(cnpj) {
+                    const digits = completeCnpj(cnpj);
+                    const customer = digits
+                      ? await repository.findByCnpj(digits)
+                      : null;
+                    return customer ? [referenceFor(customer)] : [];
+                  },
+                  async findByName(name) {
+                    return (await findCustomersByName(name, repository)).map(
+                      referenceFor,
+                    );
+                  },
+                },
+              },
+              { pdf: file.bytes, model },
+            )
+          : unreadUpload(file.status);
+
+      const identity =
+        agent.situacao === "AGUARDANDO_CONFIRMACAO"
+          ? await identifyCustomer(
+              { ...agent, clienteIndicado: indicado },
+              repository,
+            )
+          : {
+              identificacao: "NAO_IDENTIFICADO" as const,
+              cliente: null,
+              candidatos: [],
+              alertas: [],
+              cnpjNoDocumento: agent.cnpjNoDocumento,
+            };
+      const execucao: TriageExecution = {
+        passos: agent.passos,
+        ferramentasChamadas: agent.ferramentasChamadas,
+        resultado: {
+          tipo: agent.tipo,
+          motivo: agent.motivo,
+          identificacao: identity.identificacao,
+          cnpjNoDocumento: identity.cnpjNoDocumento,
+          nomeNoDocumento: agent.nomeNoDocumento,
+          candidatos: identity.candidatos,
+          observacoes: agent.observacoes,
+          alertas: identity.alertas,
+        },
+        erro: agent.erro,
+        duracaoMs: Math.round(performance.now() - started),
+      };
+
+      let record: StoredTriage;
+      try {
+        record = await repository.record({
+          id,
+          arquivo: upload.filename,
+          enviadoPorId: viewer.id,
+          enviadoEm,
+          tipo: agent.tipo ?? "OUTRO",
+          situacao: agent.situacao,
+          clienteId: identity.cliente?.id ?? null,
+          execucao,
+        });
+      } catch (error) {
+        if (keptFile) await cleanupRejectedWrite(id, error);
+        throw internalTriageError();
+      }
+      return asReviewResult(record, viewer);
+    },
+
+    async get(id: string, viewer: Viewer): Promise<TriageResult> {
+      return asReviewResult(await visibleDocument(id, viewer), viewer);
+    },
+
+    async getFile(id: string, viewer: Viewer): Promise<Buffer> {
+      await visibleDocument(id, viewer);
+      const file = await storage.read(id);
+      if (file) return file;
+      throw triageProblem(
+        404,
+        "Not Found",
+        "No PDF was stored for this triage.",
+        "ARQUIVO_NAO_GUARDADO",
+      );
+    },
+
+    async selectCustomer(
+      id: string,
+      clienteId: string,
+      viewer: Viewer,
+    ): Promise<TriageResult> {
+      const current = await visibleDocument(id, viewer);
+      guardReview(current.situacao, selectedStates);
+      const customer = await requiredCustomer(clienteId);
+      return review(id, viewer, selectedStates, {
+        clienteId: customer.id,
+        passo: {
+          acao: "SELECT_CUSTOMER",
+          detalhe: "A person selected the customer.",
+        },
+      });
+    },
+
+    async discard(id: string, viewer: Viewer): Promise<TriageResult> {
+      const current = await visibleDocument(id, viewer);
+      guardReview(current.situacao, discardStates);
+      return review(id, viewer, discardStates, { situacao: "DESCARTADO" });
+    },
+  };
+}
+
+function referenceFor({
+  codigoErp,
+  razaoSocial,
+  cnpj,
+  cidade,
+  uf,
+}: CustomerRecord): CustomerReference {
+  return { codigo: codigoErp, razao_social: razaoSocial, cnpj, cidade, uf };
 }

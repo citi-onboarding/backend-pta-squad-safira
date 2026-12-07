@@ -73,5 +73,9 @@ export function createDocumentStorage(uploadDirectory: string) {
         throw error;
       }
     },
+
+    async remove(documentId: string): Promise<void> {
+      await rm(pathFor(documentId), { force: true });
+    },
   };
 }

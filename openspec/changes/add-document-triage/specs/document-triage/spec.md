@@ -32,6 +32,11 @@ The portal SHALL accept one multipart `arquivo` and an optional UUID `clienteId`
 - **WHEN** an authenticated salesperson submits a PDF and the customer's UUID as multipart fields
 - **THEN** the response is 201 with the triage result and the portal considers the supplied customer in identification
 
+#### Scenario: Multipart fields are invalid
+
+- **WHEN** an authorized upload has a missing required file part, a repeated or unexpected field, or an invalid customer UUID
+- **THEN** the API returns 400 Problem Details without creating a triage or calling the model
+
 #### Scenario: Read a triage result after upload
 
 - **WHEN** the uploader or a manager opens an existing triage by its ID
@@ -81,6 +86,11 @@ The portal SHALL accept PDFs of up to 5,242,880 bytes (5 MiB) and three pages fo
 - **WHEN** an authorized user uploads a file above 5,242,880 bytes
 - **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
 - **AND** an authorized request for the file returns a 404 Problem Details with `codigo` equal to `ARQUIVO_NAO_GUARDADO`
+
+#### Scenario: Oversized file precedes the upload customer field
+
+- **WHEN** the supported file field exceeds the size limit before the upload's customer field can be read
+- **THEN** the API returns a recorded 201 `ERRO` with the original filename and a null `cliente` and makes no model call
 
 #### Scenario: PDF has four pages
 
@@ -305,3 +315,19 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 
 - **WHEN** the portal records an invalid response or a provider refusal
 - **THEN** the linked execution holds the failure, duration, and steps and tool calls completed before the error
+
+#### Scenario: Upload storage or provider is unavailable
+
+- **WHEN** the upload has passed multipart validation and a write to file storage fails or the model provider is unavailable while the database can record the attempt
+- **THEN** the API returns 201 with a recorded `ERRO`, and the execution stores a safe failure reason and any completed steps
+
+#### Scenario: Database write does not commit
+
+- **WHEN** the transaction for a document and its execution fails without committing
+- **THEN** the API returns the standard internal error without a triage result, and any retained PDF is removed once the failed commit is confirmed
+
+#### Scenario: Database commit outcome is ambiguous
+
+- **WHEN** a file has been retained and the portal cannot confirm the outcome of its database write
+- **THEN** the API returns the standard internal error without a triage result and retains the PDF
+- **AND** the warning identifies the attempt only by `documentoId` and omits personal data, file metadata, and the database error

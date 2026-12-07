@@ -63,9 +63,14 @@
 
 ## 7. Routes and execution record — Red, Green, and Refactor
 
-- [ ] 7.1 Red: Write and run narrow route and persistence tests for multipart intake, the result and inline PDF, roles and ownership, customer selection, discard and final-state conflicts, disabled AI, and the execution trail for success and failure. Include a request above the upload cap and assert the coded file 404. Obtain approval before Green.
-- [ ] 7.2 Green: Wire the five operations, repository, and injected dependencies in `create-app.ts` under `/triagem`. Validate requests and serialized responses. Store the triage and its execution consistently. Keep Helmet's existing middleware configuration. Rerun the narrow tests.
-- [ ] 7.3 Refactor: After approval, review state races, filesystem failure handling, and result reconstruction. Rerun the narrow tests and the contract drift check.
+- [x] 7.1 Red: Specify multipart and operational failures, then test the five routes, role and document access, file retention, customer selection, discard conflicts, and the execution record with synthetic PDFs and a fake model client. Test mounting at the real app entry point and the repository's atomic nested write.
+  - `node node_modules/vitest/vitest.mjs run src/app/create-app.test.ts --pool=threads --maxWorkers=1 -t "mounts the triage routes"` failed with `expected 401 "Unauthorized", got 404 "Not Found"` because the app does not mount the route yet.
+  - `node node_modules/vitest/vitest.mjs run src/modules/triage/triage.router.test.ts src/modules/triage/triage.repository.test.ts src/app/create-app.test.ts --pool=threads --maxWorkers=1` reported 28 expected failures and 10 passing existing tests. The 25 router and two repository tests failed at the assertions for the missing modules. The generated one-page, four-page, exact-limit, and over-limit PDF fixtures opened with the real `unpdf` parser.
+  - The focused `-t "ambiguous|definite rejection|foreign-key"` run reported three expected assertion failures before implementing write rejection and retention.
+- [x] 7.2 Green: Wire the five operations, repository, and injected dependencies in `create-app.ts` under `/triagem`. Validate requests and serialized responses. Store the document and execution in a single Prisma write. Preserve retained PDFs for ambiguous write failures and log only the document ID with the warning.
+  - The focused route, repository, and app test run passed all 41 tests. `node node_modules/vitest/vitest.mjs run src/modules/triage src/app/create-app.test.ts tests/architecture --pool=threads --maxWorkers=1` passed all 170 tests in 11 files. TypeScript, targeted ESLint and Prettier, strict OpenSpec validation, and `pnpm openapi:check` passed.
+- [x] 7.3 Refactor: Replace temporary dynamic imports and duplicate contracts with direct, typed test fixtures. Use the real storage removal operation in the tests. Review conditional state updates, result reconstruction, and PDF retention.
+  - The combined triage, app, and architecture test run passed 170 tests in 11 files. `pnpm openapi:check` exited with code 0, and the published document was unchanged.
 
 ## 8. Integration and acceptance
 

@@ -121,6 +121,26 @@ describe("createApp", () => {
     );
   });
 
+  it("mounts the triage routes and protects them with session authentication", async () => {
+    const app = createApp({
+      database: createDatabaseDouble(),
+      environment,
+      erpClient,
+    });
+    const response = await request(app).post("/triagem").expect(401);
+    expect(response.body).toMatchObject({ status: 401 });
+    const contract = await request(app).get("/openapi.json").expect(200);
+    expect(Object.keys(contract.body.paths)).toEqual(
+      expect.arrayContaining([
+        "/triagem",
+        "/triagem/{id}",
+        "/triagem/{id}/arquivo",
+        "/triagem/{id}/cliente",
+        "/triagem/{id}/descartar",
+      ]),
+    );
+  });
+
   it("mounts the synchronization routes and documents them", async () => {
     const app = createApp({
       database: createDatabaseDouble(),

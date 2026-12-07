@@ -186,6 +186,40 @@ export const triageResultSchema = z
       "Document triage result. A read failure has situacao ERRO and null tipo and motivo.",
   });
 
+export const triageReviewStateSchema = z.enum([
+  "AGUARDANDO_CONFIRMACAO",
+  "ERRO",
+  "CONFIRMADO",
+  "DESCARTADO",
+]);
+
+const triageExecutionResultSchema = triageResultBaseSchema.pick({
+  tipo: true,
+  motivo: true,
+  identificacao: true,
+  cnpjNoDocumento: true,
+  nomeNoDocumento: true,
+  candidatos: true,
+  observacoes: true,
+  alertas: true,
+});
+
+export const triageExecutionSchema = z.strictObject({
+  passos: triageResultBaseSchema.shape.passos,
+  ferramentasChamadas: z.array(
+    z.strictObject({
+      nome: z.string(),
+      totalResultados: z.int().nonnegative(),
+    }),
+  ),
+  resultado: triageExecutionResultSchema,
+  erro: z.string().nullable(),
+  duracaoMs: z.int().nonnegative(),
+});
+
+export type TriageResult = z.infer<typeof triageResultSchema>;
+export type TriageExecution = z.infer<typeof triageExecutionSchema>;
+
 export const triageIdSchema = z.strictObject({ id: z.uuid() });
 
 export const triagePdfSchema = z.instanceof(Buffer).openapi({
