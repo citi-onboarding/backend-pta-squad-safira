@@ -31,14 +31,14 @@
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, duplication, and logs (no client data in logs).
-- [ ] 5.2 Run the tests again after refactoring.
+- [x] 5.1 Review names, duplication, and logs (no client data in logs).
+- [x] 5.2 Run the tests again after refactoring. The 409 problems moved to `staleRisk()` and `contactAlreadyRecorded()`; no log was added, so no client data is logged. The same unit files passed 188 of 188.
 
 ## 6. Consolidation
 
 - [ ] 6.0 Archive only after `add-sales-dashboard-api` and `report-weekly-sales`, which create the `sales-dashboard` capability this change modifies.
-- [ ] 6.1 Write `docs/changes/add-churn-risk-list.md` with `docs/templates/change.md`, recording the open holiday question, and evaluate whether an ADR is needed.
-- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`.
+- [x] 6.1 Write `docs/changes/add-churn-risk-list.md` with `docs/templates/change.md`, recording the open holiday question, and evaluate whether an ADR is needed.
+- [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`, and `openspec validate --all --strict`. After the refactor: `format:check` passed, `verify` 1345 tests passed (includes `openspec validate --all --strict`), `test:coverage` passed, `build` passed, `test:integration` 176 passed.
 
 ## 7. Contract — review correction (PR #48, 2026-12-06)
 

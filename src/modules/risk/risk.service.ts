@@ -112,6 +112,20 @@ function contactConflict(
   );
 }
 
+function staleRisk(): HttpProblem {
+  return contactConflict(
+    "RISCO_DESATUALIZADO",
+    "The risk is not an item of the current list.",
+  );
+}
+
+function contactAlreadyRecorded(): HttpProblem {
+  return contactConflict(
+    "CONTATO_JA_REGISTRADO",
+    "The risk already has a recorded contact.",
+  );
+}
+
 export class ChurnRiskService {
   constructor(
     private readonly repository: ChurnRiskRepository,
@@ -193,20 +207,16 @@ export class ChurnRiskService {
       risk.faixa !== "BAIXO" &&
       risk.clienteAtivo;
     if (!isListItem) {
-      throw contactConflict(
-        "RISCO_DESATUALIZADO",
-        "The risk is not an item of the current list.",
-      );
+      throw staleRisk();
     }
-    const alreadyRecorded = "The risk already has a recorded contact.";
     if (risk.contatoRegistrado) {
-      throw contactConflict("CONTATO_JA_REGISTRADO", alreadyRecorded);
+      throw contactAlreadyRecorded();
     }
 
     const at = this.now();
     const written = await this.repository.recordContact(riscoId, user.id, at);
     if (!written) {
-      throw contactConflict("CONTATO_JA_REGISTRADO", alreadyRecorded);
+      throw contactAlreadyRecorded();
     }
 
     const today = businessDate(at);
@@ -217,10 +227,7 @@ export class ChurnRiskService {
     });
     if (record === undefined) {
       // The client changed status between the check and the write.
-      throw contactConflict(
-        "RISCO_DESATUALIZADO",
-        "The risk is not an item of the current list.",
-      );
+      throw staleRisk();
     }
     const names = await this.repository.findSalespersonNames([
       record.codigoVendedor,
