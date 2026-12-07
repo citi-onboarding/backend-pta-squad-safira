@@ -2884,6 +2884,868 @@
           "arquivo"
         ],
         "additionalProperties": false
+      },
+      "TriageResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "arquivo": {
+                "type": "string",
+                "description": "Original filename without a path."
+              },
+              "enviadoEm": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "tipo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "PEDIDO",
+                  "CONTRATO",
+                  "OUTRO",
+                  null
+                ]
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "identificacao": {
+                "type": "string",
+                "enum": [
+                  "CNPJ",
+                  "NOME",
+                  "INDICADO",
+                  "NAO_IDENTIFICADO"
+                ]
+              },
+              "cnpjNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nomeNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cliente": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "codigoErp": {
+                    "type": "string"
+                  },
+                  "razaoSocial": {
+                    "type": "string"
+                  },
+                  "cnpj": {
+                    "type": "string"
+                  },
+                  "cidade": {
+                    "type": "string"
+                  },
+                  "uf": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "codigoVendedor": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ATIVO",
+                      "BLOQUEADO",
+                      "INATIVO"
+                    ]
+                  },
+                  "naCarteira": {
+                    "type": "boolean",
+                    "description": "Whether the viewer is a manager or owns the customer's portfolio."
+                  }
+                },
+                "required": [
+                  "id",
+                  "codigoErp",
+                  "razaoSocial",
+                  "cnpj",
+                  "cidade",
+                  "uf",
+                  "codigoVendedor",
+                  "status",
+                  "naCarteira"
+                ],
+                "additionalProperties": false
+              },
+              "candidatos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "codigoErp": {
+                      "type": "string"
+                    },
+                    "razaoSocial": {
+                      "type": "string"
+                    },
+                    "cnpj": {
+                      "type": "string"
+                    },
+                    "cidade": {
+                      "type": "string"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 2
+                    },
+                    "codigoVendedor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "codigoErp",
+                    "razaoSocial",
+                    "cnpj",
+                    "cidade",
+                    "uf",
+                    "codigoVendedor"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 5
+              },
+              "observacoes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "SEM_CNPJ",
+                        "ITENS_SEM_CODIGO",
+                        "ITEM_CONSOLIDADO",
+                        "PRODUTO_FORA_DO_CATALOGO",
+                        "UNIDADE_DIVERGENTE",
+                        "PEDIDO_DE_DESCONTO",
+                        "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+                        "DOCUMENTO_ESCANEADO",
+                        "DOCUMENTO_MANUSCRITO",
+                        "INSTRUCAO_NO_DOCUMENTO"
+                      ]
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "alertas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "CLIENTE_BLOQUEADO",
+                        "CLIENTE_INATIVO",
+                        "CONTRATO_VENCIDO",
+                        "NOME_PARECIDO",
+                        "NOME_DIFERENTE_DO_CADASTRO"
+                      ]
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "passos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "acao": {
+                      "type": "string"
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "acao",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pedido": {
+                "type": "null"
+              },
+              "contrato": {
+                "type": "null"
+              },
+              "situacao": {
+                "type": "string",
+                "enum": [
+                  "AGUARDANDO_CONFIRMACAO",
+                  "CONFIRMADO",
+                  "DESCARTADO"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "arquivo",
+              "enviadoEm",
+              "tipo",
+              "motivo",
+              "identificacao",
+              "cnpjNoDocumento",
+              "nomeNoDocumento",
+              "cliente",
+              "candidatos",
+              "observacoes",
+              "alertas",
+              "passos",
+              "pedido",
+              "contrato",
+              "situacao"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "arquivo": {
+                "type": "string",
+                "description": "Original filename without a path."
+              },
+              "enviadoEm": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "tipo": {
+                "type": "null"
+              },
+              "motivo": {
+                "type": "null"
+              },
+              "identificacao": {
+                "type": "string",
+                "enum": [
+                  "CNPJ",
+                  "NOME",
+                  "INDICADO",
+                  "NAO_IDENTIFICADO"
+                ]
+              },
+              "cnpjNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nomeNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cliente": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "codigoErp": {
+                    "type": "string"
+                  },
+                  "razaoSocial": {
+                    "type": "string"
+                  },
+                  "cnpj": {
+                    "type": "string"
+                  },
+                  "cidade": {
+                    "type": "string"
+                  },
+                  "uf": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "codigoVendedor": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ATIVO",
+                      "BLOQUEADO",
+                      "INATIVO"
+                    ]
+                  },
+                  "naCarteira": {
+                    "type": "boolean",
+                    "description": "Whether the viewer is a manager or owns the customer's portfolio."
+                  }
+                },
+                "required": [
+                  "id",
+                  "codigoErp",
+                  "razaoSocial",
+                  "cnpj",
+                  "cidade",
+                  "uf",
+                  "codigoVendedor",
+                  "status",
+                  "naCarteira"
+                ],
+                "additionalProperties": false
+              },
+              "candidatos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "codigoErp": {
+                      "type": "string"
+                    },
+                    "razaoSocial": {
+                      "type": "string"
+                    },
+                    "cnpj": {
+                      "type": "string"
+                    },
+                    "cidade": {
+                      "type": "string"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 2
+                    },
+                    "codigoVendedor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "codigoErp",
+                    "razaoSocial",
+                    "cnpj",
+                    "cidade",
+                    "uf",
+                    "codigoVendedor"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 5
+              },
+              "observacoes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "SEM_CNPJ",
+                        "ITENS_SEM_CODIGO",
+                        "ITEM_CONSOLIDADO",
+                        "PRODUTO_FORA_DO_CATALOGO",
+                        "UNIDADE_DIVERGENTE",
+                        "PEDIDO_DE_DESCONTO",
+                        "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+                        "DOCUMENTO_ESCANEADO",
+                        "DOCUMENTO_MANUSCRITO",
+                        "INSTRUCAO_NO_DOCUMENTO"
+                      ]
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "alertas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "CLIENTE_BLOQUEADO",
+                        "CLIENTE_INATIVO",
+                        "CONTRATO_VENCIDO",
+                        "NOME_PARECIDO",
+                        "NOME_DIFERENTE_DO_CADASTRO"
+                      ]
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "passos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "acao": {
+                      "type": "string"
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "acao",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pedido": {
+                "type": "null"
+              },
+              "contrato": {
+                "type": "null"
+              },
+              "situacao": {
+                "type": "string",
+                "enum": [
+                  "ERRO"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "arquivo",
+              "enviadoEm",
+              "tipo",
+              "motivo",
+              "identificacao",
+              "cnpjNoDocumento",
+              "nomeNoDocumento",
+              "cliente",
+              "candidatos",
+              "observacoes",
+              "alertas",
+              "passos",
+              "pedido",
+              "contrato",
+              "situacao"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Document triage result. A read failure has situacao ERRO and null tipo and motivo."
+      },
+      "TriageValidationProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "TriageProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "TriageCustomerNotFoundProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CLIENTE_NAO_ENCONTRADO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "TriageUnavailableProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              503
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "IA_INDISPONIVEL"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "TriageNotFoundProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "TRIAGEM_NAO_ENCONTRADA"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "TriageDownloadProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "TRIAGEM_NAO_ENCONTRADA",
+              "ARQUIVO_NAO_GUARDADO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "TriageSelectionConflict": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "DOCUMENTO_JA_CONFIRMADO",
+              "DOCUMENTO_JA_DESCARTADO",
+              "DOCUMENTO_EM_ERRO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "TriageDiscardConflict": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "DOCUMENTO_JA_CONFIRMADO",
+              "DOCUMENTO_JA_DESCARTADO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4959,6 +5821,449 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triagem": {
+      "post": {
+        "tags": [
+          "Triage"
+        ],
+        "summary": "Triage a PDF document",
+        "description": "Records document triage with an optional indicated customer. A rejected or unreadable file still creates an ERRO result. Triage accepts PDFs of up to 5 MB and three pages.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "arquivo": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "clienteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "arquivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Triage recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid upload fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the VENDEDOR or GERENTE role may access triage.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The referenced customer does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageCustomerNotFoundProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model API key is configured.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageUnavailableProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triagem/{id}": {
+      "get": {
+        "tags": [
+          "Triage"
+        ],
+        "summary": "Open a document triage result",
+        "description": "The uploader and managers can view the triage result.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Triage result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the VENDEDOR or GERENTE role may access triage.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document does not exist or is not visible to the viewer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageNotFoundProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triagem/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Triage"
+        ],
+        "summary": "Download the stored PDF",
+        "description": "The uploader and managers can view the file.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored PDF served inline.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Displays the PDF inline.",
+                "schema": {
+                  "type": "string",
+                  "example": "inline"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the VENDEDOR or GERENTE role may access triage.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document is missing or hidden (TRIAGEM_NAO_ENCONTRADA), or its PDF was not stored (ARQUIVO_NAO_GUARDADO).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageDownloadProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triagem/{id}/cliente": {
+      "put": {
+        "tags": [
+          "Triage"
+        ],
+        "summary": "Choose the document customer",
+        "description": "The uploader and managers can choose the customer while the document is AGUARDANDO_CONFIRMACAO.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clienteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "clienteId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Customer selected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or selection body.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the VENDEDOR or GERENTE role may access triage.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document does not exist or is not visible to the viewer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document is confirmed, discarded, or in ERRO.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageSelectionConflict"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The referenced customer does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageCustomerNotFoundProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triagem/{id}/descartar": {
+      "post": {
+        "tags": [
+          "Triage"
+        ],
+        "summary": "Discard a document triage",
+        "description": "The uploader and managers can discard a document in AGUARDANDO_CONFIRMACAO or ERRO.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Triage discarded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the VENDEDOR or GERENTE role may access triage.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document does not exist or is not visible to the viewer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document is already confirmed or discarded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageDiscardConflict"
                 }
               }
             }
