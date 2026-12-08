@@ -168,7 +168,16 @@ const triageResultBaseSchema = z.strictObject({
       detalhe: z.string(),
     }),
   ),
-  passos: z.array(z.strictObject({ acao: z.string(), detalhe: z.string() })),
+  passos: z.array(
+    z.strictObject({
+      acao: z.string().openapi({
+        description:
+          "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+        example: "SELECT_CUSTOMER",
+      }),
+      detalhe: z.string(),
+    }),
+  ),
   pedido: z.null(),
   contrato: z.null(),
 });
@@ -270,7 +279,17 @@ export const triagePdfSchema = z.instanceof(Buffer).openapi({
 
 export const triageUploadSchema = z.strictObject({
   arquivo: triagePdfSchema,
-  clienteId: z.uuid().optional(),
+  // A form without a customer often sends the field empty.
+  clienteId: z
+    .preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.uuid().optional(),
+    )
+    .optional()
+    .openapi({
+      description:
+        "Customer indicated at upload. An empty value counts as no customer.",
+    }),
 });
 
 export const triageSelectCustomerSchema = z.strictObject({

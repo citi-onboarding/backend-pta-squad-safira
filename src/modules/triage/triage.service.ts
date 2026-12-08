@@ -585,6 +585,17 @@ export function createTriageService({
             )
           : unreadUpload(file.status);
 
+      if (
+        agent.erro === "PROVIDER_UNAVAILABLE" ||
+        agent.erro === "PROVIDER_REJECTED_DOCUMENT"
+      ) {
+        // A revoked key or a malformed request shows only as ERRO otherwise.
+        logger.warn(
+          { documentoId: id },
+          `Triage model request failed: ${agent.erro}.`,
+        );
+      }
+
       const identity =
         agent.situacao === "AGUARDANDO_CONFIRMACAO"
           ? await identifyCustomer(

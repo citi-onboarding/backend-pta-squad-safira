@@ -3087,7 +3087,9 @@
                   "type": "object",
                   "properties": {
                     "acao": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
                       "type": "string"
@@ -3347,7 +3349,9 @@
                   "type": "object",
                   "properties": {
                     "acao": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
                       "type": "string"
@@ -3615,7 +3619,9 @@
                   "type": "object",
                   "properties": {
                     "acao": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
                       "type": "string"
@@ -6113,7 +6119,8 @@
                   },
                   "clienteId": {
                     "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Customer indicated at upload. An empty value counts as no customer."
                   }
                 },
                 "required": [

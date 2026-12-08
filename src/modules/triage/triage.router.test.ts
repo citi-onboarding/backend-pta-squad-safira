@@ -479,6 +479,20 @@ describe("document triage routes", () => {
     },
   );
 
+  it("treats an empty clienteId as no indicated customer", async () => {
+    const { app, repository } = testApp();
+    const response = await request(app)
+      .post("/triagem")
+      .set("Cookie", await session())
+      .field("clienteId", "")
+      .attach("arquivo", generatedPdf(1), originalFilename)
+      .expect(201);
+    expect(triageResultSchema.parse(response.body).identificacao).not.toBe(
+      "INDICADO",
+    );
+    expect(repository.record).toHaveBeenCalledTimes(1);
+  });
+
   it("records an oversized file as unread when an existing customer precedes it", async () => {
     const { app, repository, create } = testApp();
     const response = await request(app)
@@ -715,7 +729,7 @@ describe("document triage routes", () => {
   it.each([400, 413, 503])(
     "records model provider failure %i as ERRO with a safe audit reason",
     async (status) => {
-      const { app, repository, create } = testApp();
+      const { app, repository, create, warn } = testApp();
       create
         .mockReset()
         .mockRejectedValueOnce(
@@ -732,6 +746,10 @@ describe("document triage routes", () => {
       const write = recordedInput(repository.record.mock.calls);
       expect(write.execucao.erro).toEqual(expect.any(String));
       expect(write.execucao.erro).not.toContain("synthetic upstream message");
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        { documentoId: write.id },
+        `Triage model request failed: ${String(write.execucao.erro)}.`,
+      );
     },
   );
 
