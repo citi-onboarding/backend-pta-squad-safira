@@ -1,0 +1,81 @@
+# Design for churn-risk scoring
+
+## Context
+
+DATA-05 already exports leakage-aware monthly snapshots and documents their feature definitions and temporal split. The portal already stores `RiscoChurn` and publishes the S3T05 contract for the latest calculation. The implementation will connect those two surfaces while preserving the existing consumers and database schema. [Proposal](proposal.md) · [DATA-05 feature guide](../../../docs/data/churn-variaveis.md) · [S3T05 contract](../add-churn-risk-list/specs/churn-risk-list/spec.md)
+
+## Goals / Non-Goals
+
+- Reproduce the offline model score in TypeScript with the same feature values, preprocessing, and risk thresholds.
+- Publish a complete dated calculation through the scheduled job or the operator command. Keep the existing DATA-05 export and ERP sync behavior.
+- Keep consumer UI work, per-segment thresholds, and automatic model training outside this change.
+
+## Decisions
+
+### Train offline in Python 3.12
+
+Use Python 3.12 in `ml/churn/` with exact versions of pandas, NumPy, scikit-learn, and pytest in `requirements.txt`. Create the isolated environment with `python3.12 -m venv ml/churn/.venv` and document setup, training, and testing in the local README. Add `ml/churn/.venv/`, `__pycache__/`, and `.pytest_cache/` to the ignore rules during Green. TypeScript stays responsible for dataset generation and serving scores. Run pytest locally and record its result separately from the Node gates.
+
+Use logistic regression with `class_weight="balanced"` to account for the small positive class and explain a score through the model's own feature contributions. Consider a different model only if the validation shows a clear gain and the report records the evidence and how the risk explanation is preserved. Exclude `clienteId`, `dataCorte`, `regraMaisDe60Dias`, and `rotulo` from the predictors. Keep the identifier for counting distinct customers, the cutoff for the split, the baseline for comparison, and the label for the training target and evaluation.
+
+### Fit and apply identical preprocessing
+
+- Treat a blank or whitespace-only numeric CSV cell and a missing numerical feature in TypeScript as missing. Keep an observed zero as zero. Fit each center and population standard deviation on the observed training values. Replace a missing value with the fitted center and then standardize it to zero. Use a scale of 1 for a constant column and center 0 and scale 1 if the entire training column is missing. The training mean represents an absent observation without implying a zero amount or gap. Using the exported centers and scales in TypeScript keeps this rule identical in both runtimes.
+- One-hot encode the current `segmento` and `uf`, following ADR-0006. Use the DATA-05 normalization for status-like segment values. Use the same categorical representation as the CSV for scoring, including the export's escaping of spreadsheet formula prefixes. Reserve the `desconhecido` category for each field even when the training rows have no missing value. Map missing, blank, or unseen categories to that entry. Learn the other categories from the training rows only.
+- Match the DATA-05 CSV's two-decimal representation of `variacaoFaturamentoPct` for model input. Keep the other numeric feature precision from DATA-05. Feed three synthetic reference rows through both runtimes, including missing and unseen values, and compare probabilities within floating-point tolerance and bands exactly. Use the original observed values when choosing and rendering the reason.
+
+### Validate on separated monthly cutoffs
+
+Train on 2025-07-31 through 2026-03-31. Hold out 2026-04-30 and 2026-05-31 from both sets. Validate on 2026-06-30, 2026-07-31, and 2026-08-31. The final training cutoff's 90-day outcome window ends on 2026-06-29, before validation starts. Imputation, scaling, category vocabulary, and coefficients are fitted from training only.
+
+For US-026 criterion 2, use the observed 90-day outcomes associated with the validation cutoffs. Count distinct customers with a positive label, then count those warned at least once as `ALTO` with at least 30 days before the event on a positive cutoff where recency is at most 60 days. Compare `regraMaisDe60Dias` on the same cohort and cutoffs. Its strict greater-than-60 rule cannot meet that early-warning criterion, so also make its ordinary validation performance visible. For high-risk precision and coverage, report the positive `ALTO` predictions over all `ALTO` predictions, and the positive `ALTO` predictions over all positive validation rows, with their denominators. Keep these row-based metrics separate from the distinct-customer early-warning counts. Record outcomes with empty denominators as unavailable.
+
+Choose the global high and medium cutoffs using the validation results. Record the precision and coverage trade-off and the observed counts before publishing `docs/data/churn-modelo.md`. Scores at or above the high threshold are `ALTO`. Scores at or above the medium threshold and below the high threshold are `MEDIO`. Lower scores are `BAIXO`. The DATA-05 reference had 16 positive validation rows. Report the measured split on the regenerated data, keep the small positive sample explicit, and make no claim of improvement unless the comparison shows it. Report aggregate evaluation by current segment when the sample supports it.
+
+### Export parameters and reuse features in TypeScript
+
+Export `src/shared/churn/churn-model.json` with the model version and training date, ordered input and encoded columns, means, standard deviations used as scales, categorical vocabularies, coefficients, intercept, and thresholds. Preserve the positional correspondence between encoded columns and coefficients so `score.ts` can reproduce the probability and band. The artifact carries model parameters and business categories, with no customer identifiers, source rows, or per-customer predictions. This keeps the production server independent of Python.
+
+Move the reusable pure feature functions from `scripts/data/build-churn-dataset.ts` into `src/shared/churn/churn-features.ts` with `git mv` and reuse them in both the dataset and the scorer. Keep the monthly export and label construction in DATA-05. Runtime scoring uses today's Recife business date from `businessDate` as the feature cutoff. Group billed purchases through `Titulo` by customer and order, with the DATA-05 as-of issue and payment dates. The sales metric from question 16, `vendasCentavos`, and dashboard `ordersPlaced` use a different event and stay out of the churn calculation.
+
+### Explain scores using the model contribution
+
+Rank positive contributions by coefficient times standardized numeric value or encoded categorical value. Use the exported column order for ties. Render the first applicable phrase from the [reason contract](specs/churn-risk-scoring/spec.md). A candidate that would contradict the observed value or needs a missing value is skipped. For example, a positive or zero revenue change cannot yield the lower-revenue phrase, and an elapsed time at or below the typical interval cannot yield the exceeded-interval phrase. An unmapped contribution or the absence of a usable positive contribution uses the generic reason. Format the observed values for the Portuguese text, including converting integer cents for display.
+
+### Gate and publish a complete calculation
+
+`recalcularRisco()` uses a service and repository in `src/modules/churn/`. Reuse the readiness rules in `run-churn-dataset.ts` for the load and sync records. A finished `CARGA_HISTORICO` with `SUCESSO` or `PARCIAL` establishes that history was loaded. Require a finished ERP receivable run with `modo = COMPLETA`, `resultado = SUCESSO`, no pending rows, and no errors. A later finished `PARCIAL` receivable run with pending rows or errors blocks scoring until another successful full run establishes coverage, even after a successful incremental run. These checks prevent a partial portfolio from becoming the current risk. The export's month-end and follow-up bounds belong to model evaluation. When the readiness checks fail, keep the previous calculation and log a safe reason without customer data.
+
+Use a churn-specific `pg_advisory_xact_lock` key distinct from `SYNC_LOCK_KEY`, following the transaction-level coordination pattern in ADR-0003. The scheduled and manual paths acquire it in the same transaction as the freshness check and inserts. Read freshness after acquiring the lock so a waiting process can see the completed batch before deciding whether to write. The separate key leaves ERP synchronization's coordination independent.
+
+Capture one real execution instant for `calculadoEm` and use it for every row. Derive the Recife calendar cutoff separately from that instant. The S3T05 list filters on the largest `calculadoEm`, so one timestamp makes the newest batch visible as a whole. The S3T05 seed uses midnight and the database key is `(clienteId, calculadoEm)`. Using the actual time avoids a same-day collision that truncating to midnight would cause. If any insert nevertheless collides or fails, roll back the entire calculation, preserve the previous batch, and let the next daily attempt retry. Initialize contact fields to null in each new row and leave existing contact history available to FRONT-10.
+
+Publish one new row for each `ATIVO` customer. Provisionally, a customer with no purchase receives `BAIXO`, probability 0, and “Ainda não há compras para calcular o risco.” A customer at 90 or more days without a purchase receives `ALTO`, probability 1, and “Está há {n} dias sem comprar.” This covers the active customers US-026 requires who are outside the model's training population. The PM confirms this policy in planning. Question 18 remains with DistriLux. Apply the provisional 90-day rule across segments until DistriLux decides whether the limit should vary.
+
+### Check daily for a due calculation
+
+Move `src/modules/sync/sync.schedule.ts` to `src/shared/schedule/start-schedule.ts` and give its existing scheduler a generic name. Preserve the hourly ERP sync and its shutdown behavior. In `create-app.ts`, enable churn through a separate optional schedule supplied by `server.ts`, with the initial attempt on startup and a 24-hour interval. App tests omit the option. The server waits for both jobs on normal shutdown.
+
+Skip when the latest committed non-seed calculation is less than six elapsed days old. Exclude `versaoModelo = "seed"` from freshness using a shared seed marker agreed with S3T05. The current branch contains the S3T05 read contract, and its risk seed is planned in the S3T05 implementation. Use synthetic seed rows in tests and share the marker with that producer. Startup checks let a restarted service resume promptly. Checking every day once the six-day boundary is reached gives a six-to-seven-day cadence while the service and data are available. Waiting seven days on an in-memory timer could push a calculation toward fourteen days after a restart and break RN-20.
+
+### Expose the operator command and record approvals
+
+`pnpm data:churn-score` calls the same calculation once through `scripts/data/run-churn-score.ts`. It observes the same readiness checks, freshness rule, and database lock as scheduled runs. Report aggregate counts and safe diagnostics. Importing `recalcularRisco` from `src/modules/churn/` into a script is a new architecture exception. Record the import and obtain the PM's approval in the PR.
+
+Use F26 from the DocuData functionality field. The card header says F26 and the body says F10. Record that discrepancy in the PR. Submit one PR against `develop` from `feat/churnRiskScore`. The change touches the sync schedule under CODEOWNERS and requires critical review by the peer first, then the PM after peer approval.
+
+## Risks / Trade-offs
+
+- A small positive cohort makes precision, coverage, and threshold estimates sensitive to a few customers. Report the denominators and any short early feature windows. The validation set also selects the thresholds, so the reported metrics are validation estimates.
+- Current customer attributes and current versions of old receivables can differ from what was available at historical cutoffs. Carry the DATA-05 limitations into the model report and qualify comparisons by segment.
+- The six-to-seven-day cadence depends on a running service and ready data. During an outage or incomplete coverage, retain the last complete calculation and report why the attempt did not produce a batch.
+
+## Migration Plan
+
+Use the existing schema. Prepare a disposable database and reconcile the real legacy history and ERP receivables before training. Deploy the versioned JSON with the TypeScript scorer. When coverage is ready, the operator can run the first calculation manually or let a scheduled attempt publish it. Rollback can restore the previous application and model artifact while keeping complete risk batches and contact history.
+
+## Open Questions
+
+- The PM's confirmation of the provisional policy for customers outside the model is pending.
+- DistriLux's answer to question 18 remains pending. This change plans a single 90-day rule and leaves segment-specific thresholds for a follow-up.
+- The new script-to-module import requires approval from the PM in the PR.

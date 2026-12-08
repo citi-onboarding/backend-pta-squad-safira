@@ -1,0 +1,38 @@
+## 1. SDD
+
+- [x] 1.1 Review the DATA-06 card, plan, DATA-05 export and coverage rules, S3T05 consumer contract, and ADR-0003 and ADR-0006. Write the proposal, design, and scoring specification.
+- [x] 1.2 Validate the change with strict OpenSpec validation and run `pnpm format:check`.
+- [ ] 1.3 Implement the provisional policy for customers outside the model now and record the PM's planning confirmation when it arrives. Track question 18 with DistriLux under the provisional common 90-day rule. Record the script import approval to obtain in the PR.
+
+## 2. Red
+
+- [ ] 2.1 Set up a local Python 3.12 virtual environment and the pytest runner. Write pytest cases for the purged temporal split, exclusion of non-predictors, training-only preprocessing, required JSON fields, and privacy of the artifact. Use synthetic data.
+- [ ] 2.2 Add synthetic validation cases for the 60-day and 30-day boundaries, distinct-customer early-warning counts, and precision and coverage denominators.
+- [ ] 2.3 Write Vitest parity checks for three explicit synthetic feature rows using probabilities and bands from Python. Exercise a real zero versus an empty numeric value, unseen categories, and the DATA-05 precision for revenue variation.
+- [ ] 2.4 Write Vitest cases for all six specific Portuguese reasons, the generic reason, and skipping a contradictory leading contribution. Cover the provisional no-purchase and at-least-90-days outcomes.
+- [ ] 2.5 Write Vitest cases for missing history or a full sync, unresolved partial runs despite later incremental success, a recent non-seed batch, seed-only freshness, and one real timestamp for a calculation. Cover startup and daily attempts, same-day restarts, and the six-to-seven-day cadence with fake time.
+- [ ] 2.6 Write PostgreSQL integration cases for one new row per active customer, shared `calculadoEm`, empty contact fields, preservation of earlier rows, atomic rollback on failure, and serialized concurrent attempts.
+- [ ] 2.7 Run the focused pytest, Vitest, and PostgreSQL checks. Record the expected assertion failures before starting Green.
+
+## 3. Green
+
+- [ ] 3.1 Prepare `distrilux_s3t06_treino` as a disposable PostgreSQL database. Use `pnpm db:migrate:deploy`, then `pnpm dev` and verify a complete successful ERP receivable sync with zero skipped rows. Run `pnpm data:load -- --input "<private spreadsheet folder>"` with the PM-provided real files. The history load replaces historical orders and spreadsheet receivables, so keep it on the disposable database. Follow [the DATA-05 recovery guide](../../../docs/data/churn-variaveis.md#restore-coverage-in-a-disposable-database).
+- [ ] 3.2 Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` and confirm the CSV stays private and Git-ignored. Record aggregate coverage and counts. Keep all source files outside the repository and all real customer rows out of fixtures, logs, docs, and the exported model.
+- [ ] 3.3 Pin the Python dependencies in `ml/churn/requirements.txt` and add the virtual environment and Python caches to `.gitignore`. Implement `train.py`, fit on the fixed training cutoffs, and evaluate the model against the baseline on validation. Export `src/shared/churn/churn-model.json` and record the observed split, thresholds, comparison, precision, coverage, and limitations in `docs/data/churn-modelo.md`.
+- [ ] 3.4 Move the pure DATA-05 feature calculations into `src/shared/churn/churn-features.ts` with `git mv` and keep the dataset export using them through its existing entry point. Implement `score.ts` and the contribution-based reasons.
+- [ ] 3.5 Implement `recalcularRisco()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
+- [ ] 3.6 Move the scheduler to `src/shared/schedule/start-schedule.ts`, preserve the ERP sync interval and shutdown, and wire the optional daily churn schedule into `create-app.ts` and `server.ts`. Add `scripts/data/run-churn-score.ts` and the `pnpm data:churn-score` entry point. Record the module import for PM approval.
+- [ ] 3.7 Rerun the Red checks, the existing DATA-05 and ERP sync regressions, and typecheck. Record the passing results.
+
+## 4. Refactor
+
+- [ ] 4.1 Review the moved feature and schedule code for duplicated logic and preserve the DATA-05 CSV shape, score parity, existing ERP cadence, and graceful shutdown. Check transaction and freshness boundaries.
+- [ ] 4.2 Rerun the affected pytest, Vitest, and PostgreSQL checks, including the DATA-05 export and synchronization regressions. Record the results.
+
+## 5. Consolidation
+
+- [ ] 5.1 Finalize `ml/churn/README.md` with the Python 3.12 environment, training and pytest commands, and private data workflow. Confirm that retraining remains a manual model-export pull request.
+- [ ] 5.2 On the disposable database with real history and reconciled ERP coverage, run `pnpm data:churn-score` and verify through aggregate counts that it scored every active customer in one batch. Check that a same-day restart does not publish a second batch and verify the six-to-seven-day cadence with a controlled clock or elapsed time and intervening restarts.
+- [ ] 5.3 Run `pnpm format:check`, `pnpm verify` (including typecheck and strict OpenSpec validation), `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Run `python -m pytest ml/churn/tests` from the Python 3.12 virtual environment and record its output separately for the PR.
+- [ ] 5.4 Write `docs/changes/score-churn-risk.md`, update the change index, and evaluate the ADR criteria for the shared scheduler and approved script boundary. Preserve the decisions in ADR-0003 and ADR-0006.
+- [ ] 5.5 Prepare one English PR description against `develop` with F26 and the card's F10 discrepancy, the model comparison, validation outputs, and the rationale for one real `calculadoEm` per batch and rollback on collision. Prepare the handoffs for FRONT-10, FRONT-07, MOB-02, and QA-01. Obtain peer approval before PM review and obtain PM approval for the new script import.
