@@ -309,6 +309,19 @@ describe("first administrator command with PostgreSQL", () => {
     await expect(database.usuario.findMany()).resolves.toEqual([winner]);
   });
 
+  it("names the error code when the migrations were not applied", async () => {
+    await database.$executeRawUnsafe("DROP DATABASE IF EXISTS sem_migrations");
+    await database.$executeRawUnsafe("CREATE DATABASE sem_migrations");
+    const result = await runCreateAdmin({
+      DATABASE_URL: databaseUrl.replace(/\/integration$/, "/sem_migrations"),
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("se as migrations foram aplicadas");
+    expect(result.stderr).toMatch(/Código do erro: \S+/);
+    expect(outputOf(result)).not.toContain(input.ADMIN_PASSWORD);
+  });
+
   it("creates only one active administrator when two commands start together", async () => {
     const results = await Promise.all([
       runCreateAdmin(),

@@ -165,10 +165,18 @@ if (
 ) {
   try {
     await main();
-  } catch {
+  } catch (error) {
     console.error(
-      "Não foi possível criar o administrador. Confira o DATABASE_URL e se o PostgreSQL está em execução.",
+      "Não foi possível criar o administrador. Confira o DATABASE_URL, se o PostgreSQL está em execução e se as migrations foram aplicadas.",
     );
+    // The error code (P2021 for a missing table, for example) carries no data.
+    const code =
+      error instanceof Prisma.PrismaClientKnownRequestError
+        ? error.code
+        : error instanceof Error && error.name !== "Error"
+          ? error.name
+          : undefined;
+    if (code) console.error(`Código do erro: ${code}`);
     process.exitCode = 1;
   }
 }
