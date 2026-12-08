@@ -8,6 +8,7 @@ import type { Database } from "../../shared/database/create-database.js";
 import type { TipoRegistro } from "../../shared/database/generated/enums.js";
 import type {
   CustomerRecord,
+  CustomerRiskRecord,
   CustomerSearchCriteria,
   CustomersRepository,
   LastCompleteSyncs,
@@ -109,6 +110,14 @@ export class PrismaCustomersRepository implements CustomersRepository {
       _max: { emissao: true },
     });
     return _max.emissao;
+  }
+
+  async findLatestRisk(customerId: string): Promise<CustomerRiskRecord | null> {
+    return this.database.riscoChurn.findFirst({
+      where: { clienteId: customerId },
+      orderBy: { calculadoEm: "desc" },
+      select: { faixa: true, motivoPrincipal: true, calculadoEm: true },
+    });
   }
 
   async findLastCompleteSyncs(): Promise<LastCompleteSyncs> {
