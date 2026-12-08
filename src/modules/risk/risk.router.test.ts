@@ -49,7 +49,6 @@ const currentRisk: RiskForContact = {
   calculadoEm,
   faixa: "ALTO",
   clienteAtivo: true,
-  maisRecenteDoCliente: true,
   contatoRegistrado: false,
 };
 

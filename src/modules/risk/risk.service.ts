@@ -1,8 +1,8 @@
 import {
   addBusinessDays,
+  addDays,
   businessDate,
   toDateOnly,
-  toUtcDate,
 } from "../../shared/credit/business-date.js";
 import type { FaixaRisco } from "../../shared/database/generated/enums.js";
 import { HttpProblem } from "../../shared/http/problem.js";
@@ -74,8 +74,6 @@ export interface RiskForContact {
   calculadoEm: Date;
   faixa: FaixaRisco;
   clienteAtivo: boolean;
-  /** Whether no other calculation of the client is newer. */
-  maisRecenteDoCliente: boolean;
   contatoRegistrado: boolean;
 }
 
@@ -255,8 +253,8 @@ export class ChurnRiskService {
     if (risk === null || calculadoEm === null) {
       throw riskNotFound();
     }
+    // In the latest calculation, so no row of the client is newer.
     const isListItem =
-      risk.maisRecenteDoCliente &&
       risk.calculadoEm.getTime() === calculadoEm.getTime() &&
       risk.faixa !== "BAIXO" &&
       risk.clienteAtivo;
@@ -270,9 +268,10 @@ export class ChurnRiskService {
   }
 
   private revenueWindow(today: string): RevenueWindow {
-    const from = toUtcDate(today);
-    from.setUTCDate(from.getUTCDate() - FATURAMENTO_JANELA_DIAS);
-    return { faturamentoDesde: toDateOnly(from), faturamentoAte: today };
+    return {
+      faturamentoDesde: addDays(today, -FATURAMENTO_JANELA_DIAS),
+      faturamentoAte: today,
+    };
   }
 
   private toItem(

@@ -75,7 +75,6 @@ function riskForContact(
     calculadoEm: latest,
     faixa: "ALTO",
     clienteAtivo: true,
-    maisRecenteDoCliente: true,
     contatoRegistrado: false,
     ...overrides,
   };
@@ -538,10 +537,7 @@ describe("ChurnRiskService.recordContact", () => {
   it("answers RISCO_DESATUALIZADO when a new calculation arrives between the read and the write", async () => {
     const newer = new Date("2026-12-14T09:00:00Z");
     const { service, repository } = createService({
-      contactRisks: [
-        riskForContact(),
-        riskForContact({ maisRecenteDoCliente: false }),
-      ],
+      contactRisks: [riskForContact(), riskForContact()],
       contactWritten: false,
     });
     repository.latestCalculationAt
@@ -563,10 +559,6 @@ describe("ChurnRiskService.recordContact", () => {
   });
 
   it.each([
-    [
-      "it is not the client's newest calculation",
-      { maisRecenteDoCliente: false },
-    ],
     ["it is outside the latest calculation", { calculadoEm: previous }],
     ["it is in the BAIXO band", { faixa: "BAIXO" as const }],
     ["the client is no longer ATIVO", { clienteAtivo: false }],
@@ -592,7 +584,6 @@ describe("ChurnRiskService.recordContact", () => {
     const { service } = createService({
       contactRisk: riskForContact({
         calculadoEm: previous,
-        maisRecenteDoCliente: false,
         contatoRegistrado: true,
       }),
     });

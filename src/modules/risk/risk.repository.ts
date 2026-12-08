@@ -129,7 +129,8 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
       LEFT JOIN LATERAL (
         SELECT MIN(a."calculadoEm") AS inicio
         FROM calculos a
-        WHERE a."calculadoEm" <= r."calculadoEm"
+        WHERE r.faixa = 'ALTO'
+          AND a."calculadoEm" <= r."calculadoEm"
           AND a."calculadoEm" > COALESCE((
             SELECT g."calculadoEm"
             FROM calculos g
@@ -143,7 +144,7 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
             ORDER BY g."calculadoEm" DESC
             LIMIT 1
           ), '-infinity'::timestamp)
-      ) s ON r.faixa = 'ALTO'
+      ) s ON true
       WHERE ${where}`;
 
     return rows.map((row) => ({
@@ -189,17 +190,12 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
         calculadoEm: Date;
         faixa: FaixaRisco;
         clienteAtivo: boolean;
-        maisRecenteDoCliente: boolean;
         contatoRegistrado: boolean;
       }[]
     >`
       SELECT r.id AS "riscoId", r."clienteId", r."calculadoEm",
         r.faixa::text AS faixa,
         c.status = 'ATIVO' AS "clienteAtivo",
-        NOT EXISTS (
-          SELECT 1 FROM "RiscoChurn" n
-          WHERE n."clienteId" = r."clienteId" AND n."calculadoEm" > r."calculadoEm"
-        ) AS "maisRecenteDoCliente",
         r."contatoRegistradoEm" IS NOT NULL AS "contatoRegistrado"
       FROM "RiscoChurn" r
       JOIN "Cliente" c ON c.id = r."clienteId"
@@ -208,8 +204,8 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
   }
 
   // One statement checks and writes: the risk must still be an item of the
-  // current list (the latest calculation, the client's newest row, ALTO or
-  // MEDIO, an ATIVO client) and have no contact. Of two simultaneous clicks
+  // current list (the latest calculation, so the client's newest row; ALTO or
+  // MEDIO; an ATIVO client) and have no contact. Of two simultaneous clicks
   // only one writes, and a recalculation or a status change at the same
   // moment leaves the row untouched.
   async recordContact(
@@ -230,11 +226,6 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
         AND EXISTS (
           SELECT 1 FROM "Cliente" c
           WHERE c.id = r."clienteId" AND c.status = 'ATIVO'
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM "RiscoChurn" n
-          WHERE n."clienteId" = r."clienteId"
-            AND n."calculadoEm" > r."calculadoEm"
         )`;
     return count === 1;
   }

@@ -49,6 +49,8 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 - Green: `pnpm format:check` passed; `pnpm verify` 1345 tests passed (typecheck, lint, unit, architecture, spec, OpenAPI, skills); `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 176 passed; `openspec validate --all --strict` 23 of 23.
 - Refactor: `pnpm format:check` passed; `pnpm verify` 1345 tests passed; `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 176 passed.
 - Review (Red 5f5273e, then the Green commit that follows it): the seed calculation moved to midnight in Recife and six scenarios got an exact test. `pnpm format:check` passed; `pnpm verify` 1346 tests passed; `pnpm test:coverage` passed; `pnpm build` passed; `pnpm test:integration` 178 passed. The manual steps and an `EXPLAIN ANALYZE` with 100,000 risk rows are recorded in task 8.4.
+- First review of PR #53 (Red 9f9af3f, Green 31e0af6): the contact became one conditional `UPDATE` and the seed stopped writing over a real calculation. `pnpm verify` 1348 tests passed; `pnpm test:integration` 180 passed.
+- Merge of `develop` and second review (merge 7c27c59, then Red, Green, and Refactor): C9003 → C9005 in the seed; last purchase back to `MAX(emissao)`; a week without a row ends the ALTO run and seed rows do not count once a real calculation exists; `VERSAO_MODELO_SEED` and `addDays` in `src/shared`; Bia's router tests. `pnpm format:check` passed; `pnpm verify` 1351 tests passed; `pnpm test:coverage` passed (99.1% statements, 95.6% branches); `pnpm build` passed; `pnpm test:integration` 182 passed. Performance is recorded in task 10.5.
 
 ## Related artifacts
 

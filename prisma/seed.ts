@@ -1,6 +1,7 @@
 import { VERSAO_MODELO_SEED } from "../src/shared/churn/model-version.js";
 import { calcularDataLimiteAviso } from "../src/shared/contracts/notice-deadline.js";
 import {
+  addDays,
   businessDate,
   toDateOnly,
   toUtcDate,
@@ -183,9 +184,7 @@ const seedRisks = [
 ] as const;
 
 function offsetDate(date: string, days: number): Date {
-  const shifted = toUtcDate(date);
-  shifted.setUTCDate(shifted.getUTCDate() + days);
-  return shifted;
+  return toUtcDate(addDays(date, days));
 }
 
 const today = businessDate(new Date());
