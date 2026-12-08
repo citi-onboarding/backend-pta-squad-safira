@@ -25,6 +25,7 @@ import {
   checkChurnCoverage,
   churnReceivableSelect,
   readChurnCoverageRuns,
+  readSpreadsheetPaymentCutoff,
   toChurnReceivable,
 } from "../../src/shared/churn/churn-source.js";
 import {
@@ -197,6 +198,8 @@ async function readDatasetSource(): Promise<ChurnDatasetInput> {
         return {
           clientes: customers,
           titulos: titles.map(toChurnReceivable),
+          spreadsheetPaymentCutoff:
+            await readSpreadsheetPaymentCutoff(transaction),
           coberturaInicio: toDateOnly(first.emissao),
           coberturaFim: toDateOnly(last.emissao),
         };

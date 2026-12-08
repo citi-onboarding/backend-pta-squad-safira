@@ -6,6 +6,7 @@ import {
   type ChurnCoverageRun,
   churnReceivableSelect,
   readChurnCoverageRuns,
+  readSpreadsheetPaymentCutoff,
   toChurnReceivable,
 } from "../../shared/churn/churn-source.js";
 import type { ChurnScore } from "../../shared/churn/score.js";
@@ -26,6 +27,7 @@ export interface ChurnTransaction {
   readScoringSource(cutoff: string): Promise<{
     clientes: readonly ChurnCustomer[];
     titulos: readonly ChurnReceivable[];
+    spreadsheetPaymentCutoff: string | null;
   }>;
   saveScores(rows: RiskWrite[]): Promise<void>;
 }
@@ -77,6 +79,8 @@ export class PrismaChurnRepository implements ChurnRepository {
               titulos: customers.flatMap(({ titulos }) =>
                 titulos.map(toChurnReceivable),
               ),
+              spreadsheetPaymentCutoff:
+                await readSpreadsheetPaymentCutoff(transaction),
             };
           },
           async saveScores(rows) {

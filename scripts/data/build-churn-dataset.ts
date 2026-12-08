@@ -18,6 +18,7 @@ const PRD_END = "2026-09-30";
 export interface ChurnDatasetInput {
   clientes: readonly ChurnCustomer[];
   titulos: readonly ChurnReceivable[];
+  spreadsheetPaymentCutoff: string | null;
   coberturaInicio: string;
   coberturaFim: string;
 }
@@ -87,6 +88,7 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
       ({ emissao }) =>
         emissao >= input.coberturaInicio && emissao <= input.coberturaFim,
     ),
+    input.spreadsheetPaymentCutoff,
   );
   const customers = input.clientes.toSorted((left, right) =>
     left.id.localeCompare(right.id),

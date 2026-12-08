@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ChurnReceivable } from "../../shared/churn/churn-features.js";
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
 import { recalcularRisco } from "./churn.service.js";
 import {
@@ -10,7 +11,12 @@ import {
   runAt,
 } from "./churn-test-doubles.js";
 
-function title(clienteId: string, pedidoErp: string, emissao: string) {
+function title(
+  clienteId: string,
+  pedidoErp: string,
+  emissao: string,
+  origem: ChurnReceivable["origem"] = "ERP",
+): ChurnReceivable {
   return {
     clienteId,
     pedidoErp,
@@ -18,6 +24,7 @@ function title(clienteId: string, pedidoErp: string, emissao: string) {
     vencimento: emissao,
     pagamento: emissao,
     valorCentavos: 10_000,
+    origem,
   };
 }
 
@@ -246,6 +253,7 @@ describe("churn calculation output", () => {
           { id: "synthetic-b", segmento: "Synthetic retail", uf: "PE" },
         ],
         titulos: [],
+        spreadsheetPaymentCutoff: null,
       },
     });
     const now = vi.fn(() => new Date(runAt.getTime() + 1000));
@@ -296,6 +304,7 @@ describe("churn calculation output", () => {
           title("synthetic-day-90", "order-90", "2026-09-09"),
           title("synthetic-day-91", "order-91", "2026-09-08"),
         ],
+        spreadsheetPaymentCutoff: null,
       },
     });
 
@@ -336,11 +345,12 @@ describe("churn calculation output", () => {
           { id: clienteId, segmento: " Cliente Bloqueada ", uf: "PE" },
         ],
         titulos: [
-          title(clienteId, "legacy-order", "2026-09-30"),
+          title(clienteId, "legacy-order", "2026-09-30", "PLANILHA"),
           title(clienteId, "erp-order", "2026-11-28"),
           title(clienteId, "erp-order", "2026-11-29"),
           title(clienteId, "future-order", "2026-12-09"),
         ],
+        spreadsheetPaymentCutoff: "2026-09-30",
       },
     });
 

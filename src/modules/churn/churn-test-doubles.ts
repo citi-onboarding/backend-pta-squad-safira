@@ -53,6 +53,7 @@ export function churnFixture({
       { id: "synthetic-active-a", segmento: "Synthetic retail", uf: "PE" },
     ],
     titulos: [],
+    spreadsheetPaymentCutoff: null,
   },
 }: {
   coverage?: CoverageRun[];

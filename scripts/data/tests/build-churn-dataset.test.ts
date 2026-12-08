@@ -36,6 +36,7 @@ function title(
     vencimento: emissao,
     pagamento: emissao,
     valorCentavos: 100,
+    origem: "ERP",
     ...changes,
   };
 }
@@ -58,6 +59,7 @@ function input(
       (id) => customer(id),
     ),
     titulos,
+    spreadsheetPaymentCutoff: null,
     coberturaInicio: "2025-01-01",
     coberturaFim: "2027-02-01",
     ...changes,

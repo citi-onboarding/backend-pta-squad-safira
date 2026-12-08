@@ -1,4 +1,5 @@
 import { daysBetween } from "../credit/business-date.js";
+import type { OrigemTitulo } from "../database/generated/enums.js";
 
 export const CHURN_DAYS = 90;
 const YEAR_DAYS = 365;
@@ -12,6 +13,7 @@ export interface ChurnReceivable {
   vencimento: string;
   pagamento: string | null;
   valorCentavos: number;
+  origem: OrigemTitulo;
 }
 
 export interface ChurnCustomer {
@@ -43,6 +45,7 @@ interface Purchase {
 export interface CustomerHistory {
   titles: ChurnReceivable[];
   purchases: Purchase[];
+  spreadsheetPaymentCutoff: string | null;
 }
 
 export function addCalendarDays(day: string, offset: number): string {
@@ -64,6 +67,7 @@ export function monthStart(day: string, offset: number): string {
 
 export function customerHistories(
   titles: readonly ChurnReceivable[],
+  spreadsheetPaymentCutoff: string | null,
 ): Map<string, CustomerHistory> {
   const histories = new Map<string, CustomerHistory>();
   const grouped = new Map<string, ChurnReceivable[]>();
@@ -86,7 +90,7 @@ export function customerHistories(
       issue,
     }));
     purchases.sort((left, right) => left.issue.localeCompare(right.issue));
-    histories.set(id, { titles, purchases });
+    histories.set(id, { titles, purchases, spreadsheetPaymentCutoff });
   }
   return histories;
 }
@@ -138,7 +142,11 @@ function purchaseFeatures(
   };
 }
 
-function paymentFeatures(visible: readonly ChurnReceivable[], cutoff: string) {
+function paymentFeatures(
+  visible: readonly ChurnReceivable[],
+  cutoff: string,
+  spreadsheetPaymentCutoff: string | null,
+) {
   const firstYear = windowStart(cutoff, YEAR_DAYS);
   let paid = 0;
   let late = 0;
@@ -148,7 +156,14 @@ function paymentFeatures(visible: readonly ChurnReceivable[], cutoff: string) {
   for (const title of visible) {
     const payment = title.pagamento;
     if (payment === null || payment > cutoff) {
-      if (title.vencimento < cutoff) overdueCentavos += title.valorCentavos;
+      if (
+        title.vencimento < cutoff &&
+        (title.origem === "ERP" ||
+          (spreadsheetPaymentCutoff !== null &&
+            title.vencimento <= spreadsheetPaymentCutoff))
+      ) {
+        overdueCentavos += title.valorCentavos;
+      }
       continue;
     }
     if (payment >= firstYear) {
@@ -186,7 +201,7 @@ export function churnSnapshot(
   const features = {
     diasDesdeUltimaCompra: recency,
     ...purchaseFeatures(visible, history.purchases.slice(0, index + 1), cutoff),
-    ...paymentFeatures(visible, cutoff),
+    ...paymentFeatures(visible, cutoff, history.spreadsheetPaymentCutoff),
     segmento: STATUS_SEGMENT.test(segmento) ? UNKNOWN_CATEGORY : segmento,
     uf: customer.uf,
   };

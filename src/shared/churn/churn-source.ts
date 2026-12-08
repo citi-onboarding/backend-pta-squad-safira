@@ -128,7 +128,18 @@ export const churnReceivableSelect = {
   vencimento: true,
   pagamento: true,
   valorCentavos: true,
+  origem: true,
 } as const;
+
+export async function readSpreadsheetPaymentCutoff(
+  database: Pick<Database, "titulo">,
+): Promise<string | null> {
+  const { _max } = await database.titulo.aggregate({
+    where: { origem: "PLANILHA" },
+    _max: { pagamento: true },
+  });
+  return _max.pagamento === null ? null : toDateOnly(_max.pagamento);
+}
 
 export function toChurnReceivable(
   title: Omit<ChurnReceivable, "emissao" | "vencimento" | "pagamento"> & {

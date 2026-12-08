@@ -70,7 +70,8 @@ async function calculateBatch(
 
   const cutoff = businessDate(calculadoEm);
   const sourceVersion = receivableSyncVersion(coverageRuns);
-  const { clientes, titulos } = await transaction.readScoringSource(cutoff);
+  const { clientes, titulos, spreadsheetPaymentCutoff } =
+    await transaction.readScoringSource(cutoff);
   if (
     sourceVersion !==
     receivableSyncVersion(await transaction.readCoverageRuns())
@@ -80,7 +81,7 @@ async function calculateBatch(
       reason: "receivable-sync-changed",
     } as const;
   }
-  const histories = customerHistories(titulos);
+  const histories = customerHistories(titulos, spreadsheetPaymentCutoff);
   const rows = clientes.map((customer) => ({
     ...scoreSnapshot(
       churnSnapshot(customer, histories.get(customer.id), cutoff),

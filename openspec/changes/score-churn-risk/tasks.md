@@ -41,8 +41,15 @@
   - Python 3.12 passed 8 tests with warnings treated as errors, including the comparison without state. Typecheck passed.
   - The focused churn, DATA-05, and ERP sync unit suite passed 174 tests. The corresponding PostgreSQL integration suite passed 25 tests.
   - Full verification passed with 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. The full PostgreSQL suite passed all 158 tests on retry. Build and the production container smoke test passed.
-- [ ] 3.8 After explicit approval for Green, provide the database-wide spreadsheet payment limit and receivable origin to the shared feature calculation. Apply the overdue balance rule and rerun the focused tests, typecheck, and strict OpenSpec validation.
-- [ ] 3.9 Regenerate the private CSV from the same frozen training source and verify that its SHA-256 matches the baseline CSV. Record the comparison without exposing customer rows.
+- [x] 3.8 After explicit approval for Green, provide the database-wide spreadsheet payment limit and receivable origin to the shared feature calculation. Apply the overdue balance rule and rerun the focused tests, typecheck, and strict OpenSpec validation.
+  - The focused feature, scorer, and dataset suite passed 38 tests. Typecheck and strict OpenSpec validation passed.
+- [x] 3.9 Regenerate the private CSV from the same frozen training source and verify that its SHA-256 matches the baseline CSV. Record the comparison without exposing customer rows.
+  - The regenerated CSV from `.env.s3t06` matched the baseline SHA-256 across 1,548 rows.
+- [x] 3.10 Run the scorer in the disposable database with the six previous batches shifted by seven days. Record the aggregate outcomes, restore the original timestamps, and document the limitations and PM questions.
+  - The new batch had 103 rows. The model assigned 19 ALTO, 4 MEDIO, and 78 BAIXO. The 90-day rule added 2 ALTO, and the no-purchase rule added zero. All six original timestamps were restored, covering 618 preceding rows.
+- [x] 3.11 Run the full validation gates for the spreadsheet payment limit and record the results.
+  - `pnpm format:check`, `pnpm verify`, and `pnpm build` passed. Verification included 1,330 unit tests, 3 architecture tests, and 25 OpenSpec items.
+  - `pnpm test:coverage` passed with 98.10% statements and 93.94% branches. `pnpm test:integration` passed all 158 tests in 14 files. Pytest passed all 12 tests using the Python 3.12.10 virtual environment.
 
 ## 4. Refactor
 

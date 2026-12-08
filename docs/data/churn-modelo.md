@@ -75,7 +75,11 @@ Including MEDIO yields precision of 9/28 (32.1%) and coverage of 9/16 (56.2%).
 - The balanced model's probabilities are uncalibrated. Use them to rank risk and assign bands. Display the band instead of a percentage chance. In validation, 8/21 (38.1%) of ALTO rows had a positive outcome.
 - State indicators account for 2 of the three largest coefficients by absolute value. The history has few customers per state, so these weights may be unstable in new data. State coefficients have no specific reason phrase. The comparison without state found 1/7 early warnings, with precision and coverage shown above.
 - Early cutoffs may have less than 365 days of history. Current registration attributes and current versions of old receivables can differ from historical values.
+- The latest payment date on a `PLANILHA` receivable across the database bounds the spreadsheet contribution to the overdue balance. The due date must be on or before that date and meet the existing as-of checks. With no dated spreadsheet payments, spreadsheet receivables contribute zero. ERP receivables use the existing as-of checks. Settlement history can still have gaps before the limit. Can the PM obtain an updated spreadsheet with settlements for the legacy receivables? Reloading a complete, up-to-date settlement history would make this rule unnecessary.
+- Recent purchase features can still drift from the training period because they use purchases observable through the available receivables. How does the PM want to assess this remaining drift as newer outcomes become available?
 - The label applies one 90-day window to all segments pending question 18. The evaluation covers only the DATA-05 population with a prior purchase and under 90 days of inactivity at the cutoff.
+
+The regenerated training CSV has the same SHA-256 across all 1,548 rows. The disposable scoring run published 103 rows. The model assigned 19 ALTO, 4 MEDIO, and 78 BAIXO. The 90-day rule added 2 ALTO, and the no-purchase rule added zero. The preceding reference batch had 40 model-assigned ALTO rows.
 
 ## Why the model was not tuned further
 

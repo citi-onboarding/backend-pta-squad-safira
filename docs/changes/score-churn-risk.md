@@ -20,12 +20,14 @@ Estimate which active customers are approaching the 90-day inactivity threshold 
 - Added an atomic churn calculation behind a transaction-level advisory lock. The scheduled and operator paths share source checks, six-day freshness, and persistence.
 - Reused the in-process scheduler for daily churn attempts at startup and every 24 hours. The ERP sync runs hourly and shutdown waits for both jobs.
 - Scoring waits for a local sync already in progress, skips an active receivable sync, and discards source reads when the sync records change during the read.
+- The scorer and DATA-05 export share the database-wide latest dated payment on a `PLANILHA` receivable and use it to bound the spreadsheet contribution to `valorVencidoCentavos`.
 
 ## Resulting behavior
 
 - A due calculation adds one `RiscoChurn` row per active customer. All rows share the real execution timestamp and start with empty contact fields. The timestamp identifies the complete batch to the consumer and avoids the midnight timestamp used by the seed. A write failure rolls back the batch and preserves previous risk and contact history.
 - A recent non-seed batch or missing source coverage prevents publication. A partial receivable sync with unresolved rows, a failed run that wrote receivables, or an interrupted run with unknown progress requires a later successful full sync. The scheduled and manual paths report an aggregate count or a safe skip reason.
 - The provisional rule assigns low risk to a customer with no purchases and high risk to a customer who has been inactive for at least 90 days. The segment-specific rule remains open under DistriLux question 18.
+- An otherwise overdue spreadsheet receivable contributes to the overdue balance when its due date is on or before the spreadsheet payment limit. A later due date has unknown settlement status. With no dated spreadsheet payment, spreadsheet receivables contribute zero to the overdue balance. ERP receivables keep the existing as-of checks.
 
 ## Impact
 
@@ -43,6 +45,26 @@ The server now writes risk snapshots for the existing churn consumer. The change
 | `ml/churn/.venv/bin/python -m pytest ml/churn/tests -v` | 12 tests passed on Python 3.12.10                                                                                                      |
 
 The disposable database test published 103 rows for 103 active customers with one shared timestamp. There were 57 BAIXO, 4 MEDIO, and 42 ALTO rows. A same-day operator rerun and API restart added zero rows. Simulating six elapsed days published a second complete batch of 103 rows. Simulating five days added zero rows. A separate migrated database with a synthetic historical load and zero full receivable syncs exited with status 1, logged `missing-full-receivable-sync`, and added zero rows. The simulated dates were restored.
+
+After applying the spreadsheet payment limit, the regenerated DATA-05 CSV from `.env.s3t06` matched the previous SHA-256 across 1,548 rows. A new `pnpm data:churn-score` run published one batch of 103 rows for 103 distinct active customers. Six preceding batches were shifted by seven days for the run, then all six original timestamps were restored.
+
+| Source           | ALTO | MEDIO | BAIXO |
+| ---------------- | ---: | ----: | ----: |
+| Model            |   19 |     4 |    78 |
+| 90-day rule      |    2 |     0 |     0 |
+| No-purchase rule |    0 |     0 |     0 |
+| Total            |   21 |     4 |    78 |
+
+### Spreadsheet payment limit verification
+
+| Command                                                 | Result                                                                                                                            |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format:check`                                     | All matched files used Prettier style                                                                                             |
+| `pnpm verify`                                           | Typecheck and lint passed. 1,330 unit tests, 3 architecture tests, and 25 OpenSpec items passed. OpenAPI and skill checks passed. |
+| `pnpm test:coverage`                                    | 98.10% statements and 93.94% branches                                                                                             |
+| `pnpm build`                                            | Typecheck and production compilation completed                                                                                    |
+| `pnpm test:integration`                                 | 158 tests passed in 14 files                                                                                                      |
+| `ml/churn/.venv/bin/python -m pytest ml/churn/tests -v` | 12 tests passed on Python 3.12.10                                                                                                 |
 
 ## Related artifacts
 
@@ -63,3 +85,5 @@ Run `pnpm data:churn-score` from the backend checkout with the target environmen
 
 - **S3T05 dashboard counts.** `latestRiskCounts()` needs to count only rows with the greatest `calculadoEm` and include only customers whose status is `ATIVO`, as required by the [S3T05 dashboard specification](../../openspec/changes/add-churn-risk-list/specs/sales-dashboard/spec.md#requirement-churn-risk-counts).
 - **Full receivable sync on demand.** After a `PARCIAL` receivable sync with unresolved rows or a `FALHA` that wrote rows, churn keeps the preceding batch and logs the skip reason until another full sync succeeds. The current sync has no operator action to request a full run on an existing database. Adding that action is a separate task for the PM to consider.
+- **Legacy settlements.** Can the PM obtain an updated spreadsheet with settlements for the legacy receivables? Reloading a complete, up-to-date settlement history would make the payment limit unnecessary.
+- **Recent purchase drift.** How does the PM want to assess the remaining drift in recent purchase features once newer outcomes are available? The overdue balance rule leaves the purchases inferred from receivables unchanged.
