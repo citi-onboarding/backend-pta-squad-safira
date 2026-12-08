@@ -1,7 +1,12 @@
 import { posix } from "node:path";
 
 import { Router } from "express";
-import type { Request, RequestHandler, Response } from "express";
+import type {
+  Request,
+  RequestHandler,
+  Response,
+  Router as ExpressRouter,
+} from "express";
 import multer from "multer";
 
 import { HttpProblem } from "../../shared/http/problem.js";
@@ -99,7 +104,7 @@ export function createTriageRouter({
 }: {
   authenticate: RequestHandler;
   triageService: TriageService;
-}) {
+}): ExpressRouter {
   const router = Router();
   router.use(authenticate, requireRole("VENDEDOR", "GERENTE"));
 
