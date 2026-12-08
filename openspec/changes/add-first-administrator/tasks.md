@@ -49,7 +49,7 @@
 ## Review fixes (#59)
 
 - [x] SDD: design updated for the #59 review
-- [ ] Red: test `papel` in the ERP salespeople list and verify that blank names are excluded when clients have `vendedor` values `""` and `"  "`. Check problem response status and type against `USER_PROBLEM_STATUS` for every code. Test that POST and PATCH with `codigoVendedor` set to `""` or `"  "` return 400 `VENDEDOR_SEM_CODIGO` when the user would be a salesperson without a code.
-- [ ] Green: select `papel` and filter out blank ERP names in the repository, use `USER_PROBLEM_STATUS` in the router, and trim and normalize blank `codigoVendedor` values in the create and update schemas.
-- [ ] Manual test with the seed: run a complete ERP sync and verify that Patrícia Lins is shown as linked.
-- [ ] Consolidation: add a README line for hosted environments, update the `docs/changes` summary, run the gates, update the PR description, and hand off to the PM and QA-01.
+- [x] Red: test `papel` in the ERP salespeople list and verify that blank names are excluded when clients have `vendedor` values `""` and `"  "`. Check problem response status and type against `USER_PROBLEM_STATUS` for every code. Test that POST and PATCH with `codigoVendedor` set to `""` or `"  "` return 400 `VENDEDOR_SEM_CODIGO` when the user would be a salesperson without a code.
+- [x] Green and refactor: select `papel` and filter out blank ERP names in the repository, normalize blank `codigoVendedor` values to `null` in the create and update schemas, and read status and type from `USER_PROBLEM_STATUS` in the router.
+- [x] Manual test with the seed: run a complete ERP sync and verify that Patrícia Lins is shown as linked.
+- [x] Consolidation: document hosted environments in the README and record the review fixes, manual check, gates, and handoff for the PM and QA-01 in the `docs/changes` summary.
