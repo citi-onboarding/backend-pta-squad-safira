@@ -21,13 +21,22 @@
 
 ## 3. Green
 
-- [ ] 3.1 Prepare `distrilux_s3t06_treino` as a disposable PostgreSQL database. Use `pnpm db:migrate:deploy`, then `pnpm dev` and verify a complete successful ERP receivable sync with zero skipped rows. Run `pnpm data:load -- --input "<private spreadsheet folder>"` with the PM-provided real files. The history load replaces historical orders and spreadsheet receivables, so keep it on the disposable database. Follow [the DATA-05 recovery guide](../../../docs/data/churn-variaveis.md#restore-coverage-in-a-disposable-database).
-- [ ] 3.2 Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` and confirm the CSV stays private and Git-ignored. Record aggregate coverage and counts. Keep all source files outside the repository and all real customer rows out of fixtures, logs, docs, and the exported model.
-- [ ] 3.3 Use the Python environment pinned in Red to implement `train.py`, fit on the fixed training cutoffs, and evaluate the model against the baseline on validation. Export `src/shared/churn/churn-model.json`, fill the three parity expectations with Python's results, and record the observed split, thresholds, comparison, precision, coverage, and limitations in `docs/data/churn-modelo.md`.
-- [ ] 3.4 Move the pure DATA-05 feature calculations into `src/shared/churn/churn-features.ts` with `git mv` and keep the dataset export using them through its existing entry point. Implement `score.ts` and the contribution-based reasons.
-- [ ] 3.5 Implement `recalcularRisco()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
-- [ ] 3.6 Move the scheduler to `src/shared/schedule/start-schedule.ts`, preserve the ERP sync interval and shutdown, and wire the optional daily churn schedule into `create-app.ts` and `server.ts`. Add `scripts/data/run-churn-score.ts` and the `pnpm data:churn-score` entry point. Record the module import for PM approval.
-- [ ] 3.7 Rerun the Red checks, the existing DATA-05 and ERP sync regressions, and typecheck. Record the passing results.
+- [x] 3.1 Prepare `distrilux_s3t06_treino` as a disposable PostgreSQL database. Use `pnpm db:migrate:deploy`, then `pnpm dev` and verify a complete successful ERP receivable sync with zero skipped rows. Run `pnpm data:load -- --input "<private spreadsheet folder>"` with the PM-provided real files. The history load replaces historical orders and spreadsheet receivables, so keep it on the disposable database. Follow [the DATA-05 recovery guide](../../../docs/data/churn-variaveis.md#restore-coverage-in-a-disposable-database).
+  - The isolated database used `.env.s3t06`. The full receivable sync reported `SUCESSO`, 544 rows read, and zero pending, error, or skipped rows. The history load ran after the API stopped.
+- [x] 3.2 Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` and confirm the CSV stays private and Git-ignored. Record aggregate coverage and counts. Keep all source files outside the repository and all real customer rows out of fixtures, logs, docs, and the exported model.
+  - The private CSV contains 1,548 rows and 81 positive labels across 14 monthly cutoffs. The per-cutoff totals match the DATA-05 reference and appear in [the aggregate model report](../../../docs/data/churn-modelo.md).
+- [x] 3.3 Use the Python environment pinned in Red to implement `train.py`, fit on the fixed training cutoffs, and evaluate the model against the baseline on validation. Export `src/shared/churn/churn-model.json`, fill the three parity expectations with Python's results, and record the observed split, thresholds, comparison, precision, coverage, and limitations in `docs/data/churn-modelo.md`.
+  - The Python 3.12 suite passed all seven tests with warnings treated as errors. The three focused Vitest parity cases reach the missing `score.ts` import in task 3.4.
+- [x] 3.4 Move the pure DATA-05 feature calculations into `src/shared/churn/churn-features.ts` with `git mv` and keep the dataset export using them through its existing entry point. Implement `score.ts` and the contribution-based reasons.
+  - The regenerated private CSV matched the original SHA-256. All three Python parity cases passed.
+- [x] 3.5 Implement `recalcularRisco()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
+  - S3T05 can reuse `VERSAO_MODELO_SEED` from `src/shared/churn/model-version.ts`.
+- [x] 3.6 Move the scheduler to `src/shared/schedule/start-schedule.ts`, preserve the ERP sync interval and shutdown, and wire the optional daily churn schedule into `create-app.ts` and `server.ts`. Add `scripts/data/run-churn-score.ts` and the `pnpm data:churn-score` entry point. Record the module import for PM approval.
+  - The operator script imports the churn service and repository directly. This exception needs PM approval in the PR.
+- [x] 3.7 Rerun the Red checks, the existing DATA-05 and ERP sync regressions, and typecheck. Record the passing results.
+  - Python 3.12 passed 8 tests with warnings treated as errors, including the comparison without state. Typecheck passed.
+  - The focused churn, DATA-05, and ERP sync unit suite passed 174 tests. The corresponding PostgreSQL integration suite passed 25 tests.
+  - Full verification passed with 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. The full PostgreSQL suite passed all 158 tests on retry. Build and the production container smoke test passed.
 
 ## 4. Refactor
 

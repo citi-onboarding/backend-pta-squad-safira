@@ -13,10 +13,10 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import type { ChurnReceivable } from "../../../src/shared/churn/churn-features.js";
 import {
   buildChurnDataset,
   type ChurnDatasetInput,
-  type ChurnReceivable,
 } from "../build-churn-dataset.js";
 import { runChurnDataset } from "../run-churn-dataset.js";
 

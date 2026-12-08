@@ -1,0 +1,97 @@
+import {
+  churnSnapshot,
+  customerHistories,
+} from "../../shared/churn/churn-features.js";
+import { checkChurnCoverage } from "../../shared/churn/churn-source.js";
+import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
+import {
+  type ChurnModel,
+  type ChurnScore,
+  scoreChurn,
+} from "../../shared/churn/score.js";
+import { businessDate } from "../../shared/credit/business-date.js";
+import type { ChurnRepository } from "./churn.repository.js";
+
+const FRESHNESS_MS = 6 * 24 * 60 * 60 * 1000;
+
+interface RecalculateChurnOptions {
+  repository: ChurnRepository;
+  model: ChurnModel;
+  now?: () => Date;
+  logger?: {
+    info: (fields: object, message: string) => void;
+    warn: (fields: object, message: string) => void;
+  };
+}
+
+function scoreSnapshot(
+  snapshot: ReturnType<typeof churnSnapshot>,
+  model: ChurnModel,
+): ChurnScore {
+  switch (snapshot.kind) {
+    case "no-purchase":
+      return {
+        faixa: "BAIXO",
+        probabilidade: 0,
+        motivoPrincipal: "Ainda não há compras para calcular o risco.",
+      };
+    case "inactive":
+      return {
+        faixa: "ALTO",
+        probabilidade: 1,
+        motivoPrincipal: `Está há ${String(snapshot.recency)} dias sem comprar.`,
+      };
+    case "modeled":
+      return scoreChurn(snapshot.features, model);
+  }
+}
+
+export async function recalcularRisco({
+  repository,
+  model,
+  now = () => new Date(),
+  logger,
+}: RecalculateChurnOptions) {
+  const result = await repository.withScoringTransaction(
+    async (transaction) => {
+      const calculadoEm = now();
+      const latest =
+        await transaction.findLatestCalculation(VERSAO_MODELO_SEED);
+      if (latest && calculadoEm.getTime() - latest.getTime() < FRESHNESS_MS) {
+        return { status: "recent" } as const;
+      }
+
+      const coverage = checkChurnCoverage(await transaction.readCoverageRuns());
+      if (!coverage.ready) {
+        return {
+          status: "incomplete-coverage",
+          reason: coverage.reason,
+        } as const;
+      }
+
+      const cutoff = businessDate(calculadoEm);
+      const { clientes, titulos } = await transaction.readScoringSource(cutoff);
+      const histories = customerHistories(titulos);
+      const rows = clientes.map((customer) => ({
+        ...scoreSnapshot(
+          churnSnapshot(customer, histories.get(customer.id), cutoff),
+          model,
+        ),
+        clienteId: customer.id,
+        calculadoEm,
+        versaoModelo: model.version,
+      }));
+      if (rows.length > 0) await transaction.saveScores(rows);
+      return { status: "completed", rows: rows.length } as const;
+    },
+  );
+
+  if (result.status === "incomplete-coverage") {
+    logger?.warn({ reason: result.reason }, "Churn calculation skipped");
+  } else if (result.status === "recent") {
+    logger?.info({ reason: "recent-calculation" }, "Churn calculation skipped");
+  } else {
+    logger?.info({ rows: result.rows }, "Churn calculation completed");
+  }
+  return result;
+}

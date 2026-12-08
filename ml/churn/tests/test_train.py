@@ -114,6 +114,22 @@ def test_encoding_imputes_blanks_but_preserves_observed_zero(dataset):
     assert zeroEncoded[unknownIndex] == missingEncoded[unknownIndex] == 1
 
 
+def testComparisonWithoutStateFitsScoresWithoutUf(dataset):
+    trainer = loadTrainer()
+    train, validation = trainer.splitDataset(dataset)
+    published, _ = trainer.fitModel(train, validation)
+    comparison, probabilities = trainer.fitModel(train, validation, ("segmento",))
+
+    assert "uf" in published["inputColumns"]
+    assert "uf" not in comparison["inputColumns"]
+    assert not any(column.startswith("uf=") for column in comparison["encodedColumns"])
+    assert set(comparison["categories"]) == {"segmento"}
+    assert 0 <= comparison["thresholds"]["medium"] < comparison["thresholds"]["high"] <= 1
+    example = validation.iloc[0].to_dict()
+    example.pop("uf")
+    assert trainer.modelProbability(example, comparison) == pytest.approx(probabilities[0])
+
+
 def test_json_export_contains_reproducible_parameters_without_customer_rows(
     dataset, tmp_path
 ):

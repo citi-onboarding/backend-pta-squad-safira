@@ -1,0 +1,208 @@
+import { daysBetween } from "../credit/business-date.js";
+
+export const CHURN_DAYS = 90;
+const YEAR_DAYS = 365;
+export const UNKNOWN_CATEGORY = "desconhecido";
+const STATUS_SEGMENT = /^(?:cliente\s+)?(?:inativ[oa]|bloquead[oa])$/iu;
+
+export interface ChurnReceivable {
+  clienteId: string;
+  pedidoErp: string;
+  emissao: string;
+  vencimento: string;
+  pagamento: string | null;
+  valorCentavos: number;
+}
+
+export interface ChurnCustomer {
+  id: string;
+  segmento: string;
+  uf: string;
+}
+
+export interface ChurnFeatures {
+  diasDesdeUltimaCompra: number;
+  compras90Dias: number;
+  compras180Dias: number;
+  compras365Dias: number;
+  variacaoFaturamentoPct: number | null;
+  ticketMedioCentavos: number;
+  intervaloMedioDias: number | null;
+  percentualTitulosPagosComAtraso: number | null;
+  diasMediosAtraso: number | null;
+  valorVencidoCentavos: number;
+  segmento: string | null;
+  uf: string | null;
+}
+
+interface Purchase {
+  pedidoErp: string;
+  issue: string;
+}
+
+export interface CustomerHistory {
+  titles: ChurnReceivable[];
+  purchases: Purchase[];
+}
+
+export function addCalendarDays(day: string, offset: number): string {
+  const date = new Date(day + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+function windowStart(cutoff: string, days: number): string {
+  return addCalendarDays(cutoff, 1 - days);
+}
+
+export function monthStart(day: string, offset: number): string {
+  const date = new Date(day + "T00:00:00Z");
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+export function customerHistories(
+  titles: readonly ChurnReceivable[],
+): Map<string, CustomerHistory> {
+  const histories = new Map<string, CustomerHistory>();
+  const grouped = new Map<string, ChurnReceivable[]>();
+  for (const title of titles) {
+    const existing = grouped.get(title.clienteId);
+    if (existing) existing.push(title);
+    else grouped.set(title.clienteId, [title]);
+  }
+
+  for (const [id, titles] of grouped) {
+    const byOrder = new Map<string, string>();
+    for (const title of titles) {
+      const firstIssue = byOrder.get(title.pedidoErp);
+      if (firstIssue === undefined || title.emissao < firstIssue) {
+        byOrder.set(title.pedidoErp, title.emissao);
+      }
+    }
+    const purchases = Array.from(byOrder, ([pedidoErp, issue]) => ({
+      pedidoErp,
+      issue,
+    }));
+    purchases.sort((left, right) => left.issue.localeCompare(right.issue));
+    histories.set(id, { titles, purchases });
+  }
+  return histories;
+}
+
+function purchaseFeatures(
+  visible: readonly ChurnReceivable[],
+  purchases: readonly Purchase[],
+  cutoff: string,
+) {
+  const first90 = windowStart(cutoff, CHURN_DAYS);
+  const first180 = windowStart(cutoff, 180);
+  const firstYear = windowStart(cutoff, YEAR_DAYS);
+  const recentRevenueStart = monthStart(cutoff, -2);
+  const priorRevenueStart = monthStart(cutoff, -5);
+  const year = purchases.filter(({ issue }) => issue >= firstYear);
+  const yearKeys = new Set(year.map(({ pedidoErp }) => pedidoErp));
+
+  let recentRevenue = 0;
+  let priorRevenue = 0;
+  let ticketTotal = 0;
+  for (const title of visible) {
+    if (title.emissao >= recentRevenueStart) {
+      recentRevenue += title.valorCentavos;
+    } else if (title.emissao >= priorRevenueStart) {
+      priorRevenue += title.valorCentavos;
+    }
+    if (yearKeys.has(title.pedidoErp)) {
+      ticketTotal += title.valorCentavos;
+    }
+  }
+
+  const firstPurchase = year[0]?.issue;
+  const lastPurchase = year.at(-1)?.issue;
+  return {
+    compras90Dias: year.filter(({ issue }) => issue >= first90).length,
+    compras180Dias: year.filter(({ issue }) => issue >= first180).length,
+    compras365Dias: year.length,
+    variacaoFaturamentoPct:
+      priorRevenue === 0
+        ? null
+        : ((recentRevenue - priorRevenue) / priorRevenue) * 100,
+    ticketMedioCentavos: Math.round(ticketTotal / year.length),
+    intervaloMedioDias:
+      year.length > 1 &&
+      firstPurchase !== undefined &&
+      lastPurchase !== undefined
+        ? daysBetween(firstPurchase, lastPurchase) / (year.length - 1)
+        : null,
+  };
+}
+
+function paymentFeatures(visible: readonly ChurnReceivable[], cutoff: string) {
+  const firstYear = windowStart(cutoff, YEAR_DAYS);
+  let paid = 0;
+  let late = 0;
+  let lateDays = 0;
+  let overdueCentavos = 0;
+
+  for (const title of visible) {
+    const payment = title.pagamento;
+    if (payment === null || payment > cutoff) {
+      if (title.vencimento < cutoff) overdueCentavos += title.valorCentavos;
+      continue;
+    }
+    if (payment >= firstYear) {
+      paid += 1;
+      const delay = daysBetween(title.vencimento, payment);
+      if (delay > 0) {
+        late += 1;
+        lateDays += delay;
+      }
+    }
+  }
+
+  return {
+    percentualTitulosPagosComAtraso: paid === 0 ? null : (late / paid) * 100,
+    diasMediosAtraso: late === 0 ? null : lateDays / late,
+    valorVencidoCentavos: overdueCentavos,
+  };
+}
+
+export function churnSnapshot(
+  customer: ChurnCustomer,
+  history: CustomerHistory | undefined,
+  cutoff: string,
+) {
+  const index =
+    history?.purchases.findLastIndex(({ issue }) => issue <= cutoff) ?? -1;
+  const last = history?.purchases[index];
+  if (!history || !last) return { kind: "no-purchase" } as const;
+
+  const recency = daysBetween(last.issue, cutoff);
+  if (recency >= CHURN_DAYS) return { kind: "inactive", recency } as const;
+
+  const visible = history.titles.filter(({ emissao }) => emissao <= cutoff);
+  const segmento = customer.segmento.trim();
+  const features = {
+    diasDesdeUltimaCompra: recency,
+    ...purchaseFeatures(visible, history.purchases.slice(0, index + 1), cutoff),
+    ...paymentFeatures(visible, cutoff),
+    segmento: STATUS_SEGMENT.test(segmento) ? UNKNOWN_CATEGORY : segmento,
+    uf: customer.uf,
+  };
+
+  return {
+    kind: "modeled",
+    features,
+    lastPurchase: last.issue,
+    nextPurchase: history.purchases[index + 1]?.issue,
+  } as const;
+}
+
+export function escapeCsvFormula(value: string): string {
+  return /^\s*[=+@-]/u.test(value) ? "'" + value : value;
+}
+
+export function revenueChangeDecimal(value: number): string {
+  return value.toFixed(2);
+}

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   type ChurnFeatures,
@@ -13,7 +13,7 @@ import {
 const pythonExamples: {
   name: string;
   features: ChurnFeatures;
-  expected: { probabilidade: number; faixa: RiskBand } | null;
+  expected: { probabilidade: number; faixa: RiskBand };
 }[] = [
   {
     name: "observed zero revenue change and familiar categories",
@@ -31,7 +31,7 @@ const pythonExamples: {
       segmento: "Revenda",
       uf: "PE",
     },
-    expected: null,
+    expected: { probabilidade: 0.16423200829152929, faixa: "BAIXO" },
   },
   {
     name: "missing numeric values and an empty segment",
@@ -49,7 +49,7 @@ const pythonExamples: {
       segmento: "",
       uf: null,
     },
-    expected: null,
+    expected: { probabilidade: 0.9900010281265015, faixa: "ALTO" },
   },
   {
     name: "two-decimal CSV parity and unseen categories",
@@ -67,20 +67,14 @@ const pythonExamples: {
       segmento: "Unseen synthetic segment",
       uf: "ZZ",
     },
-    expected: null,
+    // The Python reference uses the DATA-05 CSV value of -33.34.
+    expected: { probabilidade: 0.9683573797018922, faixa: "ALTO" },
   },
 ];
 
 describe("churn score parity with Python", () => {
   it.each(pythonExamples)("matches Python for $name", async (example) => {
     const { scoreChurn } = await loadChurnScore();
-    // Green: fill the three probabilities and bands from train.py using
-    // these synthetic inputs and the exported model. Python reads -33.34
-    // from the DATA-05 CSV for the third row's revenue variation.
-    assert(
-      example.expected,
-      "Fill the Python probability and band after training in Green",
-    );
     const model = JSON.parse(
       await readFile(new URL("./churn-model.json", import.meta.url), "utf8"),
     ) as ChurnModel;

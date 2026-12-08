@@ -16,9 +16,23 @@ import { parseArgs } from "node:util";
 
 import { z } from "zod";
 
-import { businessDate } from "../../src/shared/credit/business-date.js";
 import {
   addCalendarDays,
+  escapeCsvFormula,
+  revenueChangeDecimal,
+} from "../../src/shared/churn/churn-features.js";
+import {
+  checkChurnCoverage,
+  churnReceivableSelect,
+  readChurnCoverageRuns,
+  toChurnReceivable,
+} from "../../src/shared/churn/churn-source.js";
+import {
+  businessDate,
+  toDateOnly,
+  toUtcDate,
+} from "../../src/shared/credit/business-date.js";
+import {
   buildChurnDataset,
   type ChurnDatasetInput,
   type ChurnDatasetRow,
@@ -137,10 +151,6 @@ async function outputLocation(
   return canonicalFolder;
 }
 
-function dateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
 async function readDatasetSource(): Promise<ChurnDatasetInput> {
   const { createDatabase } =
     await import("../../src/shared/database/create-database.js");
@@ -149,64 +159,21 @@ async function readDatasetSource(): Promise<ChurnDatasetInput> {
     return await database.$transaction(
       async (transaction) => {
         await transaction.$executeRaw`SET TRANSACTION READ ONLY`;
-        const history = await transaction.registroSincronizacao.findFirst({
-          where: {
-            tipo: "CARGA_HISTORICO",
-            terminouEm: { not: null },
-            resultado: { in: ["SUCESSO", "PARCIAL"] },
-          },
-          select: { id: true },
-        });
-        const successfulSync = {
-          tipo: "SINCRONIZACAO_TITULOS",
-          resultado: "SUCESSO",
-          terminouEm: { not: null },
-          pendencias: 0,
-          erros: 0,
-        } as const;
-        const fullSync = await transaction.registroSincronizacao.findFirst({
-          where: {
-            ...successfulSync,
-            relatorio: { path: ["modo"], equals: "COMPLETA" },
-          },
-          orderBy: { iniciouEm: "desc" },
-          select: { iniciouEm: true },
-        });
-        if (!history || !fullSync) throw new IncompleteHistoryError();
-
-        const unresolvedRun = await transaction.registroSincronizacao.findFirst(
-          {
-            where: {
-              tipo: "SINCRONIZACAO_TITULOS",
-              resultado: "PARCIAL",
-              iniciouEm: { gte: fullSync.iniciouEm },
-              terminouEm: { not: null },
-              OR: [{ pendencias: { gt: 0 } }, { erros: { gt: 0 } }],
-            },
-            select: { id: true },
-          },
+        const coverage = checkChurnCoverage(
+          await readChurnCoverageRuns(transaction),
         );
-        const sync = await transaction.registroSincronizacao.findFirst({
-          where: successfulSync,
-          orderBy: { iniciouEm: "desc" },
-          select: { iniciouEm: true },
-        });
-        if (!sync || unresolvedRun) throw new IncompleteHistoryError();
+        if (!coverage.ready) throw new IncompleteHistoryError();
 
-        const completedDay = addCalendarDays(businessDate(sync.iniciouEm), -1);
+        const completedDay = addCalendarDays(
+          businessDate(coverage.latestSyncStartedAt),
+          -1,
+        );
         const titles = await transaction.titulo.findMany({
           where: {
-            emissao: { lte: new Date(completedDay) },
+            emissao: { lte: toUtcDate(completedDay) },
           },
           orderBy: { emissao: "asc" },
-          select: {
-            clienteId: true,
-            pedidoErp: true,
-            emissao: true,
-            vencimento: true,
-            pagamento: true,
-            valorCentavos: true,
-          },
+          select: churnReceivableSelect,
         });
 
         const first = titles[0];
@@ -229,15 +196,9 @@ async function readDatasetSource(): Promise<ChurnDatasetInput> {
         });
         return {
           clientes: customers,
-          titulos: titles.map((title) => ({
-            ...title,
-            emissao: dateOnly(title.emissao),
-            vencimento: dateOnly(title.vencimento),
-            pagamento:
-              title.pagamento === null ? null : dateOnly(title.pagamento),
-          })),
-          coberturaInicio: dateOnly(first.emissao),
-          coberturaFim: dateOnly(last.emissao),
+          titulos: titles.map(toChurnReceivable),
+          coberturaInicio: toDateOnly(first.emissao),
+          coberturaFim: toDateOnly(last.emissao),
         };
       },
       { isolationLevel: "RepeatableRead" },
@@ -250,7 +211,7 @@ async function readDatasetSource(): Promise<ChurnDatasetInput> {
 function csvCell(value: ChurnDatasetRow[keyof ChurnDatasetRow]): string {
   if (value === null) return "";
   if (typeof value === "number") return String(value);
-  const safe = /^\s*[=+@-]/u.test(value) ? "'" + value : value;
+  const safe = escapeCsvFormula(value);
   return /[",\r\n]/u.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
 }
 
@@ -273,7 +234,9 @@ async function writeCsv(
         ...rows.map((row) =>
           COLUMNS.map((column) =>
             column === "variacaoFaturamentoPct"
-              ? (row[column]?.toFixed(2) ?? "")
+              ? row[column] === null
+                ? ""
+                : revenueChangeDecimal(row[column])
               : csvCell(row[column]),
           ).join(","),
         ),

@@ -1,17 +1,11 @@
 import { vi } from "vitest";
 
 import type {
-  ChurnDatasetRow,
+  ChurnFeatures,
   ChurnReceivable,
-} from "../scripts/data/build-churn-dataset.js";
+} from "../src/shared/churn/churn-features.js";
 
-export type ChurnFeatures = Omit<
-  ChurnDatasetRow,
-  "clienteId" | "dataCorte" | "regraMaisDe60Dias" | "rotulo" | "segmento" | "uf"
-> & {
-  segmento: string | null;
-  uf: string | null;
-};
+export type { ChurnFeatures };
 
 type NumericColumn = Exclude<keyof ChurnFeatures, "segmento" | "uf">;
 type EncodedColumn = NumericColumn | `segmento=${string}` | `uf=${string}`;

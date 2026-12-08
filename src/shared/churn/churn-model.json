@@ -1,0 +1,93 @@
+{
+  "trainedAt": "2026-12-08",
+  "inputColumns": [
+    "diasDesdeUltimaCompra",
+    "compras90Dias",
+    "compras180Dias",
+    "compras365Dias",
+    "variacaoFaturamentoPct",
+    "ticketMedioCentavos",
+    "intervaloMedioDias",
+    "percentualTitulosPagosComAtraso",
+    "diasMediosAtraso",
+    "valorVencidoCentavos",
+    "segmento",
+    "uf"
+  ],
+  "encodedColumns": [
+    "diasDesdeUltimaCompra",
+    "compras90Dias",
+    "compras180Dias",
+    "compras365Dias",
+    "variacaoFaturamentoPct",
+    "ticketMedioCentavos",
+    "intervaloMedioDias",
+    "percentualTitulosPagosComAtraso",
+    "diasMediosAtraso",
+    "valorVencidoCentavos",
+    "segmento=Construtora",
+    "segmento=Indústria",
+    "segmento=Instaladora",
+    "segmento=Revenda",
+    "segmento=desconhecido",
+    "uf=AL",
+    "uf=BA",
+    "uf=CE",
+    "uf=PB",
+    "uf=PE",
+    "uf=PI",
+    "uf=RN",
+    "uf=SE",
+    "uf=desconhecido"
+  ],
+  "means": {
+    "diasDesdeUltimaCompra": 15.87920792079208,
+    "compras90Dias": 5.967326732673268,
+    "compras180Dias": 11.68910891089109,
+    "compras365Dias": 19.34950495049505,
+    "variacaoFaturamentoPct": 145.89940822467403,
+    "ticketMedioCentavos": 534321.0396039604,
+    "intervaloMedioDias": 17.61124909148119,
+    "percentualTitulosPagosComAtraso": 15.709859325660185,
+    "diasMediosAtraso": 10.542164898811322,
+    "valorVencidoCentavos": 97508.43762376238
+  },
+  "scales": {
+    "diasDesdeUltimaCompra": 16.649837610076485,
+    "compras90Dias": 2.9372853672888724,
+    "compras180Dias": 4.568551582547344,
+    "compras365Dias": 7.883032584305549,
+    "variacaoFaturamentoPct": 671.8009767401339,
+    "ticketMedioCentavos": 270840.512890031,
+    "intervaloMedioDias": 8.41758600042598,
+    "percentualTitulosPagosComAtraso": 16.528693737055885,
+    "diasMediosAtraso": 7.351606963001575,
+    "valorVencidoCentavos": 357224.3221833877
+  },
+  "categories": {
+    "segmento": [
+      "Construtora",
+      "Indústria",
+      "Instaladora",
+      "Revenda",
+      "desconhecido"
+    ],
+    "uf": ["AL", "BA", "CE", "PB", "PE", "PI", "RN", "SE", "desconhecido"]
+  },
+  "coefficients": [
+    0.8862807905109037, -1.502551692241416, -0.23671288592400003,
+    0.0045407871748010895, -0.0024314617358373552, -0.22433977934305765,
+    -0.10529600454683062, 0.3507932733534079, -0.11692925936647405,
+    0.7756824150651278, -0.1664894082385141, -0.22999887814526054,
+    -0.4222634955704451, -0.5268978032265557, 0.0, -0.061594931826720774,
+    1.3350370665298554, 0.89079472404824, -2.4098027407111746,
+    -1.4785551313491307, -0.29260902823344476, 0.01186684671997701,
+    0.6592136096416144, 0.0
+  ],
+  "intercept": -1.3456495851807408,
+  "thresholds": {
+    "medium": 0.8039180136891756,
+    "high": 0.8381515199726796
+  },
+  "version": "churn-logreg-2026-12-08-ab9dedf14577"
+}
