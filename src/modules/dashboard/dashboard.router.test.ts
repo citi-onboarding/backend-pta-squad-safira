@@ -217,16 +217,23 @@ describe("GET /painel/clientes-em-atraso", () => {
     expect(overdueClientListSchema.parse(response.body)).toEqual(overdueList);
   });
 
-  it("refuses to respond with an overdue client without its salesperson code", () => {
+  it("refuses to respond with an overdue client without its salesperson code", async () => {
+    const { app, dashboardService } = createTestApp();
     const withoutCode = Object.fromEntries(
       Object.entries(overdueList.itens[0] ?? {}).filter(
         ([key]) => key !== "codigoVendedor",
       ),
     );
+    dashboardService.overdueClients.mockResolvedValueOnce({
+      itens: [withoutCode],
+    });
 
-    expect(
-      overdueClientListSchema.safeParse({ itens: [withoutCode] }).success,
-    ).toBe(false);
+    const response = await request(app)
+      .get("/painel/clientes-em-atraso")
+      .set("Cookie", await sessionCookie());
+
+    expect(response.status).not.toBe(200);
+    expect(response.body).not.toHaveProperty("itens");
   });
 
   it("responds 400 to a salesperson code longer than 100 characters", async () => {
