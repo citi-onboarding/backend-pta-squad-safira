@@ -1,0 +1,287 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  churnFixture,
+  dayMs,
+  historyRun,
+  loadChurnService,
+  receivableRun,
+  runAt,
+  syntheticModel,
+} from "../../../tests/churn-fixtures.js";
+
+function title(clienteId: string, pedidoErp: string, emissao: string) {
+  return {
+    clienteId,
+    pedidoErp,
+    emissao,
+    vencimento: emissao,
+    pagamento: emissao,
+    valorCentavos: 10_000,
+  };
+}
+
+async function recalculate(fixture: ReturnType<typeof churnFixture>) {
+  const { recalcularRisco } = await loadChurnService();
+  return recalcularRisco({
+    repository: fixture.repository,
+    logger: fixture.logger,
+    model: syntheticModel(),
+    now: () => runAt,
+  });
+}
+
+describe("churn calculation readiness", () => {
+  it.each([
+    {
+      name: "the historical load is missing",
+      coverage: [receivableRun()],
+      diagnostic: /histor/i,
+    },
+    {
+      name: "the historical load is unfinished",
+      coverage: [
+        historyRun({ terminouEm: null, resultado: "EM_ANDAMENTO" }),
+        receivableRun(),
+      ],
+      diagnostic: /histor/i,
+    },
+    {
+      name: "the full receivable sync is missing",
+      coverage: [historyRun()],
+      diagnostic: /sync|receivables?/i,
+    },
+    {
+      name: "only incremental receivable coverage exists",
+      coverage: [
+        historyRun(),
+        receivableRun({ relatorio: { modo: "INCREMENTAL" } }),
+      ],
+      diagnostic: /sync|receivables?/i,
+    },
+    {
+      name: "the full receivable run reports unresolved rows",
+      coverage: [historyRun(), receivableRun({ pendencias: 1, erros: 1 })],
+      diagnostic: /sync|receivables?/i,
+    },
+  ])("keeps previous risk when $name", async ({ coverage, diagnostic }) => {
+    const previous = {
+      calculadoEm: new Date(runAt.getTime() - 7 * dayMs),
+      versaoModelo: "previous-model",
+    };
+    const fixture = churnFixture({ coverage, previous: [previous] });
+
+    await recalculate(fixture);
+
+    expect(fixture.transaction.saveScores).not.toHaveBeenCalled();
+    expect(fixture.committed).toEqual([previous]);
+    const logs = JSON.stringify([
+      ...fixture.logger.info.mock.calls,
+      ...fixture.logger.warn.mock.calls,
+    ]);
+    expect(logs).toMatch(diagnostic);
+    expect(logs).not.toContain("synthetic-active-a");
+  });
+
+  it("waits for a new successful full sync after an unresolved partial run", async () => {
+    const coverage = [
+      historyRun(),
+      receivableRun(),
+      receivableRun({
+        iniciouEm: new Date("2026-12-02T10:00:00Z"),
+        terminouEm: new Date("2026-12-02T10:01:00Z"),
+        resultado: "PARCIAL",
+        pendencias: 1,
+        relatorio: { modo: "INCREMENTAL" },
+      }),
+      receivableRun({
+        iniciouEm: new Date("2026-12-03T10:00:00Z"),
+        terminouEm: new Date("2026-12-03T10:01:00Z"),
+        relatorio: { modo: "INCREMENTAL" },
+      }),
+    ];
+    const previous = {
+      calculadoEm: new Date(runAt.getTime() - 7 * dayMs),
+      versaoModelo: "previous-model",
+    };
+    const fixture = churnFixture({ coverage, previous: [previous] });
+
+    await recalculate(fixture);
+    expect(fixture.transaction.saveScores).not.toHaveBeenCalled();
+    expect(fixture.committed).toEqual([previous]);
+
+    coverage.push(
+      receivableRun({
+        iniciouEm: new Date("2026-12-04T10:00:00Z"),
+        terminouEm: new Date("2026-12-04T10:01:00Z"),
+      }),
+    );
+    await recalculate(fixture);
+    expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
+  });
+});
+
+describe("churn calculation freshness", () => {
+  it("skips a real calculation just inside the six-day window", async () => {
+    const fixture = churnFixture({
+      previous: [
+        {
+          calculadoEm: new Date(runAt.getTime() - 6 * dayMs + 1),
+          versaoModelo: "previous-model",
+        },
+      ],
+    });
+
+    await recalculate(fixture);
+
+    expect(fixture.transaction.saveScores).not.toHaveBeenCalled();
+  });
+
+  it("allows a new calculation at the six-day boundary", async () => {
+    const fixture = churnFixture({
+      previous: [
+        {
+          calculadoEm: new Date(runAt.getTime() - 6 * dayMs),
+          versaoModelo: "previous-model",
+        },
+      ],
+    });
+
+    await recalculate(fixture);
+
+    expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a recent seed when deciding whether the first calculation is due", async () => {
+    const fixture = churnFixture({
+      previous: [
+        { calculadoEm: new Date("2026-12-08T03:00:00Z"), versaoModelo: "seed" },
+      ],
+    });
+
+    await recalculate(fixture);
+
+    expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
+  });
+});
+
+describe("churn calculation output", () => {
+  it("uses one real timestamp and the Recife calendar day for the batch", async () => {
+    const { recalcularRisco } = await loadChurnService();
+    const fixture = churnFixture({
+      source: {
+        clientes: [
+          { id: "synthetic-a", segmento: "Synthetic retail", uf: "PE" },
+          { id: "synthetic-b", segmento: "Synthetic retail", uf: "PE" },
+        ],
+        titulos: [],
+      },
+    });
+    const now = vi.fn(() => new Date(runAt.getTime() + 1000));
+    now.mockReturnValueOnce(runAt);
+
+    await recalcularRisco({
+      repository: fixture.repository,
+      model: syntheticModel(),
+      now,
+    });
+
+    expect(fixture.transaction.readScoringSource).toHaveBeenCalledWith(
+      "2026-12-08",
+    );
+    expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
+    const saved = fixture.transaction.saveScores.mock.calls[0]?.[0];
+    expect(
+      saved?.toSorted((left, right) =>
+        left.clienteId.localeCompare(right.clienteId),
+      ),
+    ).toMatchObject([
+      {
+        clienteId: "synthetic-a",
+        calculadoEm: runAt,
+        versaoModelo: "synthetic-model",
+      },
+      {
+        clienteId: "synthetic-b",
+        calculadoEm: runAt,
+        versaoModelo: "synthetic-model",
+      },
+    ]);
+  });
+
+  it("assigns the provisional outcomes for no purchases and at least 90 inactive days", async () => {
+    const fixture = churnFixture({
+      source: {
+        clientes: [
+          {
+            id: "synthetic-no-purchase",
+            segmento: "Synthetic retail",
+            uf: "PE",
+          },
+          { id: "synthetic-day-90", segmento: "Synthetic retail", uf: "PE" },
+          { id: "synthetic-day-91", segmento: "Synthetic industry", uf: "PE" },
+        ],
+        titulos: [
+          title("synthetic-day-90", "order-90", "2026-09-09"),
+          title("synthetic-day-91", "order-91", "2026-09-08"),
+        ],
+      },
+    });
+
+    await recalculate(fixture);
+
+    const saved = fixture.transaction.saveScores.mock.calls[0]?.[0];
+    expect(
+      saved?.toSorted((left, right) =>
+        left.clienteId.localeCompare(right.clienteId),
+      ),
+    ).toMatchObject([
+      {
+        clienteId: "synthetic-day-90",
+        probabilidade: 1,
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 90 dias sem comprar.",
+      },
+      {
+        clienteId: "synthetic-day-91",
+        probabilidade: 1,
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 91 dias sem comprar.",
+      },
+      {
+        clienteId: "synthetic-no-purchase",
+        probabilidade: 0,
+        faixa: "BAIXO",
+        motivoPrincipal: "Ainda não há compras para calcular o risco.",
+      },
+    ]);
+  });
+
+  it("uses billed purchases as of the Recife cutoff and maps an inactive segment to unknown", async () => {
+    const { recalcularRisco } = await loadChurnService();
+    const clienteId = "synthetic-buyer";
+    const fixture = churnFixture({
+      source: {
+        clientes: [
+          { id: clienteId, segmento: " Cliente Bloqueada ", uf: "PE" },
+        ],
+        titulos: [
+          title(clienteId, "legacy-order", "2026-09-30"),
+          title(clienteId, "erp-order", "2026-11-28"),
+          title(clienteId, "erp-order", "2026-11-29"),
+          title(clienteId, "future-order", "2026-12-09"),
+        ],
+      },
+    });
+
+    await recalcularRisco({
+      repository: fixture.repository,
+      model: syntheticModel({ compras90Dias: 1, "segmento=desconhecido": 1 }),
+      now: () => runAt,
+    });
+
+    const saved = fixture.transaction.saveScores.mock.calls[0]?.[0]?.[0];
+    expect(saved?.probabilidade).toBeCloseTo(1 / (1 + Math.exp(-3)), 9);
+    expect(saved?.motivoPrincipal).toBe("Fez 2 pedido(s) nos últimos 90 dias.");
+  });
+});

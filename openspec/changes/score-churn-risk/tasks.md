@@ -6,19 +6,24 @@
 
 ## 2. Red
 
-- [ ] 2.1 Set up a local Python 3.12 virtual environment and the pytest runner. Write pytest cases for the purged temporal split, exclusion of non-predictors, training-only preprocessing, required JSON fields, and privacy of the artifact. Use synthetic data.
-- [ ] 2.2 Add synthetic validation cases for the 60-day and 30-day boundaries, distinct-customer early-warning counts, and precision and coverage denominators.
-- [ ] 2.3 Write Vitest parity checks for three explicit synthetic feature rows using probabilities and bands from Python. Exercise a real zero versus an empty numeric value, unseen categories, and the DATA-05 precision for revenue variation.
-- [ ] 2.4 Write Vitest cases for all six specific Portuguese reasons, the generic reason, and skipping a contradictory leading contribution. Cover the provisional no-purchase and at-least-90-days outcomes.
-- [ ] 2.5 Write Vitest cases for missing history or a full sync, unresolved partial runs despite later incremental success, a recent non-seed batch, seed-only freshness, and one real timestamp for a calculation. Cover startup and daily attempts, same-day restarts, and the six-to-seven-day cadence with fake time.
-- [ ] 2.6 Write PostgreSQL integration cases for one new row per active customer, shared `calculadoEm`, empty contact fields, preservation of earlier rows, atomic rollback on failure, and serialized concurrent attempts.
-- [ ] 2.7 Run the focused pytest, Vitest, and PostgreSQL checks. Record the expected assertion failures before starting Green.
+- [x] 2.1 Set up a local Python 3.12 virtual environment and the pytest runner. Write pytest cases for the purged temporal split, exclusion of non-predictors, training-only preprocessing, required JSON fields, and privacy of the artifact. Use synthetic data.
+  - The environment uses Python 3.12.10. Red includes the pinned requirements and Git ignore rules for the virtual environment and caches.
+- [x] 2.2 Add synthetic validation cases for the 60-day and 30-day boundaries, distinct-customer early-warning counts, and precision and coverage denominators.
+- [x] 2.3 Write Vitest parity checks for three explicit synthetic feature rows. Exercise a real zero versus an empty numeric value, unseen categories, and the DATA-05 precision for revenue variation.
+  - The three cases import `score.ts`. Green fills the pending expected probabilities and bands from the Python output for the exported model.
+- [x] 2.4 Write Vitest cases for all six specific Portuguese reasons, the generic reason, and skipping a contradictory leading contribution. Cover the provisional no-purchase and at-least-90-days outcomes.
+- [x] 2.5 Write Vitest cases for missing history or a full sync, unresolved partial runs despite later incremental success, a recent non-seed batch, seed-only freshness, and one real timestamp for a calculation. Cover startup and daily attempts, same-day restarts, and the six-to-seven-day cadence with fake time.
+- [x] 2.6 Write PostgreSQL integration cases for one new row per active customer, shared `calculadoEm`, empty contact fields, preservation of earlier rows, atomic rollback on failure, and serialized concurrent attempts.
+- [x] 2.7 Run the focused pytest, Vitest, and PostgreSQL checks. Record the expected failures before starting Green.
+  - `ml/churn/.venv/bin/python -m pytest -q --tb=line ml/churn/tests` reported 7 failed. Each reached the assertion for the missing `ml/churn/train.py`.
+  - `pnpm test src/shared/churn/score.test.ts src/modules/churn/churn.test.ts src/modules/churn/churn.schedule.test.ts` reported 29 failed. The missing modules were `score.ts` (14), `churn.service.ts` (12), and `start-schedule.ts` (3).
+  - `pnpm test:integration src/modules/churn/churn.integration.test.ts` reported 3 failed on the missing `churn.service.ts` after the disposable PostgreSQL database applied migrations and prepared the synthetic fixtures.
 
 ## 3. Green
 
 - [ ] 3.1 Prepare `distrilux_s3t06_treino` as a disposable PostgreSQL database. Use `pnpm db:migrate:deploy`, then `pnpm dev` and verify a complete successful ERP receivable sync with zero skipped rows. Run `pnpm data:load -- --input "<private spreadsheet folder>"` with the PM-provided real files. The history load replaces historical orders and spreadsheet receivables, so keep it on the disposable database. Follow [the DATA-05 recovery guide](../../../docs/data/churn-variaveis.md#restore-coverage-in-a-disposable-database).
 - [ ] 3.2 Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` and confirm the CSV stays private and Git-ignored. Record aggregate coverage and counts. Keep all source files outside the repository and all real customer rows out of fixtures, logs, docs, and the exported model.
-- [ ] 3.3 Pin the Python dependencies in `ml/churn/requirements.txt` and add the virtual environment and Python caches to `.gitignore`. Implement `train.py`, fit on the fixed training cutoffs, and evaluate the model against the baseline on validation. Export `src/shared/churn/churn-model.json` and record the observed split, thresholds, comparison, precision, coverage, and limitations in `docs/data/churn-modelo.md`.
+- [ ] 3.3 Use the Python environment pinned in Red to implement `train.py`, fit on the fixed training cutoffs, and evaluate the model against the baseline on validation. Export `src/shared/churn/churn-model.json`, fill the three parity expectations with Python's results, and record the observed split, thresholds, comparison, precision, coverage, and limitations in `docs/data/churn-modelo.md`.
 - [ ] 3.4 Move the pure DATA-05 feature calculations into `src/shared/churn/churn-features.ts` with `git mv` and keep the dataset export using them through its existing entry point. Implement `score.ts` and the contribution-based reasons.
 - [ ] 3.5 Implement `recalcularRisco()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
 - [ ] 3.6 Move the scheduler to `src/shared/schedule/start-schedule.ts`, preserve the ERP sync interval and shutdown, and wire the optional daily churn schedule into `create-app.ts` and `server.ts`. Add `scripts/data/run-churn-score.ts` and the `pnpm data:churn-score` entry point. Record the module import for PM approval.
