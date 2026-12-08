@@ -67,7 +67,7 @@ The command MUST create an active `ADMINISTRADOR` with `codigoVendedor: null` an
 
 ### Requirement: List ERP salespeople
 
-`GET /users/vendedores-erp` SHALL require an authenticated `ADMINISTRADOR` session. It SHALL return 200 with an array of items shaped as `{ codigoVendedor: string, usuario: { id, nome, ativo } | null }`. The names MUST be distinct values from synchronized `Cliente.codigoVendedor` and ordered alphabetically using `pt-BR` collation, including accented names. Each item's `usuario` SHALL be the user whose stored `codigoVendedor` exactly equals that name, regardless of role or active flag. A name with no occupying user SHALL have `usuario: null`.
+`GET /users/vendedores-erp` SHALL require an authenticated `ADMINISTRADOR` session. It SHALL return 200 with an array of items shaped as `{ codigoVendedor: string, usuario: { id, nome, ativo, papel } | null }`. The names MUST be distinct values from synchronized `Cliente.codigoVendedor` and ordered alphabetically using `pt-BR` collation, including accented names. Names that are empty after trimming MUST be excluded. Each item's `usuario` SHALL be the user whose stored `codigoVendedor` exactly equals that name, regardless of role or active flag. The occupant's `papel` MUST be a value from the `Papel` enum. A name with no occupying user SHALL have `usuario: null`.
 
 #### Scenario: List distinct names in Portuguese alphabetical order
 
@@ -76,8 +76,8 @@ The command MUST create an active `ADMINISTRADOR` with `codigoVendedor: null` an
 
 #### Scenario: Show occupied and available names
 
-- **WHEN** one synchronized name belongs to an active user and a second synchronized name is unoccupied
-- **THEN** the occupied item includes the user's `id`, `nome`, and `ativo: true`, and the unoccupied item has `usuario: null`
+- **WHEN** `Álvaro Nunes` is occupied by an active `VENDEDOR` and the synchronized name `Bruna Dias` is unoccupied
+- **THEN** the item for `Álvaro Nunes` includes the user's `id`, `nome`, `ativo: true`, and `papel: "VENDEDOR"`, and the item for `Bruna Dias` has `usuario: null`
 
 #### Scenario: Show an inactive occupant
 
@@ -86,8 +86,8 @@ The command MUST create an active `ADMINISTRADOR` with `codigoVendedor: null` an
 
 #### Scenario: Show the user who left the salesperson role
 
-- **WHEN** a user is changed from `VENDEDOR` to another role and keeps a name that still belongs to a synchronized client
-- **THEN** the list shows that same user as the occupant, regardless of the user's active flag
+- **WHEN** a user is changed from `VENDEDOR` to `GERENTE` and keeps the synchronized name `Bruna Dias`
+- **THEN** the item for `Bruna Dias` shows that same user as the occupant with `usuario.papel: "GERENTE"`, regardless of the user's active flag
 
 #### Scenario: Refuse an assignment of an occupied name
 
@@ -98,6 +98,11 @@ The command MUST create an active `ADMINISTRADOR` with `codigoVendedor: null` an
 
 - **WHEN** an administrator requests the list and there are no synchronized client salesperson names
 - **THEN** the response is 200 with an empty array
+
+#### Scenario: Exclude blank ERP salesperson names
+
+- **WHEN** an administrator requests the list and synchronized ERP clients have salesperson names `""`, `"   "`, and `"Álvaro Nunes"`
+- **THEN** the response is 200 and contains only the item for `Álvaro Nunes`
 
 #### Scenario: User without the administrator role
 
@@ -125,6 +130,8 @@ User creation and update business errors SHALL use the existing `application/pro
 | `ULTIMO_ADMINISTRADOR`  | 409    | `https://distrilux.dev/problems/last-administrator`         |
 | `VENDEDOR_DESCONHECIDO` | 422    | `https://distrilux.dev/problems/unknown-salesperson`        |
 | `VENDEDOR_SEM_CODIGO`   | 400    | `https://distrilux.dev/problems/salesperson-code-required`  |
+
+A supplied `codigoVendedor` that is empty after trimming SHALL count as missing when a request would create or leave a `VENDEDOR` without a code. The response SHALL be 400 with `codigo: "VENDEDOR_SEM_CODIGO"`.
 
 Request validation errors SHALL keep the existing 400 Problem Details shape with `errors` and without `codigo`. OpenAPI SHALL document each coded response using `UserProblem` and show both 400 forms where a route can return request validation and a coded business error.
 
@@ -163,14 +170,24 @@ Request validation errors SHALL keep the existing 400 Problem Details shape with
 - **WHEN** an administrator submits an otherwise valid `POST /users` with `papel: "VENDEDOR"` and an omitted or null `codigoVendedor`
 - **THEN** the response is 400 with `codigo: "VENDEDOR_SEM_CODIGO"` and its problem type, and no user is created
 
+#### Scenario: Create a salesperson with a blank code
+
+- **WHEN** an administrator submits an otherwise valid `POST /users` with `papel: "VENDEDOR"` and `codigoVendedor: ""` or `codigoVendedor: "   "`
+- **THEN** the response is 400 with `codigo: "VENDEDOR_SEM_CODIGO"` and its problem type, and no user is created
+
 #### Scenario: Update would leave a salesperson without a code
 
 - **WHEN** an administrator changes a user without a salesperson code to `VENDEDOR` without supplying one, or sets the code to null for a user who stays a salesperson
 - **THEN** the response is 400 with `codigo: "VENDEDOR_SEM_CODIGO"` and its problem type, and the user remains unchanged
 
+#### Scenario: Update would replace a salesperson code with a blank value
+
+- **WHEN** an administrator sends `PATCH /users/{id}` with `codigoVendedor: ""` or `codigoVendedor: "   "` for a user who stays a `VENDEDOR` and currently has `codigoVendedor: "Bruna Dias"`
+- **THEN** the response is 400 with `codigo: "VENDEDOR_SEM_CODIGO"` and its problem type, and the user remains unchanged
+
 #### Scenario: Invalid request data still returns validation details
 
-- **WHEN** an administrator sends a malformed create or update request, such as an invalid email, a blank salesperson-name string, or an empty update object
+- **WHEN** an administrator sends a malformed create or update request, such as `POST /users` with `email: "not-an-email"` or `PATCH /users/{id}` with an empty body object `{}`
 - **THEN** the response is 400 with the existing validation problem type and field errors, and the response omits `codigo`
 
 #### Scenario: Published coded and validation problems

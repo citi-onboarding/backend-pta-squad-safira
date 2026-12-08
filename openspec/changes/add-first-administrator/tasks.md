@@ -38,3 +38,10 @@
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the results and mark completed tasks.
 - [ ] 6.3 Verify the command manually in the migration image on a migration-only database. Sign in with the new administrator and rerun the command to confirm the refusal. After a full ERP sync, verify that the list shows the expected occupant when a salesperson is linked.
 - [ ] 6.4 Retarget the implementation PR to `develop` and update the branch after the contract merges. Run the final `citi-code-review` and `/review`. Have Luana review first and the PM review after peer approval. Include the FRONT-12 and QA-01 handoff in English at the end of the PR description.
+
+## Review fixes (#57)
+
+- [x] SDD: spec and design updated
+- [ ] Red: contract tests for `papel` in `usuario`, `codigoVendedor` min(1) in `ErpSalesperson`, `USER_PROBLEM_STATUS` consistency (example, description and test use the map), `UserBadRequest` `$ref`, and 409 example detail
+- [ ] Green: schemas, OpenAPI registration and regenerated `openapi.json`
+- [ ] Consolidation: gates on the new head, PR description updated, handoff for FRONT-12
