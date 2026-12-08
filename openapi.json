@@ -667,6 +667,186 @@
         ],
         "additionalProperties": false
       },
+      "ErpSalesperson": {
+        "type": "object",
+        "properties": {
+          "codigoVendedor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "usuario": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "ativo": {
+                "type": "boolean"
+              },
+              "papel": {
+                "type": "string",
+                "enum": [
+                  "VENDEDOR",
+                  "GERENTE",
+                  "FINANCEIRO",
+                  "ADMINISTRADOR"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "ativo",
+              "papel"
+            ],
+            "additionalProperties": false,
+            "description": "User occupying this ERP name, regardless of role or active status. Null when the name is available."
+          }
+        },
+        "required": [
+          "codigoVendedor",
+          "usuario"
+        ],
+        "additionalProperties": false
+      },
+      "UserBadRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "https://distrilux.dev/problems/validation-error"
+                ]
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Explanation for developers in English."
+              },
+              "instance": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "status",
+              "title",
+              "detail",
+              "instance",
+              "requestId",
+              "errors"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/UserProblem"
+          }
+        ]
+      },
+      "UserProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation for developers in English."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "EMAIL_JA_CADASTRADO",
+              "VENDEDOR_JA_LIGADO",
+              "ULTIMO_ADMINISTRADOR",
+              "VENDEDOR_DESCONHECIDO",
+              "VENDEDOR_SEM_CODIGO"
+            ],
+            "description": "EMAIL_JA_CADASTRADO returns 409 with type https://distrilux.dev/problems/email-already-registered. VENDEDOR_JA_LIGADO returns 409 with type https://distrilux.dev/problems/salesperson-already-linked. ULTIMO_ADMINISTRADOR returns 409 with type https://distrilux.dev/problems/last-administrator. VENDEDOR_DESCONHECIDO returns 422 with type https://distrilux.dev/problems/unknown-salesperson. VENDEDOR_SEM_CODIGO returns 400 with type https://distrilux.dev/problems/salesperson-code-required. The web client selects its display message using codigo alone."
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "title",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
       "SyncRunPage": {
         "type": "object",
         "properties": {
@@ -4524,7 +4704,43 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request or a salesperson code that is missing or blank.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "validationError": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/validation-error",
+                      "title": "Validation Error",
+                      "status": 400,
+                      "detail": "The request did not satisfy the expected contract.",
+                      "instance": "/users",
+                      "requestId": "users-example-request",
+                      "errors": [
+                        {
+                          "path": "email",
+                          "message": "Invalid email address"
+                        }
+                      ]
+                    }
+                  },
+                  "salespersonCodeRequired": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/salesperson-code-required",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "detail": "A salesperson needs a salesperson code.",
+                      "instance": "/users",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_SEM_CODIGO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserBadRequest"
+                }
+              }
+            }
           },
           "401": {
             "description": "No valid session"
@@ -4533,10 +4749,106 @@
             "description": "Only the Administrator role may manage users"
           },
           "409": {
-            "description": "Email or salesperson code already in use"
+            "description": "Email or salesperson code already in use",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "EMAIL_JA_CADASTRADO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/email-already-registered",
+                      "status": 409,
+                      "title": "Conflict",
+                      "detail": "A user with this email already exists.",
+                      "instance": "/users",
+                      "requestId": "users-example-request",
+                      "codigo": "EMAIL_JA_CADASTRADO"
+                    }
+                  },
+                  "VENDEDOR_JA_LIGADO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/salesperson-already-linked",
+                      "status": 409,
+                      "title": "Conflict",
+                      "detail": "A user with this codigoVendedor already exists.",
+                      "instance": "/users",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_JA_LIGADO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserProblem"
+                }
+              }
+            }
           },
           "422": {
-            "description": "No synchronized client has this salesperson"
+            "description": "No synchronized client has this salesperson",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "VENDEDOR_DESCONHECIDO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/unknown-salesperson",
+                      "status": 422,
+                      "title": "Unprocessable Content",
+                      "detail": "No synchronized client has this salesperson. Use the salesperson name exactly as the ERP writes it.",
+                      "instance": "/users",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_DESCONHECIDO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/vendedores-erp": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "List ERP salespeople",
+        "description": "Lists distinct salesperson names from synchronized clients in pt-BR alphabetical order and shows the user occupying each name.",
+        "responses": {
+          "200": {
+            "description": "ERP salesperson names and their occupants.",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "codigoVendedor": "Álvaro Nunes",
+                    "usuario": null
+                  },
+                  {
+                    "codigoVendedor": "Bruna Dias",
+                    "usuario": {
+                      "id": "10000000-0000-4000-8000-000000000001",
+                      "nome": "Bruna",
+                      "ativo": false,
+                      "papel": "GERENTE"
+                    }
+                  }
+                ],
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErpSalesperson"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the Administrator role may manage users"
           }
         }
       }
@@ -4645,7 +4957,43 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request or a salesperson code that is missing or blank.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "validationError": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/validation-error",
+                      "title": "Validation Error",
+                      "status": 400,
+                      "detail": "The request did not satisfy the expected contract.",
+                      "instance": "/users/10000000-0000-4000-8000-000000000001",
+                      "requestId": "users-example-request",
+                      "errors": [
+                        {
+                          "path": "",
+                          "message": "At least one property must be provided."
+                        }
+                      ]
+                    }
+                  },
+                  "salespersonCodeRequired": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/salesperson-code-required",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "detail": "A salesperson needs a salesperson code.",
+                      "instance": "/users/10000000-0000-4000-8000-000000000001",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_SEM_CODIGO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserBadRequest"
+                }
+              }
+            }
           },
           "401": {
             "description": "No valid session"
@@ -4657,10 +5005,61 @@
             "description": "User not found"
           },
           "409": {
-            "description": "Salesperson code already in use, or the last active administrator would be lost"
+            "description": "Salesperson code already in use, or the last active administrator would be lost",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "VENDEDOR_JA_LIGADO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/salesperson-already-linked",
+                      "status": 409,
+                      "title": "Conflict",
+                      "detail": "A user with this codigoVendedor already exists.",
+                      "instance": "/users/10000000-0000-4000-8000-000000000001",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_JA_LIGADO"
+                    }
+                  },
+                  "ULTIMO_ADMINISTRADOR": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/last-administrator",
+                      "status": 409,
+                      "title": "Conflict",
+                      "detail": "At least one active administrator is required.",
+                      "instance": "/users/10000000-0000-4000-8000-000000000001",
+                      "requestId": "users-example-request",
+                      "codigo": "ULTIMO_ADMINISTRADOR"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserProblem"
+                }
+              }
+            }
           },
           "422": {
-            "description": "No synchronized client has this salesperson"
+            "description": "No synchronized client has this salesperson",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "VENDEDOR_DESCONHECIDO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/unknown-salesperson",
+                      "status": 422,
+                      "title": "Unprocessable Content",
+                      "detail": "No synchronized client has this salesperson. Use the salesperson name exactly as the ERP writes it.",
+                      "instance": "/users/10000000-0000-4000-8000-000000000001",
+                      "requestId": "users-example-request",
+                      "codigo": "VENDEDOR_DESCONHECIDO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserProblem"
+                }
+              }
+            }
           }
         }
       }
