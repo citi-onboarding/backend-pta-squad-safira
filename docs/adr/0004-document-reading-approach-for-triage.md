@@ -286,6 +286,11 @@ limit, ends with "Não foi possível ler este arquivo" (US-018), and the person
 types the data, as with any unreadable document. A 4-page or larger contract
 would hit the page limit, so IA-02 should confirm the limit with the client.
 
+- Decision (2026-12-08, IA-02): the requester confirmed the 3-page and 5 MB
+  (5 MiB in code) limits, with the PM notified. The time and output-token
+  limits belong to IA-05. The original text is kept because this ADR is
+  accepted.
+
 ### Rules that hold for any approach
 
 - The agent only reads, consults, and proposes. Dates and credit are computed

@@ -165,8 +165,9 @@ client.
 - The PM delegated the provisional choices to the requester on condition that
   she is notified. The 300-character reason, the five lookup rounds, the
   name-matching rule, and keeping non-PDF content off disk are requester
-  decisions. The 5 MiB and three-page limits (ADR 0004), disk storage and its
-  volume (ADR 0009), and live verification stay with the PM (see the design).
+  decisions. The requester also decided the 5 MiB and three-page limits (ADR 0004)
+  and disk storage on a mounted volume (ADR 0009). Only the model key for the
+  live verification comes from the PM (see the design).
 - Live classification quality and end-to-end latency with the real Claude API
   were not measured; tests and the local acceptance run used an injected fake
   client.

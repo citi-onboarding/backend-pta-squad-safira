@@ -1,6 +1,6 @@
 ---
 title: ADR-0009
-status: proposed
+status: accepted
 date: 2026-12-08
 owners: []
 tags: [triage, storage, deployment]
@@ -46,8 +46,10 @@ document ID for investigation.
 
 ### Negative
 
-- Deployment must provision a writable, durable mount. The Railway path and
-  ownership still require confirmation before deployment.
+- Deployment must provision a writable, durable mount. On Railway, a volume
+  is mounted at the `UPLOADS_DIR` path; the first deployment must verify that
+  the `node` user can write it. The requester accepted this decision on
+  2026-12-08, with the PM notified.
 - A local volume defines which replicas can retrieve the same files. Storage
   backup, retention, and replacement require operational decisions.
 - A filesystem write and a PostgreSQL write cannot share a transaction. An
