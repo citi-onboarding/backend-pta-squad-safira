@@ -202,6 +202,50 @@ describe("development seed", () => {
     expect(julianaList.body.itens).toEqual([]);
   });
 
+  // PM review of PR #53: a seed run on an earlier day must not start the
+  // ALTO run, or C9001 is already late right after a new seed.
+  it("replaces the seed calculation of an earlier day", async () => {
+    await database.riscoChurn.deleteMany();
+    const client = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: "C9001" },
+    });
+    await database.riscoChurn.create({
+      data: {
+        clienteId: client.id,
+        calculadoEm: new Date("2026-11-02T03:00:00.000Z"),
+        probabilidade: 0.82,
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 75 dias sem comprar.",
+        versaoModelo: VERSAO_MODELO_SEED,
+      },
+    });
+
+    runSeed(seedPassword);
+
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Recife",
+    }).format(new Date());
+    await expect(
+      database.riscoChurn.findMany({
+        where: { versaoModelo: VERSAO_MODELO_SEED },
+        select: { calculadoEm: true },
+      }),
+    ).resolves.toEqual([
+      { calculadoEm: new Date(`${today}T03:00:00.000Z`) },
+      { calculadoEm: new Date(`${today}T03:00:00.000Z`) },
+    ]);
+    const agent = request.agent(app);
+    await agent
+      .post("/auth/login")
+      .send({ email: "fernanda@distrilux.test", senha: seedPassword })
+      .expect(200);
+    const response = await agent.get("/clientes-em-risco").expect(200);
+    expect(response.body.itens[0]).toMatchObject({
+      cliente: { codigoErp: "C9001" },
+      contatoAtrasado: false,
+    });
+  });
+
   // Review of PR #53: on a database the churn model already scored, the seed
   // must not hide the real calculation behind a newer seed one.
   it("writes no seed calculation when a real calculation exists", async () => {

@@ -273,6 +273,16 @@ try {
   const realCalculations = await database.riscoChurn.count({
     where: { versaoModelo: { not: VERSAO_MODELO_SEED } },
   });
+  // A seed run on an earlier day left its own calculation; kept, it would
+  // join today's in one ALTO run and show C9001 as late right after a seed.
+  if (realCalculations === 0) {
+    await database.riscoChurn.deleteMany({
+      where: {
+        versaoModelo: VERSAO_MODELO_SEED,
+        calculadoEm: { not: calculadoEm },
+      },
+    });
+  }
   for (const { clientCode, ...risk } of realCalculations > 0 ? [] : seedRisks) {
     const { id: clienteId } = await database.cliente.findUniqueOrThrow({
       where: { codigoErp: clientCode },
