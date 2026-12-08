@@ -10,7 +10,7 @@ import {
   scoreChurn,
 } from "../../shared/churn/score.js";
 import { businessDate } from "../../shared/credit/business-date.js";
-import type { ChurnRepository } from "./churn.repository.js";
+import type { ChurnRepository, ChurnTransaction } from "./churn.repository.js";
 
 const FRESHNESS_MS = 6 * 24 * 60 * 60 * 1000;
 
@@ -46,44 +46,48 @@ function scoreSnapshot(
   }
 }
 
+async function calculateBatch(
+  transaction: ChurnTransaction,
+  model: ChurnModel,
+  calculadoEm: Date,
+) {
+  const latest = await transaction.findLatestCalculation(VERSAO_MODELO_SEED);
+  if (latest && calculadoEm.getTime() - latest.getTime() < FRESHNESS_MS) {
+    return { status: "recent" } as const;
+  }
+
+  const coverage = checkChurnCoverage(await transaction.readCoverageRuns());
+  if (!coverage.ready) {
+    return {
+      status: "incomplete-coverage",
+      reason: coverage.reason,
+    } as const;
+  }
+
+  const cutoff = businessDate(calculadoEm);
+  const { clientes, titulos } = await transaction.readScoringSource(cutoff);
+  const histories = customerHistories(titulos);
+  const rows = clientes.map((customer) => ({
+    ...scoreSnapshot(
+      churnSnapshot(customer, histories.get(customer.id), cutoff),
+      model,
+    ),
+    clienteId: customer.id,
+    calculadoEm,
+    versaoModelo: model.version,
+  }));
+  if (rows.length > 0) await transaction.saveScores(rows);
+  return { status: "completed", rows: rows.length } as const;
+}
+
 export async function recalcularRisco({
   repository,
   model,
   now = () => new Date(),
   logger,
 }: RecalculateChurnOptions) {
-  const result = await repository.withScoringTransaction(
-    async (transaction) => {
-      const calculadoEm = now();
-      const latest =
-        await transaction.findLatestCalculation(VERSAO_MODELO_SEED);
-      if (latest && calculadoEm.getTime() - latest.getTime() < FRESHNESS_MS) {
-        return { status: "recent" } as const;
-      }
-
-      const coverage = checkChurnCoverage(await transaction.readCoverageRuns());
-      if (!coverage.ready) {
-        return {
-          status: "incomplete-coverage",
-          reason: coverage.reason,
-        } as const;
-      }
-
-      const cutoff = businessDate(calculadoEm);
-      const { clientes, titulos } = await transaction.readScoringSource(cutoff);
-      const histories = customerHistories(titulos);
-      const rows = clientes.map((customer) => ({
-        ...scoreSnapshot(
-          churnSnapshot(customer, histories.get(customer.id), cutoff),
-          model,
-        ),
-        clienteId: customer.id,
-        calculadoEm,
-        versaoModelo: model.version,
-      }));
-      if (rows.length > 0) await transaction.saveScores(rows);
-      return { status: "completed", rows: rows.length } as const;
-    },
+  const result = await repository.withScoringTransaction((transaction) =>
+    calculateBatch(transaction, model, now()),
   );
 
   if (result.status === "incomplete-coverage") {

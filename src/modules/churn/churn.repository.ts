@@ -20,7 +20,7 @@ export interface RiskWrite extends ChurnScore {
   versaoModelo: string;
 }
 
-interface ChurnTransaction {
+export interface ChurnTransaction {
   readCoverageRuns(): Promise<ChurnCoverageRun[]>;
   findLatestCalculation(excludedVersion: string): Promise<Date | null>;
   readScoringSource(cutoff: string): Promise<{

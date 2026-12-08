@@ -1,19 +1,13 @@
-import { readFile } from "node:fs/promises";
-
 import { describe, expect, it } from "vitest";
 
-import {
-  type ChurnFeatures,
-  type ChurnModel,
-  type RiskBand,
-  loadChurnScore,
-  syntheticModel,
-} from "../../../tests/churn-fixtures.js";
+import type { ChurnFeatures } from "./churn-features.js";
+import { syntheticModel } from "./churn-test-doubles.js";
+import { type ChurnScore, churnModel, scoreChurn } from "./score.js";
 
 const pythonExamples: {
   name: string;
   features: ChurnFeatures;
-  expected: { probabilidade: number; faixa: RiskBand };
+  expected: Pick<ChurnScore, "probabilidade" | "faixa">;
 }[] = [
   {
     name: "observed zero revenue change and familiar categories",
@@ -73,13 +67,8 @@ const pythonExamples: {
 ];
 
 describe("churn score parity with Python", () => {
-  it.each(pythonExamples)("matches Python for $name", async (example) => {
-    const { scoreChurn } = await loadChurnScore();
-    const model = JSON.parse(
-      await readFile(new URL("./churn-model.json", import.meta.url), "utf8"),
-    ) as ChurnModel;
-
-    const score = scoreChurn(example.features, model);
+  it.each(pythonExamples)("matches Python for $name", (example) => {
+    const score = scoreChurn(example.features, churnModel);
 
     expect(score.probabilidade).toBeCloseTo(example.expected.probabilidade, 9);
     expect(score.faixa).toBe(example.expected.faixa);
@@ -117,8 +106,7 @@ describe("modeled churn reasons", () => {
       1,
       "Pagou 40% dos títulos com atraso no último ano.",
     ],
-  ] as const)("renders the %s reason", async (feature, coefficient, reason) => {
-    const { scoreChurn } = await loadChurnScore();
+  ] as const)("renders the %s reason", (feature, coefficient, reason) => {
     const model = syntheticModel({ [feature]: coefficient });
 
     const score = scoreChurn(observedFeatures, model);
@@ -126,8 +114,7 @@ describe("modeled churn reasons", () => {
     expect(score.motivoPrincipal.replace(/\u00a0/g, " ")).toBe(reason);
   });
 
-  it("ranks reasons by the standardized contribution", async () => {
-    const { scoreChurn } = await loadChurnScore();
+  it("ranks reasons by the standardized contribution", () => {
     const model = syntheticModel({
       diasDesdeUltimaCompra: 3,
       compras90Dias: 1,
@@ -140,8 +127,7 @@ describe("modeled churn reasons", () => {
     expect(score.motivoPrincipal).toBe("Fez 2 pedido(s) nos últimos 90 dias.");
   });
 
-  it("skips a lower-revenue reason when revenue increased", async () => {
-    const { scoreChurn } = await loadChurnScore();
+  it("skips a lower-revenue reason when revenue increased", () => {
     const model = syntheticModel({
       variacaoFaturamentoPct: 5,
       diasDesdeUltimaCompra: 1,
@@ -155,8 +141,7 @@ describe("modeled churn reasons", () => {
     expect(score.motivoPrincipal).toBe("Está há 75 dias sem comprar.");
   });
 
-  it("skips the interval reason when the typical interval has not elapsed", async () => {
-    const { scoreChurn } = await loadChurnScore();
+  it("skips the interval reason when the typical interval has not elapsed", () => {
     const model = syntheticModel({ intervaloMedioDias: 5, compras90Dias: 1 });
 
     const score = scoreChurn(
@@ -173,9 +158,7 @@ describe("modeled churn reasons", () => {
       syntheticModel({ diasMediosAtraso: 1 }),
     ],
     ["no positive contribution", syntheticModel()],
-  ] as const)("uses the generic reason for %s", async (_case, model) => {
-    const { scoreChurn } = await loadChurnScore();
-
+  ] as const)("uses the generic reason for %s", (_case, model) => {
     const score = scoreChurn(observedFeatures, model);
 
     expect(score.motivoPrincipal).toBe(

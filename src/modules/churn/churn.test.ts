@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
+import { recalcularRisco } from "./churn.service.js";
 import {
   churnFixture,
   dayMs,
   historyRun,
-  loadChurnService,
   receivableRun,
   runAt,
-  syntheticModel,
-} from "../../../tests/churn-fixtures.js";
+} from "./churn-test-doubles.js";
 
 function title(clienteId: string, pedidoErp: string, emissao: string) {
   return {
@@ -21,8 +21,7 @@ function title(clienteId: string, pedidoErp: string, emissao: string) {
   };
 }
 
-async function recalculate(fixture: ReturnType<typeof churnFixture>) {
-  const { recalcularRisco } = await loadChurnService();
+function recalculate(fixture: ReturnType<typeof churnFixture>) {
   return recalcularRisco({
     repository: fixture.repository,
     logger: fixture.logger,
@@ -167,7 +166,6 @@ describe("churn calculation freshness", () => {
 
 describe("churn calculation output", () => {
   it("uses one real timestamp and the Recife calendar day for the batch", async () => {
-    const { recalcularRisco } = await loadChurnService();
     const fixture = churnFixture({
       source: {
         clientes: [
@@ -258,7 +256,6 @@ describe("churn calculation output", () => {
   });
 
   it("uses billed purchases as of the Recife cutoff and maps an inactive segment to unknown", async () => {
-    const { recalcularRisco } = await loadChurnService();
     const clienteId = "synthetic-buyer";
     const fixture = churnFixture({
       source: {

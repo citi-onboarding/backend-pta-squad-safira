@@ -24,7 +24,6 @@ ENV NODE_ENV=development
 COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
 COPY prisma ./prisma
 COPY src ./src
-COPY tests/churn-fixtures.ts ./tests/churn-fixtures.ts
 RUN pnpm rebuild && pnpm db:generate && pnpm build
 
 FROM build AS migration

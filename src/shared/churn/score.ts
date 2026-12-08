@@ -38,7 +38,7 @@ const numberFormatter = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
-const reasons: Partial<
+const reasonFormatters: Partial<
   Record<NumericColumn, (features: ChurnFeatures) => string | undefined>
 > = {
   diasDesdeUltimaCompra: ({ diasDesdeUltimaCompra }) =>
@@ -75,7 +75,10 @@ function isNumericColumn(column: EncodedColumn): column is NumericColumn {
   return !column.includes("=");
 }
 
-function categoryFor(value: string | null, choices: readonly string[]): string {
+function modelCategory(
+  value: string | null,
+  choices: readonly string[],
+): string {
   if (value === null || value.trim() === "") return UNKNOWN_CATEGORY;
   const csvValue = escapeCsvFormula(value);
   return choices.includes(csvValue) ? csvValue : UNKNOWN_CATEGORY;
@@ -104,7 +107,9 @@ function pickReason(
     .sort((left, right) => right.contribution - left.contribution);
 
   for (const { column } of ranked) {
-    const render = isNumericColumn(column) ? reasons[column] : undefined;
+    const render = isNumericColumn(column)
+      ? reasonFormatters[column]
+      : undefined;
     if (!render) return GENERIC_REASON;
     const reason = render(features);
     if (reason !== undefined) return reason;
@@ -131,8 +136,8 @@ export function scoreChurn(
   features: ChurnFeatures,
   model: ChurnModel,
 ): ChurnScore {
-  const segment = `segmento=${categoryFor(features.segmento, model.categories.segmento)}`;
-  const state = `uf=${categoryFor(features.uf, model.categories.uf)}`;
+  const segment = `segmento=${modelCategory(features.segmento, model.categories.segmento)}`;
+  const state = `uf=${modelCategory(features.uf, model.categories.uf)}`;
   const contributions = model.encodedColumns.map((column, index) => {
     const coefficient = model.coefficients[index];
     if (coefficient === undefined)

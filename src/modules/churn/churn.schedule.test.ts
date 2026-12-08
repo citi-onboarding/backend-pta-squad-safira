@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  churnFixture,
-  dayMs,
-  loadChurnService,
-  loadSchedule,
-  runAt,
-  syntheticModel,
-} from "../../../tests/churn-fixtures.js";
+import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
+import { startSchedule } from "../../shared/schedule/start-schedule.js";
+import { recalcularRisco } from "./churn.service.js";
+import { churnFixture, dayMs, runAt } from "./churn-test-doubles.js";
 
 describe("daily churn schedule", () => {
   beforeEach(() => {
@@ -20,7 +16,6 @@ describe("daily churn schedule", () => {
   });
 
   it("attempts at startup and after 24 hours until stopped", async () => {
-    const { startSchedule } = await loadSchedule();
     const run = vi.fn().mockResolvedValue(undefined);
     const schedule = startSchedule({ run, intervalMs: dayMs });
 
@@ -39,8 +34,6 @@ describe("daily churn schedule", () => {
   });
 
   it("does not publish a second calculation after a same-day restart", async () => {
-    const { startSchedule } = await loadSchedule();
-    const { recalcularRisco } = await loadChurnService();
     const { repository, transaction } = churnFixture();
     const model = syntheticModel();
     const run = () => recalcularRisco({ repository, model });
@@ -64,8 +57,6 @@ describe("daily churn schedule", () => {
   });
 
   it("recalculates between six and seven days despite an intervening restart", async () => {
-    const { startSchedule } = await loadSchedule();
-    const { recalcularRisco } = await loadChurnService();
     const { repository, transaction, committed } = churnFixture();
     const model = syntheticModel();
     const run = () => recalcularRisco({ repository, model });

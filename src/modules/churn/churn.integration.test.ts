@@ -7,15 +7,15 @@ import {
 } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
+import { PrismaChurnRepository } from "./churn.repository.js";
+import { recalcularRisco } from "./churn.service.js";
 import {
-  type ChurnRepository,
   dayMs,
   historyRun,
-  loadChurnService,
   receivableRun,
   runAt,
-  syntheticModel,
-} from "../../../tests/churn-fixtures.js";
+} from "./churn-test-doubles.js";
 import {
   type Database,
   createDatabase,
@@ -26,12 +26,7 @@ let database: Database;
 let activeIds: string[];
 let contactUserId: string;
 
-async function loadCalculation() {
-  const { recalcularRisco } = await loadChurnService();
-  const repositoryPath = "./churn.repository.ts";
-  const { PrismaChurnRepository } = (await import(repositoryPath)) as {
-    PrismaChurnRepository: new (database: Database) => ChurnRepository;
-  };
+function createCalculation() {
   const model = syntheticModel();
   return (now = runAt) =>
     recalcularRisco({
@@ -159,7 +154,7 @@ describe("churn scoring with PostgreSQL", () => {
       "seed",
     );
 
-    const calculate = await loadCalculation();
+    const calculate = createCalculation();
     await calculate();
 
     const risks = await storedRisks();
@@ -206,9 +201,8 @@ describe("churn scoring with PostgreSQL", () => {
       BEFORE INSERT ON "RiscoChurn" FOR EACH ROW
       EXECUTE FUNCTION churn_test_fail_second_insert()
     `;
-    let calculate: Awaited<ReturnType<typeof loadCalculation>>;
+    const calculate = createCalculation();
     try {
-      calculate = await loadCalculation();
       const [outcome] = await Promise.allSettled([calculate()]);
       const attempts = await database.$queryRaw<{ attempts: string }[]>`
         SELECT last_value::text AS attempts FROM churn_test_insert_attempts
@@ -235,7 +229,7 @@ describe("churn scoring with PostgreSQL", () => {
   });
 
   it("serializes concurrent attempts with distinct execution timestamps", async () => {
-    const calculate = await loadCalculation();
+    const calculate = createCalculation();
     const otherRunAt = new Date(runAt.getTime() + 60_000);
     await Promise.all([calculate(), calculate(otherRunAt)]);
 

@@ -40,8 +40,11 @@
 
 ## 4. Refactor
 
-- [ ] 4.1 Review the moved feature and schedule code for duplicated logic and preserve the DATA-05 CSV shape, score parity, existing ERP cadence, and graceful shutdown. Check transaction and freshness boundaries.
-- [ ] 4.2 Rerun the affected pytest, Vitest, and PostgreSQL checks, including the DATA-05 export and synchronization regressions. Record the results.
+- [x] 4.1 Review the moved feature and schedule code for duplicated logic and preserve the DATA-05 CSV shape, score parity, existing ERP cadence, and graceful shutdown. Check transaction and freshness boundaries.
+  - The dataset label and PRD reconciliation share the repurchase deadline check. Coverage reads already use the shared query. The six-day freshness check and batch write still run under the same transaction lock, and the regenerated private CSV matched the previous SHA-256.
+- [x] 4.2 Rerun the affected pytest, Vitest, and PostgreSQL checks, including the DATA-05 export and synchronization regressions. Record the results.
+  - Pytest passed 8 tests. Full verification passed 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. PostgreSQL integration passed all 158 tests on the first run.
+  - Build and the production container smoke test passed. The moved churn test doubles were absent from both the compiled output and the production image.
 
 ## 5. Consolidation
 

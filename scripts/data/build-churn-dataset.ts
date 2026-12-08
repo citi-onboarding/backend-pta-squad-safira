@@ -42,6 +42,13 @@ function monthlyCutoffs(start: string, end: string): string[] {
   return cutoffs;
 }
 
+function missesRepurchaseDeadline(
+  nextPurchase: string | undefined,
+  deadline: string,
+): boolean {
+  return nextPurchase === undefined || nextPurchase > deadline;
+}
+
 function reconcilePrd(
   histories: ReadonlyMap<string, CustomerHistory>,
   start: string,
@@ -60,7 +67,7 @@ function reconcilePrd(
         return (
           threshold >= PRD_REFERENCE_START &&
           threshold <= PRD_END &&
-          (!next || next.issue > threshold)
+          missesRepurchaseDeadline(next?.issue, threshold)
         );
       })
     ) {
@@ -100,8 +107,10 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
       if (snapshot.kind !== "modeled") continue;
       const { features, lastPurchase, nextPurchase } = snapshot;
       const rotulo = Number(
-        nextPurchase === undefined ||
-          nextPurchase > addCalendarDays(lastPurchase, CHURN_DAYS),
+        missesRepurchaseDeadline(
+          nextPurchase,
+          addCalendarDays(lastPurchase, CHURN_DAYS),
+        ),
       );
       linhas.push({
         clienteId: customer.id,
