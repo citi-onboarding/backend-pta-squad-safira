@@ -187,22 +187,25 @@ export class PrismaDashboardRepository implements DashboardRepository {
     });
   }
 
-  // Only each client's latest calculation counts. DISTINCT ON picks it in the
-  // database, with no parameter per client and the maximum time computed
-  // there too (PM review of #31: an OR per client passed PostgreSQL's
+  // S3T05: the ATIVO clients of the latest calculation (the largest
+  // calculadoEm), the same rule as GET /clientes-em-risco without filters.
+  // One query, with no parameter per client and the maximum computed in the
+  // database (PM review of #31: an OR per client passed PostgreSQL's
   // parameter limit, and Math.max(...rows) could overflow the stack).
   async latestRiskCounts(): Promise<RiskCountsRecord> {
     const [row] = await this.database.$queryRaw<
       { alto: number; medio: number; calculadoEm: Date | null }[]
     >`
-      SELECT COUNT(*) FILTER (WHERE faixa = 'ALTO')::int AS alto,
-        COUNT(*) FILTER (WHERE faixa = 'MEDIO')::int AS medio,
-        MAX("calculadoEm") AS "calculadoEm"
-      FROM (
-        SELECT DISTINCT ON ("clienteId") faixa, "calculadoEm"
-        FROM "RiscoChurn"
-        ORDER BY "clienteId", "calculadoEm" DESC
-      ) latest`;
+      WITH ultimo AS (SELECT MAX("calculadoEm") AS em FROM "RiscoChurn")
+      SELECT COUNT(r.id) FILTER (WHERE r.faixa = 'ALTO')::int AS alto,
+        COUNT(r.id) FILTER (WHERE r.faixa = 'MEDIO')::int AS medio,
+        u.em AS "calculadoEm"
+      FROM ultimo u
+      LEFT JOIN "RiscoChurn" r ON r."calculadoEm" = u.em
+        AND EXISTS (
+          SELECT 1 FROM "Cliente" c WHERE c.id = r."clienteId" AND c.status = 'ATIVO'
+        )
+      GROUP BY u.em`;
     return {
       alto: row?.alto ?? 0,
       medio: row?.medio ?? 0,
