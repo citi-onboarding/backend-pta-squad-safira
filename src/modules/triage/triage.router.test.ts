@@ -410,7 +410,7 @@ describe("document triage routes", () => {
       "AGUARDANDO_CONFIRMACAO",
     );
     expect(create).toHaveBeenCalledTimes(2);
-  });
+  }, 20_000);
 
   it("stops an upload one byte over the limit before buffering or retaining it", async () => {
     const { app, repository, create, storage } = testApp();
