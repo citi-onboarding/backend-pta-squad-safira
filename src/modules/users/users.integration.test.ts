@@ -9,13 +9,18 @@ import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import { hashPassword } from "../../shared/security/password.js";
-import { erpSalespeopleSchema, USER_PROBLEM_TYPES } from "./users.schemas.js";
+import {
+  erpSalespeopleSchema,
+  USER_PROBLEM_STATUS,
+  USER_PROBLEM_TYPES,
+} from "./users.schemas.js";
 
 let container: StartedTestContainer;
 let database: Database;
 let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
 
 const admin = { email: "lucas@distrilux.test", senha: "admin-password" };
+const blankSalespersonCodes = ["", "  "];
 const erpSalespersonNames = [
   "Bruna Dias",
   "Álvaro Nunes",
@@ -84,6 +89,26 @@ async function createUserManagementFixture(databaseName: string) {
   return { database, app };
 }
 
+async function createErpClients(
+  database: Database,
+  salespersonNames: string[],
+) {
+  await database.cliente.createMany({
+    data: salespersonNames.map((codigoVendedor, index) => ({
+      codigoErp: `C90${String(index)}`,
+      razaoSocial: `Cliente de teste ${String(index)}`,
+      cnpj: String(11_111_111_000_100 + index),
+      cidade: "Recife",
+      uf: "PE",
+      segmento: "Revenda",
+      codigoVendedor,
+      limiteCreditoCentavos: 100_000,
+      status: "ATIVO" as const,
+      atualizadoNoErpEm: new Date("2026-11-01T09:00:00.000Z"),
+    })),
+  });
+}
+
 describe("user management with PostgreSQL", () => {
   beforeAll(async () => {
     container = await new GenericContainer("postgres:17-alpine")
@@ -100,20 +125,7 @@ describe("user management with PostgreSQL", () => {
     ({ database, app } = await createUserManagementFixture("integration"));
     // Clients synced from the ERP; a salesperson code must be one of their
     // salespeople.
-    await database.cliente.createMany({
-      data: erpSalespersonNames.map((vendedor, index) => ({
-        codigoErp: `C90${String(index)}`,
-        razaoSocial: `Cliente de teste ${String(index)}`,
-        cnpj: String(11_111_111_000_100 + index),
-        cidade: "Recife",
-        uf: "PE",
-        segmento: "Revenda",
-        codigoVendedor: vendedor,
-        limiteCreditoCentavos: 100_000,
-        status: "ATIVO" as const,
-        atualizadoNoErpEm: new Date("2026-11-01T09:00:00.000Z"),
-      })),
-    });
+    await createErpClients(database, erpSalespersonNames);
   });
 
   afterAll(async () => {
@@ -142,6 +154,44 @@ describe("user management with PostgreSQL", () => {
     }
   });
 
+  it.each([
+    [
+      "empty and whitespace-only",
+      "integration_blank_names",
+      blankSalespersonCodes,
+    ],
+    ["whitespace-only", "integration_whitespace_names", ["  "]],
+  ] as const)(
+    "excludes %s ERP salesperson names",
+    async (_description, databaseName, blankNames) => {
+      const created = await container.exec([
+        "createdb",
+        "-U",
+        "postgres",
+        databaseName,
+      ]);
+      expect(created.exitCode, created.output).toBe(0);
+
+      const fixture = await createUserManagementFixture(databaseName);
+      try {
+        await createErpClients(fixture.database, [
+          "Álvaro Nunes",
+          ...blankNames,
+        ]);
+        const agent = await signInAsAdmin(fixture.app);
+
+        const response = await agent.get("/users/vendedores-erp");
+
+        expect(response.status, JSON.stringify(response.body)).toBe(200);
+        expect(response.body).toEqual([
+          { codigoVendedor: "Álvaro Nunes", usuario: null },
+        ]);
+      } finally {
+        await fixture.database.$disconnect();
+      }
+    },
+  );
+
   it("lists distinct ERP names in Portuguese order with their current occupants", async () => {
     const agent = await signInAsAdmin();
     const senhaHash = await hashPassword("synthetic-password");
@@ -160,7 +210,7 @@ describe("user management with PostgreSQL", () => {
             papel: "VENDEDOR",
             codigoVendedor: nome,
           },
-          select: { id: true, nome: true, ativo: true },
+          select: { id: true, nome: true, ativo: true, papel: true },
         }),
       ),
     );
@@ -173,7 +223,8 @@ describe("user management with PostgreSQL", () => {
       .send({ papel: "GERENTE" })
       .expect(200);
 
-    const response = await agent.get("/users/vendedores-erp").expect(200);
+    const response = await agent.get("/users/vendedores-erp");
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     const salespeople = erpSalespeopleSchema.parse(response.body);
 
     expect(salespeople.map(({ codigoVendedor }) => codigoVendedor)).toEqual([
@@ -195,9 +246,12 @@ describe("user management with PostgreSQL", () => {
         { codigoVendedor: "Bruna Dias", usuario: null },
         {
           codigoVendedor: "Célia Rocha",
-          usuario: { ...inactive, ativo: false },
+          usuario: inactive,
         },
-        { codigoVendedor: "Érica Luz", usuario: former },
+        {
+          codigoVendedor: "Érica Luz",
+          usuario: { ...former, papel: "GERENTE" },
+        },
       ]),
     );
   });
@@ -265,6 +319,67 @@ describe("user management with PostgreSQL", () => {
       .expect(200);
   });
 
+  it.each(blankSalespersonCodes)(
+    "rejects creating a salesperson with a blank code of %j",
+    async (codigoVendedor) => {
+      const agent = await signInAsAdmin();
+      const codigo = "VENDEDOR_SEM_CODIGO";
+      const problem = USER_PROBLEM_STATUS[codigo];
+      const email = `blank-code-${String(codigoVendedor.length)}@distrilux.test`;
+
+      const response = await agent
+        .post("/users")
+        .send({
+          nome: "Vendedor de teste",
+          email,
+          senha: "synthetic-password",
+          papel: "VENDEDOR",
+          codigoVendedor,
+        })
+        .expect("Content-Type", /application\/problem\+json/)
+        .expect(problem.status);
+
+      expect(response.body).toMatchObject({ ...problem, codigo });
+      await expect(
+        database.usuario.findUnique({ where: { email } }),
+      ).resolves.toBeNull();
+    },
+  );
+
+  it.each(blankSalespersonCodes)(
+    "rejects replacing a salesperson code with a blank value of %j",
+    async (codigoVendedor) => {
+      const agent = await signInAsAdmin();
+      const codigo = "VENDEDOR_SEM_CODIGO";
+      const problem = USER_PROBLEM_STATUS[codigo];
+      const seller = await database.usuario.create({
+        data: {
+          nome: "Vendedor de teste",
+          email: "blank-code-update@distrilux.test",
+          senhaHash: await hashPassword("synthetic-password"),
+          papel: "VENDEDOR",
+          codigoVendedor: "Bruna Dias",
+        },
+      });
+      const where = { id: seller.id };
+
+      try {
+        const response = await agent
+          .patch(`/users/${seller.id}`)
+          .send({ codigoVendedor })
+          .expect("Content-Type", /application\/problem\+json/)
+          .expect(problem.status);
+
+        expect(response.body).toMatchObject({ ...problem, codigo });
+        await expect(database.usuario.findUnique({ where })).resolves.toEqual(
+          seller,
+        );
+      } finally {
+        await database.usuario.delete({ where });
+      }
+    },
+  );
+
   it("responds 409 for a repeated email or salesperson code", async () => {
     const agent = await signInAsAdmin();
     const seller = {
@@ -296,10 +411,15 @@ describe("user management with PostgreSQL", () => {
       })
       .expect(201);
 
-    await agent
+    const updated = await agent
       .patch(`/users/${String(created.body.id)}`)
       .send({ ativo: false })
       .expect(200);
+    expect(updated.body).toMatchObject({
+      ativo: false,
+      papel: "VENDEDOR",
+      codigoVendedor: "V04",
+    });
 
     await request(app)
       .post("/auth/login")

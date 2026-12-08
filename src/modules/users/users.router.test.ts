@@ -13,7 +13,7 @@ import { createSessionToken } from "../../shared/security/session-token.js";
 import { createUsersRouter } from "./users.router.js";
 import {
   erpSalespeopleSchema,
-  USER_PROBLEM_TYPES,
+  USER_PROBLEM_STATUS,
   USER_VALIDATION_PROBLEM_TYPE,
 } from "./users.schemas.js";
 import type { UserRecord, UsersService } from "./users.service.js";
@@ -42,7 +42,12 @@ const erpSalespeople = [
   { codigoVendedor: "Álvaro Nunes", usuario: null },
   {
     codigoVendedor: "Patrícia Lins",
-    usuario: { id: patricia.id, nome: patricia.nome, ativo: patricia.ativo },
+    usuario: {
+      id: patricia.id,
+      nome: patricia.nome,
+      ativo: patricia.ativo,
+      papel: "GERENTE",
+    },
   },
 ];
 
@@ -205,8 +210,7 @@ describe("POST /users", () => {
         .expect(400);
 
       expect(response.body).toMatchObject({
-        status: 400,
-        type: USER_PROBLEM_TYPES.VENDEDOR_SEM_CODIGO,
+        ...USER_PROBLEM_STATUS.VENDEDOR_SEM_CODIGO,
         codigo: "VENDEDOR_SEM_CODIGO",
       });
       expect(usersService.create).toHaveBeenCalledOnce();
@@ -277,19 +281,17 @@ describe("POST /users", () => {
 
   it("responds 409 for an email that is already registered", async () => {
     const { app } = createTestApp();
+    const codigo = "EMAIL_JA_CADASTRADO";
+    const problem = USER_PROBLEM_STATUS[codigo];
 
     const response = await request(app)
       .post("/users")
       .set("Cookie", await sessionCookie())
       .send({ ...newSeller, email: patricia.email })
       .expect("Content-Type", /application\/problem\+json/)
-      .expect(409);
+      .expect(problem.status);
 
-    expect(response.body).toMatchObject({
-      status: 409,
-      type: USER_PROBLEM_TYPES.EMAIL_JA_CADASTRADO,
-      codigo: "EMAIL_JA_CADASTRADO",
-    });
+    expect(response.body).toMatchObject({ ...problem, codigo });
   });
 
   it.each([
@@ -297,7 +299,6 @@ describe("POST /users", () => {
     ["an empty name", { nome: "" }],
     ["an empty password", { senha: "" }],
     ["a password shorter than 8 characters", { senha: "1234567" }],
-    ["a blank salesperson code", { codigoVendedor: " " }],
   ])("responds 400 for %s", async (_case, change) => {
     const { app, usersService } = createTestApp();
 
@@ -357,47 +358,27 @@ describe("PATCH /users/:id", () => {
   });
 
   it.each([
-    [
-      "400 when a salesperson would have no salesperson code",
-      new SalespersonCodeRequiredError(),
-      400,
-      "VENDEDOR_SEM_CODIGO",
-    ],
-    [
-      "409 when the salesperson code is linked to another user",
-      new UserConflictError("codigoVendedor"),
-      409,
-      "VENDEDOR_JA_LIGADO",
-    ],
-    [
-      "422 when no client has the new salesperson name",
-      new UnknownSalespersonError(),
-      422,
-      "VENDEDOR_DESCONHECIDO",
-    ],
-    [
-      "409 when the last active administrator would be lost",
-      new LastAdministratorError(),
-      409,
-      "ULTIMO_ADMINISTRADOR",
-    ],
-  ] as const)("responds %s", async (_case, error, status, codigo) => {
-    const { app, usersService } = createTestApp();
-    usersService.update.mockRejectedValueOnce(error);
+    ["VENDEDOR_SEM_CODIGO", new SalespersonCodeRequiredError()],
+    ["VENDEDOR_JA_LIGADO", new UserConflictError("codigoVendedor")],
+    ["VENDEDOR_DESCONHECIDO", new UnknownSalespersonError()],
+    ["ULTIMO_ADMINISTRADOR", new LastAdministratorError()],
+  ] as const)(
+    "responds to %s with the status and type from USER_PROBLEM_STATUS",
+    async (codigo, error) => {
+      const { app, usersService } = createTestApp();
+      usersService.update.mockRejectedValueOnce(error);
+      const problem = USER_PROBLEM_STATUS[codigo];
 
-    const response = await request(app)
-      .patch(`/users/${patriciaId}`)
-      .set("Cookie", await sessionCookie())
-      .send({ papel: "VENDEDOR" })
-      .expect("Content-Type", /application\/problem\+json/)
-      .expect(status);
+      const response = await request(app)
+        .patch(`/users/${patriciaId}`)
+        .set("Cookie", await sessionCookie())
+        .send({ papel: "VENDEDOR" })
+        .expect("Content-Type", /application\/problem\+json/)
+        .expect(problem.status);
 
-    expect(response.body).toMatchObject({
-      status,
-      type: USER_PROBLEM_TYPES[codigo],
-      codigo,
-    });
-  });
+      expect(response.body).toMatchObject({ ...problem, codigo });
+    },
+  );
 
   it("responds 400 when there is nothing to change", async () => {
     const { app, usersService } = createTestApp();
