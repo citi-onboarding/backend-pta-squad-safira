@@ -276,7 +276,7 @@ describe("document triage with PostgreSQL", () => {
     }
   });
 
-  it("returns two name candidates without a CNPJ and persists the human selection", async () => {
+  it("returns the name candidates without a CNPJ and persists the human selection", async () => {
     createMessage
       .mockResolvedValueOnce(classifier("pedido"))
       .mockResolvedValueOnce(orderProposal(null, "ÉXEMPLO"));
@@ -285,7 +285,12 @@ describe("document triage with PostgreSQL", () => {
     expect(result).toMatchObject({
       identificacao: "NOME",
       cliente: null,
-      candidatos: [{ id: ownCustomer.id }, { id: blockedCustomer.id }],
+      // C9005 "Elétrica Exemplo Ltda" joined the seed with S3T05 (#53).
+      candidatos: [
+        { id: ownCustomer.id },
+        { id: blockedCustomer.id },
+        { codigoErp: "C9005" },
+      ],
     });
     expect((await stored(result)).clienteId).toBeNull();
 
