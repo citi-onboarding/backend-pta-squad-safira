@@ -2,12 +2,17 @@
 
 ### Requirement: Access to the churn-risk list
 
-The churn-risk list SHALL require a session; a request without one MUST receive 401. The sales manager, the finance role, and salespeople with a salesperson code SHALL read the list. The administrator and a salesperson without a salesperson code MUST receive 403. Every 400, 401, 403, 404, and 409 answer SHALL be an RFC 9457 Problem Details body.
+Reading the churn-risk list and recording a contact SHALL require a session; a request without one MUST receive 401. The sales manager, the finance role, and salespeople with a salesperson code SHALL read the list. The administrator and a salesperson without a salesperson code MUST receive 403. Every 400, 401, 403, 404, and 409 answer SHALL be an RFC 9457 Problem Details body.
 
 #### Scenario: Request without a session
 
 - **WHEN** a request without a session reads the churn-risk list
 - **THEN** the system responds 401 with a Problem Details body
+
+#### Scenario: Request without a session records a contact
+
+- **WHEN** a request without a session records a contact
+- **THEN** the system responds 401 with a Problem Details body and nothing is recorded
 
 #### Scenario: Administrator reads the list
 
@@ -54,8 +59,8 @@ The list SHALL be ordered from the highest risk to the lowest: high band before 
 
 #### Scenario: High before medium
 
-- **WHEN** C9001 is high risk and C9003 is medium risk in the latest calculation
-- **THEN** C9001 comes before C9003
+- **WHEN** C9001 is high risk and C9005 is medium risk in the latest calculation
+- **THEN** C9001 comes before C9005
 
 #### Scenario: Same band, larger probability first
 
@@ -65,6 +70,16 @@ The list SHALL be ordered from the highest risk to the lowest: high band before 
 ### Requirement: Portfolio and filters
 
 A salesperson SHALL see only the clients of their own portfolio (RN-08) and MUST receive 403 when sending a non-empty `vendedor` filter. The sales manager and the finance role SHALL see every portfolio and MAY filter by `vendedor`, the salesperson's name in the ERP (`codigoVendedor`). Every role MAY filter by `segmento`, the client's segment, matched exactly. An empty filter SHALL be the same as omitting it. The list SHALL also carry, for the filter choices, the distinct segments and the distinct salespeople (`codigoVendedor` with the portal name or `null`) of the listed clients before the `vendedor` and `segmento` filters, within the user's portfolio, each ordered by its value.
+
+#### Scenario: Finance sees every portfolio
+
+- **WHEN** a finance user reads the list without filters
+- **THEN** the clients of every portfolio in the latest calculation are listed, the same as for the sales manager
+
+#### Scenario: Empty filter
+
+- **WHEN** the sales manager sends `vendedor` and `segmento` empty
+- **THEN** the list is the same as without the filters
 
 #### Scenario: Sales manager filters by segment
 
@@ -93,7 +108,7 @@ A salesperson SHALL see only the clients of their own portfolio (RN-08) and MUST
 
 ### Requirement: Revenue and last purchase from receivables
 
-Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17). Each item SHALL carry the date of the last purchase, the latest issue date of the client's receivables from either origin, or `null` when the client has none. Neither value SHALL use the orders placed shown as sales in the dashboard.
+Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17), whatever their payment status. Each item SHALL carry the date of the last purchase, the latest issue date of the client's receivables from either origin, or `null` when the client has none; the same rule as the profile's last order. Neither value SHALL use the orders placed shown as sales in the dashboard.
 
 #### Scenario: Receivable on the 365-day edge
 
@@ -117,7 +132,7 @@ Each item SHALL carry the client's revenue of the last 12 months, the sum of the
 
 ### Requirement: Contact record
 
-Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not an item of the current list MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`: a risk that is not the client's most recent calculation, a risk outside the latest calculation, a low-risk (`BAIXO`) risk, or a risk of a client that is no longer `ATIVO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400.
+Each item SHALL carry the client's most recent recorded contact, from any calculation, with its time and the name of the user who recorded it, or `null` when none was recorded. Only the sales manager SHALL record a contact, on the client's current risk; the answer SHALL be the updated item. A risk that already has a contact MUST answer 409 with `codigo` `CONTATO_JA_REGISTRADO`. A risk that is not an item of the current list MUST answer 409 with `codigo` `RISCO_DESATUALIZADO`: a risk that is not the client's most recent calculation, a risk outside the latest calculation, a low-risk (`BAIXO`) risk, or a risk of a client that is no longer `ATIVO`. A risk that does not exist MUST answer 404. A malformed risk id MUST answer 400. The contact SHALL be recorded only while the risk is still an item of the current list and has no contact, checked in the same statement that writes it, so a recalculation or a status change at the same moment never records a contact on a risk that is no longer listed.
 
 #### Scenario: Sales manager records a contact
 
@@ -144,10 +159,20 @@ Each item SHALL carry the client's most recent recorded contact, from any calcul
 - **WHEN** the sales manager records the contact of a client's most recent risk, and that risk is low risk, or the client is now blocked, or the risk is older than the latest calculation
 - **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
 
+#### Scenario: Client blocked at the moment of the contact
+
+- **WHEN** the ERP sync blocks the client after the risk was read and before the contact is written
+- **THEN** the system responds 409 with `codigo` `RISCO_DESATUALIZADO` and nothing is recorded
+
 #### Scenario: Risk that does not exist
 
 - **WHEN** the sales manager records the contact of a risk id that does not exist
 - **THEN** the system responds 404
+
+#### Scenario: Malformed risk id
+
+- **WHEN** the sales manager records the contact of a risk id that is not a UUID
+- **THEN** the system responds 400 with a Problem Details body
 
 #### Scenario: Other roles record a contact
 
@@ -156,7 +181,7 @@ Each item SHALL carry the client's most recent recorded contact, from any calcul
 
 ### Requirement: Contact deadline for high risk
 
-A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Friday; holidays do not count, provisional until DistriLux answers) after the calculation date (America/Recife) of the first calculation of the client's current run in the high band, the consecutive calculations of that client, up to the latest, in which it was high risk. The item SHALL be marked as late contact when today (America/Recife) is after the deadline and no contact was recorded since the start of that run. A medium-risk item SHALL have no deadline and SHALL never be late. (Question 20, provisional PM decision of 2026-12-06.)
+A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Friday; holidays do not count, provisional until DistriLux answers) after the calculation date (America/Recife) of the first calculation of the client's current run in the high band, the consecutive calculations, up to the latest, in which that client was high risk. A calculation in which the client has no risk, or a risk in another band, SHALL end the run. While a real calculation exists, the calculations of the development seed (`versaoModelo` `seed`) SHALL not count, neither in the run nor as a gap. The item SHALL be marked as late contact when today (America/Recife) is after the deadline and no contact was recorded on or after the start of that run. A medium-risk item SHALL have no deadline and SHALL never be late. (Question 20, provisional PM decision of 2026-12-06.)
 
 #### Scenario: Deadline across a weekend
 
@@ -167,6 +192,16 @@ A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Frid
 
 - **WHEN** a client was high risk in the calculations of 2026-11-23, 2026-11-30, and 2026-12-07
 - **THEN** its deadline is 2026-11-30, counted from 2026-11-23
+
+#### Scenario: Week left out of the calculation restarts the run
+
+- **WHEN** a client was high risk on 2026-11-09, had no risk in the calculation of 2026-11-16, and was high risk on 2026-11-23 and 2026-11-30
+- **THEN** its run starts on 2026-11-23 and its deadline is 2026-11-30
+
+#### Scenario: Seed calculation before the real ones
+
+- **WHEN** the seed calculation of 2026-11-02 put a client in high risk and the real calculations of 2026-11-09 to 2026-11-30 kept it high risk
+- **THEN** its run starts on 2026-11-09 and its deadline is 2026-11-16
 
 #### Scenario: Last day of the deadline
 

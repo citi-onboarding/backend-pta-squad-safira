@@ -46,6 +46,20 @@ describe("dashboard OpenAPI contract", () => {
     );
   });
 
+  it("names the salesperson code of each overdue client, as the filter takes it", () => {
+    const overdueClient = document.components?.schemas?.OverdueClient as {
+      properties?: Record<string, { description?: string }>;
+      required?: string[];
+    };
+
+    expect(overdueClient.required).toEqual(
+      expect.arrayContaining(["codigoVendedor", "vendedorNome"]),
+    );
+    expect(overdueClient.properties?.codigoVendedor?.description).toContain(
+      "vendedor",
+    );
+  });
+
   it("reports sales, not revenue, in the weekly summary (question 16)", () => {
     const schemas = document.components?.schemas ?? {};
     const propertiesOf = (name: string) =>

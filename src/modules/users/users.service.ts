@@ -1,4 +1,6 @@
 import type { Papel } from "../../shared/database/generated/enums.js";
+import type { ErpSalesperson } from "./users.schemas.js";
+import { erpSalespeopleSchema } from "./users.schemas.js";
 
 export interface UserRecord {
   id: string;
@@ -45,6 +47,7 @@ export interface UsersRepository {
   findBySalespersonCode(code: string): Promise<UserRecord | null>;
   /** True when a synced client has this ERP salesperson name (RN-08). */
   hasClientsOfSalesperson(name: string): Promise<boolean>;
+  listErpSalespeople(): Promise<ErpSalesperson[]>;
   create(data: NewUserData): Promise<UserRecord>;
   update(
     id: string,
@@ -99,9 +102,21 @@ export class UsersService {
     return this.repository.list();
   }
 
+  async listErpSalespeople(): Promise<ErpSalesperson[]> {
+    const salespeople = await this.repository.listErpSalespeople();
+    return erpSalespeopleSchema.parse(
+      salespeople.toSorted((left, right) =>
+        left.codigoVendedor.localeCompare(right.codigoVendedor, "pt-BR"),
+      ),
+    );
+  }
+
   async create(input: CreateUserInput): Promise<UserRecord> {
     const codigoVendedor = input.codigoVendedor ?? null;
 
+    if (input.papel === "VENDEDOR" && !codigoVendedor) {
+      throw new SalespersonCodeRequiredError();
+    }
     if (await this.repository.findByEmail(input.email)) {
       throw new UserConflictError("email");
     }

@@ -1,37 +1,34 @@
 import { Papel } from "../../shared/database/generated/enums.js";
 import { z } from "../../shared/http/openapi-zod.js";
 import { VALIDATION_ERROR_TYPE } from "../../shared/http/problem.js";
+import { accountEmailSchema } from "../../shared/security/account-email.js";
 
 export const userIdSchema = z.object({ id: z.uuid() });
 
-// Emails are stored and compared trimmed and in lowercase.
-const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .pipe(z.email())
-  .openapi({ format: "email" });
+const emailSchema = accountEmailSchema.openapi({ format: "email" });
 const newPasswordSchema = z.string().min(8);
+const salespersonCodeSchema = z
+  .preprocess(
+    (value) =>
+      typeof value === "string" && value.trim().length === 0 ? null : value,
+    z.string().min(1).nullable(),
+  )
+  .optional();
 
-export const createUserSchema = z
-  .strictObject({
-    nome: z.string().trim().min(1),
-    email: emailSchema,
-    senha: newPasswordSchema,
-    papel: z.enum(Papel),
-    codigoVendedor: z.string().trim().min(1).nullable().optional(),
-  })
-  .refine((user) => user.papel !== "VENDEDOR" || Boolean(user.codigoVendedor), {
-    message: "A salesperson needs a salesperson code.",
-    path: ["codigoVendedor"],
-  });
+export const createUserSchema = z.strictObject({
+  nome: z.string().trim().min(1),
+  email: emailSchema,
+  senha: newPasswordSchema,
+  papel: z.enum(Papel),
+  codigoVendedor: salespersonCodeSchema,
+});
 
 export const updateUserSchema = z
   .strictObject({
     nome: z.string().trim().min(1).optional(),
     papel: z.enum(Papel).optional(),
     ativo: z.boolean().optional(),
-    codigoVendedor: z.string().trim().min(1).nullable().optional(),
+    codigoVendedor: salespersonCodeSchema,
   })
   .refine(
     (value) => Object.keys(value).length > 0,

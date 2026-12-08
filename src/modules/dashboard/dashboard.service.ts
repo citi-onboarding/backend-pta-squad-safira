@@ -1,4 +1,5 @@
 import {
+  addDays,
   businessDate,
   daysBetween,
 } from "../../shared/credit/business-date.js";
@@ -89,16 +90,6 @@ export interface DashboardRepository {
   latestRiskCounts(): Promise<RiskCountsRecord>;
   /** End of the last receivables sync that ended SUCESSO or PARCIAL. */
   lastCompleteReceivablesSync(): Promise<Date | null>;
-}
-
-const MILLISECONDS_PER_DAY = 86_400_000;
-
-function addDays(isoDate: string, days: number): string {
-  return new Date(
-    Date.parse(`${isoDate}T00:00:00Z`) + days * MILLISECONDS_PER_DAY,
-  )
-    .toISOString()
-    .slice(0, 10);
 }
 
 /** The Monday-to-Sunday week that contains a calendar date, and the week before. */
@@ -228,6 +219,7 @@ export class DashboardService {
             codigoErp: client.codigoErp,
             razaoSocial: client.razaoSocial,
           },
+          codigoVendedor: client.codigoVendedor,
           vendedorNome: names.get(client.codigoVendedor) ?? null,
           vencidoCentavos: group.vencidoCentavos,
           maiorAtrasoDias: daysBetween(group.vencimentoMaisAntigo, hoje),
