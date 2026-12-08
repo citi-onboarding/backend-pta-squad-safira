@@ -142,6 +142,17 @@ describe("churn-risk OpenAPI contract", () => {
     expect(JSON.stringify(item)).not.toContain("vendasCentavos");
   });
 
+  // PM review of PR #53: the same rule as the profile's last order.
+  it("dates the last purchase by the latest issue date, as the profile does", () => {
+    const description =
+      schema("ChurnRiskListItem").properties?.ultimaCompraEm?.description;
+
+    expect(description).toContain(
+      "Latest issue date of the client's receivables",
+    );
+    expect(description).not.toContain("pedidoErp");
+  });
+
   it("parses an example list with a deadline, a late contact, and a recorded contact", () => {
     const list = {
       calculadoEm: "2026-12-07T09:00:00.000Z",
