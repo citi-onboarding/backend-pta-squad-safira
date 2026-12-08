@@ -664,7 +664,8 @@
         "type": "object",
         "properties": {
           "codigoVendedor": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "usuario": {
             "type": [
@@ -681,12 +682,22 @@
               },
               "ativo": {
                 "type": "boolean"
+              },
+              "papel": {
+                "type": "string",
+                "enum": [
+                  "VENDEDOR",
+                  "GERENTE",
+                  "FINANCEIRO",
+                  "ADMINISTRADOR"
+                ]
               }
             },
             "required": [
               "id",
               "nome",
-              "ativo"
+              "ativo",
+              "papel"
             ],
             "additionalProperties": false,
             "description": "User occupying this ERP name, regardless of role or active status. Null when the name is available."
@@ -697,6 +708,72 @@
           "usuario"
         ],
         "additionalProperties": false
+      },
+      "UserBadRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "https://distrilux.dev/problems/validation-error"
+                ]
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Explanation for developers in English."
+              },
+              "instance": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "status",
+              "title",
+              "detail",
+              "instance",
+              "requestId",
+              "errors"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/UserProblem"
+          }
+        ]
       },
       "UserProblem": {
         "type": "object",
@@ -749,7 +826,7 @@
               "VENDEDOR_DESCONHECIDO",
               "VENDEDOR_SEM_CODIGO"
             ],
-            "description": "EMAIL_JA_CADASTRADO, VENDEDOR_JA_LIGADO, and ULTIMO_ADMINISTRADOR return 409. VENDEDOR_DESCONHECIDO returns 422. VENDEDOR_SEM_CODIGO returns 400. The web client selects its display message using codigo alone."
+            "description": "EMAIL_JA_CADASTRADO returns 409 with type https://distrilux.dev/problems/email-already-registered. VENDEDOR_JA_LIGADO returns 409 with type https://distrilux.dev/problems/salesperson-already-linked. ULTIMO_ADMINISTRADOR returns 409 with type https://distrilux.dev/problems/last-administrator. VENDEDOR_DESCONHECIDO returns 422 with type https://distrilux.dev/problems/unknown-salesperson. VENDEDOR_SEM_CODIGO returns 400 with type https://distrilux.dev/problems/salesperson-code-required. The web client selects its display message using codigo alone."
           }
         },
         "required": [
@@ -3487,7 +3564,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or missing salesperson code.",
+            "description": "Invalid request or a salesperson code that is missing or blank.",
             "content": {
               "application/problem+json": {
                 "examples": {
@@ -3520,70 +3597,7 @@
                   }
                 },
                 "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "type": {
-                          "type": "string",
-                          "enum": [
-                            "https://distrilux.dev/problems/validation-error"
-                          ]
-                        },
-                        "status": {
-                          "type": "number",
-                          "enum": [
-                            400
-                          ]
-                        },
-                        "title": {
-                          "type": "string"
-                        },
-                        "detail": {
-                          "type": "string",
-                          "description": "Explanation for developers in English."
-                        },
-                        "instance": {
-                          "type": "string"
-                        },
-                        "requestId": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "path": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "path",
-                              "message"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "type",
-                        "status",
-                        "title",
-                        "detail",
-                        "instance",
-                        "requestId",
-                        "errors"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "$ref": "#/components/schemas/UserProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/UserBadRequest"
                 }
               }
             }
@@ -3615,7 +3629,7 @@
                       "type": "https://distrilux.dev/problems/salesperson-already-linked",
                       "status": 409,
                       "title": "Conflict",
-                      "detail": "A user with this salesperson code already exists.",
+                      "detail": "A user with this codigoVendedor already exists.",
                       "instance": "/users",
                       "requestId": "users-example-request",
                       "codigo": "VENDEDOR_JA_LIGADO"
@@ -3672,11 +3686,12 @@
                     "usuario": null
                   },
                   {
-                    "codigoVendedor": "Patrícia Lins",
+                    "codigoVendedor": "Bruna Dias",
                     "usuario": {
                       "id": "10000000-0000-4000-8000-000000000001",
-                      "nome": "Patrícia",
-                      "ativo": false
+                      "nome": "Bruna",
+                      "ativo": false,
+                      "papel": "GERENTE"
                     }
                   }
                 ],
@@ -3802,7 +3817,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or missing salesperson code.",
+            "description": "Invalid request or a salesperson code that is missing or blank.",
             "content": {
               "application/problem+json": {
                 "examples": {
@@ -3835,70 +3850,7 @@
                   }
                 },
                 "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "type": {
-                          "type": "string",
-                          "enum": [
-                            "https://distrilux.dev/problems/validation-error"
-                          ]
-                        },
-                        "status": {
-                          "type": "number",
-                          "enum": [
-                            400
-                          ]
-                        },
-                        "title": {
-                          "type": "string"
-                        },
-                        "detail": {
-                          "type": "string",
-                          "description": "Explanation for developers in English."
-                        },
-                        "instance": {
-                          "type": "string"
-                        },
-                        "requestId": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "path": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "path",
-                              "message"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "type",
-                        "status",
-                        "title",
-                        "detail",
-                        "instance",
-                        "requestId",
-                        "errors"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "$ref": "#/components/schemas/UserProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/UserBadRequest"
                 }
               }
             }
@@ -3922,7 +3874,7 @@
                       "type": "https://distrilux.dev/problems/salesperson-already-linked",
                       "status": 409,
                       "title": "Conflict",
-                      "detail": "A user with this salesperson code already exists.",
+                      "detail": "A user with this codigoVendedor already exists.",
                       "instance": "/users/10000000-0000-4000-8000-000000000001",
                       "requestId": "users-example-request",
                       "codigo": "VENDEDOR_JA_LIGADO"

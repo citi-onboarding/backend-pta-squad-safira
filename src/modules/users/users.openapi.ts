@@ -1,6 +1,6 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
-  USER_PROBLEM_TYPES,
+  USER_PROBLEM_STATUS,
   USER_VALIDATION_PROBLEM_TYPE,
   createUserSchema,
   erpSalespeopleSchema,
@@ -13,6 +13,7 @@ import {
   userSchema,
 } from "./users.schemas.js";
 import type { ErpSalesperson, UserProblemCode } from "./users.schemas.js";
+import { UserConflictError } from "./users.service.js";
 
 openApiRegistry.register("User", userSchema);
 
@@ -24,11 +25,12 @@ const adminOnly = {
 const listExample = [
   { codigoVendedor: "Álvaro Nunes", usuario: null },
   {
-    codigoVendedor: "Patrícia Lins",
+    codigoVendedor: "Bruna Dias",
     usuario: {
       id: "10000000-0000-4000-8000-000000000001",
-      nome: "Patrícia",
+      nome: "Bruna",
       ativo: false,
+      papel: "GERENTE",
     },
   },
 ] satisfies ErpSalesperson[];
@@ -37,39 +39,33 @@ const createInstance = "/users";
 const updateInstance = "/users/10000000-0000-4000-8000-000000000001";
 const problemDetails = {
   EMAIL_JA_CADASTRADO: {
-    status: 409,
     title: "Conflict",
     detail: "A user with this email already exists.",
   },
   VENDEDOR_JA_LIGADO: {
-    status: 409,
     title: "Conflict",
-    detail: "A user with this salesperson code already exists.",
+    detail: new UserConflictError("codigoVendedor").message,
   },
   ULTIMO_ADMINISTRADOR: {
-    status: 409,
     title: "Conflict",
     detail: "At least one active administrator is required.",
   },
   VENDEDOR_DESCONHECIDO: {
-    status: 422,
     title: "Unprocessable Content",
     detail: "No synchronized client has this salesperson.",
   },
   VENDEDOR_SEM_CODIGO: {
-    status: 400,
     title: "Bad Request",
     detail: "A salesperson needs a salesperson code.",
   },
-} as const satisfies Record<
-  UserProblemCode,
-  { status: 400 | 409 | 422; title: string; detail: string }
->;
+} as const satisfies Record<UserProblemCode, { title: string; detail: string }>;
 
 function userProblemExample(instance: string, codigo: UserProblemCode) {
+  const { status, type } = USER_PROBLEM_STATUS[codigo];
   return {
     value: {
-      type: USER_PROBLEM_TYPES[codigo],
+      type,
+      status,
       ...problemDetails[codigo],
       instance,
       requestId: "users-example-request",
@@ -98,7 +94,8 @@ function codedProblemResponse(
 
 function badRequestResponse(instance: string, path: string, message: string) {
   return {
-    description: "Invalid request or missing salesperson code.",
+    description:
+      "Invalid request or a salesperson code that is missing or blank.",
     content: {
       "application/problem+json": {
         schema: userBadRequestSchema,
@@ -175,14 +172,18 @@ openApiRegistry.registerPath({
       description: "Created",
       content: { "application/json": { schema: userSchema } },
     },
-    400: badRequestResponse(createInstance, "email", "Invalid email address"),
-    409: codedProblemResponse(
+    [USER_PROBLEM_STATUS.VENDEDOR_SEM_CODIGO.status]: badRequestResponse(
+      createInstance,
+      "email",
+      "Invalid email address",
+    ),
+    [USER_PROBLEM_STATUS.EMAIL_JA_CADASTRADO.status]: codedProblemResponse(
       "Email or salesperson code already in use",
       createInstance,
       "EMAIL_JA_CADASTRADO",
       "VENDEDOR_JA_LIGADO",
     ),
-    422: codedProblemResponse(
+    [USER_PROBLEM_STATUS.VENDEDOR_DESCONHECIDO.status]: codedProblemResponse(
       "No synchronized client has this salesperson",
       createInstance,
       "VENDEDOR_DESCONHECIDO",
@@ -208,19 +209,19 @@ openApiRegistry.registerPath({
       description: "Updated user",
       content: { "application/json": { schema: userSchema } },
     },
-    400: badRequestResponse(
+    [USER_PROBLEM_STATUS.VENDEDOR_SEM_CODIGO.status]: badRequestResponse(
       updateInstance,
       "",
       "At least one property must be provided.",
     ),
     404: { description: "User not found" },
-    409: codedProblemResponse(
+    [USER_PROBLEM_STATUS.VENDEDOR_JA_LIGADO.status]: codedProblemResponse(
       "Salesperson code already in use, or the last active administrator would be lost",
       updateInstance,
       "VENDEDOR_JA_LIGADO",
       "ULTIMO_ADMINISTRADOR",
     ),
-    422: codedProblemResponse(
+    [USER_PROBLEM_STATUS.VENDEDOR_DESCONHECIDO.status]: codedProblemResponse(
       "No synchronized client has this salesperson",
       updateInstance,
       "VENDEDOR_DESCONHECIDO",

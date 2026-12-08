@@ -1,5 +1,6 @@
 import { Papel } from "../../shared/database/generated/enums.js";
 import { z } from "../../shared/http/openapi-zod.js";
+import { VALIDATION_ERROR_TYPE } from "../../shared/http/problem.js";
 
 export const userIdSchema = z.object({ id: z.uuid() });
 
@@ -54,9 +55,14 @@ export const userListSchema = z.array(userSchema);
 
 const erpSalespersonSchema = z
   .strictObject({
-    codigoVendedor: z.string(),
+    codigoVendedor: z.string().min(1),
     usuario: z
-      .strictObject({ id: z.uuid(), nome: z.string(), ativo: z.boolean() })
+      .strictObject({
+        id: z.uuid(),
+        nome: z.string(),
+        ativo: z.boolean(),
+        papel: z.enum(Papel),
+      })
       .nullable()
       .openapi({
         description:
@@ -89,8 +95,42 @@ export const USER_PROBLEM_TYPES: Record<UserProblemCode, string> = {
     "https://distrilux.dev/problems/salesperson-code-required",
 };
 
-export const USER_VALIDATION_PROBLEM_TYPE =
-  "https://distrilux.dev/problems/validation-error";
+export const USER_PROBLEM_STATUS = {
+  EMAIL_JA_CADASTRADO: {
+    status: 409,
+    type: USER_PROBLEM_TYPES.EMAIL_JA_CADASTRADO,
+  },
+  VENDEDOR_JA_LIGADO: {
+    status: 409,
+    type: USER_PROBLEM_TYPES.VENDEDOR_JA_LIGADO,
+  },
+  ULTIMO_ADMINISTRADOR: {
+    status: 409,
+    type: USER_PROBLEM_TYPES.ULTIMO_ADMINISTRADOR,
+  },
+  VENDEDOR_DESCONHECIDO: {
+    status: 422,
+    type: USER_PROBLEM_TYPES.VENDEDOR_DESCONHECIDO,
+  },
+  VENDEDOR_SEM_CODIGO: {
+    status: 400,
+    type: USER_PROBLEM_TYPES.VENDEDOR_SEM_CODIGO,
+  },
+} as const satisfies Record<UserProblemCode, { status: number; type: string }>;
+
+export const USER_VALIDATION_PROBLEM_TYPE = VALIDATION_ERROR_TYPE;
+
+const userProblemStatuses = [
+  ...new Set(Object.values(USER_PROBLEM_STATUS).map(({ status }) => status)),
+].sort((left, right) => left - right);
+
+const userProblemCodeDescription = [
+  ...USER_PROBLEM_CODES.map((codigo) => {
+    const { status, type } = USER_PROBLEM_STATUS[codigo];
+    return `${codigo} returns ${String(status)} with type ${type}.`;
+  }),
+  "The web client selects its display message using codigo alone.",
+].join(" ");
 
 const problemFields = {
   title: z.string(),
@@ -104,12 +144,28 @@ const problemFields = {
 export const userProblemSchema = z
   .strictObject({
     type: z.url(),
-    status: z.union([z.literal(400), z.literal(409), z.literal(422)]),
+    status: z.union(userProblemStatuses.map((status) => z.literal(status))),
     ...problemFields,
     codigo: z.enum(USER_PROBLEM_CODES).openapi({
-      description:
-        "EMAIL_JA_CADASTRADO, VENDEDOR_JA_LIGADO, and ULTIMO_ADMINISTRADOR return 409. VENDEDOR_DESCONHECIDO returns 422. VENDEDOR_SEM_CODIGO returns 400. The web client selects its display message using codigo alone.",
+      description: userProblemCodeDescription,
     }),
+  })
+  .superRefine((problem, context) => {
+    const { status, type } = USER_PROBLEM_STATUS[problem.codigo];
+    if (problem.status !== status) {
+      context.addIssue({
+        code: "custom",
+        path: ["status"],
+        message: `Expected status ${String(status)} for ${problem.codigo}.`,
+      });
+    }
+    if (problem.type !== type) {
+      context.addIssue({
+        code: "custom",
+        path: ["type"],
+        message: `Expected type ${type} for ${problem.codigo}.`,
+      });
+    }
   })
   .openapi("UserProblem");
 
@@ -120,7 +176,6 @@ const userValidationProblemSchema = z.strictObject({
   errors: z.array(z.strictObject({ path: z.string(), message: z.string() })),
 });
 
-export const userBadRequestSchema = z.union([
-  userValidationProblemSchema,
-  userProblemSchema,
-]);
+export const userBadRequestSchema = z
+  .union([userValidationProblemSchema, userProblemSchema])
+  .openapi("UserBadRequest");
