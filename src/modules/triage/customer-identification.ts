@@ -1,6 +1,5 @@
 import type { z } from "zod";
 
-import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import { canAccessClient } from "../../shared/http/require-role.js";
 import type { PortfolioUser } from "../../shared/http/require-role.js";
 
@@ -33,8 +32,9 @@ type CustomerIdentity = Pick<
 
 export function completeCnpj(value: string | null): string | undefined {
   if (value === null) return undefined;
-  const digits = cnpjSearchDigits(value);
-  return digits?.length === 14 ? digits : undefined;
+  // The model may copy a label such as "CNPJ:" along with the number.
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 14 ? digits : undefined;
 }
 
 function nameWords(name: string | null): string[] {

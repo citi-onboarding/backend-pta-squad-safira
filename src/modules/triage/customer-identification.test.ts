@@ -71,6 +71,24 @@ describe("triage customer identification", () => {
     });
   });
 
+  it("matches the complete CNPJ when the document text keeps its label", async () => {
+    const registered = customer(2, "Elétrica Cabo");
+    const directory = directoryFor(registered);
+
+    const found = await identifyCustomer(
+      evidence({ cnpjNoDocumento: "CNPJ: 00.000.000/0002-00" }),
+      directory,
+    );
+
+    expect(directory.findByCnpj).toHaveBeenCalledExactlyOnceWith(
+      registered.cnpj,
+    );
+    expect(found).toMatchObject({
+      identificacao: "CNPJ",
+      cliente: { id: registered.id },
+    });
+  });
+
   it("reports CNPJ when the matching customer was also indicated at upload", async () => {
     const registered = customer(2, "Elétrica Cabo");
 
