@@ -882,6 +882,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9104",
             razaoSocial: "Delta Construções Ltda",
           },
+          codigoVendedor: "Carlos Souza",
           vendedorNome: null,
           vencidoCentavos: 50_000,
           maiorAtrasoDias: 30,
@@ -892,6 +893,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9101",
             razaoSocial: "Alfa Materiais Ltda",
           },
+          codigoVendedor: "Patrícia Lins",
           vendedorNome: "Patrícia Lins",
           vencidoCentavos: 30_000,
           maiorAtrasoDias: 30,
@@ -902,6 +904,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9102",
             razaoSocial: "Beta Elétrica ME",
           },
+          codigoVendedor: "Patrícia Lins",
           vendedorNome: "Patrícia Lins",
           vencidoCentavos: 40_000,
           maiorAtrasoDias: 1,
@@ -968,6 +971,29 @@ describe("sales dashboard with PostgreSQL", () => {
         .query({ vendedor: "Carlos Souza" })
         .expect(200);
 
+      expect(
+        response.body.itens.map(
+          (item: { cliente: { codigoErp: string } }) => item.cliente.codigoErp,
+        ),
+      ).toEqual(["C9104"]);
+    });
+
+    it("filters by the salesperson code an item of the list carries", async () => {
+      const agent = await signInAs("fernanda");
+      const all = await agent.get("/painel/clientes-em-atraso").expect(200);
+      const delta = (
+        all.body.itens as {
+          cliente: { codigoErp: string };
+          codigoVendedor: string;
+        }[]
+      ).find((item) => item.cliente.codigoErp === "C9104");
+
+      const response = await agent
+        .get("/painel/clientes-em-atraso")
+        .query({ vendedor: delta?.codigoVendedor })
+        .expect(200);
+
+      expect(delta?.codigoVendedor).toBe("Carlos Souza");
       expect(
         response.body.itens.map(
           (item: { cliente: { codigoErp: string } }) => item.cliente.codigoErp,

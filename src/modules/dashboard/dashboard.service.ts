@@ -219,6 +219,7 @@ export class DashboardService {
             codigoErp: client.codigoErp,
             razaoSocial: client.razaoSocial,
           },
+          codigoVendedor: client.codigoVendedor,
           vendedorNome: names.get(client.codigoVendedor) ?? null,
           vencidoCentavos: group.vencidoCentavos,
           maiorAtrasoDias: daysBetween(group.vencimentoMaisAntigo, hoje),
