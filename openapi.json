@@ -3652,7 +3652,7 @@
                       "type": "https://distrilux.dev/problems/unknown-salesperson",
                       "status": 422,
                       "title": "Unprocessable Content",
-                      "detail": "No synchronized client has this salesperson.",
+                      "detail": "No synchronized client has this salesperson. Use the salesperson name exactly as the ERP writes it.",
                       "instance": "/users",
                       "requestId": "users-example-request",
                       "codigo": "VENDEDOR_DESCONHECIDO"
@@ -3908,7 +3908,7 @@
                       "type": "https://distrilux.dev/problems/unknown-salesperson",
                       "status": 422,
                       "title": "Unprocessable Content",
-                      "detail": "No synchronized client has this salesperson.",
+                      "detail": "No synchronized client has this salesperson. Use the salesperson name exactly as the ERP writes it.",
                       "instance": "/users/10000000-0000-4000-8000-000000000001",
                       "requestId": "users-example-request",
                       "codigo": "VENDEDOR_DESCONHECIDO"

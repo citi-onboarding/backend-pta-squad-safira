@@ -13,7 +13,12 @@ import {
   userSchema,
 } from "./users.schemas.js";
 import type { ErpSalesperson, UserProblemCode } from "./users.schemas.js";
-import { UserConflictError } from "./users.service.js";
+import {
+  LastAdministratorError,
+  SalespersonCodeRequiredError,
+  UnknownSalespersonError,
+  UserConflictError,
+} from "./users.service.js";
 
 openApiRegistry.register("User", userSchema);
 
@@ -40,7 +45,7 @@ const updateInstance = "/users/10000000-0000-4000-8000-000000000001";
 const problemDetails = {
   EMAIL_JA_CADASTRADO: {
     title: "Conflict",
-    detail: "A user with this email already exists.",
+    detail: new UserConflictError("email").message,
   },
   VENDEDOR_JA_LIGADO: {
     title: "Conflict",
@@ -48,15 +53,15 @@ const problemDetails = {
   },
   ULTIMO_ADMINISTRADOR: {
     title: "Conflict",
-    detail: "At least one active administrator is required.",
+    detail: new LastAdministratorError().message,
   },
   VENDEDOR_DESCONHECIDO: {
     title: "Unprocessable Content",
-    detail: "No synchronized client has this salesperson.",
+    detail: new UnknownSalespersonError().message,
   },
   VENDEDOR_SEM_CODIGO: {
     title: "Bad Request",
-    detail: "A salesperson needs a salesperson code.",
+    detail: new SalespersonCodeRequiredError().message,
   },
 } as const satisfies Record<UserProblemCode, { title: string; detail: string }>;
 
