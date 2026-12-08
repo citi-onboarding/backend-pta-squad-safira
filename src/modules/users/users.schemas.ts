@@ -7,13 +7,20 @@ export const userIdSchema = z.object({ id: z.uuid() });
 
 const emailSchema = accountEmailSchema.openapi({ format: "email" });
 const newPasswordSchema = z.string().min(8);
+const salespersonCodeSchema = z
+  .preprocess(
+    (value) =>
+      typeof value === "string" && value.trim().length === 0 ? null : value,
+    z.string().min(1).nullable(),
+  )
+  .optional();
 
 export const createUserSchema = z.strictObject({
   nome: z.string().trim().min(1),
   email: emailSchema,
   senha: newPasswordSchema,
   papel: z.enum(Papel),
-  codigoVendedor: z.string().trim().min(1).nullable().optional(),
+  codigoVendedor: salespersonCodeSchema,
 });
 
 export const updateUserSchema = z
@@ -21,7 +28,7 @@ export const updateUserSchema = z
     nome: z.string().trim().min(1).optional(),
     papel: z.enum(Papel).optional(),
     ativo: z.boolean().optional(),
-    codigoVendedor: z.string().trim().min(1).nullable().optional(),
+    codigoVendedor: salespersonCodeSchema,
   })
   .refine(
     (value) => Object.keys(value).length > 0,

@@ -104,24 +104,31 @@ export class PrismaUsersRepository implements UsersRepository {
   }
 
   async listErpSalespeople(): Promise<ErpSalesperson[]> {
-    const salespeople = await this.database.cliente.groupBy({
+    const salespersonGroups = await this.database.cliente.groupBy({
       by: ["codigoVendedor"],
     });
-    if (salespeople.length === 0) return [];
+    const salespersonCodes = salespersonGroups
+      .map(({ codigoVendedor }) => codigoVendedor)
+      .filter((code) => code.trim().length > 0);
+    if (salespersonCodes.length === 0) return [];
 
     const users = await this.database.usuario.findMany({
       where: {
-        codigoVendedor: {
-          in: salespeople.map(({ codigoVendedor }) => codigoVendedor),
-        },
+        codigoVendedor: { in: salespersonCodes },
       },
-      select: { codigoVendedor: true, id: true, nome: true, ativo: true },
+      select: {
+        codigoVendedor: true,
+        id: true,
+        nome: true,
+        ativo: true,
+        papel: true,
+      },
     });
     const occupants = new Map(
       users.map(({ codigoVendedor, ...usuario }) => [codigoVendedor, usuario]),
     );
 
-    return salespeople.map(({ codigoVendedor }) => ({
+    return salespersonCodes.map((codigoVendedor) => ({
       codigoVendedor,
       usuario: occupants.get(codigoVendedor) ?? null,
     }));
