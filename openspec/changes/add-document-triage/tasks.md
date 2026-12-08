@@ -74,9 +74,11 @@
 
 ## 8. Integration and acceptance
 
-- [ ] 8.1 Add and run `triage.integration.test.ts` with PostgreSQL, a temporary upload directory, generated test files, and an injected fake Anthropic client. Cover the task's intake, isolation, error, and execution scenarios against the real route and repository.
-- [ ] 8.2 Verify the task's manual acceptance flow using the seeded salesperson Patrícia and two available client PDF samples, one with CNPJ and one without. Keep the client samples in a local directory outside the repository and use a generated four-page PDF for the failure case. Use the fake Anthropic client for this application acceptance check.
-- [ ] 8.3 Record the PM-owned live Claude check as pending until a deployment with access to the externally supplied credential is available. Record what the fake-client verification demonstrates and the outstanding live evidence.
+- [x] 8.1 Add and run `triage.integration.test.ts` with PostgreSQL, a temporary upload directory, generated test files, and an injected fake Anthropic client. Verify 400 with no rows or file when `arquivo` is missing, and 201 with `ERRO` and linked records for an oversized upload without storing the file or calling the model.
+  - `pnpm test:integration src/modules/triage/triage.integration.test.ts` passed all 14 tests in one file on Windows with Docker 29.9.3 and PostgreSQL 17. The suite also tested the two name candidates, permissions, PDF reads, classified documents, safe provider errors, and concurrent discard. TypeScript, targeted ESLint, and formatting passed.
+- [x] 8.2 Verify the task's acceptance flow through the app as the seeded salesperson Patrícia. Use two order PDFs from the supplied archive kept outside the repository in the designated local sample directory. Use a generated four-page PDF and an injected fake model in the same check.
+  - The PDF with a CNPJ returned `PEDIDO` and `CNPJ` with a reason, the matched customer, and three steps. The other PDF returned `NOME` with two candidates. The four-page PDF returned `ERRO` and null classification, and all three triages had a linked execution. This local check used an isolated seeded database and programmed model replies. No client PDF was used in repository tests. The classification reason and name candidates in the manual run came from fake model replies with synthetic registry data.
+- [x] 8.3 Record live Claude confirmation as a PM-owned follow-up. The application evidence covers the request flow, persisted results, execution history, and early rejection. Live classification quality and end-to-end latency remain to be confirmed in an environment with an externally supplied credential. Timing budgets and cost measurement remain in IA-05.
 
 ## 9. Consolidation
 
