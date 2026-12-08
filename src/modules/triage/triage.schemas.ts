@@ -103,6 +103,30 @@ export const classificacaoComMotivoSchema = classificacaoSchema.extend({
   motivo: motivoSchema,
 });
 
+export const agentClassificationSchema = classificacaoComMotivoSchema
+  .partial()
+  .extend({
+    legivel: z.boolean(),
+    observacoes: z.array(alertaSchema),
+  })
+  .refine(
+    ({ legivel, tipo, motivo }) =>
+      legivel
+        ? tipo !== undefined && motivo !== undefined
+        : tipo === undefined && motivo === undefined,
+    {
+      message:
+        "A readable document requires a type and reason. An unreadable document omits both.",
+    },
+  );
+
+export const customerToolArguments = {
+  buscar_cliente_por_cnpj: z.strictObject({ cnpj: z.string().trim().min(1) }),
+  buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
+};
+
+export type ModelObservation = z.infer<typeof alertaSchema>;
+
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
 export type PropostaPedido = z.infer<typeof propostaPedidoSchema>;
@@ -144,7 +168,16 @@ const triageResultBaseSchema = z.strictObject({
       detalhe: z.string(),
     }),
   ),
-  passos: z.array(z.strictObject({ acao: z.string(), detalhe: z.string() })),
+  passos: z.array(
+    z.strictObject({
+      acao: z.string().openapi({
+        description:
+          "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+        example: "SELECT_CUSTOMER",
+      }),
+      detalhe: z.string(),
+    }),
+  ),
   pedido: z.null(),
   contrato: z.null(),
 });
@@ -200,6 +233,43 @@ export const triageResultSchema = z
       "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente. identificacao keeps its automatic value after a person selects a customer; a SELECT_CUSTOMER step in passos marks that choice.",
   });
 
+export const triageReviewStateSchema = z.enum([
+  "AGUARDANDO_CONFIRMACAO",
+  "ERRO",
+  "CONFIRMADO",
+  "DESCARTADO",
+]);
+
+const triageExecutionResultSchema = triageResultBaseSchema
+  .pick({
+    identificacao: true,
+    cnpjNoDocumento: true,
+    nomeNoDocumento: true,
+    candidatos: true,
+    observacoes: true,
+    alertas: true,
+  })
+  .extend({
+    tipo: tipoDocumentoSchema.nullable(),
+    motivo: motivoSchema.nullable(),
+  });
+
+export const triageExecutionSchema = z.strictObject({
+  passos: triageResultBaseSchema.shape.passos,
+  ferramentasChamadas: z.array(
+    z.strictObject({
+      nome: z.string(),
+      totalResultados: z.int().nonnegative(),
+    }),
+  ),
+  resultado: triageExecutionResultSchema,
+  erro: z.string().nullable(),
+  duracaoMs: z.int().nonnegative(),
+});
+
+export type TriageResult = z.infer<typeof triageResultSchema>;
+export type TriageExecution = z.infer<typeof triageExecutionSchema>;
+
 export const triageIdSchema = z.strictObject({ id: z.uuid() });
 
 export const triagePdfSchema = z.instanceof(Buffer).openapi({
@@ -209,7 +279,17 @@ export const triagePdfSchema = z.instanceof(Buffer).openapi({
 
 export const triageUploadSchema = z.strictObject({
   arquivo: triagePdfSchema,
-  clienteId: z.uuid().optional(),
+  // A form without a customer often sends the field empty.
+  clienteId: z
+    .preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.uuid().optional(),
+    )
+    .optional()
+    .openapi({
+      description:
+        "Customer indicated at upload. An empty value counts as no customer.",
+    }),
 });
 
 export const triageSelectCustomerSchema = z.strictObject({

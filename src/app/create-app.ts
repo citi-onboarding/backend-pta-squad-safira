@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import Anthropic from "@anthropic-ai/sdk";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -20,6 +21,9 @@ import { CustomersService } from "../modules/customers/customers.service.js";
 import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
 import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
 import { DashboardService } from "../modules/dashboard/dashboard.service.js";
+import { PrismaChurnRiskRepository } from "../modules/risk/risk.repository.js";
+import { createRiskRouter } from "../modules/risk/risk.router.js";
+import { ChurnRiskService } from "../modules/risk/risk.service.js";
 import { AuthService } from "../modules/auth/auth.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import { createOrdersRouter } from "../modules/orders/orders.router.js";
@@ -32,6 +36,11 @@ import { createSyncRouter } from "../modules/sync/sync.router.js";
 import { startSyncSchedule } from "../modules/sync/sync.schedule.js";
 import type { SyncSchedule } from "../modules/sync/sync.schedule.js";
 import { SyncService } from "../modules/sync/sync.service.js";
+import { createDocumentStorage } from "../modules/triage/document-storage.js";
+import { PrismaTriageRepository } from "../modules/triage/triage.repository.js";
+import { createTriageRouter } from "../modules/triage/triage.router.js";
+import { createTriageService } from "../modules/triage/triage.service.js";
+import type { TriageModelClient } from "../modules/triage/triage.service.js";
 import { PrismaUsersRepository } from "../modules/users/users.repository.js";
 import { createUsersRouter } from "../modules/users/users.router.js";
 import { UsersService } from "../modules/users/users.service.js";
@@ -64,6 +73,7 @@ interface CreateAppOptions {
   signInAttemptsPerMinute?: number | undefined;
   /** Starts the ERP synchronization schedule; left out in tests. */
   syncSchedule?: { intervalMs: number } | undefined;
+  triageModelClient?: TriageModelClient | null;
 }
 
 export function createApp({
@@ -72,6 +82,7 @@ export function createApp({
   signInAttemptsPerMinute,
   erpClient,
   syncSchedule,
+  triageModelClient,
 }: CreateAppOptions): Express {
   const app = express();
   const logger = createLogger(environment);
@@ -205,12 +216,41 @@ export function createApp({
     }),
   );
   app.use(
+    "/clientes-em-risco",
+    createRiskRouter({
+      riskService: new ChurnRiskService(
+        new PrismaChurnRiskRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
     "/contratos",
     createContractsRouter({
       contractsService: new ContractsService(
         new PrismaContractsRepository(database),
         () => new Date(),
       ),
+      authenticate,
+    }),
+  );
+  const triageClient =
+    triageModelClient === undefined
+      ? environment.ANTHROPIC_API_KEY
+        ? new Anthropic({ apiKey: environment.ANTHROPIC_API_KEY })
+        : null
+      : triageModelClient;
+  app.use(
+    "/triagem",
+    createTriageRouter({
+      triageService: createTriageService({
+        repository: new PrismaTriageRepository(database),
+        storage: createDocumentStorage(environment.UPLOADS_DIR),
+        client: triageClient,
+        model: environment.TRIAGE_MODEL,
+        logger,
+      }),
       authenticate,
     }),
   );

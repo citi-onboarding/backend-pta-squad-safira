@@ -5,7 +5,7 @@ import type { StartedTestContainer } from "testcontainers";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { Environment } from "../../shared/config/env.js";
+import { parseEnvironment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import { hashPassword } from "../../shared/security/password.js";
@@ -73,19 +73,18 @@ describe("user management with PostgreSQL", () => {
         atualizadoNoErpEm: new Date("2026-11-01T09:00:00.000Z"),
       })),
     });
-    const environment: Environment = {
+    const environment = parseEnvironment({
       NODE_ENV: "test",
       SERVER_HOST: "0.0.0.0",
-      SERVER_PORT: 3001,
+      SERVER_PORT: "3001",
       LOG_LEVEL: "silent",
       CORS_ORIGINS: "http://localhost:5173",
       DATABASE_URL: databaseUrl,
       ERP_API_URL: "https://erp.example.com",
       ERP_API_KEY: "erp-test-key",
       SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
-      TRUST_PROXY: 0,
-      corsOrigins: ["http://localhost:5173"],
-    };
+      TRUST_PROXY: "0",
+    });
     // These tests sign in more than 10 times a minute; the 10-attempt limit
     // itself is covered by the auth router tests.
     app = createApp({

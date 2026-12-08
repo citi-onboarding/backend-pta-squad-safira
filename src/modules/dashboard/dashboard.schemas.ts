@@ -42,6 +42,14 @@ const salesCents = z.int().openapi({
     "Value of the orders placed in the week, in cents, each order once by its number: a spreadsheet order on its date, a portal order on the day it reached the ERP, or an order known only from its ERP receivables on their earliest issue date. Spreadsheet receivables never count. May be zero or negative when a credit note is larger than the receivables of an order known only from them.",
 });
 
+// The client's salesperson as the ERP writes it (the ERP has no salesperson
+// code, so the name is the code); the overdue clients filter takes it.
+const salespersonCode = z.string().openapi({
+  description:
+    "The client's salesperson as the ERP writes it, the value the vendedor filter of GET /painel/clientes-em-atraso takes.",
+  example: "Patrícia Lins",
+});
+
 // Name of the active portal salesperson with this code, if there is one.
 const salespersonName = z.string().nullable().openapi({
   example: "Patrícia Lins",
@@ -49,7 +57,7 @@ const salespersonName = z.string().nullable().openapi({
 
 export const salespersonSalesSchema = z
   .strictObject({
-    codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
+    codigoVendedor: salespersonCode,
     vendedorNome: salespersonName,
     vendasCentavos: salesCents,
   })
@@ -121,6 +129,7 @@ export const overdueClientSchema = z
       codigoErp: z.string().openapi({ example: "C0116" }),
       razaoSocial: z.string(),
     }),
+    codigoVendedor: salespersonCode,
     vendedorNome: salespersonName,
     vencidoCentavos: z.int().openapi({
       description:
