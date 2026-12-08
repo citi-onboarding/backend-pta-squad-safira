@@ -407,9 +407,12 @@ registry.
 - The 22 `gemini-3.8-flash` results saved before 2026-11-28 have scores but no
   proposal, so their lost points cannot be traced to the exact term.
 - IA-02 work left by the spike:
-  - Implementation correction (2026-12-08): `@anthropic-ai/sdk` was already
-    in `dependencies` when IA-02 started. Route integration requires no
-    dependency move.
+  - `@anthropic-ai/sdk` is a dev dependency. It must move to
+    `dependencies` when triage is wired to a route.
+    - Correction (2026-12-08, IA-02): this item was inaccurate.
+      `@anthropic-ai/sdk` was already in `dependencies` when IA-02 started,
+      so wiring triage to a route required no dependency move. The original
+      text is kept because this ADR is accepted.
   - Rule 1 of the instructions says "you have no tools". It changes when the
     agent gets the tools above.
   - The classification must show its reason to the person (US-018). The

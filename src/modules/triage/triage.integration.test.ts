@@ -507,6 +507,44 @@ describe("document triage with PostgreSQL", () => {
     expect(createMessage).not.toHaveBeenCalled();
   });
 
+  it.each(["ENVIADO", "EM_TRIAGEM"] as const)(
+    "treats a document left in %s as missing on every operation by ID",
+    async (situacao) => {
+      const uploader = await db().usuario.findUniqueOrThrow({
+        where: { email: "patricia@distrilux.test" },
+      });
+      const document = await db().documento.create({
+        data: {
+          arquivo: "synthetic-intermediate.pdf",
+          tipo: "OUTRO",
+          situacao,
+          enviadoPorId: uploader.id,
+          execucoes: {
+            create: { passos: [], ferramentasChamadas: [], duracaoMs: 0 },
+          },
+        },
+      });
+      const path = "/triagem/" + document.id;
+
+      for (const response of [
+        await patricia.get(path),
+        await patricia.get(path + "/arquivo"),
+        await patricia
+          .put(path + "/cliente")
+          .send({ clienteId: ownCustomer.id }),
+        await patricia.post(path + "/descartar"),
+      ]) {
+        expect(response.status).toBe(404);
+        expect(response.body).toMatchObject({
+          codigo: "TRIAGEM_NAO_ENCONTRADA",
+        });
+      }
+      expect(
+        await db().documento.findUniqueOrThrow({ where: { id: document.id } }),
+      ).toMatchObject({ situacao, clienteId: null });
+    },
+  );
+
   it("allows only one concurrent discard of the same triage", async () => {
     createMessage.mockResolvedValueOnce(classifier("outro"));
     const result = triageResultSchema.parse(
