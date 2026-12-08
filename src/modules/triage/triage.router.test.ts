@@ -310,6 +310,29 @@ describe("document triage routes", () => {
     expect(create).toHaveBeenCalledTimes(3);
   });
 
+  it("returns the safe internal error for a stored pending triage without a classification", async () => {
+    const { app, documents } = testApp();
+    const stored = recorded("AGUARDANDO_CONFIRMACAO");
+    stored.execucao.resultado = {
+      ...stored.execucao.resultado,
+      tipo: null,
+      motivo: null,
+    };
+    documents.set(documentId, stored);
+
+    const response = await request(app)
+      .get("/triagem/" + documentId)
+      .set("Cookie", await session());
+
+    expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({
+      title: "Internal Server Error",
+      detail: "An unexpected error occurred.",
+    });
+    expect(response.body).not.toHaveProperty("tipo");
+    expect(response.body).not.toHaveProperty("situacao");
+  });
+
   it("serves the original PDF inline to the uploader and manager and hides it from other salespeople", async () => {
     const { app } = testApp();
     const pdf = generatedPdf(1);

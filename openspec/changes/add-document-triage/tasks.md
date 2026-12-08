@@ -3,7 +3,7 @@
 - [x] 1.1 Refresh `origin/develop` and create `feat/documentTriage` from it.
 - [x] 1.2 Follow the OpenSpec CLI instructions for each artifact. Write the proposal, design, specification scenarios, and implementation tasks. Record the decisions awaiting confirmation.
 - [x] 1.3 Run strict OpenSpec validation for this change and the repository. `openspec validate add-document-triage --strict --no-interactive` passed. `openspec validate --all --strict --no-interactive` passed with 25 items and no failures.
-- [ ] 1.4 Review the artifacts with the requester. Before the affected Red phase, resolve each acceptance decision and update the OpenSpec scenarios. Resolve the unreadable message and exact Problem Details codes with the requester before publishing the contract.
+- [x] 1.4 Review the artifacts with the requester. Before the affected Red phase, resolve each acceptance decision and update the OpenSpec scenarios. Resolve the unreadable message and exact Problem Details codes with the requester before publishing the contract.
 
 ## 2. Contract PR — Red, Green, and Refactor
 
@@ -21,6 +21,10 @@
   - `pnpm test:coverage` passed 1,325 tests. The configured coverage scope reported 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0.
   - `pnpm test:integration` passed 155 tests in 13 files in 385.32 seconds on Windows with Docker 29.9.3. This is the existing integration suite. The triage route integration and container smoke test are scheduled for the implementation PR.
 - [x] 2.4 Show git status and obtain separate authorization for commit, push, and PR creation. Opened [contract PR #58](https://github.com/citi-onboarding/backend-pta-squad-safira/pull/58) into `develop` with the OpenSpec and test evidence. Its English description records the standard 403, the state and error decisions, the BACK-11 precedent, and the classification schema compatibility decision.
+- [x] 2.5 Address the PR #58 reviews by Safira and Gabriel. Record the decisions under "Review feedback on the contract PR" in the design, then update the specification scenarios.
+  - Red: `pnpm exec vitest run src/modules/triage/triage.schemas.test.ts --pool=threads --maxWorkers=1` reported 8 expected failures and 55 passing tests. Each failure was `expected true to be false`: the schema accepted a pending or confirmed result without a classification, a partial classification after discard, a reason over 300 characters, and `CNPJ` or `INDICADO` without a customer. The tests now import the schemas directly and use a salesperson name for `codigoVendedor`.
+  - Green: split `TriageResult` into three branches, tied `identificacao` to `cliente`, and limited `motivo` to 300 characters. The schema and OpenAPI tests passed all 78 tests. `pnpm openapi:generate` changed only the `TriageResult` component. The triage and spike suites passed 229 tests in 14 files, and TypeScript passed.
+  - Gates: `pnpm format:check` and `pnpm verify` passed with 1,336 unit tests in 77 files, three architecture tests, 25 strict OpenSpec validations, and the OpenAPI and skill checks. `pnpm test:coverage` passed 1,336 tests with 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0. `pnpm test:integration` was not rerun because the change alters no database behavior.
 
 ## 3. Configuration and container — Red, Green, and Refactor
 
@@ -92,6 +96,9 @@
 
 ## 9. Consolidation
 
+- [x] 8.4 Merge the reviewed contract (task 2.5) into the implementation branch and adapt the runtime to the stricter `TriageResult`.
+  - Red: after the merge, `pnpm exec tsc --noEmit -p .` failed at `triage.service.ts` because the review result could build a pending or confirmed triage with a null `tipo` or `motivo`. The execution snapshot schema also lost the `tipo` and `motivo` it picked from the result base.
+  - Green: the execution snapshot declares nullable `tipo` and `motivo`. The review result builds each state branch and fails with the safe internal error when a pending or confirmed record lacks its classification. A new route test pins the safe 500 response, and a new service test records a reason over 300 characters as `ERRO`. `node node_modules/vitest/vitest.mjs run src/modules/triage src/app/create-app.test.ts scripts/agent-spike tests/architecture --pool=threads --maxWorkers=1` passed 311 tests; only the integration file, which needs the integration configuration, timed out in its setup hook. TypeScript, ESLint, `pnpm openapi:check`, and strict OpenSpec validation passed.
 - [ ] 9.1 Run `pnpm format:check`, `pnpm verify` including typecheck, `pnpm test:coverage`, `pnpm build`, `pnpm test:integration`, and `pnpm test:container`. Record results, including any Windows Docker blocker and its concrete cause in this file and in the PR, following the DATA-02 precedent.
 - [ ] 9.2 Correct the existing SDK dependency notes in ADR 0004 and the IA-01 change summary. Evaluate the storage ADR decision, then write `docs/changes/add-document-triage.md` using the change template and actual verification output.
 - [ ] 9.3 Review the implementation and prepare the English stacked PR description based on the contract branch. Include the OpenSpec, ADR decision, test evidence, and handoffs for IA-03, IA-04, IA-05, FRONT-08, and E06. Show git status and obtain authorization for external Git operations. Record peer review before PM review.

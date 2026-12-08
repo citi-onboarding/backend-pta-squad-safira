@@ -207,6 +207,15 @@ describe("production document triage agent", () => {
       }),
     },
     {
+      name: "a reason longer than 300 characters",
+      response: finalResponse({
+        legivel: true,
+        tipo: "pedido",
+        motivo: "a".repeat(301),
+        observacoes: [],
+      }),
+    },
+    {
       name: "a truncated answer",
       response: {
         ...finalResponse({

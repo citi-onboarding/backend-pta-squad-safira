@@ -407,9 +407,14 @@ function asReviewResult(record: StoredTriage, viewer: Viewer): TriageResult {
     pedido: null,
     contrato: null,
   };
-  return situacao === "ERRO"
-    ? { ...common, situacao, tipo: null, motivo: null }
-    : { ...common, situacao };
+  if (situacao === "ERRO") {
+    return { ...common, situacao, tipo: null, motivo: null };
+  }
+  const { tipo, motivo } = snapshot;
+  if (situacao === "DESCARTADO") return { ...common, situacao, tipo, motivo };
+  // A pending or confirmed triage is always recorded with its classification.
+  if (tipo === null || motivo === null) throw internalTriageError();
+  return { ...common, situacao, tipo, motivo };
 }
 
 function unreadUpload(error: FileFailure): AgentResult {
