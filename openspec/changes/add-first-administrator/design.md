@@ -39,23 +39,29 @@ A separate check and insert would allow two invocations with distinct emails to 
 
 ### ERP salesperson names and occupants
 
-Register the literal `/vendedores-erp` route before routes with `/:id`. Reuse `router.use(authenticate, requireRole("ADMINISTRADOR"))`. Publish the `ErpSalesperson` item schema and parse the response with `erpSalespeopleSchema`, its array schema. Use the same schemas for OpenAPI and its example.
+Register the literal `/vendedores-erp` route before routes with `/:id`. Reuse `router.use(authenticate, requireRole("ADMINISTRADOR"))`. Publish the `ErpSalesperson` item schema with a nonempty `codigoVendedor` string (`minLength: 1`) and parse the response with `erpSalespeopleSchema`, its array schema. Use the same schemas for OpenAPI and its example.
 
-Add `listErpSalespeople()` in `users.repository.ts` beside `hasClientsOfSalesperson`. Select the distinct client names and look up their occupants within the users module. Select `id`, `nome`, and `ativo` for the response and match on the exact stored name. Sort in the service using `localeCompare(..., "pt-BR")` so the order follows Portuguese collation in every database environment.
+Add `listErpSalespeople()` in `users.repository.ts` beside `hasClientsOfSalesperson`. Select the distinct client names and look up their occupants within the users module. Select `id`, `nome`, `ativo`, and `papel` for the response and match on the exact stored name. In PR 2, filter out names whose trimmed value is empty before building the response. Sort in the service using `localeCompare(..., "pt-BR")` so the order follows Portuguese collation in every database environment.
 
 Return the user holding the code in any role, active or inactive. The existing [Leaving the salesperson role scenario](../../specs/user-management/spec.md#scenario-leaving-the-salesperson-role) keeps that user's code. The unique field still prevents a second assignment and causes 409 `VENDEDOR_JA_LIGADO`. The lookup reports ownership for the administrative form and grants no salesperson access.
 
-Decision recorded in the plan as “decidido sem consulta da PM devido ao prazo apertado; pode ser revisto”. If the PM prefers to show only `VENDEDOR` occupants, the repository lookup adds a role filter and the former-salesperson scenario changes to expect `usuario: null`. The uniqueness check still includes all users, so FRONT-12 would need to account for a displayed null occupant whose name can still return 409. Include the current rule in the FRONT-12 handoff.
+Confirmed by the PM in the review of #57 (Improvement 1): keep the occupant in any role and add papel so the users screen can explain why a name is taken. Include the rule in the FRONT-12 handoff.
 
 ### Stable business errors and request validation
 
-In `users.schemas.ts`, keep the five codes in one `USER_PROBLEM_CODES` tuple and their type URIs in `USER_PROBLEM_TYPES`, following `ORDER_PROBLEM_CODES` and `ORDER_PROBLEM_TYPES`. Publish strict `UserProblem` with the fields and statuses in the delta. Describe the status for each code and tell FRONT-12 to use `codigo` for its display text. Validate the OpenAPI examples for the list, coded responses, and validation response against their schemas.
+In `users.schemas.ts`, keep the five codes in `USER_PROBLEM_CODES` and export `USER_PROBLEM_STATUS` as `Record<UserProblemCode, { status, type }>`. Use that map as the single source for each code's HTTP status and problem type URI in the OpenAPI examples and description, the contract test, and the router in PR 2. Publish strict `UserProblem` with the fields and statuses in the delta. Tell FRONT-12 to use `codigo` for its display text. Validate the OpenAPI examples for the list, coded responses, and validation response against their schemas.
 
-In `users.router.ts`, let `toProblem()` map business errors to `HttpProblem(status, title, detail, USER_PROBLEM_TYPES[codigo], { codigo })`. Keep `UserConflictError` as one class. Its existing `field` maps `email` to `EMAIL_JA_CADASTRADO` and `codigoVendedor` to `VENDEDOR_JA_LIGADO`. The repository already translates Prisma uniqueness code `P2002` into that class. Verify each field mapping under concurrency. Map `LastAdministratorError`, `UnknownSalespersonError`, and `SalespersonCodeRequiredError` to their corresponding codes from the delta.
+In `users.router.ts`, let `toProblem()` select the business code and use `USER_PROBLEM_STATUS[codigo]` for the `status` and `type` in `HttpProblem(status, title, detail, type, { codigo })`. Keep `UserConflictError` as one class. Its existing `field` maps `email` to `EMAIL_JA_CADASTRADO` and `codigoVendedor` to `VENDEDOR_JA_LIGADO`. The repository already translates Prisma uniqueness code `P2002` into that class. Verify each field mapping under concurrency. Map `LastAdministratorError`, `UnknownSalespersonError`, and `SalespersonCodeRequiredError` to their corresponding codes from the delta.
 
 Move the cross-field salesperson-code check from the `createUserSchema` refine to `UsersService.create()` in PR 2. An absent or null code then reaches the service, which throws `SalespersonCodeRequiredError` before any repository call. This lets the router return the coded business problem. Remove the refine in the same change that adds the service guard so the live POST continues to reject salespeople without a code throughout the rollout. The PR 1 schemas and OpenAPI can publish the contract while the existing runtime guard remains in place.
 
-Keep field validation in Zod. For example, an invalid email or a blank string for `codigoVendedor` still goes through the shared validation problem handler and includes `errors` without `codigo`. Publish both 400 forms in the POST and PATCH response content, using the existing Problem Details response style from the contracts module. Keep the existing status and handling of authentication errors, missing users, and password-reset validation.
+Forms send `""` when the salesperson field is empty, and FRONT-12 needs `codigo` to display the appropriate message. Treat a supplied `codigoVendedor` that is empty after trimming as absent for the required-code rule. For PATCH, an explicitly blank value counts as clearing the code for this check. When the field is omitted, check the stored code.
+
+Keep field validation in Zod. An invalid email or an empty update object still goes through the shared validation problem handler and includes `errors` without `codigo`. Publish both 400 forms in the POST and PATCH response content, using the existing Problem Details response style from the contracts module. Keep the existing status and handling of authentication errors, missing users, and password-reset validation.
+
+- Register `userBadRequestSchema` with `.openapi("UserBadRequest")` so both operations use the same `$ref`.
+- Export the `validation-error` URI as a constant from `src/shared/http/problem.ts` and reuse it in the user contract.
+- Use the runtime `detail` in the 409 examples for `VENDEDOR_JA_LIGADO`: `A user with this codigoVendedor already exists.`
 
 ### Stacked delivery and Docker usage
 

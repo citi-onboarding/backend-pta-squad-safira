@@ -36,6 +36,12 @@ const users = [
     papel: "VENDEDOR",
     codigoVendedor: "Patrícia Lins",
   },
+  {
+    nome: "Juliana Freitas",
+    email: "juliana@distrilux.test",
+    papel: "VENDEDOR",
+    codigoVendedor: "Juliana Freitas",
+  },
 ] as const;
 
 const clientes = [
@@ -60,6 +66,28 @@ const clientes = [
     codigoVendedor: "Patrícia Lins",
     limiteCreditoCentavos: 850_000,
     status: "BLOQUEADO",
+  },
+  {
+    codigoErp: "C9003",
+    razaoSocial: "Instaladora Modelo Ltda",
+    cnpj: "77888999000181",
+    cidade: "Olinda",
+    uf: "PE",
+    segmento: "Instaladora",
+    codigoVendedor: "Juliana Freitas",
+    limiteCreditoCentavos: 1_500_000,
+    status: "ATIVO",
+  },
+  {
+    codigoErp: "C9004",
+    razaoSocial: "Loja de Materiais Modelo ME",
+    cnpj: "22333444000181",
+    cidade: "Jaboatão dos Guararapes",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Juliana Freitas",
+    limiteCreditoCentavos: 600_000,
+    status: "ATIVO",
   },
 ] as const;
 
