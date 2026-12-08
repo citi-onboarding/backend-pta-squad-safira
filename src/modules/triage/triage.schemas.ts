@@ -1,6 +1,6 @@
-import { z } from "zod";
+import { z } from "../../shared/http/openapi-zod.js";
 
-// Groundwork for IA-02: not wired to any route yet. Field names mirror the
+// IA-01 spike schemas and the IA-02 triage contract. Field names mirror the
 // IA-01 answer key and the ERP domain terms (Portuguese), as in src/shared/erp.
 
 /** Alerts the model may raise: facts visible in the document itself. */
@@ -20,6 +20,7 @@ export const categoriasDeAlertaDoModelo = [
 /** Alerts that depend on registry data; produced by code, never by the model. */
 export const categoriasDeAlertaDoCadastro = [
   "CLIENTE_BLOQUEADO",
+  "CLIENTE_INATIVO",
   "CONTRATO_VENCIDO",
   "NOME_PARECIDO",
   "NOME_DIFERENTE_DO_CADASTRO",
@@ -93,7 +94,265 @@ export const classificacaoSchema = z.strictObject({
   tipo: z.enum(tiposClassificados),
 });
 
+/** "Uma frase" in IA-02; limit decided by the requester, PM notified. */
+export const MOTIVO_MAX_LENGTH = 300;
+
+const motivoSchema = z.string().trim().min(1).max(MOTIVO_MAX_LENGTH);
+
+export const classificacaoComMotivoSchema = classificacaoSchema.extend({
+  motivo: motivoSchema,
+});
+
+export const agentClassificationSchema = classificacaoComMotivoSchema
+  .partial()
+  .extend({
+    legivel: z.boolean(),
+    observacoes: z.array(alertaSchema),
+  })
+  .refine(
+    ({ legivel, tipo, motivo }) =>
+      legivel
+        ? tipo !== undefined && motivo !== undefined
+        : tipo === undefined && motivo === undefined,
+    {
+      message:
+        "A readable document requires a type and reason. An unreadable document omits both.",
+    },
+  );
+
+export const customerToolArguments = {
+  buscar_cliente_por_cnpj: z.strictObject({ cnpj: z.string().trim().min(1) }),
+  buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
+};
+
+export type ModelObservation = z.infer<typeof alertaSchema>;
+
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
 export type PropostaPedido = z.infer<typeof propostaPedidoSchema>;
 export type PropostaContrato = z.infer<typeof propostaContratoSchema>;
+
+const triageCandidateSchema = z.strictObject({
+  id: z.uuid(),
+  codigoErp: z.string(),
+  razaoSocial: z.string(),
+  cnpj: z.string(),
+  cidade: z.string(),
+  uf: z.string().length(2),
+  codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
+});
+
+const triageCustomerSchema = triageCandidateSchema.extend({
+  status: z.enum(["ATIVO", "BLOQUEADO", "INATIVO"]),
+  naCarteira: z.boolean().openapi({
+    description:
+      "Whether the viewer is a manager or owns the customer's portfolio.",
+  }),
+});
+
+const triageResultBaseSchema = z.strictObject({
+  id: z.uuid(),
+  arquivo: z
+    .string()
+    .openapi({ description: "Original filename without a path." }),
+  enviadoEm: z.iso.datetime(),
+  identificacao: z.enum(["CNPJ", "NOME", "INDICADO", "NAO_IDENTIFICADO"]),
+  cnpjNoDocumento: textoDoDocumento,
+  nomeNoDocumento: textoDoDocumento,
+  cliente: triageCustomerSchema.nullable(),
+  candidatos: z.array(triageCandidateSchema).max(5),
+  observacoes: z.array(alertaSchema),
+  alertas: z.array(
+    z.strictObject({
+      categoria: z.enum(categoriasDeAlertaDoCadastro),
+      detalhe: z.string(),
+    }),
+  ),
+  passos: z.array(
+    z.strictObject({
+      acao: z.string().openapi({
+        description:
+          "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+        example: "SELECT_CUSTOMER",
+      }),
+      detalhe: z.string(),
+    }),
+  ),
+  pedido: z.null(),
+  contrato: z.null(),
+});
+
+const tipoDocumentoSchema = z.enum(["PEDIDO", "CONTRATO", "OUTRO"]);
+
+/** Identifications that always come with the matched customer. */
+const automaticIdentifications: readonly string[] = ["CNPJ", "INDICADO"];
+
+export const triageResultSchema = z
+  .discriminatedUnion("situacao", [
+    triageResultBaseSchema.extend({
+      situacao: z.enum(["AGUARDANDO_CONFIRMACAO", "CONFIRMADO"]),
+      tipo: tipoDocumentoSchema,
+      motivo: motivoSchema,
+    }),
+    triageResultBaseSchema.extend({
+      situacao: z.literal("DESCARTADO"),
+      tipo: tipoDocumentoSchema
+        .nullable()
+        .openapi({ description: "Null when the discarded triage was ERRO." }),
+      motivo: motivoSchema
+        .nullable()
+        .openapi({ description: "Null when the discarded triage was ERRO." }),
+    }),
+    triageResultBaseSchema.extend({
+      situacao: z.literal("ERRO"),
+      tipo: z.null(),
+      motivo: z.null(),
+    }),
+  ])
+  .superRefine((result, context) => {
+    if ((result.tipo === null) !== (result.motivo === null)) {
+      context.addIssue({
+        code: "custom",
+        path: ["motivo"],
+        message: "A classification has both a type and a reason, or neither.",
+      });
+    }
+    if (
+      automaticIdentifications.includes(result.identificacao) &&
+      result.cliente === null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["cliente"],
+        message: "CNPJ and INDICADO identifications include the customer.",
+      });
+    }
+  })
+  .openapi("TriageResult", {
+    description:
+      "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente. identificacao keeps its automatic value after a person selects a customer; a SELECT_CUSTOMER step in passos marks that choice.",
+  });
+
+export const triageReviewStateSchema = z.enum([
+  "AGUARDANDO_CONFIRMACAO",
+  "ERRO",
+  "CONFIRMADO",
+  "DESCARTADO",
+]);
+
+const triageExecutionResultSchema = triageResultBaseSchema
+  .pick({
+    identificacao: true,
+    cnpjNoDocumento: true,
+    nomeNoDocumento: true,
+    candidatos: true,
+    observacoes: true,
+    alertas: true,
+  })
+  .extend({
+    tipo: tipoDocumentoSchema.nullable(),
+    motivo: motivoSchema.nullable(),
+  });
+
+export const triageExecutionSchema = z.strictObject({
+  passos: triageResultBaseSchema.shape.passos,
+  ferramentasChamadas: z.array(
+    z.strictObject({
+      nome: z.string(),
+      totalResultados: z.int().nonnegative(),
+    }),
+  ),
+  resultado: triageExecutionResultSchema,
+  erro: z.string().nullable(),
+  duracaoMs: z.int().nonnegative(),
+});
+
+export type TriageResult = z.infer<typeof triageResultSchema>;
+export type TriageExecution = z.infer<typeof triageExecutionSchema>;
+
+export const triageIdSchema = z.strictObject({ id: z.uuid() });
+
+export const triagePdfSchema = z.instanceof(Buffer).openapi({
+  type: "string",
+  format: "binary",
+});
+
+export const triageUploadSchema = z.strictObject({
+  arquivo: triagePdfSchema,
+  // A form without a customer often sends the field empty.
+  clienteId: z
+    .preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.uuid().optional(),
+    )
+    .optional()
+    .openapi({
+      description:
+        "Customer indicated at upload. An empty value counts as no customer.",
+    }),
+});
+
+export const triageSelectCustomerSchema = z.strictObject({
+  clienteId: z.uuid(),
+});
+
+const problemDetailsSchema = z.strictObject({
+  type: z.string(),
+  title: z.string(),
+  status: z.int(),
+  detail: z.string(),
+  instance: z.string(),
+  requestId: z.string(),
+});
+
+export const triageProblemSchema =
+  problemDetailsSchema.openapi("TriageProblem");
+
+export const triageValidationProblemSchema = problemDetailsSchema
+  .extend({
+    status: z.literal(400),
+    errors: z
+      .array(z.strictObject({ path: z.string(), message: z.string() }))
+      .optional(),
+  })
+  .openapi("TriageValidationProblem");
+
+const triageNotFoundCode = "TRIAGEM_NAO_ENCONTRADA";
+
+export const triageNotFoundProblemSchema = problemDetailsSchema
+  .extend({ status: z.literal(404), codigo: z.literal(triageNotFoundCode) })
+  .openapi("TriageNotFoundProblem");
+
+export const triageDownloadProblemSchema = problemDetailsSchema
+  .extend({
+    status: z.literal(404),
+    codigo: z.enum([triageNotFoundCode, "ARQUIVO_NAO_GUARDADO"]),
+  })
+  .openapi("TriageDownloadProblem");
+
+const terminalConflictCodes = [
+  "DOCUMENTO_JA_CONFIRMADO",
+  "DOCUMENTO_JA_DESCARTADO",
+] as const;
+
+export const triageDiscardConflictSchema = problemDetailsSchema
+  .extend({ status: z.literal(409), codigo: z.enum(terminalConflictCodes) })
+  .openapi("TriageDiscardConflict");
+
+export const triageSelectionConflictSchema = problemDetailsSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.enum([...terminalConflictCodes, "DOCUMENTO_EM_ERRO"]),
+  })
+  .openapi("TriageSelectionConflict");
+
+export const triageCustomerNotFoundProblemSchema = problemDetailsSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CLIENTE_NAO_ENCONTRADO"),
+  })
+  .openapi("TriageCustomerNotFoundProblem");
+
+export const triageUnavailableProblemSchema = problemDetailsSchema
+  .extend({ status: z.literal(503), codigo: z.literal("IA_INDISPONIVEL") })
+  .openapi("TriageUnavailableProblem");
