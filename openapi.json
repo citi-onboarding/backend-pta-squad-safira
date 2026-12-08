@@ -553,6 +553,7 @@
         "properties": {
           "codigoVendedor": {
             "type": "string",
+            "description": "The client's salesperson as the ERP writes it, the value the vendedor filter of GET /painel/clientes-em-atraso takes.",
             "example": "Patrícia Lins"
           },
           "vendedorNome": {
@@ -635,6 +636,11 @@
             ],
             "additionalProperties": false
           },
+          "codigoVendedor": {
+            "type": "string",
+            "description": "The client's salesperson as the ERP writes it, the value the vendedor filter of GET /painel/clientes-em-atraso takes.",
+            "example": "Patrícia Lins"
+          },
           "vendedorNome": {
             "type": [
               "string",
@@ -654,6 +660,7 @@
         },
         "required": [
           "cliente",
+          "codigoVendedor",
           "vendedorNome",
           "vencidoCentavos",
           "maiorAtrasoDias"

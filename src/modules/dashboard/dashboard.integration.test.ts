@@ -881,6 +881,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9104",
             razaoSocial: "Delta Construções Ltda",
           },
+          codigoVendedor: "Carlos Souza",
           vendedorNome: null,
           vencidoCentavos: 50_000,
           maiorAtrasoDias: 30,
@@ -891,6 +892,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9101",
             razaoSocial: "Alfa Materiais Ltda",
           },
+          codigoVendedor: "Patrícia Lins",
           vendedorNome: "Patrícia Lins",
           vencidoCentavos: 30_000,
           maiorAtrasoDias: 30,
@@ -901,6 +903,7 @@ describe("sales dashboard with PostgreSQL", () => {
             codigoErp: "C9102",
             razaoSocial: "Beta Elétrica ME",
           },
+          codigoVendedor: "Patrícia Lins",
           vendedorNome: "Patrícia Lins",
           vencidoCentavos: 40_000,
           maiorAtrasoDias: 1,
@@ -974,6 +977,29 @@ describe("sales dashboard with PostgreSQL", () => {
       ).toEqual(["C9104"]);
     });
 
+    it("filters by the salesperson code an item of the list carries", async () => {
+      const agent = await signInAs("fernanda");
+      const all = await agent.get("/painel/clientes-em-atraso").expect(200);
+      const delta = (
+        all.body.itens as {
+          cliente: { codigoErp: string };
+          codigoVendedor: string;
+        }[]
+      ).find((item) => item.cliente.codigoErp === "C9104");
+
+      const response = await agent
+        .get("/painel/clientes-em-atraso")
+        .query({ vendedor: delta?.codigoVendedor })
+        .expect(200);
+
+      expect(delta?.codigoVendedor).toBe("Carlos Souza");
+      expect(
+        response.body.itens.map(
+          (item: { cliente: { codigoErp: string } }) => item.cliente.codigoErp,
+        ),
+      ).toEqual(["C9104"]);
+    });
+
     it("answers an empty list for a salesperson without overdue clients", async () => {
       const agent = await signInAs("fernanda");
 
@@ -1011,7 +1037,9 @@ describe("sales dashboard with PostgreSQL", () => {
       });
     });
 
-    it("counts only the latest calculation of each client", async () => {
+    // S3T05: the counts use the latest calculation (the largest calculadoEm)
+    // and ATIVO clients only, the same rule as GET /clientes-em-risco.
+    it("counts only the ATIVO clients of the latest calculation", async () => {
       const riskDefaults = {
         probabilidade: 0.5,
         motivoPrincipal: "Sem compras recentes",
@@ -1037,20 +1065,32 @@ describe("sales dashboard with PostgreSQL", () => {
             calculadoEm: new Date("2026-11-27T06:00:00Z"),
             faixa: "MEDIO",
           },
+          // Left out of the latest calculation: its old ALTO no longer counts.
           {
             ...riskDefaults,
             clienteId: ids.casa,
             calculadoEm: new Date("2026-11-25T06:00:00Z"),
             faixa: "ALTO",
           },
+          // Blocked by the ERP sync after the calculation.
+          {
+            ...riskDefaults,
+            clienteId: ids.delta,
+            calculadoEm: new Date("2026-11-27T06:00:00Z"),
+            faixa: "ALTO",
+          },
         ],
+      });
+      await database.cliente.update({
+        where: { id: ids.delta },
+        data: { status: "BLOQUEADO" },
       });
       const agent = await signInAs("fernanda");
 
       const response = await agent.get("/painel/semana").expect(200);
 
       expect(response.body.clientesEmRisco).toEqual({
-        alto: 1,
+        alto: 0,
         medio: 1,
         calculadoEm: "2026-11-27T06:00:00.000Z",
       });
@@ -1089,10 +1129,11 @@ describe("sales dashboard with PostgreSQL", () => {
 
       const response = await agent.get("/painel/semana").expect(200);
 
-      // 16,500 of the new clients are MEDIO now; their old ALTO no longer counts.
+      // Only the new clients are in the latest calculation: 16,500 are MEDIO
+      // and their old ALTO no longer counts.
       expect(response.body.clientesEmRisco).toEqual({
-        alto: 1,
-        medio: 16_501,
+        alto: 0,
+        medio: 16_500,
         calculadoEm: "2026-11-28T06:00:00.000Z",
       });
     });

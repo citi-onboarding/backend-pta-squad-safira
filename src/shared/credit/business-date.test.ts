@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addBusinessDays,
+  addDays,
   businessDate,
   daysBetween,
   toDateOnly,
@@ -48,5 +50,44 @@ describe("daysBetween", () => {
 
   it("counts across months", () => {
     expect(daysBetween("2026-10-28", "2026-11-27")).toBe(30);
+  });
+});
+
+// Question 20 (provisional): business days are Monday to Friday, without
+// holidays.
+describe("addBusinessDays", () => {
+  it("skips the weekend: Thursday plus 5 business days is the next Thursday", () => {
+    expect(addBusinessDays("2026-12-03", 5)).toBe("2026-12-10");
+  });
+
+  it("moves from Friday to Monday with one business day", () => {
+    expect(addBusinessDays("2026-12-04", 1)).toBe("2026-12-07");
+  });
+
+  it("starts counting on Monday when the date is a Saturday", () => {
+    expect(addBusinessDays("2026-12-05", 5)).toBe("2026-12-11");
+  });
+
+  it("counts across months", () => {
+    expect(addBusinessDays("2026-11-30", 5)).toBe("2026-12-07");
+  });
+
+  it("returns the same date for zero days", () => {
+    expect(addBusinessDays("2026-12-03", 0)).toBe("2026-12-03");
+  });
+});
+
+describe("addDays", () => {
+  it("goes back 365 days, the start of the revenue window", () => {
+    expect(addDays("2026-12-09", -365)).toBe("2025-12-09");
+  });
+
+  it("crosses a leap day", () => {
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2028-12-09", -365)).toBe("2027-12-10");
+  });
+
+  it("goes forward across the end of a month and a year", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
 });

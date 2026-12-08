@@ -6,6 +6,7 @@ import {
 } from "./customers.schemas.js";
 import type {
   CustomerRecord,
+  CustomerRiskRecord,
   CustomerSearchCriteria,
   ReceivableRecord,
   UnbilledOrderRecord,
@@ -74,12 +75,14 @@ function createService({
   unbilledOrders = [],
   invoicedOrderNumbers = [],
   lastReceivableIssueDate = null,
+  latestRisk = null,
 }: {
   customers?: CustomerRecord[];
   total?: number;
   unbilledOrders?: UnbilledOrderRecord[];
   invoicedOrderNumbers?: string[];
   lastReceivableIssueDate?: Date | null;
+  latestRisk?: CustomerRiskRecord | null;
 } = {}) {
   const repository = {
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
@@ -124,6 +127,7 @@ function createService({
     findLastReceivableIssueDate: vi.fn((_customerId: string) =>
       Promise.resolve(lastReceivableIssueDate),
     ),
+    findLatestRisk: vi.fn((_customerId: string) => Promise.resolve(latestRisk)),
   };
 
   return {
@@ -360,7 +364,7 @@ describe("CustomersService.getProfile", () => {
         },
       ],
       ultimoPedidoEm: null,
-      // Contract pull request: always null until the implementation reads RiscoChurn.
+      // No churn risk was calculated for this client.
       risco: null,
       ultimaSincronizacao: {
         clientesEm: "2026-11-27T14:00:00.000Z",
@@ -390,5 +394,48 @@ describe("CustomersService.getProfile last order (RN-17)", () => {
     const profile = await service.getProfile({}, exemplo.id);
 
     expect(profile?.ultimoPedidoEm).toBeNull();
+  });
+});
+
+describe("CustomersService.getProfile churn risk (RN-20)", () => {
+  it("shows the client's most recent calculation", async () => {
+    const { service, repository } = createService({
+      latestRisk: {
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 75 dias sem comprar.",
+        calculadoEm: new Date("2026-12-07T09:00:00Z"),
+      },
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(customerProfileSchema.parse(profile).risco).toEqual({
+      faixa: "ALTO",
+      motivoPrincipal: "Está há 75 dias sem comprar.",
+      calculadoEm: "2026-12-07T09:00:00.000Z",
+    });
+    expect(repository.findLatestRisk).toHaveBeenCalledWith(exemplo.id);
+  });
+
+  it("shows the BAIXO band too", async () => {
+    const { service } = createService({
+      latestRisk: {
+        faixa: "BAIXO",
+        motivoPrincipal: "Compra com regularidade.",
+        calculadoEm: new Date("2026-12-07T09:00:00Z"),
+      },
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.risco?.faixa).toBe("BAIXO");
+  });
+
+  it("shows no risk when none was calculated", async () => {
+    const { service } = createService({ latestRisk: null });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.risco).toBeNull();
   });
 });

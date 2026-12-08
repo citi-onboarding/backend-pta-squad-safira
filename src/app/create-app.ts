@@ -21,6 +21,9 @@ import { CustomersService } from "../modules/customers/customers.service.js";
 import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
 import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
 import { DashboardService } from "../modules/dashboard/dashboard.service.js";
+import { PrismaChurnRiskRepository } from "../modules/risk/risk.repository.js";
+import { createRiskRouter } from "../modules/risk/risk.router.js";
+import { ChurnRiskService } from "../modules/risk/risk.service.js";
 import { AuthService } from "../modules/auth/auth.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import { createOrdersRouter } from "../modules/orders/orders.router.js";
@@ -207,6 +210,16 @@ export function createApp({
     createDashboardRouter({
       dashboardService: new DashboardService(
         new PrismaDashboardRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/clientes-em-risco",
+    createRiskRouter({
+      riskService: new ChurnRiskService(
+        new PrismaChurnRiskRepository(database),
         () => new Date(),
       ),
       authenticate,
