@@ -13,9 +13,9 @@
 
 ## 4. Refactor
 
-- [ ] 4.1 Review names and descriptions against `SalespersonSales`, keeping the behavior; rerun the dashboard tests.
+- [x] 4.1 Review names and descriptions against `SalespersonSales`, keeping the behavior; rerun the dashboard tests (no further change: both fields already share one schema).
 
 ## 5. Consolidation
 
-- [ ] 5.1 Write `docs/changes/add-overdue-client-salesperson-code.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and evaluate whether an ADR is needed.
-- [ ] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results with the date.
+- [x] 5.1 Write `docs/changes/add-overdue-client-salesperson-code.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and evaluate whether an ADR is needed.
+- [x] 5.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results with the date (2026-12-08, all passed; see the change summary).

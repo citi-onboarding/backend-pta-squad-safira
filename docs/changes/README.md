@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
+| add-overdue-client-salesperson-code  | Salesperson code of each overdue client (FRONT-07)            | in-progress | —            |
 | add-contract-deadlines               | Contract deadlines API (BACK-11)                              | in-progress | —            |
 | report-weekly-sales                  | Weekly sales are the orders placed (question 16)              | in-progress | ADR-0008     |
 | build-churn-dataset                  | Churn training dataset (DATA-05)                              | in-progress | ADR-0006     |
