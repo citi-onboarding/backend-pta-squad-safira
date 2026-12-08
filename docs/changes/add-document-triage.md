@@ -54,6 +54,9 @@ run recorded in `ExecucaoAgente`.
 - `POST /triagem` with a readable PDF of up to 5,242,880 bytes and three pages
   returns 201 with `AGUARDANDO_CONFIRMACAO`, the type, and the reason, and
   records the document and its `ExecucaoAgente` in one write.
+- A `clienteId` sent before an oversized file is still validated: an invalid
+  UUID returns 400 and an absent customer returns 422, without recording a
+  triage.
 - A CNPJ that matches one customer identifies it as `CNPJ` and stores its ID.
   Without a CNPJ, name matching by normalized words returns up to five
   candidates with `NOME` and a null `cliente`.
@@ -71,13 +74,17 @@ run recorded in `ExecucaoAgente`.
 - Invalid JSON, a reply outside its schema (including a reason over 300
   characters), a truncated reply, or provider HTTP 400 or 413 records `ERRO`
   and never returns 500.
+- Each model request allows five rounds of customer lookups. A reply that
+  asks for a sixth becomes `ERRO` without another call (provisional).
 - An instruction inside the document becomes the observation
   `INSTRUCAO_NO_DOCUMENTO` with its text, and nothing in it is followed.
 - `GET /triagem/:id` and `GET /triagem/:id/arquivo` are open to the uploader
   and managers. Anyone else, an unknown ID, and a document in `ENVIADO` or
   `EM_TRIAGEM` receive 404 `TRIAGEM_NAO_ENCONTRADA`.
 - `PUT /triagem/:id/cliente` works only in `AGUARDANDO_CONFIRMACAO`, keeps the
-  original `identificacao`, and adds the `SELECT_CUSTOMER` step.
+  original `identificacao` (also when a person replaces a `CNPJ` or
+  `INDICADO` match), and adds the `SELECT_CUSTOMER` step that marks the
+  person's choice.
   `POST /triagem/:id/descartar` works in `AGUARDANDO_CONFIRMACAO` or `ERRO`.
   Final documents return 409 `DOCUMENTO_JA_CONFIRMADO` or
   `DOCUMENTO_JA_DESCARTADO`. Selection in `ERRO` returns 409
@@ -118,6 +125,15 @@ after merging the reviewed contract.
 | `pnpm test:container`                            | First run exited with code 13: a WSL process also listens on port 3001, and the first health request to `127.0.0.1:3001` hung before the API was ready, so the script's cleanup did not run. The container itself reported `healthy`. After removing the leftover smoke containers and network, the rerun printed `Production container smoke test passed.` |
 | `openspec validate add-document-triage --strict` | Valid.                                                                                                                                                                                                                                                                                                                                                      |
 
+After the local code review fixes (task 8.6): `pnpm format:check` exit 0;
+`pnpm verify` passed with 1,417 unit tests, 3 architecture tests, and 25 of
+25 OpenSpec items; `pnpm test:coverage` passed with the same coverage figures;
+`pnpm build` exit 0; and `pnpm test:integration
+src/modules/triage/triage.integration.test.ts` passed 16 tests. The full
+integration suite and the container smoke test were not rerun, because the
+fixes change only triage routing and service code, not other modules, the
+database schema, or delivery.
+
 Live Claude classification and end-to-end latency were not measured; every
 model reply in tests and in the local acceptance run came from an injected fake
 client.
@@ -152,6 +168,12 @@ client.
 - Live classification quality and end-to-end latency with the real Claude API
   were not measured; tests and the local acceptance run used an injected fake
   client.
+- Multer 2.5.0 with Busboy 1.6.0 accepts a file of exactly `fileSize` bytes,
+  so the limit is the cap itself. A text field sent after an oversized file
+  cannot be read and follows the recorded `ERRO` path; Supertest always sends
+  fields first, so that order has no automated test.
+- Left to their owner tasks: `is_error` tool results and the per-call timeout
+  (IA-05), and catalog-related alerts in the extraction prompt (IA-03).
 - The filesystem write and the database write cannot share a transaction. When
   the database outcome is ambiguous, the PDF is kept and a warning with only
   the `documentoId` is logged.

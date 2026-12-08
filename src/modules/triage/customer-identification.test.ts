@@ -128,6 +128,29 @@ describe("triage customer identification", () => {
     expect(directory.listForNameSearch).not.toHaveBeenCalled();
   });
 
+  it.each(["12.345.678/0001", "12.ABC.345/01DE-35"])(
+    "keeps a compatible indication when the CNPJ text %s is not a complete CNPJ",
+    async (cnpjNoDocumento) => {
+      const indicated = customer(1, "Elétrica Cabo Ltda");
+      const directory = directoryFor(indicated);
+
+      await expect(
+        identifyCustomer(
+          evidence({
+            cnpjNoDocumento,
+            nomeNoDocumento: "Elétrica Cabo",
+            clienteIndicado: indicated,
+          }),
+          directory,
+        ),
+      ).resolves.toMatchObject({
+        identificacao: "INDICADO",
+        cliente: { id: indicated.id },
+        cnpjNoDocumento,
+      });
+    },
+  );
+
   it("keeps the upload indication when classification supplies no customer evidence", async () => {
     const indicated = customer(1, "Elétrica Cabo");
 

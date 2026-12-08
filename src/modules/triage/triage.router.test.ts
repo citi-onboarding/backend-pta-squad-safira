@@ -195,6 +195,7 @@ function testApp({ modelAvailable = true } = {}) {
   const warn = vi.fn<ServiceDependencies["logger"]["warn"]>();
   const storage = createDocumentStorage(temporaryDirectory);
   vi.spyOn(storage, "remove");
+  vi.spyOn(storage, "store");
   const triageService = createTriageService({
     repository,
     storage,
@@ -411,8 +412,8 @@ describe("document triage routes", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
-  it("records an oversized PDF without retaining it or requiring the trailing customer field", async () => {
-    const { app, repository, create } = testApp();
+  it("stops an upload one byte over the limit before buffering or retaining it", async () => {
+    const { app, repository, create, storage } = testApp();
     const pdf = generatedPdf(1, uploadLimit + 1);
     const upload = await request(app)
       .post("/triagem")
@@ -434,6 +435,8 @@ describe("document triage routes", () => {
       execucao: { ferramentasChamadas: [], erro: expect.any(String) },
     });
     expect(create).not.toHaveBeenCalled();
+    // Multer must stop at the first byte over the limit, before buffering it.
+    expect(storage.store).not.toHaveBeenCalled();
     const url = "/triagem/" + result.id + "/arquivo";
     const missing = await request(app)
       .get(url)
@@ -445,6 +448,69 @@ describe("document triage routes", () => {
       .set("Cookie", await session(otherId))
       .expect(404);
     expect(denied.body).toMatchObject({ codigo: "TRIAGEM_NAO_ENCONTRADA" });
+  });
+
+  it.each([
+    {
+      name: "an invalid UUID",
+      clienteId: "not-a-uuid",
+      status: 400,
+      codigo: undefined,
+    },
+    {
+      name: "an absent customer",
+      clienteId: "30000000-0000-4000-8000-000000000099",
+      status: 422,
+      codigo: "CLIENTE_NAO_ENCONTRADO",
+    },
+  ])(
+    "rejects $name sent before an oversized file without recording a triage",
+    async ({ clienteId, status, codigo }) => {
+      const { app, repository, create } = testApp();
+      const response = await request(app)
+        .post("/triagem")
+        .set("Cookie", await session())
+        .field("clienteId", clienteId)
+        .attach("arquivo", generatedPdf(1, uploadLimit + 1), originalFilename)
+        .expect(status);
+      if (codigo) expect(response.body).toMatchObject({ codigo });
+      expect(repository.record).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("records an oversized file as unread when an existing customer precedes it", async () => {
+    const { app, repository, create } = testApp();
+    const response = await request(app)
+      .post("/triagem")
+      .set("Cookie", await session())
+      .field("clienteId", customer.id)
+      .attach("arquivo", generatedPdf(1, uploadLimit + 1), originalFilename)
+      .expect(201);
+    expect(triageResultSchema.parse(response.body)).toMatchObject({
+      situacao: "ERRO",
+      cliente: null,
+    });
+    expect(recordedInput(repository.record.mock.calls).clienteId).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing and removes the PDF when the execution record is invalid", async () => {
+    const { app, repository, customers, storage } = testApp();
+    customers.clear();
+    const invalidCandidate = {
+      ...customer,
+      id: "30000000-0000-4000-8000-000000000002",
+      cnpj: "11111111000111",
+      uf: "PEX",
+    };
+    customers.set(invalidCandidate.id, invalidCandidate);
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(500);
+    expect(repository.record).not.toHaveBeenCalled();
+    expect(storage.remove).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -542,6 +608,40 @@ describe("document triage routes", () => {
       passos: [expect.objectContaining({ acao: expect.any(String) })],
     });
     expect(documents.get(documentId)?.cliente?.id).toBe(customer.id);
+  });
+
+  it("lets a person replace a CNPJ match and keeps the automatic identification", async () => {
+    const { app, customers } = testApp();
+    const upload = await postFile(app, generatedPdf(1));
+    const matched = triageResultSchema.parse(upload.body);
+    expect(matched).toMatchObject({
+      identificacao: "CNPJ",
+      cliente: { id: customer.id },
+    });
+    const replacement: CustomerRecord = {
+      ...customer,
+      id: "30000000-0000-4000-8000-000000000003",
+      codigoErp: "C0003",
+      cnpj: "22222222000122",
+      status: "INATIVO",
+    };
+    customers.set(replacement.id, replacement);
+
+    const response = await request(app)
+      .put("/triagem/" + matched.id + "/cliente")
+      .set("Cookie", await session())
+      .send({ clienteId: replacement.id })
+      .expect(200);
+
+    const result = triageResultSchema.parse(response.body);
+    expect(result).toMatchObject({
+      identificacao: "CNPJ",
+      cliente: { id: replacement.id },
+    });
+    expect(result.passos.at(-1)).toMatchObject({ acao: "SELECT_CUSTOMER" });
+    expect(result.alertas.map(({ categoria }) => categoria)).toEqual([
+      "CLIENTE_INATIVO",
+    ]);
   });
 
   it.each([

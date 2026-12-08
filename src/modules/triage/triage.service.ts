@@ -27,6 +27,7 @@ import type { CustomerReference } from "./triage-request.js";
 import {
   agentClassificationSchema,
   customerToolArguments,
+  triageExecutionSchema,
 } from "./triage.schemas.js";
 import type {
   ModelObservation,
@@ -152,6 +153,9 @@ function readJson(content: readonly AgentBlock[]): unknown {
   }
 }
 
+/** Provisional: lookup rounds allowed in one model request (RN-10 bound). */
+const MAX_LOOKUP_ROUNDS = 5;
+
 async function runStructuredTurn<T>(
   { client, customers }: AgentDependencies,
   request: AgentRequest,
@@ -161,7 +165,7 @@ async function runStructuredTurn<T>(
   const messages = [...request.messages];
   const invalid = { ok: false, error: "INVALID_MODEL_RESPONSE" } as const;
 
-  for (;;) {
+  for (let round = 0; ; round += 1) {
     let response: AgentMessage;
     try {
       response = await client.messages.create(
@@ -184,6 +188,7 @@ async function runStructuredTurn<T>(
       return result.success ? { ok: true, data: result.data } : invalid;
     }
     if (response.stop_reason !== "tool_use") return invalid;
+    if (round === MAX_LOOKUP_ROUNDS) return invalid;
 
     const toolCalls = response.content.filter(
       (block) => block.type === "tool_use",
@@ -368,7 +373,7 @@ interface TriageServiceOptions {
 
 type Upload =
   | { filename: string; bytes: Buffer; clienteId?: string | undefined }
-  | { filename: string; bytes: null; clienteId?: undefined };
+  | { filename: string; bytes: null; clienteId?: string | undefined };
 
 function triageProblem(
   status: number,
@@ -609,6 +614,11 @@ export function createTriageService({
         erro: agent.erro,
         duracaoMs: Math.round(performance.now() - started),
       };
+      // Fail before writing, so a bad record is never mistaken for a failed write.
+      if (!triageExecutionSchema.safeParse(execucao).success) {
+        if (keptFile) await storage.remove(id).catch(() => undefined);
+        throw internalTriageError();
+      }
 
       let record: StoredTriage;
       try {

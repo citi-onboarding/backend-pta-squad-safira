@@ -118,13 +118,13 @@ export function customerStatusAlerts(customer: CustomerRecord): CustomerAlerts {
 
 function isCompatibleIndication(
   customer: CustomerRecord,
-  { cnpjNoDocumento, nomeNoDocumento }: CustomerEvidence,
+  { nomeNoDocumento }: CustomerEvidence,
   documentCnpj: string | undefined,
 ): boolean {
-  if (cnpjNoDocumento?.trim()) {
-    return (
-      documentCnpj !== undefined && documentCnpj === completeCnpj(customer.cnpj)
-    );
+  // Only a complete CNPJ can contradict the indication; partial OCR text or
+  // a format completeCnpj cannot read falls back to the name comparison.
+  if (documentCnpj !== undefined) {
+    return documentCnpj === completeCnpj(customer.cnpj);
   }
 
   return containsEveryWord(

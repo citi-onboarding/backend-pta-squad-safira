@@ -103,6 +103,16 @@ Safira and Gabriel requested these changes in the reviews of PR #58. Each choice
 - **`OUTRO` state.** A readable `OUTRO` is `AGUARDANDO_CONFIRMACAO` with its reason. The task stops it at classification, and the person can discard it. E06 owns its summary and routing.
 - **Feature reference.** The task header names F18 and its body names "F08 — Triagem de documentos com agente". Following the PM's review, the PR uses F08.
 
+### Local code review fixes
+
+A local review with `/citi-code-review` and `/code-review` before the peer review found these points. Each choice is provisional until the PM confirms it.
+
+- **Lookup round limit.** The tool loop had no limit, so a document instruction (RN-10) or a hesitant model could keep a request open and resend the PDF on every turn. Each model request now allows five lookup rounds. A reply that asks for a sixth becomes `INVALID_MODEL_RESPONSE` without another call. The task gives IA-05 the per-call time, tokens, retries, and refusal of tools outside the list, but no task owned this loop. Five rounds cover one CNPJ and a few name variations. Leaving the loop to IA-05 was rejected because the first production model call would ship without a bound on untrusted input.
+- **Fields before an oversized file.** Multer parses fields in order. A `clienteId` sent before an oversized file is already in the body when the size error arrives, so the router validates it: an invalid UUID returns 400 and an absent customer returns 422, both without recording a triage. A field after the file cannot be read and keeps the recorded `ERRO`.
+- **Incomplete CNPJ.** Only a complete 14-digit CNPJ can contradict an indicated customer. Partial OCR text or a CNPJ format that `completeCnpj` cannot read falls back to the name comparison. Supporting the alphanumeric CNPJ is a shared change outside IA-02.
+- **Execution validated before the write.** The service validates the execution record with `triageExecutionSchema` before `documento.create`. An invalid record therefore fails before anything is written, and the request's PDF is removed. A read-back failure is no longer reported as an ambiguous write.
+- **Left to their owner tasks.** Returning `is_error` tool results for invalid lookups belongs to IA-05 ("recusa de ferramenta fora da lista"), as does the per-call timeout. Catalog-related alerts in the extraction prompt belong to IA-03 (alert calibration). Pre-filtering name candidates in SQL would compare with accents and change the task's matching rule, so names stay filtered in code.
+
 ## Pending Decisions
 
 Resolve any remaining acceptance decision before the Red phase that exercises it.

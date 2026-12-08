@@ -97,6 +97,11 @@ The portal SHALL accept PDFs of up to 5,242,880 bytes (5 MiB) and three pages fo
 - **THEN** the API returns 201 with `ERRO`, null `tipo` and `motivo`, records the failed triage, and makes no call to the model
 - **AND** an authorized request for the file returns a 404 Problem Details with `codigo` equal to `ARQUIVO_NAO_GUARDADO`
 
+#### Scenario: Customer field precedes an oversized file
+
+- **WHEN** an upload sends `clienteId` before a file above the size limit
+- **THEN** an invalid UUID returns 400 and a well-formed UUID of an absent customer returns 422 `CLIENTE_NAO_ENCONTRADO`, in both cases without recording a triage, and an existing customer yields the recorded 201 `ERRO` with a null `cliente`
+
 #### Scenario: Oversized file precedes the upload customer field
 
 - **WHEN** the supported file field exceeds the size limit before the upload's customer field can be read
@@ -122,7 +127,7 @@ The portal SHALL accept PDFs of up to 5,242,880 bytes (5 MiB) and three pages fo
 
 ### Requirement: Classification, document safety, and provider failures
 
-Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese of at most 300 characters. The 300-character limit is provisional until the PM confirms it. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`.
+Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese of at most 300 characters. The 300-character limit is provisional until the PM confirms it. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`. Each model request (classification or extraction) SHALL allow at most five rounds of customer lookups. A reply that asks for a sixth round SHALL produce a recorded `ERRO` without another model call. The five-round limit is provisional until the PM confirms it.
 
 #### Scenario: Purchase order with a reason
 
@@ -168,6 +173,11 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 
 - **WHEN** the model reports an embedded instruction during classification of a readable `OUTRO` document
 - **THEN** the result includes `INSTRUCAO_NO_DOCUMENTO` with the text in `observacoes` after the classification, without an extraction request
+
+#### Scenario: Model keeps asking for customer data
+
+- **WHEN** the model answers five consecutive replies of one request with customer lookups and asks for a sixth lookup round
+- **THEN** the portal sends no further model request and returns 201 with a recorded `ERRO`, null `tipo` and `motivo`, and the five completed lookups in the execution record
 
 #### Scenario: Model asks for customer data
 
@@ -220,6 +230,11 @@ The portal SHALL ignore formatting punctuation when comparing the full CNPJ. An 
 - **WHEN** the document CNPJ differs from the indicated customer's CNPJ and is absent from the registry
 - **THEN** the portal leaves `cliente` null and preserves the original `cnpjNoDocumento`
 - **AND** the portal reports `NOME` with up to five name candidates, which may include the indicated customer, or `NAO_IDENTIFICADO` with an empty list when no name candidate matches
+
+#### Scenario: Incomplete CNPJ does not contradict the indicated customer
+
+- **WHEN** an upload indicates a customer and the document's CNPJ text does not form a complete 14-digit CNPJ, and the document name agrees with the indicated customer
+- **THEN** the result identifies the indicated customer with `INDICADO` and keeps the CNPJ text as read in `cnpjNoDocumento`
 
 #### Scenario: Document name contradicts the indicated customer without a CNPJ
 
@@ -340,6 +355,11 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 
 - **WHEN** the upload has passed multipart validation and a write to file storage fails or the model provider is unavailable while the database can record the attempt
 - **THEN** the API returns 201 with a recorded `ERRO`, and the execution stores a safe failure reason and any completed steps
+
+#### Scenario: Execution record is invalid before the write
+
+- **WHEN** the execution record prepared for a triage does not satisfy the execution schema
+- **THEN** the API returns the standard internal error, writes no document or execution, and removes any PDF stored for that request
 
 #### Scenario: Database write does not commit
 

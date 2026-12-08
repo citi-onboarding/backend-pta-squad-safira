@@ -27,8 +27,8 @@ type Upload = Parameters<TriageService["submit"]>[0];
 const uploadFields = triageUploadSchema.omit({ arquivo: true });
 const receiveFile = multer({
   storage: multer.memoryStorage(),
-  // Busboy reports a limit at equality. Stop at the first disallowed byte.
-  limits: { fileSize: MAX_TRIAGE_FILE_BYTES + 1, files: 1, fields: 1 },
+  // Busboy accepts a file of exactly fileSize bytes and stops at the next one.
+  limits: { fileSize: MAX_TRIAGE_FILE_BYTES, files: 1, fields: 1 },
 }).single("arquivo");
 
 function originalFilename(filename: string): string {
@@ -45,7 +45,17 @@ function readMultipart(request: Request, response: Response): Promise<Upload> {
         "filename" in error &&
         typeof error.filename === "string"
       ) {
-        resolve({ filename: originalFilename(error.filename), bytes: null });
+        // Fields sent before the file are already parsed and must be valid.
+        const parsed = uploadFields.safeParse(request.body ?? {});
+        if (!parsed.success) {
+          reject(parsed.error);
+          return;
+        }
+        resolve({
+          filename: originalFilename(error.filename),
+          bytes: null,
+          clienteId: parsed.data.clienteId,
+        });
         return;
       }
       if (error) {

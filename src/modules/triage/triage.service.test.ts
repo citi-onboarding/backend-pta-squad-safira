@@ -271,6 +271,43 @@ describe("production document triage agent", () => {
     },
   );
 
+  it("stops after five lookup rounds and records the request as unread", async () => {
+    const { create, dependencies, findByName, input } = setup();
+    let round = 0;
+    // A finite double: an uncapped loop would accept all seven rounds.
+    create.mockImplementation(() => {
+      round += 1;
+      if (round > 7) {
+        return Promise.resolve(
+          finalResponse({
+            legivel: true,
+            tipo: "outro",
+            motivo: "Documento de outro tipo.",
+            observacoes: [],
+          }),
+        );
+      }
+      return Promise.resolve({
+        stop_reason: "tool_use",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_" + String(round),
+            name: "buscar_cliente_por_nome",
+            input: { nome: "Nome " + String(round) },
+          },
+        ],
+      });
+    });
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({ ...unread, erro: "INVALID_MODEL_RESPONSE" });
+    expect(create).toHaveBeenCalledTimes(6);
+    expect(findByName).toHaveBeenCalledTimes(5);
+    expect(result.ferramentasChamadas).toHaveLength(5);
+  });
+
   it("returns only the five approved customer fields and records both tool calls", async () => {
     const { create, dependencies, findByCnpj, findByName, input } = setup();
     const cnpjTool = {
