@@ -89,7 +89,7 @@ The portal SHALL accept PDFs of up to 5 MB and three pages for reading by the mo
 
 ### Requirement: Classification, document safety, and provider failures
 
-Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese of at most 300 characters. The 300-character limit is provisional until the PM confirms it. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`.
+Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese of at most 300 characters. The 300-character limit was decided by the requester, with the PM notified. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`.
 
 #### Scenario: Purchase order with a reason
 

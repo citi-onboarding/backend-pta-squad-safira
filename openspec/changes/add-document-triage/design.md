@@ -57,7 +57,7 @@ Review the ADR decision in consolidation. Update ADR 0004 and the IA-01 change s
 
 ## Contract decisions
 
-The requester approved the Green implementation of these choices. They remain provisional until the PM responds.
+The requester approved the Green implementation of these choices. The requester confirmed them on 2026-12-08, with the PM notified.
 
 ### Unreadable document message
 
@@ -74,7 +74,7 @@ Permit customer selection only in `AGUARDANDO_CONFIRMACAO` and discard in `AGUAR
 
 ### Review feedback on the contract PR
 
-Safira and Gabriel requested these changes in the reviews of PR #58. Each choice is provisional until the PM confirms it.
+Safira and Gabriel requested these changes in the reviews of PR #58. The requester confirmed each choice on 2026-12-08, with the PM notified.
 
 - **Result consistency.** `TriageResult` has three branches. `AGUARDANDO_CONFIRMACAO` and `CONFIRMADO` require `tipo` and `motivo`. `ERRO` has both null. `DESCARTADO` keeps the values of the state it left, so both are present or both are null. A refinement also requires `cliente` for `CNPJ` and `INDICADO`, because the task defines both as identifications of a matched customer. Response validation therefore catches an inconsistent result before FRONT-08 or IA-03 receive it. Leaving the fields nullable in every state was rejected: clients would need to handle a pending triage without a classification.
 - **States outside the result.** `SituacaoDocumento` also has `ENVIADO` (the database default) and `EM_TRIAGEM`. The portal creates the document and its `ExecucaoAgente` in one write, already in `AGUARDANDO_CONFIRMACAO` or `ERRO`, so triage never leaves a document in an intermediate state. Any other state is treated as missing and returns `404 TRIAGEM_NAO_ENCONTRADA`, so a document left by another flow never becomes a 500. Adding intermediate states to `TriageResult` was rejected: it would change the enum that FRONT-08 copies for a state that IA-02 never produces.
@@ -82,6 +82,10 @@ Safira and Gabriel requested these changes in the reviews of PR #58. Each choice
 - **Reason length.** The task asks for "uma frase em português" and sets no number. `motivo` accepts at most 300 characters in the classification schema and the result. The SDK moves `maxLength` into the JSON Schema description of the request, so the provider still receives a supported schema. A longer model answer fails Zod validation and becomes the recorded `ERRO`.
 - **`OUTRO` state.** A readable `OUTRO` is `AGUARDANDO_CONFIRMACAO` with its reason. The task stops it at classification, and the person can discard it. E06 owns its summary and routing.
 - **Feature reference.** The task header names F18 and its body names "F08 — Triagem de documentos com agente". Following the PM's review, the PR uses F08.
+
+### Requester decisions
+
+The PM delegated these provisional choices to the requester on condition that the PM is notified. The requester confirmed them on 2026-12-08 and the PM was notified in the pull requests. Two items stay with the PM because the task or an accepted ADR assigns them: disk storage and its deployment volume ("a PM confirma no PR"), and the 5 MiB and three-page limits, which ADR 0004 keeps provisional. Live verification also waits for a PM-provided key.
 
 ## Pending Decisions
 
