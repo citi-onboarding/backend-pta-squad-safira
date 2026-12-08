@@ -1,6 +1,6 @@
 import { z } from "../../shared/http/openapi-zod.js";
 
-// Groundwork for IA-02: not wired to any route yet. Field names mirror the
+// IA-01 spike schemas and the IA-02 triage contract. Field names mirror the
 // IA-01 answer key and the ERP domain terms (Portuguese), as in src/shared/erp.
 
 /** Alerts the model may raise: facts visible in the document itself. */
@@ -94,8 +94,13 @@ export const classificacaoSchema = z.strictObject({
   tipo: z.enum(tiposClassificados),
 });
 
+/** "Uma frase" in IA-02; provisional limit pending PM confirmation. */
+export const MOTIVO_MAX_LENGTH = 300;
+
+const motivoSchema = z.string().trim().min(1).max(MOTIVO_MAX_LENGTH);
+
 export const classificacaoComMotivoSchema = classificacaoSchema.extend({
-  motivo: z.string().trim().min(1),
+  motivo: motivoSchema,
 });
 
 export type Classificacao = z.infer<typeof classificacaoSchema>;
@@ -110,7 +115,7 @@ const triageCandidateSchema = z.strictObject({
   cnpj: z.string(),
   cidade: z.string(),
   uf: z.string().length(2),
-  codigoVendedor: z.string(),
+  codigoVendedor: z.string().openapi({ example: "Patrícia Lins" }),
 });
 
 const triageCustomerSchema = triageCandidateSchema.extend({
@@ -127,8 +132,6 @@ const triageResultBaseSchema = z.strictObject({
     .string()
     .openapi({ description: "Original filename without a path." }),
   enviadoEm: z.iso.datetime(),
-  tipo: z.enum(["PEDIDO", "CONTRATO", "OUTRO"]).nullable(),
-  motivo: z.string().trim().min(1).nullable(),
   identificacao: z.enum(["CNPJ", "NOME", "INDICADO", "NAO_IDENTIFICADO"]),
   cnpjNoDocumento: textoDoDocumento,
   nomeNoDocumento: textoDoDocumento,
@@ -146,10 +149,26 @@ const triageResultBaseSchema = z.strictObject({
   contrato: z.null(),
 });
 
+const tipoDocumentoSchema = z.enum(["PEDIDO", "CONTRATO", "OUTRO"]);
+
+/** Identifications that always come with the matched customer. */
+const automaticIdentifications: readonly string[] = ["CNPJ", "INDICADO"];
+
 export const triageResultSchema = z
   .discriminatedUnion("situacao", [
     triageResultBaseSchema.extend({
-      situacao: z.enum(["AGUARDANDO_CONFIRMACAO", "CONFIRMADO", "DESCARTADO"]),
+      situacao: z.enum(["AGUARDANDO_CONFIRMACAO", "CONFIRMADO"]),
+      tipo: tipoDocumentoSchema,
+      motivo: motivoSchema,
+    }),
+    triageResultBaseSchema.extend({
+      situacao: z.literal("DESCARTADO"),
+      tipo: tipoDocumentoSchema
+        .nullable()
+        .openapi({ description: "Null when the discarded triage was ERRO." }),
+      motivo: motivoSchema
+        .nullable()
+        .openapi({ description: "Null when the discarded triage was ERRO." }),
     }),
     triageResultBaseSchema.extend({
       situacao: z.literal("ERRO"),
@@ -157,9 +176,28 @@ export const triageResultSchema = z
       motivo: z.null(),
     }),
   ])
+  .superRefine((result, context) => {
+    if ((result.tipo === null) !== (result.motivo === null)) {
+      context.addIssue({
+        code: "custom",
+        path: ["motivo"],
+        message: "A classification has both a type and a reason, or neither.",
+      });
+    }
+    if (
+      automaticIdentifications.includes(result.identificacao) &&
+      result.cliente === null
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["cliente"],
+        message: "CNPJ and INDICADO identifications include the customer.",
+      });
+    }
+  })
   .openapi("TriageResult", {
     description:
-      "Document triage result. A read failure has situacao ERRO and null tipo and motivo.",
+      "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente; NOME and NAO_IDENTIFICADO keep their value after a person selects a customer.",
   });
 
 export const triageIdSchema = z.strictObject({ id: z.uuid() });

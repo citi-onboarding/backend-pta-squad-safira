@@ -2902,25 +2902,6 @@
                 "type": "string",
                 "format": "date-time"
               },
-              "tipo": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "PEDIDO",
-                  "CONTRATO",
-                  "OUTRO",
-                  null
-                ]
-              },
-              "motivo": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "minLength": 1
-              },
               "identificacao": {
                 "type": "string",
                 "enum": [
@@ -2970,7 +2951,8 @@
                     "maxLength": 2
                   },
                   "codigoVendedor": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Patrícia Lins"
                   },
                   "status": {
                     "type": "string",
@@ -3025,7 +3007,8 @@
                       "maxLength": 2
                     },
                     "codigoVendedor": {
-                      "type": "string"
+                      "type": "string",
+                      "example": "Patrícia Lins"
                     }
                   },
                   "required": [
@@ -3127,17 +3110,27 @@
                 "type": "string",
                 "enum": [
                   "AGUARDANDO_CONFIRMACAO",
-                  "CONFIRMADO",
-                  "DESCARTADO"
+                  "CONFIRMADO"
                 ]
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "PEDIDO",
+                  "CONTRATO",
+                  "OUTRO"
+                ]
+              },
+              "motivo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
               }
             },
             "required": [
               "id",
               "arquivo",
               "enviadoEm",
-              "tipo",
-              "motivo",
               "identificacao",
               "cnpjNoDocumento",
               "nomeNoDocumento",
@@ -3148,7 +3141,9 @@
               "passos",
               "pedido",
               "contrato",
-              "situacao"
+              "situacao",
+              "tipo",
+              "motivo"
             ],
             "additionalProperties": false
           },
@@ -3166,12 +3161,6 @@
               "enviadoEm": {
                 "type": "string",
                 "format": "date-time"
-              },
-              "tipo": {
-                "type": "null"
-              },
-              "motivo": {
-                "type": "null"
               },
               "identificacao": {
                 "type": "string",
@@ -3222,7 +3211,8 @@
                     "maxLength": 2
                   },
                   "codigoVendedor": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Patrícia Lins"
                   },
                   "status": {
                     "type": "string",
@@ -3277,7 +3267,276 @@
                       "maxLength": 2
                     },
                     "codigoVendedor": {
+                      "type": "string",
+                      "example": "Patrícia Lins"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "codigoErp",
+                    "razaoSocial",
+                    "cnpj",
+                    "cidade",
+                    "uf",
+                    "codigoVendedor"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 5
+              },
+              "observacoes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "SEM_CNPJ",
+                        "ITENS_SEM_CODIGO",
+                        "ITEM_CONSOLIDADO",
+                        "PRODUTO_FORA_DO_CATALOGO",
+                        "UNIDADE_DIVERGENTE",
+                        "PEDIDO_DE_DESCONTO",
+                        "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+                        "DOCUMENTO_ESCANEADO",
+                        "DOCUMENTO_MANUSCRITO",
+                        "INSTRUCAO_NO_DOCUMENTO"
+                      ]
+                    },
+                    "detalhe": {
                       "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "alertas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoria": {
+                      "type": "string",
+                      "enum": [
+                        "CLIENTE_BLOQUEADO",
+                        "CLIENTE_INATIVO",
+                        "CONTRATO_VENCIDO",
+                        "NOME_PARECIDO",
+                        "NOME_DIFERENTE_DO_CADASTRO"
+                      ]
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "categoria",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "passos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "acao": {
+                      "type": "string"
+                    },
+                    "detalhe": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "acao",
+                    "detalhe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pedido": {
+                "type": "null"
+              },
+              "contrato": {
+                "type": "null"
+              },
+              "situacao": {
+                "type": "string",
+                "enum": [
+                  "DESCARTADO"
+                ]
+              },
+              "tipo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "PEDIDO",
+                  "CONTRATO",
+                  "OUTRO",
+                  null
+                ],
+                "description": "Null when the discarded triage was ERRO."
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Null when the discarded triage was ERRO."
+              }
+            },
+            "required": [
+              "id",
+              "arquivo",
+              "enviadoEm",
+              "identificacao",
+              "cnpjNoDocumento",
+              "nomeNoDocumento",
+              "cliente",
+              "candidatos",
+              "observacoes",
+              "alertas",
+              "passos",
+              "pedido",
+              "contrato",
+              "situacao",
+              "tipo",
+              "motivo"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "arquivo": {
+                "type": "string",
+                "description": "Original filename without a path."
+              },
+              "enviadoEm": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "identificacao": {
+                "type": "string",
+                "enum": [
+                  "CNPJ",
+                  "NOME",
+                  "INDICADO",
+                  "NAO_IDENTIFICADO"
+                ]
+              },
+              "cnpjNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nomeNoDocumento": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cliente": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "codigoErp": {
+                    "type": "string"
+                  },
+                  "razaoSocial": {
+                    "type": "string"
+                  },
+                  "cnpj": {
+                    "type": "string"
+                  },
+                  "cidade": {
+                    "type": "string"
+                  },
+                  "uf": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "codigoVendedor": {
+                    "type": "string",
+                    "example": "Patrícia Lins"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ATIVO",
+                      "BLOQUEADO",
+                      "INATIVO"
+                    ]
+                  },
+                  "naCarteira": {
+                    "type": "boolean",
+                    "description": "Whether the viewer is a manager or owns the customer's portfolio."
+                  }
+                },
+                "required": [
+                  "id",
+                  "codigoErp",
+                  "razaoSocial",
+                  "cnpj",
+                  "cidade",
+                  "uf",
+                  "codigoVendedor",
+                  "status",
+                  "naCarteira"
+                ],
+                "additionalProperties": false
+              },
+              "candidatos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "codigoErp": {
+                      "type": "string"
+                    },
+                    "razaoSocial": {
+                      "type": "string"
+                    },
+                    "cnpj": {
+                      "type": "string"
+                    },
+                    "cidade": {
+                      "type": "string"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 2
+                    },
+                    "codigoVendedor": {
+                      "type": "string",
+                      "example": "Patrícia Lins"
                     }
                   },
                   "required": [
@@ -3380,14 +3639,18 @@
                 "enum": [
                   "ERRO"
                 ]
+              },
+              "tipo": {
+                "type": "null"
+              },
+              "motivo": {
+                "type": "null"
               }
             },
             "required": [
               "id",
               "arquivo",
               "enviadoEm",
-              "tipo",
-              "motivo",
               "identificacao",
               "cnpjNoDocumento",
               "nomeNoDocumento",
@@ -3398,12 +3661,14 @@
               "passos",
               "pedido",
               "contrato",
-              "situacao"
+              "situacao",
+              "tipo",
+              "motivo"
             ],
             "additionalProperties": false
           }
         ],
-        "description": "Document triage result. A read failure has situacao ERRO and null tipo and motivo."
+        "description": "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente; NOME and NAO_IDENTIFICADO keep their value after a person selects a customer."
       },
       "TriageValidationProblem": {
         "type": "object",

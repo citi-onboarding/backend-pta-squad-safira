@@ -25,7 +25,7 @@ The portal SHALL start when the server-side Anthropic key is absent or exactly e
 
 ### Requirement: Authorized document intake and access
 
-The portal SHALL accept one multipart `arquivo` and an optional UUID `clienteId` at `POST /triagem`, returning 201 with `TriageResult` for a recorded triage. Triage SHALL require a valid session and role `VENDEDOR` or `GERENTE`. `GET /triagem/:id` and `GET /triagem/:id/arquivo` SHALL grant access to the uploader and managers. Forbidden role and missing or hidden document responses SHALL use Problem Details. The missing or hidden document response SHALL include `codigo`.
+The portal SHALL accept one multipart `arquivo` and an optional UUID `clienteId` at `POST /triagem`, returning 201 with `TriageResult` for a recorded triage. Triage SHALL require a valid session and role `VENDEDOR` or `GERENTE`. `GET /triagem/:id` and `GET /triagem/:id/arquivo` SHALL grant access to the uploader and managers. Forbidden role and missing or hidden document responses SHALL use Problem Details. The missing or hidden document response SHALL include `codigo`. The portal SHALL record a triage document together with its execution, already in `AGUARDANDO_CONFIRMACAO` or `ERRO`. A document in any state outside `TriageResult`, such as `ENVIADO` or `EM_TRIAGEM`, SHALL be treated as missing.
 
 #### Scenario: Upload from a customer's profile
 
@@ -46,6 +46,11 @@ The portal SHALL accept one multipart `arquivo` and an optional UUID `clienteId`
 
 - **WHEN** a salesperson requests a result or file for an unknown ID or for another salesperson's triage
 - **THEN** the response is a 404 Problem Details with `codigo` equal to `TRIAGEM_NAO_ENCONTRADA` for both outcomes
+
+#### Scenario: Document outside the review states
+
+- **WHEN** an authorized user requests the result, the file, customer selection, or discard for a document whose state is `ENVIADO` or `EM_TRIAGEM`
+- **THEN** the response is a 404 Problem Details with `codigo` equal to `TRIAGEM_NAO_ENCONTRADA` and no update occurs
 
 #### Scenario: Forbidden role
 
@@ -84,7 +89,7 @@ The portal SHALL accept PDFs of up to 5 MB and three pages for reading by the mo
 
 ### Requirement: Classification, document safety, and provider failures
 
-Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`.
+Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUTRO` with a nonempty, short reason in Portuguese of at most 300 characters. The 300-character limit is provisional until the PM confirms it. The output MUST conform to the expected classification or extraction schema before use. An actual `OUTRO` SHALL stop at classification. Document instructions MUST be treated as data and reported in `observacoes` as `INSTRUCAO_NO_DOCUMENTO` with the instruction text (RN-10). The model MUST be limited to reading the submitted document, making the two read-only customer lookups, and proposing the result (RN-19). Its lookup results SHALL expose only `codigo`, `razao_social`, `cnpj`, `cidade`, and `uf`.
 
 #### Scenario: Purchase order with a reason
 
@@ -99,11 +104,11 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 #### Scenario: Other document with a reason
 
 - **WHEN** the model validly classifies a document of another kind as `OUTRO` and gives a reason
-- **THEN** the portal returns type `OUTRO` with that reason and makes no subsequent extraction, summary, or routing request
+- **THEN** the result is `AGUARDANDO_CONFIRMACAO` with type `OUTRO` and that reason, the uploader or a manager can discard it, and the portal makes no subsequent extraction, summary, or routing request
 
 #### Scenario: Model answer outside the schema
 
-- **WHEN** the model returns invalid JSON or an answer that violates its response schema, such as a classification missing its reason
+- **WHEN** the model returns invalid JSON or an answer that violates its response schema, such as a classification missing its reason or with a reason longer than 300 characters
 - **THEN** the upload returns 201 with a recorded `ERRO` and null `tipo` and `motivo`, without an automatic retry or an HTTP 500
 
 #### Scenario: Provider refuses a request
@@ -123,7 +128,7 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 
 ### Requirement: Customer identification and selection
 
-The portal SHALL derive customer identification and status alerts from the synchronized customer registry. A conclusive CNPJ match SHALL identify the customer automatically. An upload context that the document does not contradict SHALL support identification as `INDICADO`. An exact CNPJ pointing to another registered customer SHALL take precedence over the uploaded indication and add `NOME_DIFERENTE_DO_CADASTRO`. Name matching SHALL compare words without differences in case or accents and offer up to five candidates for human selection. The uploader or a manager SHALL be able to select an existing customer with `PUT /triagem/:id/cliente` only in `AGUARDANDO_CONFIRMACAO`, returning 200 with the updated result. A well-formed reference to an absent customer in an otherwise valid upload or selection SHALL produce `422 CLIENTE_NAO_ENCONTRADO`. An invalid UUID format SHALL produce 400.
+The portal SHALL derive customer identification and status alerts from the synchronized customer registry. A conclusive CNPJ match SHALL identify the customer automatically. An upload context that the document does not contradict SHALL support identification as `INDICADO`. An exact CNPJ pointing to another registered customer SHALL take precedence over the uploaded indication and add `NOME_DIFERENTE_DO_CADASTRO`. Name matching SHALL compare words without differences in case or accents and offer up to five candidates for human selection. The uploader or a manager SHALL be able to select an existing customer with `PUT /triagem/:id/cliente` only in `AGUARDANDO_CONFIRMACAO`, returning 200 with the updated result. A manual selection SHALL keep the original `identificacao` and add a step for the person's choice to `passos`. `identificacao` therefore records how the portal identified the customer, and a non-null `cliente` with `NOME` or `NAO_IDENTIFICADO` means a person chose it. A well-formed reference to an absent customer in an otherwise valid upload or selection SHALL produce `422 CLIENTE_NAO_ENCONTRADO`. An invalid UUID format SHALL produce 400.
 
 #### Scenario: Purchase order with a CNPJ match
 
@@ -157,8 +162,8 @@ The portal SHALL derive customer identification and status alerts from the synch
 
 #### Scenario: Uploader selects a customer
 
-- **WHEN** a salesperson who owns a triage awaiting human selection submits an existing customer's UUID to `PUT /triagem/:id/cliente`
-- **THEN** the portal persists the selected customer and returns 200 with the updated result
+- **WHEN** a salesperson who owns a triage with `NOME` identification and two candidates submits one candidate's UUID to `PUT /triagem/:id/cliente`
+- **THEN** the portal persists the selected customer and returns 200 with that customer in `cliente`, `identificacao` still equal to `NOME`, and a new step for the selection in `passos`
 
 #### Scenario: Select a customer outside the salesperson's portfolio
 
@@ -216,7 +221,7 @@ The portal SHALL allow the uploader or a manager to discard a triage in `AGUARDA
 
 ### Requirement: Stable review result and execution record
 
-The portal SHALL provide `TriageResult` with `id`, `arquivo`, `enviadoEm`, `situacao`, `tipo`, `motivo`, `identificacao`, `cnpjNoDocumento`, `nomeNoDocumento`, `cliente`, `candidatos`, `observacoes`, `alertas`, `passos`, `pedido`, and `contrato`. `arquivo` SHALL contain the original filename. `situacao` SHALL be `AGUARDANDO_CONFIRMACAO`, `ERRO`, `CONFIRMADO`, or `DESCARTADO`, and `identificacao` SHALL be `CNPJ`, `NOME`, `INDICADO`, or `NAO_IDENTIFICADO`. `tipo`, `motivo`, the values read from the document, and `cliente` are nullable. A selected customer includes `id`, `codigoErp`, `razaoSocial`, `cnpj`, `cidade`, `uf`, `status`, `codigoVendedor`, and `naCarteira`. A candidate includes those identity and location fields and `codigoVendedor`. `observacoes` contains only model observations. `alertas` contains only alerts computed from the customer registry. Each item in those lists has `categoria` and `detalhe`. Each step has `acao` and `detalhe`. `pedido` and `contrato` SHALL be null in IA-02.
+The portal SHALL provide `TriageResult` with `id`, `arquivo`, `enviadoEm`, `situacao`, `tipo`, `motivo`, `identificacao`, `cnpjNoDocumento`, `nomeNoDocumento`, `cliente`, `candidatos`, `observacoes`, `alertas`, `passos`, `pedido`, and `contrato`. `arquivo` SHALL contain the original filename. `situacao` SHALL be `AGUARDANDO_CONFIRMACAO`, `ERRO`, `CONFIRMADO`, or `DESCARTADO`, and `identificacao` SHALL be `CNPJ`, `NOME`, `INDICADO`, or `NAO_IDENTIFICADO`. The values read from the document are nullable. `tipo` and `motivo` SHALL be present in `AGUARDANDO_CONFIRMACAO` and `CONFIRMADO` and null in `ERRO`. `DESCARTADO` SHALL keep the `tipo` and `motivo` of the state it left, so both are present or both are null. `cliente` SHALL be present with `CNPJ` and `INDICADO`. With `NOME` and `NAO_IDENTIFICADO`, `cliente` SHALL be null until a person selects a customer. A selected customer includes `id`, `codigoErp`, `razaoSocial`, `cnpj`, `cidade`, `uf`, `status`, `codigoVendedor`, and `naCarteira`. A candidate includes those identity and location fields and `codigoVendedor`. `observacoes` contains only model observations. `alertas` contains only alerts computed from the customer registry. Each item in those lists has `categoria` and `detalhe`. Each step has `acao` and `detalhe`. `pedido` and `contrato` SHALL be null in IA-02.
 
 The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, including file and provider failures, with steps, tools called, result or error, and duration. IA-02 SHALL allow a null estimated cost. The contract SHALL document the five triage operations, the complete result, the standard 403, and the coded 404, 409, 422, and 503 responses before runtime delivery.
 
@@ -224,6 +229,11 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 
 - **WHEN** a consumer reads the generated OpenAPI document after the contract release
 - **THEN** it specifies multipart upload, result, PDF download, customer selection, and discard, the result shape, the standard 403 Problem Details, and the coded variants for missing or hidden 404, file-not-stored 404, 409, 422, and 503
+
+#### Scenario: Result consistency is enforced
+
+- **WHEN** the portal would return a pending or confirmed result without `tipo` or `motivo`, a result with only one of them, or a `CNPJ` or `INDICADO` result without `cliente`
+- **THEN** response validation rejects the result, and the client receives the shared internal-error Problem Details without the inconsistent fields
 
 #### Scenario: Triage completes successfully
 

@@ -3,7 +3,7 @@
 - [x] 1.1 Refresh `origin/develop` and create `feat/documentTriage` from it.
 - [x] 1.2 Follow the OpenSpec CLI instructions for each artifact. Write the proposal, design, specification scenarios, and implementation tasks. Record the decisions awaiting confirmation.
 - [x] 1.3 Run strict OpenSpec validation for this change and the repository. `openspec validate add-document-triage --strict --no-interactive` passed. `openspec validate --all --strict --no-interactive` passed with 25 items and no failures.
-- [ ] 1.4 Review the artifacts with the requester. Before the affected Red phase, resolve each acceptance decision and update the OpenSpec scenarios. Resolve the unreadable message and exact Problem Details codes with the requester before publishing the contract.
+- [x] 1.4 Review the artifacts with the requester. Before the affected Red phase, resolve each acceptance decision and update the OpenSpec scenarios. Resolve the unreadable message and exact Problem Details codes with the requester before publishing the contract.
 
 ## 2. Contract PR — Red, Green, and Refactor
 
@@ -20,7 +20,11 @@
   - `pnpm format:check` and `pnpm verify` passed. Verify reported 1,325 unit tests in 77 files, three architecture tests, 25 strict OpenSpec validations, and passing typecheck, lint, OpenAPI, and skill checks.
   - `pnpm test:coverage` passed 1,325 tests. The configured coverage scope reported 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0.
   - `pnpm test:integration` passed 155 tests in 13 files in 385.32 seconds on Windows with Docker 29.9.3. This is the existing integration suite. The triage route integration and container smoke test are scheduled for the implementation PR.
-- [ ] 2.4 Show git status. Obtain separate authorization for commit, push, and PR creation. Target `develop` and link the OpenSpec and test evidence. Explain in the English PR description why the contract uses the shared 403 without `codigo`, which states allow selection and discard, how each 409 maps to a document state, and why a well-formed reference to an absent customer returns 422 on both upload and selection. Cite the BACK-11 precedent, record the approval of these choices, and explain why IA-02 requires `motivo` in a schema separate from the spike schema.
+- [x] 2.4 Show git status and obtain separate authorization for commit, push, and PR creation. Opened [contract PR #58](https://github.com/citi-onboarding/backend-pta-squad-safira/pull/58) into `develop` with the OpenSpec and test evidence. Its English description records the standard 403, the state and error decisions, the BACK-11 precedent, and the classification schema compatibility decision.
+- [x] 2.5 Address the PR #58 reviews by Safira and Gabriel. Record the decisions under "Review feedback on the contract PR" in the design, then update the specification scenarios.
+  - Red: `pnpm exec vitest run src/modules/triage/triage.schemas.test.ts --pool=threads --maxWorkers=1` reported 8 expected failures and 55 passing tests. Each failure was `expected true to be false`: the schema accepted a pending or confirmed result without a classification, a partial classification after discard, a reason over 300 characters, and `CNPJ` or `INDICADO` without a customer. The tests now import the schemas directly and use a salesperson name for `codigoVendedor`.
+  - Green: split `TriageResult` into three branches, tied `identificacao` to `cliente`, and limited `motivo` to 300 characters. The schema and OpenAPI tests passed all 78 tests. `pnpm openapi:generate` changed only the `TriageResult` component. The triage and spike suites passed 229 tests in 14 files, and TypeScript passed.
+  - Gates: `pnpm format:check` and `pnpm verify` passed with 1,336 unit tests in 77 files, three architecture tests, 25 strict OpenSpec validations, and the OpenAPI and skill checks. `pnpm test:coverage` passed 1,336 tests with 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0. `pnpm test:integration` was not rerun because the change alters no database behavior.
 
 ## 3. Configuration and container — Red, Green, and Refactor
 

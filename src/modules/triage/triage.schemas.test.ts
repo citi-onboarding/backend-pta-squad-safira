@@ -1,23 +1,14 @@
-import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
-import { ZodType } from "zod";
 
-import * as schemas from "./triage.schemas.js";
-
-const {
-  categoriasDeAlertaDoModelo,
+import {
   categoriasDeAlertaDoCadastro,
+  categoriasDeAlertaDoModelo,
+  classificacaoComMotivoSchema,
   classificacaoSchema,
   propostaContratoSchema,
   propostaPedidoSchema,
-} = schemas;
-const schemaExports: Record<string, unknown> = schemas;
-
-function schemaNamed(name: string): ZodType {
-  const schema = schemaExports[name];
-  assert(schema instanceof ZodType, `Missing triage schema: ${name}`);
-  return schema;
-}
+  triageResultSchema,
+} from "./triage.schemas.js";
 
 const pedidoValido = {
   numero_documento: "OC-1",
@@ -249,17 +240,32 @@ describe("production classification contract", () => {
     (tipo) => {
       const classification = { tipo, motivo: "O cabeçalho identifica o tipo." };
 
-      expect(
-        schemaNamed("classificacaoComMotivoSchema").parse(classification),
-      ).toEqual(classification);
+      expect(classificacaoComMotivoSchema.parse(classification)).toEqual(
+        classification,
+      );
     },
   );
+
+  it("accepts a reason of exactly 300 characters and rejects a longer one", () => {
+    expect(
+      classificacaoComMotivoSchema.safeParse({
+        tipo: "pedido",
+        motivo: "a".repeat(300),
+      }).success,
+    ).toBe(true);
+    expect(
+      classificacaoComMotivoSchema.safeParse({
+        tipo: "pedido",
+        motivo: "a".repeat(301),
+      }).success,
+    ).toBe(false);
+  });
 
   it.each([undefined, null, "", "   "])(
     "rejects an absent or blank reason (%s)",
     (motivo) => {
       expect(
-        schemaNamed("classificacaoComMotivoSchema").safeParse({
+        classificacaoComMotivoSchema.safeParse({
           tipo: "pedido",
           motivo,
         }).success,
@@ -275,7 +281,7 @@ const candidate = {
   cnpj: "60941423000138",
   cidade: "Recife",
   uf: "PE",
-  codigoVendedor: "V01",
+  codigoVendedor: "Patrícia Lins",
 };
 
 const classifiedResult = {
@@ -314,7 +320,7 @@ const unreadResult = {
 
 describe("triage review result contract", () => {
   it("preserves the classified result, including the viewer's portfolio flag", () => {
-    expect(schemaNamed("triageResultSchema").parse(classifiedResult)).toEqual(
+    expect(triageResultSchema.parse(classifiedResult)).toEqual(
       classifiedResult,
     );
   });
@@ -329,11 +335,11 @@ describe("triage review result contract", () => {
       alertas: [],
     };
 
-    expect(schemaNamed("triageResultSchema").parse(result)).toEqual(result);
+    expect(triageResultSchema.parse(result)).toEqual(result);
   });
 
   it("accepts unread and subsequently discarded results with null classification", () => {
-    const schema = schemaNamed("triageResultSchema");
+    const schema = triageResultSchema;
     expect(schema.parse(unreadResult)).toEqual(unreadResult);
     expect(
       schema.safeParse({ ...unreadResult, situacao: "DESCARTADO" }).success,
@@ -348,7 +354,7 @@ describe("triage review result contract", () => {
       motivo: "O documento é uma nota fiscal.",
     };
 
-    expect(schemaNamed("triageResultSchema").parse(result)).toEqual(result);
+    expect(triageResultSchema.parse(result)).toEqual(result);
   });
 
   it.each([
@@ -357,7 +363,7 @@ describe("triage review result contract", () => {
     { erro: "Não foi possível ler este arquivo" },
   ])("rejects unexpected classification data in ERRO (%j)", (fields) => {
     expect(
-      schemaNamed("triageResultSchema").safeParse({
+      triageResultSchema.safeParse({
         ...unreadResult,
         ...fields,
       }).success,
@@ -365,7 +371,7 @@ describe("triage review result contract", () => {
   });
 
   it("rejects mixing model observations with registry alerts", () => {
-    const schema = schemaNamed("triageResultSchema");
+    const schema = triageResultSchema;
 
     expect(
       schema.safeParse({
@@ -381,11 +387,79 @@ describe("triage review result contract", () => {
     ).toBe(false);
   });
 
+  it.each(["AGUARDANDO_CONFIRMACAO", "CONFIRMADO"])(
+    "requires a type and a reason in %s",
+    (situacao) => {
+      const result = { ...classifiedResult, situacao };
+
+      expect(triageResultSchema.parse(result)).toEqual(result);
+      for (const fields of [
+        { tipo: null },
+        { motivo: null },
+        { tipo: null, motivo: null },
+      ]) {
+        expect(
+          triageResultSchema.safeParse({ ...result, ...fields }).success,
+        ).toBe(false);
+      }
+    },
+  );
+
+  it("keeps the classification of a pending triage after discard", () => {
+    const result = { ...classifiedResult, situacao: "DESCARTADO" };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it.each([{ tipo: null }, { motivo: null }])(
+    "rejects a discarded result with only part of a classification (%j)",
+    (fields) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          situacao: "DESCARTADO",
+          ...fields,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("rejects a reason longer than 300 characters", () => {
+    expect(
+      triageResultSchema.safeParse({
+        ...classifiedResult,
+        motivo: "a".repeat(301),
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each(["CNPJ", "INDICADO"])(
+    "requires a customer when identification is %s",
+    (identificacao) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          identificacao,
+          cliente: null,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each(["NOME", "NAO_IDENTIFICADO"])(
+    "keeps %s identification after a person selects a customer",
+    (identificacao) => {
+      const result = { ...classifiedResult, identificacao, alertas: [] };
+
+      expect(triageResultSchema.parse(result)).toEqual(result);
+    },
+  );
+
   it.each(["pedido", "contrato"])(
     "keeps the %s draft null in IA-02",
     (field) => {
       expect(
-        schemaNamed("triageResultSchema").safeParse({
+        triageResultSchema.safeParse({
           ...classifiedResult,
           [field]: {},
         }).success,
