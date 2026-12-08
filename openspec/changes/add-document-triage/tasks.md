@@ -26,7 +26,7 @@
   - Green: split `TriageResult` into three branches, tied `identificacao` to `cliente`, and limited `motivo` to 300 characters. The schema and OpenAPI tests passed all 78 tests. `pnpm openapi:generate` changed only the `TriageResult` component. The triage and spike suites passed 229 tests in 14 files, and TypeScript passed.
   - Gates: `pnpm format:check` and `pnpm verify` passed with 1,336 unit tests in 77 files, three architecture tests, 25 strict OpenSpec validations, and the OpenAPI and skill checks. `pnpm test:coverage` passed 1,336 tests with 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0. `pnpm test:integration` was not rerun because the change alters no database behavior.
 - [x] 2.6 Clarify manual selection after the local code review. The task lets a person choose a candidate "ou busca outro", so selection also replaces a `CNPJ` or `INDICADO` match. `identificacao` keeps the automatic value, a `SELECT_CUSTOMER` step marks the choice, registry alerts from triage stay, and status alerts follow the selected customer. Only text changed in the contract; `pnpm openapi:generate` updated the `TriageResult` description. The runtime scenario is tested in the implementation PR.
-- [x] 2.7 Record the requester decisions. The PM delegated the provisional choices to the requester on condition that she is notified. The design and specification now mark them as requester decisions. Disk storage, the ADR 0004 limits, and live verification stay with the PM.
+- [x] 2.7 Record the requester decisions. The PM delegated the provisional choices to the requester on condition that she is notified. The design and specification now mark them as requester decisions. The requester also decided disk storage on a mounted volume and the ADR 0004 limits; only the model key for live verification comes from the PM.
 
 ## 3. Configuration and container — Red, Green, and Refactor
 
@@ -63,7 +63,7 @@
 
 - [ ] 8.1 Add and run `triage.integration.test.ts` with PostgreSQL, a temporary upload directory, generated test files, and an injected fake Anthropic client. Cover the task's intake, isolation, error, and execution scenarios against the real route and repository.
 - [ ] 8.2 Verify the task's manual acceptance flow using the seeded salesperson Patrícia and two available client PDF samples, one with CNPJ and one without. Keep the client samples in a local directory outside the repository and use a generated four-page PDF for the failure case. Use the fake Anthropic client for this application acceptance check.
-- [ ] 8.3 Record the PM-owned live Claude check as pending until a deployment with access to the externally supplied credential is available. Record what the fake-client verification demonstrates and the outstanding live evidence.
+- [ ] 8.3 Record the live Claude check as pending until the PM configures the model key in a deployment environment. Record what the fake-client verification demonstrates and the outstanding live evidence.
 
 ## 9. Consolidation
 

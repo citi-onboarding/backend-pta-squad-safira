@@ -27,7 +27,7 @@ None in the consolidated specs. The design records the production rules that dif
 
 ## Impact
 
-- **Business:** delivers US-018 and the execution record from US-023 and unblocks IA-03, IA-04, IA-05, FRONT-08, and E06. PRD section 8 provides the end-to-end latency target. Measurement with live Claude requires a separate PM-coordinated check.
+- **Business:** delivers US-018 and the execution record from US-023 and unblocks IA-03, IA-04, IA-05, FRONT-08, and E06. PRD section 8 provides the end-to-end latency target. Measurement with live Claude requires a live run with the model key the PM supplies.
 - **API:** adds five operations under `/triagem`. The exact client-visible error shape and unresolved cases are recorded in the design for resolution before publication.
 - **Database:** uses existing `Documento`, `ExecucaoAgente`, and `Cliente` models. A schema migration is unnecessary for this change.
 - **Security:** applies session, role, and document access rules. Document contents are untrusted data under RN-10. The model sees only the current PDF and applicable read-only lookup results. The server credential is supplied externally. Application logs exclude document content, lookup data, and credentials.
