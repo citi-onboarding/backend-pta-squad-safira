@@ -6,12 +6,17 @@ Accept an incoming document, classify it, identify its customer, and expose the 
 
 ### Requirement: Triage service availability
 
-The portal SHALL start when the server-side Anthropic key is absent or exactly empty. The default primary and fallback model IDs SHALL be `claude-haiku-5-5` and `claude-sonnet-5-5`, configurable independently. An authenticated and authorized upload without a configured key SHALL receive `503 IA_INDISPONIVEL`. The service MUST keep the key out of logs and client responses.
+The portal SHALL start when the server-side Anthropic key is absent or exactly empty. The default primary and fallback model IDs SHALL be `claude-haiku-5-5` and `claude-sonnet-5-5`, configurable independently through `TRIAGE_MODEL` and `TRIAGE_FALLBACK_MODEL`. The upload directory SHALL be configurable through `UPLOADS_DIR` and default to `./data/uploads`. An authenticated and authorized upload without a configured key SHALL receive `503 IA_INDISPONIVEL`. The service MUST keep the key out of logs and client responses.
 
 #### Scenario: Model settings absent
 
-- **WHEN** the portal starts without a model key or model overrides
-- **THEN** startup succeeds and the primary and fallback settings have their respective defaults
+- **WHEN** the portal starts without a model key or overrides for the model IDs or the upload directory
+- **THEN** startup succeeds and both model settings and the upload directory have their respective defaults
+
+#### Scenario: Triage settings overridden
+
+- **WHEN** the portal starts with a custom primary model ID, fallback model ID, or upload directory
+- **THEN** startup succeeds, the triage configuration uses the supplied settings, and omitted settings keep their defaults
 
 #### Scenario: Empty key from deployment environment
 

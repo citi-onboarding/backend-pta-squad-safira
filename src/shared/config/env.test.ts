@@ -11,6 +11,12 @@ const validEnvironment = {
   SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
 };
 
+const triageDefaults = {
+  UPLOADS_DIR: "./data/uploads",
+  TRIAGE_MODEL: "claude-haiku-5-5",
+  TRIAGE_FALLBACK_MODEL: "claude-sonnet-5-5",
+};
+
 describe("parseEnvironment", () => {
   it("parses defaults and a comma-separated CORS allowlist", () => {
     const environment = parseEnvironment(validEnvironment);
@@ -80,10 +86,30 @@ describe("parseEnvironment", () => {
     expect(environment.ANTHROPIC_API_KEY).toBe("model-test-key");
   });
 
-  it("rejects an empty model key", () => {
-    expect(() =>
-      parseEnvironment({ ...validEnvironment, ANTHROPIC_API_KEY: "" }),
-    ).toThrow();
+  it("treats an empty Anthropic key as absent", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      ANTHROPIC_API_KEY: "",
+    });
+
+    expect(environment.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("defaults the upload directory and both model IDs", () => {
+    expect(parseEnvironment(validEnvironment)).toMatchObject(triageDefaults);
+  });
+
+  it.each([
+    ["UPLOADS_DIR", "./data/custom-uploads"],
+    ["TRIAGE_MODEL", "triage-primary"],
+    ["TRIAGE_FALLBACK_MODEL", "triage-fallback"],
+  ])("honors an independent override for %s", (name, value) => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      [name]: value,
+    });
+
+    expect(environment).toMatchObject({ ...triageDefaults, [name]: value });
   });
 
   it("does not expose the evaluation-only Gemini key", () => {

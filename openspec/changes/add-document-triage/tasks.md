@@ -20,14 +20,24 @@
   - `pnpm format:check` and `pnpm verify` passed. Verify reported 1,325 unit tests in 77 files, three architecture tests, 25 strict OpenSpec validations, and passing typecheck, lint, OpenAPI, and skill checks.
   - `pnpm test:coverage` passed 1,325 tests. The configured coverage scope reported 99.07% statements, 95.5% branches, 98.98% functions, and 99.67% lines. `pnpm build` exited with code 0.
   - `pnpm test:integration` passed 155 tests in 13 files in 385.32 seconds on Windows with Docker 29.9.3. This is the existing integration suite. The triage route integration and container smoke test are scheduled for the implementation PR.
-- [ ] 2.4 Show git status. Obtain separate authorization for commit, push, and PR creation. Target `develop` and link the OpenSpec and test evidence. Explain in the English PR description why the contract uses the shared 403 without `codigo`, which states allow selection and discard, how each 409 maps to a document state, and why a well-formed reference to an absent customer returns 422 on both upload and selection. Cite the BACK-11 precedent, record the approval of these choices, and explain why IA-02 requires `motivo` in a schema separate from the spike schema.
+- [x] 2.4 Show git status and obtain separate authorization for commit, push, and PR creation. Opened [contract PR #58](https://github.com/citi-onboarding/backend-pta-squad-safira/pull/58) into `develop` with the OpenSpec and test evidence. Its English description records the standard 403, the state and error decisions, the BACK-11 precedent, and the classification schema compatibility decision.
 
 ## 3. Configuration and container — Red, Green, and Refactor
 
-- [ ] 3.1 Create `feat/documentTriageImpl` from the contract branch.
-- [ ] 3.2 Red: Write and run the narrow environment tests for missing and empty keys, model defaults and overrides, and the upload directory default. Obtain approval before Green.
-- [ ] 3.3 Green: Implement validated environment settings and update `.env.example`, `.gitignore`, the Dockerfile, and Compose. Reuse the exact `unpdf@1.9.1` pin in production dependencies. Choose an exact `multer` release, prefer releases older than two weeks, and explain the choice. Preserve the pnpm lockfile. Pause for any dependency build-script approval prompt.
-- [ ] 3.4 Refactor: After approval, review configuration duplication and confirm path and ownership consistency. Rerun the narrow tests.
+- [x] 3.1 Create `feat/documentTriageImpl` from contract commit `07ec54a`.
+- [x] 3.2 Red: Specify and test empty-key handling, the upload directory and model defaults, and independent overrides.
+  - `pnpm exec vitest run src/shared/config/env.test.ts -t "treats an empty Anthropic key as absent"` failed with `too_small` at `ANTHROPIC_API_KEY`, because the current schema requires at least one character.
+  - `pnpm exec vitest run src/shared/config/env.test.ts --pool=threads --maxWorkers=1` reported 5 expected failures and 15 passing tests. The other four failures show that the parser currently omits the three triage settings and their overrides. Vitest reported the existing Windows Vite shutdown warning after the results.
+- [x] 3.3 Green: With requester approval, implement validated triage settings and update `.env.example`, `.gitignore`, the Dockerfile, and Compose. Reuse `parseEnvironment` in typed app fixtures.
+  - `pnpm add multer@2.5.0 unpdf@1.9.1 --save-prod --save-exact --ignore-scripts` and `pnpm add @types/multer@2.3.0 --save-dev --save-exact --ignore-scripts` succeeded. The manifest and lockfile contain the approved exact versions. Neither command emitted a dependency build-script warning.
+  - The isolated empty-key test passed. `pnpm exec vitest run src/shared/config/env.test.ts --pool=threads --maxWorkers=1` passed all 20 tests and exited with code 0 after the Windows Vite shutdown warning. `pnpm exec vitest run src/app/create-app.test.ts --pool=threads --maxWorkers=1` passed 10 tests.
+  - The rendered Docker Compose settings passed an assertion that `triage-uploads` mounts at the API's `UPLOADS_DIR`, `/app/data/uploads`, and that all three model environment variables reach the API. An isolated run on the Dockerfile's base image confirmed that the `node` user can write to the created directory and printed `node:node 755 /app/data/uploads`.
+  - Project typechecking, targeted ESLint and formatting checks, and strict OpenSpec validation passed.
+- [x] 3.4 Refactor: With requester approval, review the configuration, confirm path and ownership consistency, and rerun the narrow tests and applicable verification.
+  - Grouped the optional model settings in `.env.example`. The Compose check confirmed that the named volume and API upload directory match and that both model IDs and the optional key reach the container.
+  - `pnpm exec vitest run src/shared/config/env.test.ts src/app/create-app.test.ts --pool=threads --maxWorkers=1` passed 30 tests in two files. TypeScript, targeted ESLint and formatting, and 25 strict OpenSpec validations passed.
+  - An isolated probe ran the built `distrilux-portal:smoke` image with the image's `node` user and an explicitly empty Anthropic key. It imported `multer` and `unpdf`, checked write access to `/app/data/uploads`, and received a successful internal `GET /health/live` from the API.
+  - `pnpm test:container` exited with code 0 on Windows. Docker built both production and migration images, applied all three existing migrations to the temporary PostgreSQL instance, and printed `Production container smoke test passed.`
 
 ## 4. File handling — Red, Green, and Refactor
 
