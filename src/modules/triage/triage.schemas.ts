@@ -197,7 +197,7 @@ export const triageResultSchema = z
   })
   .openapi("TriageResult", {
     description:
-      "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente; NOME and NAO_IDENTIFICADO keep their value after a person selects a customer.",
+      "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente. identificacao keeps its automatic value after a person selects a customer; a SELECT_CUSTOMER step in passos marks that choice.",
   });
 
 export const triageIdSchema = z.strictObject({ id: z.uuid() });
