@@ -417,24 +417,28 @@ describe("DashboardService.overdueClients", () => {
     expect(list.itens).toEqual([
       {
         cliente: { id: "c4", codigoErp: "C0004", razaoSocial: "Delta Ltda" },
+        codigoVendedor: "Bruno Lima",
         vendedorNome: null,
         vencidoCentavos: 50_000,
         maiorAtrasoDias: 30,
       },
       {
         cliente: { id: "c3", codigoErp: "C0003", razaoSocial: "Gama Ltda" },
+        codigoVendedor: "Bruno Lima",
         vendedorNome: null,
         vencidoCentavos: 50_000,
         maiorAtrasoDias: 30,
       },
       {
         cliente: { id: "c2", codigoErp: "C0002", razaoSocial: "Beta Ltda" },
+        codigoVendedor: "Ana Souza",
         vendedorNome: "Ana Souza",
         vencidoCentavos: 20_000,
         maiorAtrasoDias: 30,
       },
       {
         cliente: { id: "c1", codigoErp: "C0001", razaoSocial: "Alfa Ltda" },
+        codigoVendedor: "Ana Souza",
         vendedorNome: "Ana Souza",
         vencidoCentavos: 10_000,
         maiorAtrasoDias: 5,

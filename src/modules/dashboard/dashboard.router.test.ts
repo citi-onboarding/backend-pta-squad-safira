@@ -51,6 +51,7 @@ const overdueList: OverdueClientList = {
         codigoErp: "C0116",
         razaoSocial: "Construtora Exemplo Ltda",
       },
+      codigoVendedor: "Patrícia Lins",
       vendedorNome: "Patrícia Lins",
       vencidoCentavos: 30_000,
       maiorAtrasoDias: 22,
@@ -214,6 +215,18 @@ describe("GET /painel/clientes-em-atraso", () => {
       vendedor: "Patrícia Lins",
     });
     expect(overdueClientListSchema.parse(response.body)).toEqual(overdueList);
+  });
+
+  it("refuses to respond with an overdue client without its salesperson code", () => {
+    const withoutCode = Object.fromEntries(
+      Object.entries(overdueList.itens[0] ?? {}).filter(
+        ([key]) => key !== "codigoVendedor",
+      ),
+    );
+
+    expect(
+      overdueClientListSchema.safeParse({ itens: [withoutCode] }).success,
+    ).toBe(false);
   });
 
   it("responds 400 to a salesperson code longer than 100 characters", async () => {
