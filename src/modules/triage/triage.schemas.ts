@@ -94,7 +94,7 @@ export const classificacaoSchema = z.strictObject({
   tipo: z.enum(tiposClassificados),
 });
 
-/** "Uma frase" in IA-02; provisional limit pending PM confirmation. */
+/** "Uma frase" in IA-02; limit decided by the requester, PM notified. */
 export const MOTIVO_MAX_LENGTH = 300;
 
 const motivoSchema = z.string().trim().min(1).max(MOTIVO_MAX_LENGTH);

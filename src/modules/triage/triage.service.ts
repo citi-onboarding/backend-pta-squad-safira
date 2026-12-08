@@ -153,7 +153,7 @@ function readJson(content: readonly AgentBlock[]): unknown {
   }
 }
 
-/** Provisional: lookup rounds allowed in one model request (RN-10 bound). */
+/** Requester decision, PM notified: lookup rounds allowed in one model request (RN-10 bound). */
 const MAX_LOOKUP_ROUNDS = 5;
 
 async function runStructuredTurn<T>(

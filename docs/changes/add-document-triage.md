@@ -75,7 +75,7 @@ run recorded in `ExecucaoAgente`.
   characters), a truncated reply, or provider HTTP 400 or 413 records `ERRO`
   and never returns 500.
 - Each model request allows five rounds of customer lookups. A reply that
-  asks for a sixth becomes `ERRO` without another call (provisional).
+  asks for a sixth becomes `ERRO` without another call.
 - An instruction inside the document becomes the observation
   `INSTRUCAO_NO_DOCUMENTO` with its text, and nothing in it is followed.
 - `GET /triagem/:id` and `GET /triagem/:id/arquivo` are open to the uploader
@@ -162,9 +162,11 @@ client.
 - `TRIAGE_FALLBACK_MODEL` is provisioned but not used yet; retry and fallback
   belong to IA-05, as do per-call time and token limits and cost
   (`custoEstimadoMicrodolares` stays null).
-- The page and byte limits, the 300-character reason, the name-matching rule,
-  and keeping non-PDF content off disk are provisional until the PM confirms
-  them (see the design).
+- The PM delegated the provisional choices to the requester on condition that
+  she is notified. The 300-character reason, the five lookup rounds, the
+  name-matching rule, and keeping non-PDF content off disk are requester
+  decisions. The 5 MiB and three-page limits (ADR 0004), disk storage and its
+  volume (ADR 0009), and live verification stay with the PM (see the design).
 - Live classification quality and end-to-end latency with the real Claude API
   were not measured; tests and the local acceptance run used an injected fake
   client.
