@@ -55,7 +55,7 @@ In `users.router.ts`, let `toProblem()` select the business code and use `USER_P
 
 Move the cross-field salesperson-code check from the `createUserSchema` refine to `UsersService.create()` in PR 2. An absent or null code then reaches the service, which throws `SalespersonCodeRequiredError` before any repository call. This lets the router return the coded business problem. Remove the refine in the same change that adds the service guard so the live POST continues to reject salespeople without a code throughout the rollout. The PR 1 schemas and OpenAPI can publish the contract while the existing runtime guard remains in place.
 
-Forms send `""` when the salesperson field is empty, and FRONT-12 needs `codigo` to display the appropriate message. Treat a supplied `codigoVendedor` that is empty after trimming as absent for the required-code rule. For PATCH, an explicitly blank value counts as clearing the code for this check. When the field is omitted, check the stored code.
+Forms send `""` when the salesperson field is empty, and FRONT-12 needs `codigo` to display the appropriate message. The create and update schemas trim `codigoVendedor` and treat a supplied blank value as missing. When a request would create or leave a `VENDEDOR` without a code, `UsersService` throws `SalespersonCodeRequiredError`. The router maps it to 400 `VENDEDOR_SEM_CODIGO` as specified in #57. For PATCH, an explicitly blank value counts as clearing the code for this check. When the field is omitted, check the stored code.
 
 Keep field validation in Zod. An invalid email or an empty update object still goes through the shared validation problem handler and includes `errors` without `codigo`. Publish both 400 forms in the POST and PATCH response content, using the existing Problem Details response style from the contracts module. Keep the existing status and handling of authentication errors, missing users, and password-reset validation.
 
@@ -75,6 +75,10 @@ docker compose run --rm -e ADMIN_NAME=… -e ADMIN_EMAIL=… -e ADMIN_PASSWORD=�
 
 Use the first account to sign in and create subsequent administrators from the user management screen. Include the setup and rerun behavior in the QA-01 handoff to the PM.
 
+### Creating the administrator on hosted environments
+
+The deployed image omits `tsx` and `src/`. For hosted staging on Railway and for production, run `pnpm db:create-admin` from a developer machine after applying migrations. Set `DATABASE_URL` to the target database's connection URL, using the public connection URL on Railway, and supply `ADMIN_PASSWORD` through the environment. Keep both values out of chats, PRs, and docs. Suggest packaging the command into the deployed image as a follow-up for QA-01.
+
 ## Risks / Trade-offs
 
 - A concurrent bootstrap can observe an empty table unless the check and insertion share a concurrency-safe transaction. Verify the losing process reports the expected refusal and stores no second administrator.
@@ -83,4 +87,4 @@ Use the first account to sign in and create subsequent administrators from the u
 
 ## Migration Plan
 
-Apply the existing migrations and bootstrap one personal administrator through the migration image on installations that need one. The change requires no schema migration. Reverting the implementation removes the command, list, and coded responses. Accounts already created remain valid because they use the existing user schema and authentication flow.
+Apply the existing migrations, then bootstrap one personal administrator through the migration image in Docker Compose or from a developer machine for hosted environments. The change requires no schema migration. Reverting the implementation removes the command, list, and coded responses. Accounts already created remain valid because they use the existing user schema and authentication flow.

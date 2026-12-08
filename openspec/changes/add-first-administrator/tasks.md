@@ -45,3 +45,11 @@
 - [x] Red: contract tests for `papel` in `usuario`, `codigoVendedor` min(1) in `ErpSalesperson`, `USER_PROBLEM_STATUS` consistency (example, description and test use the map), `UserBadRequest` `$ref`, and 409 example detail
 - [x] Green: schemas, OpenAPI registration and regenerated `openapi.json`
 - [x] Consolidation: gates on the new head, PR description updated, handoff for FRONT-12
+
+## Review fixes (#59)
+
+- [x] SDD: design updated for the #59 review
+- [ ] Red: test `papel` in the ERP salespeople list and verify that blank names are excluded when clients have `vendedor` values `""` and `"  "`. Check problem response status and type against `USER_PROBLEM_STATUS` for every code. Test that POST and PATCH with `codigoVendedor` set to `""` or `"  "` return 400 `VENDEDOR_SEM_CODIGO` when the user would be a salesperson without a code.
+- [ ] Green: select `papel` and filter out blank ERP names in the repository, use `USER_PROBLEM_STATUS` in the router, and trim and normalize blank `codigoVendedor` values in the create and update schemas.
+- [ ] Manual test with the seed: run a complete ERP sync and verify that Patrícia Lins is shown as linked.
+- [ ] Consolidation: add a README line for hosted environments, update the `docs/changes` summary, run the gates, update the PR description, and hand off to the PM and QA-01.
