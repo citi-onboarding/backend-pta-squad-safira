@@ -5,6 +5,7 @@ import type { StartedTestContainer } from "testcontainers";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
 import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { Papel } from "../../shared/database/generated/enums.js";
@@ -56,6 +57,8 @@ const week0 = new Date("2026-11-09T09:00:00Z");
 const week1 = new Date("2026-11-16T09:00:00Z");
 const week2 = new Date("2026-11-23T09:00:00Z");
 const latest = new Date("2026-11-30T09:00:00Z");
+// The development seed's calculation, a week before the real ones.
+const seedCalculation = new Date("2026-11-02T03:00:00Z");
 
 // Dates relative to today in Recife, so the revenue window does not depend
 // on when the test runs.
@@ -108,6 +111,7 @@ const ids = {
   eco: "",
   foco: "",
   gama: "",
+  icone: "",
 };
 const risks = {
   alfaWeek0: "",
@@ -204,8 +208,6 @@ describe("churn-risk list with PostgreSQL", () => {
       probabilidade: 0.6,
       motivoPrincipal: "Está há 75 dias sem comprar.",
     });
-    // Each order has its own pedidoErp; a purchase is dated by the earliest
-    // receivable of its order (the churn dataset rule).
     await database.titulo.createMany({
       data: [
         // The first day of the window counts; the day before does not.
@@ -213,7 +215,6 @@ describe("churn-risk list with PostgreSQL", () => {
           ...receivableDefaults,
           numero: "NF-9101",
           parcela: 1,
-          pedidoErp: "PE-9101",
           clienteId: ids.alfa,
           valorCentavos: 100_000,
           emissao: recifeDate(-365),
@@ -222,52 +223,29 @@ describe("churn-risk list with PostgreSQL", () => {
           ...receivableDefaults,
           numero: "NF-9102",
           parcela: 1,
-          pedidoErp: "PE-9102",
           clienteId: ids.alfa,
           valorCentavos: 1_000_000,
           emissao: recifeDate(-366),
         },
-        // The most recent order, paid, so any payment status counts.
+        // Today counts, paid or not, from either origin.
         {
           ...receivableDefaults,
           numero: "NF-9103",
           parcela: 1,
-          pedidoErp: "PE-9103",
           clienteId: ids.alfa,
           valorCentavos: 20_000,
-          emissao: recifeDate(-30),
-          pagamento: recifeDate(-1),
+          emissao: recifeDate(0),
+          pagamento: recifeDate(0),
           status: "PAGO",
         },
         {
           ...receivableDefaults,
           numero: "PL-9104",
           parcela: 1,
-          pedidoErp: "PE-9104",
           clienteId: ids.alfa,
           valorCentavos: 3_000,
           emissao: recifeDate(-100),
           origem: "PLANILHA",
-        },
-        // A later installment of an old order and a credit note issued today:
-        // both count in the revenue, neither is a new purchase.
-        {
-          ...receivableDefaults,
-          numero: "NF-9101",
-          parcela: 2,
-          pedidoErp: "PE-9101",
-          clienteId: ids.alfa,
-          valorCentavos: 50_000,
-          emissao: recifeDate(-5),
-        },
-        {
-          ...receivableDefaults,
-          numero: "NC-9105",
-          parcela: 1,
-          pedidoErp: "PE-9103",
-          clienteId: ids.alfa,
-          valorCentavos: -10_000,
-          emissao: recifeDate(0),
         },
       ],
     });
@@ -327,16 +305,36 @@ describe("churn-risk list with PostgreSQL", () => {
     ids.eco = await createClient("C9105", "Eco Antigo Ltda", "10000000000105");
     risks.ecoWeek2 = await createRisk(ids.eco, week2, "ALTO");
 
-    // ALTO only in the latest calculation: the run starts there.
+    // ALTO on week 0, left out of week 1 (blocked for a while), and ALTO
+    // again since week 2: the gap ends the first run, so the run starts on
+    // week 2.
     ids.foco = await createClient(
       "C9106",
       "Foco Elétrica Ltda",
       "10000000000106",
     );
-    await createRisk(ids.foco, week2, "MEDIO");
+    await createRisk(ids.foco, week0, "ALTO");
+    await createRisk(ids.foco, week2, "ALTO");
     risks.focoLatest = await createRisk(ids.foco, latest, "ALTO", {
       probabilidade: 0.9,
     });
+
+    // ALTO in the seed calculation and in every real one since: the seed row
+    // does not count once real calculations exist, so the run starts on
+    // week 0.
+    ids.icone = await createClient(
+      "C9108",
+      "Ícone Instalações Ltda",
+      "10000000000108",
+      { codigoVendedor: "Juliana Freitas" },
+    );
+    await createRisk(ids.icone, seedCalculation, "ALTO", {
+      versaoModelo: VERSAO_MODELO_SEED,
+    });
+    for (const calculadoEm of [week0, week1, week2]) {
+      await createRisk(ids.icone, calculadoEm, "ALTO");
+    }
+    await createRisk(ids.icone, latest, "ALTO", { probabilidade: 0.55 });
 
     // Never scored.
     ids.gama = await createClient("C9107", "Gama Nova Ltda", "10000000000107");
@@ -378,6 +376,7 @@ describe("churn-risk list with PostgreSQL", () => {
       expect(list.itens.map((item) => item.cliente.codigoErp)).toEqual([
         "C9106",
         "C9101",
+        "C9108",
         "C9102",
       ]);
       expect(list.segmentos).toEqual(["Construtora", "Revenda"]);
@@ -387,13 +386,12 @@ describe("churn-risk list with PostgreSQL", () => {
       ]);
     });
 
-    it("computes revenue on the 365-day edges, the last purchase by order, and the contact deadline from the start of the run", async () => {
+    it("computes revenue on the 365-day edges, the last purchase as in the profile, and the contact deadline from the start of the run", async () => {
       const agent = await signInAs("fernanda");
 
       const response = await agent.get("/clientes-em-risco").expect(200);
       const list = churnRiskListSchema.parse(response.body);
       const alfa = list.itens.find((item) => item.cliente.id === ids.alfa);
-      const foco = list.itens.find((item) => item.cliente.id === ids.foco);
       const beta = list.itens.find((item) => item.cliente.id === ids.beta);
 
       expect(alfa).toEqual({
@@ -409,8 +407,8 @@ describe("churn-risk list with PostgreSQL", () => {
         faixa: "ALTO",
         motivoPrincipal: "Está há 75 dias sem comprar.",
         calculadoEm: "2026-11-30T09:00:00.000Z",
-        ultimaCompraEm: recifeDate(-30).toISOString().slice(0, 10),
-        faturamento12MesesCentavos: 163_000,
+        ultimaCompraEm: recifeDate(0).toISOString().slice(0, 10),
+        faturamento12MesesCentavos: 123_000,
         // The most recent contact, from an earlier calculation.
         contato: {
           em: "2026-11-10T14:00:00.000Z",
@@ -420,7 +418,11 @@ describe("churn-risk list with PostgreSQL", () => {
         prazoContato: "2026-11-23",
         contatoAtrasado: true,
       });
-      expect(foco?.prazoContato).toBe("2026-12-07");
+      // The same day as the profile's last order.
+      const profile = await agent.get(`/clientes/${ids.alfa}`).expect(200);
+      expect(profile.body.ultimoPedidoEm.slice(0, 10)).toBe(
+        alfa?.ultimaCompraEm,
+      );
       expect(beta).toMatchObject({
         vendedorNome: null,
         ultimaCompraEm: null,
@@ -431,6 +433,23 @@ describe("churn-risk list with PostgreSQL", () => {
       });
     });
 
+    it("ends the ALTO run at a week without a row and ignores the seed rows once real calculations exist", async () => {
+      const agent = await signInAs("fernanda");
+
+      const response = await agent.get("/clientes-em-risco").expect(200);
+      const list = churnRiskListSchema.parse(response.body);
+      const foco = list.itens.find((item) => item.cliente.id === ids.foco);
+      const icone = list.itens.find((item) => item.cliente.id === ids.icone);
+
+      // The week without a row ended foco's first run: it starts on week 2.
+      expect(foco).toMatchObject({
+        prazoContato: "2026-11-30",
+        contatoAtrasado: true,
+      });
+      // The seed row does not count: the run starts on week 0.
+      expect(icone?.prazoContato).toBe("2026-11-16");
+    });
+
     it("lists every portfolio for finance, the same as for the sales manager", async () => {
       const finance = await signInAs("sergio");
       const manager = await signInAs("fernanda");
@@ -439,7 +458,7 @@ describe("churn-risk list with PostgreSQL", () => {
       const forManager = await manager.get("/clientes-em-risco").expect(200);
 
       expect(forFinance.body).toEqual(forManager.body);
-      expect(forFinance.body.itens).toHaveLength(3);
+      expect(forFinance.body.itens).toHaveLength(4);
     });
 
     it("filters by segment and keeps the filter choices", async () => {
@@ -502,7 +521,7 @@ describe("churn-risk list with PostgreSQL", () => {
       const dashboard = await agent.get("/painel/semana").expect(200);
 
       expect(dashboard.body.clientesEmRisco).toEqual({
-        alto: 2,
+        alto: 3,
         medio: 1,
         calculadoEm: "2026-11-30T09:00:00.000Z",
       });

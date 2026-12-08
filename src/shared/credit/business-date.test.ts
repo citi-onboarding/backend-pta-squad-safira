@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addBusinessDays,
+  addDays,
   businessDate,
   daysBetween,
   toDateOnly,
@@ -73,5 +74,20 @@ describe("addBusinessDays", () => {
 
   it("returns the same date for zero days", () => {
     expect(addBusinessDays("2026-12-03", 0)).toBe("2026-12-03");
+  });
+});
+
+describe("addDays", () => {
+  it("goes back 365 days, the start of the revenue window", () => {
+    expect(addDays("2026-12-09", -365)).toBe("2025-12-09");
+  });
+
+  it("crosses a leap day", () => {
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2028-12-09", -365)).toBe("2027-12-10");
+  });
+
+  it("goes forward across the end of a month and a year", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
 });

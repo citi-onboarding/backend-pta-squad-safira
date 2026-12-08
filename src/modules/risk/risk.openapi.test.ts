@@ -142,15 +142,15 @@ describe("churn-risk OpenAPI contract", () => {
     expect(JSON.stringify(item)).not.toContain("vendasCentavos");
   });
 
-  // Review of PR #53: the same purchase rule as the churn dataset (DATA-05).
-  it("dates the last purchase by the earliest receivable of each order", () => {
+  // PM review of PR #53: the same rule as the profile's last order.
+  it("dates the last purchase by the latest issue date, as the profile does", () => {
     const description =
       schema("ChurnRiskListItem").properties?.ultimaCompraEm?.description;
 
     expect(description).toContain(
-      "dated by the earliest issue date of its receivables",
+      "Latest issue date of the client's receivables",
     );
-    expect(description).toContain("credit note");
+    expect(description).not.toContain("pedidoErp");
   });
 
   it("parses an example list with a deadline, a late contact, and a recorded contact", () => {

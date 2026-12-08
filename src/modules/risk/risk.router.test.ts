@@ -60,20 +60,30 @@ function createTestApp(
   {
     codigoVendedor = "Patrícia Lins",
     contactRisk = currentRisk,
+    records = [alto],
   }: {
     codigoVendedor?: string | null;
     contactRisk?: RiskForContact | null;
+    records?: ChurnRiskRecord[];
   } = {},
 ) {
+  // The stub keeps what recordContact wrote, so the answer read afterwards
+  // shows the contact the way the database would.
+  let written: ChurnRiskRecord["contato"] = null;
   const repository = {
     latestCalculationAt: vi.fn(() => Promise.resolve(calculadoEm)),
-    listLatest: vi.fn(() => Promise.resolve([alto])),
+    listLatest: vi.fn(() => Promise.resolve(records)),
     findSalespersonNames: vi.fn(() =>
       Promise.resolve(new Map([["Patrícia Lins", "Patrícia"]])),
     ),
     findRiskForContact: vi.fn(() => Promise.resolve(contactRisk)),
-    findListItem: vi.fn(() => Promise.resolve(alto)),
-    recordContact: vi.fn(() => Promise.resolve(true)),
+    findListItem: vi.fn(() => Promise.resolve({ ...alto, contato: written })),
+    recordContact: vi.fn(
+      (_riscoId: string, _userId: string, at: Date, _calculadoEm: Date) => {
+        written = { em: at, porNome: "Fernanda Cavalcanti" };
+        return Promise.resolve(true);
+      },
+    ),
   };
   const riskService = new ChurnRiskService(
     repository,
@@ -179,7 +189,25 @@ describe("GET /clientes-em-risco", () => {
   });
 
   it("passes URL-encoded filters to the list", async () => {
-    const { app } = createTestApp();
+    // Each other item matches only one of the two filters.
+    const otherSegment: ChurnRiskRecord = {
+      ...alto,
+      riscoId: "7b2a4d3f-9c8e-4f60-8b1c-2d3e4f5a6b7c",
+      cliente: {
+        ...alto.cliente,
+        id: "2c3d4e5f-6071-4829-9bac-1d2e3f4a5b6c",
+        segmento: "Revenda",
+      },
+    };
+    const otherSalesperson: ChurnRiskRecord = {
+      ...alto,
+      riscoId: "8c3b5e4a-0d9f-4a71-9c2d-3e4f5a6b7c8d",
+      cliente: { ...alto.cliente, id: "3d4e5f60-7182-493a-8cbd-2e3f4a5b6c7d" },
+      codigoVendedor: "Juliana Freitas",
+    };
+    const { app } = createTestApp("GERENTE", {
+      records: [otherSegment, alto, otherSalesperson],
+    });
 
     const response = await request(app)
       .get(
@@ -188,7 +216,11 @@ describe("GET /clientes-em-risco", () => {
       .set("Cookie", await sessionCookie())
       .expect(200);
 
-    expect(response.body.itens).toHaveLength(1);
+    expect(
+      churnRiskListSchema
+        .parse(response.body)
+        .itens.map((item) => item.riscoId),
+    ).toEqual([riscoId]);
   });
 
   it("responds 400 to an unknown query parameter", async () => {
@@ -250,7 +282,14 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
       new Date("2026-12-09T15:00:00Z"),
       calculadoEm,
     );
-    expect(churnRiskListItemSchema.parse(response.body).riscoId).toBe(riscoId);
+    expect(churnRiskListItemSchema.parse(response.body)).toMatchObject({
+      riscoId,
+      contato: {
+        em: "2026-12-09T15:00:00.000Z",
+        porNome: "Fernanda Cavalcanti",
+      },
+      contatoAtrasado: false,
+    });
   });
 
   it("responds 404 when the risk does not exist", async () => {

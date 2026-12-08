@@ -5,6 +5,7 @@ import type { StartedTestContainer } from "testcontainers";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
 import type { Environment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
@@ -143,7 +144,9 @@ describe("development seed", () => {
     lastPurchase.setUTCDate(lastPurchase.getUTCDate() - 75);
 
     await expect(
-      database.riscoChurn.count({ where: { versaoModelo: "seed" } }),
+      database.riscoChurn.count({
+        where: { versaoModelo: VERSAO_MODELO_SEED },
+      }),
     ).resolves.toBe(2);
     const agent = request.agent(app);
     await agent
@@ -221,7 +224,9 @@ describe("development seed", () => {
     runSeed(seedPassword);
 
     await expect(
-      database.riscoChurn.count({ where: { versaoModelo: "seed" } }),
+      database.riscoChurn.count({
+        where: { versaoModelo: VERSAO_MODELO_SEED },
+      }),
     ).resolves.toBe(0);
     const agent = request.agent(app);
     await agent

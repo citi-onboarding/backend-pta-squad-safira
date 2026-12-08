@@ -108,7 +108,7 @@ A salesperson SHALL see only the clients of their own portfolio (RN-08) and MUST
 
 ### Requirement: Revenue and last purchase from receivables
 
-Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17), whatever their payment status. Each item SHALL carry the date of the last purchase, or `null` when the client has no receivable. A purchase SHALL be one order of the client in the receivables (`pedidoErp`, either origin), dated by the earliest issue date of its receivables, the same purchase rule as the churn dataset (DATA-05); the last purchase SHALL be the latest of those dates, so a later installment or a credit note of an older order does not change it. Neither value SHALL use the orders placed shown as sales in the dashboard.
+Each item SHALL carry the client's revenue of the last 12 months, the sum of the amounts of the client's receivables issued from 365 days before today up to today (America/Recife), from both origins, ERP and spreadsheet (RN-17), whatever their payment status. Each item SHALL carry the date of the last purchase, the latest issue date of the client's receivables from either origin, or `null` when the client has none; the same rule as the profile's last order. Neither value SHALL use the orders placed shown as sales in the dashboard.
 
 #### Scenario: Receivable on the 365-day edge
 
@@ -119,16 +119,6 @@ Each item SHALL carry the client's revenue of the last 12 months, the sum of the
 
 - **WHEN** today is 2026-12-07 and a receivable was issued on 2025-12-06
 - **THEN** its amount does not count in the revenue of the last 12 months
-
-#### Scenario: Later installment of an older order
-
-- **WHEN** a client's most recent order was first issued on 2026-11-06 and a second installment of an older order was issued on 2026-12-02
-- **THEN** its last purchase is 2026-11-06 and the installment counts in the revenue
-
-#### Scenario: Credit note of an older order
-
-- **WHEN** a client's most recent order was first issued on 2026-11-06 and a credit note of that order was issued on 2026-12-07
-- **THEN** its last purchase is 2026-11-06 and the credit note reduces the revenue
 
 #### Scenario: Client without receivables
 
@@ -191,7 +181,7 @@ Each item SHALL carry the client's most recent recorded contact, from any calcul
 
 ### Requirement: Contact deadline for high risk
 
-A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Friday; holidays do not count, provisional until DistriLux answers) after the calculation date (America/Recife) of the first calculation of the client's current run in the high band, the consecutive calculations of that client, up to the latest, in which it was high risk. The item SHALL be marked as late contact when today (America/Recife) is after the deadline and no contact was recorded on or after the start of that run. A medium-risk item SHALL have no deadline and SHALL never be late. (Question 20, provisional PM decision of 2026-12-06.)
+A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Friday; holidays do not count, provisional until DistriLux answers) after the calculation date (America/Recife) of the first calculation of the client's current run in the high band, the consecutive calculations, up to the latest, in which that client was high risk. A calculation in which the client has no risk, or a risk in another band, SHALL end the run. While a real calculation exists, the calculations of the development seed (`versaoModelo` `seed`) SHALL not count, neither in the run nor as a gap. The item SHALL be marked as late contact when today (America/Recife) is after the deadline and no contact was recorded on or after the start of that run. A medium-risk item SHALL have no deadline and SHALL never be late. (Question 20, provisional PM decision of 2026-12-06.)
 
 #### Scenario: Deadline across a weekend
 
@@ -202,6 +192,16 @@ A high-risk item SHALL carry a contact deadline: 5 business days (Monday to Frid
 
 - **WHEN** a client was high risk in the calculations of 2026-11-23, 2026-11-30, and 2026-12-07
 - **THEN** its deadline is 2026-11-30, counted from 2026-11-23
+
+#### Scenario: Week left out of the calculation restarts the run
+
+- **WHEN** a client was high risk on 2026-11-09, had no risk in the calculation of 2026-11-16, and was high risk on 2026-11-23 and 2026-11-30
+- **THEN** its run starts on 2026-11-23 and its deadline is 2026-11-30
+
+#### Scenario: Seed calculation before the real ones
+
+- **WHEN** the seed calculation of 2026-11-02 put a client in high risk and the real calculations of 2026-11-09 to 2026-11-30 kept it high risk
+- **THEN** its run starts on 2026-11-09 and its deadline is 2026-11-16
 
 #### Scenario: Last day of the deadline
 
