@@ -13,24 +13,34 @@ export interface ChurnCoverageRun {
 }
 
 export function readChurnCoverageRuns(
-  database: Pick<Database, "registroSincronizacao">,
+  database: Pick<Database, "$queryRaw">,
 ): Promise<ChurnCoverageRun[]> {
-  return database.registroSincronizacao.findMany({
-    where: {
-      tipo: { in: ["CARGA_HISTORICO", "SINCRONIZACAO_TITULOS"] },
-      terminouEm: { not: null },
-      resultado: { in: ["SUCESSO", "PARCIAL"] },
-    },
-    select: {
-      tipo: true,
-      iniciouEm: true,
-      terminouEm: true,
-      resultado: true,
-      pendencias: true,
-      erros: true,
-      relatorio: true,
-    },
-  });
+  return database.$queryRaw<ChurnCoverageRun[]>`
+    SELECT tipo::text AS tipo, "iniciouEm", "terminouEm",
+      resultado::text AS resultado, pendencias, erros,
+      CASE WHEN tipo = 'SINCRONIZACAO_TITULOS'
+        THEN jsonb_build_object(
+          'modo', relatorio->>'modo',
+          'itensAlterados', relatorio->'itensAlterados',
+          'falhaTipo', relatorio#>>'{falha,tipo}'
+        ) END AS relatorio
+    FROM "RegistroSincronizacao"
+    WHERE tipo = 'SINCRONIZACAO_TITULOS'
+      OR (tipo = 'CARGA_HISTORICO' AND "terminouEm" IS NOT NULL
+        AND resultado IN ('SUCESSO', 'PARCIAL'))
+  `;
+}
+
+export function receivableSyncVersion(
+  runs: readonly ChurnCoverageRun[],
+): string {
+  return runs
+    .filter(({ tipo }) => tipo === "SINCRONIZACAO_TITULOS")
+    .map(({ iniciouEm, terminouEm, resultado }) =>
+      JSON.stringify([iniciouEm, terminouEm, resultado]),
+    )
+    .sort()
+    .join("\n");
 }
 
 function isFullReport(report: unknown): boolean {
@@ -42,6 +52,17 @@ function isFullReport(report: unknown): boolean {
   );
 }
 
+function mayHaveWrittenBeforeFailure(report: unknown): boolean {
+  return (
+    typeof report === "object" &&
+    report !== null &&
+    (("itensAlterados" in report &&
+      typeof report.itensAlterados === "number" &&
+      report.itensAlterados > 0) ||
+      ("falhaTipo" in report && report.falhaTipo === "EXECUCAO_INTERROMPIDA"))
+  );
+}
+
 export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
   const finished = runs.filter(({ terminouEm }) => terminouEm !== null);
   const history = finished.some(
@@ -50,6 +71,15 @@ export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
       (resultado === "SUCESSO" || resultado === "PARCIAL"),
   );
   if (!history) return { ready: false, reason: "missing-history" } as const;
+
+  if (
+    runs.some(
+      ({ tipo, resultado }) =>
+        tipo === "SINCRONIZACAO_TITULOS" && resultado === "EM_ANDAMENTO",
+    )
+  ) {
+    return { ready: false, reason: "receivable-sync-in-progress" } as const;
+  }
 
   const sync = finished.filter(({ tipo }) => tipo === "SINCRONIZACAO_TITULOS");
   const successful = sync
@@ -77,6 +107,16 @@ export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
       ready: false,
       reason: "unresolved-partial-receivable-sync",
     } as const;
+  }
+  if (
+    sync.some(
+      ({ resultado, iniciouEm, relatorio }) =>
+        resultado === "FALHA" &&
+        iniciouEm >= full.iniciouEm &&
+        mayHaveWrittenBeforeFailure(relatorio),
+    )
+  ) {
+    return { ready: false, reason: "interrupted-receivable-sync" } as const;
   }
   return { ready: true, latestSyncStartedAt: latest.iniciouEm } as const;
 }

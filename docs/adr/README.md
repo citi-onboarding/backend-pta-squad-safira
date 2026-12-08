@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number                                                          | Title                                                          | Status   | Superseded by |
 | --------------------------------------------------------------- | -------------------------------------------------------------- | -------- | ------------- |
+| [0009](0009-churn-operator-command-boundary.md)                 | Allow the churn operator command to compose the churn module   | Proposed | —             |
 | [0008](0008-dashboard-sales-are-orders-placed.md)               | Dashboard sales are the orders placed                          | Proposed | —             |
 | [0007](0007-idempotent-order-submission.md)                     | Idempotent order submission and reconciliation                 | Proposed | —             |
 | [0006](0006-churn-uses-current-customer-attributes.md)          | Use current customer attributes for churn                      | Proposed | —             |

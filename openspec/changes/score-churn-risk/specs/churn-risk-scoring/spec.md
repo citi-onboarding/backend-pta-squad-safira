@@ -122,6 +122,8 @@ Pending the PM's confirmation, a customer who has never purchased SHALL receive 
 
 The scheduled and manual paths MUST require a completed historical load and a successful full ERP receivable synchronization with zero pending rows and errors. A finished partial receivable synchronization with unresolved rows after that baseline MUST block a new calculation until another successful full run establishes coverage. When readiness fails, the calculation SHALL keep the preceding batch and report the reason without customer data.
 
+Known limitation. An unresolved partial sync or a failed sync that wrote receivables leaves the previous batch in place and logs the skip reason until another full sync succeeds. The current sync has no operator action to request a full run on an existing database. Adding that action is a separate task for the PM to consider.
+
 #### Scenario: Refuse scoring without complete source coverage
 
 - **GIVEN** the historical load is absent or unfinished, or no successful full receivable synchronization exists
@@ -134,6 +136,18 @@ The scheduled and manual paths MUST require a completed historical load and a su
 - **WHEN** the calculation is attempted
 - **THEN** the previous calculation remains intact and no new batch is published
 - **AND** a later successful full synchronization allows a due calculation
+
+#### Scenario: Do not publish during a receivable sync
+
+- **GIVEN** a receivable sync is in progress or its run records change while the source is being read
+- **WHEN** the scheduled job or operator attempts a due calculation
+- **THEN** no new risk rows are written and the preceding batch stays visible
+
+#### Scenario: Keep previous risk after a receivable sync fails after writing pages
+
+- **GIVEN** a failed receivable synchronization after the full baseline wrote some rows, or a terminated run was marked interrupted with unknown progress
+- **WHEN** the calculation is attempted
+- **THEN** it keeps the preceding batch until a new successful full receivable sync establishes coverage
 
 ### Requirement: Keep scheduled and manual calculations on one cadence
 

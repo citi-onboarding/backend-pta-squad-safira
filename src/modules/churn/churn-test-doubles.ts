@@ -12,8 +12,12 @@ type ScoringSource = Awaited<ReturnType<ChurnTransaction["readScoringSource"]>>;
 
 interface CoverageRun extends ChurnCoverageRun {
   tipo: "CARGA_HISTORICO" | "SINCRONIZACAO_TITULOS";
-  resultado: "SUCESSO" | "PARCIAL" | "EM_ANDAMENTO";
-  relatorio: { modo: "COMPLETA" | "INCREMENTAL" } | null;
+  resultado: "SUCESSO" | "PARCIAL" | "EM_ANDAMENTO" | "FALHA";
+  relatorio: {
+    modo?: "COMPLETA" | "INCREMENTAL";
+    itensAlterados?: number;
+    falhaTipo?: "EXECUCAO_INTERROMPIDA";
+  } | null;
 }
 
 export const dayMs = 24 * 60 * 60 * 1000;

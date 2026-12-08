@@ -232,10 +232,17 @@ export function createApp({
   app.use(problemHandler);
 
   const schedules: Schedule[] = [];
+  let syncInProgress: Promise<unknown> | undefined;
   if (syncSchedule) {
     schedules.push(
       startSchedule({
-        run: () => syncService.runOnce(),
+        run: () => {
+          const run = syncService.runOnce().finally(() => {
+            if (syncInProgress === run) syncInProgress = undefined;
+          });
+          syncInProgress ??= run;
+          return run;
+        },
         intervalMs: syncSchedule.intervalMs,
         onError: (error) => {
           logger.error(
@@ -250,7 +257,10 @@ export function createApp({
     const repository = new PrismaChurnRepository(database);
     schedules.push(
       startSchedule({
-        run: () => recalcularRisco({ repository, model: churnModel, logger }),
+        run: async () => {
+          await syncInProgress?.catch(() => undefined);
+          return recalcularRisco({ repository, model: churnModel, logger });
+        },
         intervalMs: churnSchedule.intervalMs,
         onError: () => {
           logger.error("Churn calculation failed");

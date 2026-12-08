@@ -28,25 +28,26 @@ to date as the change evolves.
 
 ## Index
 
-| Change ID                            | Title                                                         | Status      | Related ADRs |
-| ------------------------------------ | ------------------------------------------------------------- | ----------- | ------------ |
-| add-contract-deadlines               | Contract deadlines API (BACK-11)                              | in-progress | —            |
-| report-weekly-sales                  | Weekly sales are the orders placed (question 16)              | in-progress | ADR-0008     |
-| build-churn-dataset                  | Churn training dataset (DATA-05)                              | in-progress | ADR-0006     |
-| add-order-list                       | Order list API (BACK-10)                                      | in-progress | —            |
-| add-authentication-and-users         | Authentication and user management (BACK-01)                  | shipped     | ADR-0002     |
-| submit-orders-to-erp                 | Submit orders to the ERP (BACK-08)                            | in-progress | ADR-0007     |
-| add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —            |
-| clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —            |
-| redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —            |
-| add-customer-search-and-profile      | Customer search and profile (BACK-05)                         | shipped     | —            |
-| link-salesperson-to-erp-name         | Link a salesperson to the ERP salesperson name                | shipped     | —            |
-| sync-clients-and-products            | Client and product synchronization with the ERP (BACK-03)     | shipped     | ADR-0003     |
-| diagnose-legacy-spreadsheets         | Diagnosis of the legacy spreadsheets (DATA-02)                | shipped     | —            |
-| sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | shipped     | ADR-0003     |
-| evaluate-document-reading-for-triage | Evaluate document reading for triage                          | in-progress | ADR-0004     |
-| integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | shipped     | ADR-0001     |
-| create-backend-foundation            | Create the backend foundation                                 | shipped     | —            |
+| Change ID                            | Title                                                         | Status      | Related ADRs                 |
+| ------------------------------------ | ------------------------------------------------------------- | ----------- | ---------------------------- |
+| score-churn-risk                     | Score and publish churn risk (DATA-06)                        | in-progress | ADR-0003, ADR-0006, ADR-0009 |
+| add-contract-deadlines               | Contract deadlines API (BACK-11)                              | in-progress | —                            |
+| report-weekly-sales                  | Weekly sales are the orders placed (question 16)              | in-progress | ADR-0008                     |
+| build-churn-dataset                  | Churn training dataset (DATA-05)                              | in-progress | ADR-0006                     |
+| add-order-list                       | Order list API (BACK-10)                                      | in-progress | —                            |
+| add-authentication-and-users         | Authentication and user management (BACK-01)                  | shipped     | ADR-0002                     |
+| submit-orders-to-erp                 | Submit orders to the ERP (BACK-08)                            | in-progress | ADR-0007                     |
+| add-order-assembly                   | Order assembly API (BACK-06)                                  | in-progress | —                            |
+| clean-legacy-history                 | Cleaning and deduplication of the legacy history (DATA-03)    | in-progress | —                            |
+| redact-database-error-logs           | Keep query values out of database error logs                  | shipped     | —                            |
+| add-customer-search-and-profile      | Customer search and profile (BACK-05)                         | shipped     | —                            |
+| link-salesperson-to-erp-name         | Link a salesperson to the ERP salesperson name                | shipped     | —                            |
+| sync-clients-and-products            | Client and product synchronization with the ERP (BACK-03)     | shipped     | ADR-0003                     |
+| diagnose-legacy-spreadsheets         | Diagnosis of the legacy spreadsheets (DATA-02)                | shipped     | —                            |
+| sync-receivables-and-run-records     | Receivable synchronization and ERP sync run records (BACK-04) | shipped     | ADR-0003                     |
+| evaluate-document-reading-for-triage | Evaluate document reading for triage                          | in-progress | ADR-0004                     |
+| integrate-distrilux-erp              | Integrate the DistriLux ERP                                   | shipped     | ADR-0001                     |
+| create-backend-foundation            | Create the backend foundation                                 | shipped     | —                            |
 
 <!--
 Add one row per change doc.

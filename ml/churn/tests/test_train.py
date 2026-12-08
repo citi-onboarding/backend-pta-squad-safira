@@ -130,6 +130,35 @@ def testComparisonWithoutStateFitsScoresWithoutUf(dataset):
     assert trainer.modelProbability(example, comparison) == pytest.approx(probabilities[0])
 
 
+@pytest.mark.parametrize(
+    "destination", ["input-link", "shared-output", "invalid-parent", "unrelated-file"]
+)
+def testRejectsUnsafeExportDestinationsBeforeWriting(dataset, tmp_path, destination):
+    trainer = loadTrainer()
+    csv = tmp_path / "churn-dataset.csv"
+    dataset.to_csv(csv, index=False)
+    before = csv.read_bytes()
+    model = tmp_path / "model.json"
+    if destination == "input-link":
+        report = tmp_path / "report.md"
+        report.symlink_to(csv)
+    elif destination == "shared-output":
+        report = model
+    elif destination == "unrelated-file":
+        report = tmp_path / "README.md"
+        report.write_text("# Existing documentation\n", encoding="utf8")
+    else:
+        report = csv / "report.md"
+
+    with pytest.raises(ValueError):
+        trainer.trainModel(csv, model, report)
+
+    assert csv.read_bytes() == before
+    assert not model.exists()
+    if destination == "unrelated-file":
+        assert report.read_text(encoding="utf8") == "# Existing documentation\n"
+
+
 def test_json_export_contains_reproducible_parameters_without_customer_rows(
     dataset, tmp_path
 ):

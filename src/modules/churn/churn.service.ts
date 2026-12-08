@@ -2,7 +2,10 @@ import {
   churnSnapshot,
   customerHistories,
 } from "../../shared/churn/churn-features.js";
-import { checkChurnCoverage } from "../../shared/churn/churn-source.js";
+import {
+  checkChurnCoverage,
+  receivableSyncVersion,
+} from "../../shared/churn/churn-source.js";
 import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
 import {
   type ChurnModel,
@@ -56,7 +59,8 @@ async function calculateBatch(
     return { status: "recent" } as const;
   }
 
-  const coverage = checkChurnCoverage(await transaction.readCoverageRuns());
+  const coverageRuns = await transaction.readCoverageRuns();
+  const coverage = checkChurnCoverage(coverageRuns);
   if (!coverage.ready) {
     return {
       status: "incomplete-coverage",
@@ -65,7 +69,17 @@ async function calculateBatch(
   }
 
   const cutoff = businessDate(calculadoEm);
+  const sourceVersion = receivableSyncVersion(coverageRuns);
   const { clientes, titulos } = await transaction.readScoringSource(cutoff);
+  if (
+    sourceVersion !==
+    receivableSyncVersion(await transaction.readCoverageRuns())
+  ) {
+    return {
+      status: "incomplete-coverage",
+      reason: "receivable-sync-changed",
+    } as const;
+  }
   const histories = customerHistories(titulos);
   const rows = clientes.map((customer) => ({
     ...scoreSnapshot(

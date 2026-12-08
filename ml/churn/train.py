@@ -4,6 +4,7 @@ import json
 import math
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -301,7 +302,44 @@ def fitModel(train, validation, categoricalColumns=CATEGORICAL_COLUMNS):
     return model, probabilities
 
 
+def validateExportPaths(csvPath, modelPath, reportPath):
+    if modelPath.is_symlink() or reportPath.is_symlink():
+        raise ValueError("The output paths must not be symbolic links.")
+    inputFile = csvPath.resolve(strict=True)
+    modelFile, reportFile = modelPath.resolve(), reportPath.resolve()
+    if not inputFile.is_file():
+        raise ValueError("The training input must be a regular file.")
+    for output in (modelFile, reportFile):
+        if (output.exists() and not output.is_file()) or any(
+            parent.exists() and not parent.is_dir() for parent in output.parents
+        ):
+            raise ValueError("The output paths must be regular files.")
+    paths = (inputFile, modelFile, reportFile)
+    for index, first in enumerate(paths):
+        for second in paths[index + 1:]:
+            if (
+                first == second
+                or first in second.parents
+                or second in first.parents
+                or (first.exists() and second.exists() and first.samefile(second))
+            ):
+                raise ValueError("The training input and outputs must be distinct files.")
+    if modelFile.exists():
+        previousModel = json.loads(modelFile.read_text(encoding="utf8"))
+        if (
+            not isinstance(previousModel, dict)
+            or not str(previousModel.get("version", "")).startswith("churn-logreg-")
+        ):
+            raise ValueError("The existing model output is not a churn model.")
+    if reportFile.exists():
+        with reportFile.open(encoding="utf8") as existingReport:
+            if existingReport.readline().strip() != "# Churn model validation (DATA-06)":
+                raise ValueError("The existing report output is not a churn report.")
+    return inputFile, modelFile, reportFile
+
+
 def trainModel(csvPath, modelPath, reportPath):
+    csvPath, modelPath, reportPath = validateExportPaths(csvPath, modelPath, reportPath)
     dataset = pd.read_csv(
         csvPath,
         dtype={column: "string" for column in ("clienteId", "dataCorte", *CATEGORICAL_COLUMNS)},
@@ -323,8 +361,16 @@ def trainModel(csvPath, modelPath, reportPath):
     report = renderReport(dataset, train, validation, probabilities, model, withoutState)
     modelPath.parent.mkdir(parents=True, exist_ok=True)
     reportPath.parent.mkdir(parents=True, exist_ok=True)
-    modelPath.write_text(serialized + "\n", encoding="utf8")
-    reportPath.write_text(report, encoding="utf8")
+    with (
+        TemporaryDirectory(dir=modelPath.parent) as modelFolder,
+        TemporaryDirectory(dir=reportPath.parent) as reportFolder,
+    ):
+        modelDraft = Path(modelFolder) / modelPath.name
+        reportDraft = Path(reportFolder) / reportPath.name
+        modelDraft.write_text(serialized + "\n", encoding="utf8")
+        reportDraft.write_text(report, encoding="utf8")
+        reportDraft.replace(reportPath)
+        modelDraft.replace(modelPath)
     return model
 
 
