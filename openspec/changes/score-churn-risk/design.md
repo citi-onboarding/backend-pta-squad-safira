@@ -38,6 +38,14 @@ Export `src/shared/churn/churn-model.json` with the model version and training d
 
 Move the reusable pure feature functions from `scripts/data/build-churn-dataset.ts` into `src/shared/churn/churn-features.ts` with `git mv` and reuse them in both the dataset and the scorer. Keep the monthly export and label construction in DATA-05. Runtime scoring uses today's Recife business date from `businessDate` as the feature cutoff. Group billed purchases through `Titulo` by customer and order, with the DATA-05 as-of issue and payment dates. The sales metric from question 16, `vendasCentavos`, and dashboard `ordersPlaced` use a different event and stay out of the churn calculation.
 
+### Bound the overdue balance by observed spreadsheet payments
+
+Read `MAX(pagamento)` from all `Titulo` rows with `origem = PLANILHA` in `churn-source.ts`. Use one database-wide date per source read for both scoring and dataset generation. The maximum is independent of the customers selected and their snapshot cutoffs. It records the last observed spreadsheet payment. `CARGA_HISTORICO.terminouEm` records when the import ran and can advance when the same spreadsheet is reloaded.
+
+In `churn-features.ts`, apply this inclusive due-date limit only to `valorVencidoCentavos` for spreadsheet titles. With no dated spreadsheet payment, exclude spreadsheet titles from the overdue balance. Keep the existing as-of issue, due, and payment checks for eligible titles and all ERP titles. The rule uses the existing schema.
+
+All cutoffs used for training and validation are on or before 2026-08-31, which precedes the spreadsheet payment limit in the reference training data. Every title that was overdue at those cutoffs already fell within the limit, so the rule leaves all training and validation cutoffs and their feature values unchanged. In Green, regenerate the private CSV from the same frozen training source and compare its SHA-256 with the baseline CSV. Record the comparison without exposing any rows.
+
 ### Explain scores using the model contribution
 
 Rank positive contributions by coefficient times standardized numeric value or encoded categorical value. Use the exported column order for ties. Render the first applicable phrase from the [reason contract](specs/churn-risk-scoring/spec.md). A candidate that would contradict the observed value or needs a missing value is skipped. For example, a positive or zero revenue change cannot yield the lower-revenue phrase, and an elapsed time at or below the typical interval cannot yield the exceeded-interval phrase. An unmapped contribution or the absence of a usable positive contribution uses the generic reason. Format the observed values for the Portuguese text, including converting integer cents for display.
@@ -72,6 +80,8 @@ Use F26 from the DocuData functionality field. The card header says F26 and the 
 
 - A small positive cohort makes precision, coverage, and threshold estimates sensitive to a few customers. Report the denominators and any short early feature windows. The validation set also selects the thresholds, so the reported metrics are validation estimates.
 - Current customer attributes and current versions of old receivables can differ from what was available at historical cutoffs. Carry the DATA-05 limitations into the model report and qualify comparisons by segment.
+- The latest recorded spreadsheet payment is evidence of coverage through that date, with possible gaps in the settlement history. Legacy titles can still have stale settlement data. Reloading the spreadsheet with up-to-date settlements for the legacy titles would make this rule unnecessary.
+- Recent purchase features still reflect the history observable through the available receivables. Their distribution can differ from the training period and still affect scores after the overdue balance correction.
 - The six-to-seven-day cadence depends on a running service and ready data. During an outage or incomplete coverage, retain the last complete calculation and report why the attempt did not produce a batch.
 
 ## Migration Plan
@@ -83,3 +93,5 @@ Use the existing schema. Prepare a disposable database and reconcile the real le
 - The PM's confirmation of the provisional policy for customers outside the model is pending.
 - DistriLux's answer to question 18 remains pending. This change plans a single 90-day rule and leaves segment-specific thresholds for a follow-up.
 - The new script-to-module import requires approval from the PM in the PR.
+- Can the PM obtain an updated spreadsheet with settlements for the legacy titles so the history can be reloaded?
+- How does the PM want to assess the remaining drift in recent purchase features once the overdue balance is corrected?

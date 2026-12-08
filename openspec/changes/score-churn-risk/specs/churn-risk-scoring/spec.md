@@ -61,6 +61,40 @@ The versioned JSON artifact SHALL contain the training date, ordered columns, nu
 - **WHEN** the customer is scored at that cutoff
 - **THEN** their features match the DATA-05 as-of purchase and payment rules, ignore the later title and any orders-placed metric, and map the status-like segment to `desconhecido`
 
+### Requirement: Limit the spreadsheet contribution to overdue receivables
+
+The spreadsheet payment limit SHALL be the latest dated payment among all receivables of spreadsheet origin in the database. A spreadsheet receivable SHALL contribute to `valorVencidoCentavos` only if it meets the existing as-of conditions and its due date is on or before that limit. When no dated spreadsheet payment exists, spreadsheet receivables MUST contribute zero to the overdue balance. ERP receivables SHALL continue to use the existing as-of conditions.
+
+#### Scenario: Count a spreadsheet receivable due before the payment limit
+
+- **GIVEN** a spreadsheet receivable issued by the snapshot cutoff and unpaid as of that cutoff, with a due date before both the spreadsheet payment limit and the snapshot cutoff
+- **WHEN** the overdue balance is calculated
+- **THEN** the receivable contributes its full amount in cents
+
+#### Scenario: Count a spreadsheet receivable due on the payment limit
+
+- **GIVEN** a spreadsheet receivable issued by the snapshot cutoff and unpaid as of that cutoff, with a due date equal to the spreadsheet payment limit and before the snapshot cutoff
+- **WHEN** the overdue balance is calculated
+- **THEN** the receivable contributes its full amount in cents
+
+#### Scenario: Exclude a spreadsheet receivable due after the payment limit
+
+- **GIVEN** a spreadsheet receivable issued by the snapshot cutoff and unpaid as of that cutoff, with a due date after the spreadsheet payment limit and before the snapshot cutoff
+- **WHEN** the overdue balance is calculated
+- **THEN** the receivable contributes zero cents
+
+#### Scenario: Exclude spreadsheet receivables without any dated spreadsheet payment
+
+- **GIVEN** no spreadsheet receivable has a dated payment and a spreadsheet receivable was issued by the snapshot cutoff and due before it
+- **WHEN** the overdue balance is calculated
+- **THEN** the receivable contributes zero cents
+
+#### Scenario: Count an overdue ERP receivable after the spreadsheet payment limit
+
+- **GIVEN** an ERP receivable issued by the snapshot cutoff and unpaid as of that cutoff, with a due date after the spreadsheet payment limit and before the snapshot cutoff
+- **WHEN** the overdue balance is calculated
+- **THEN** the receivable contributes its full amount in cents
+
 ### Requirement: Explain each modeled risk in plain language
 
 A modeled risk SHALL have a Portuguese reason based on its largest applicable positive contribution. Contributions MUST reflect the exported coefficient times the value used by the model. A reason that contradicts the customer's observed data MUST be skipped in favor of the next contribution. The following phrases SHALL be used for the listed features when they supply the reason.

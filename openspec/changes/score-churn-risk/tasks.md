@@ -3,6 +3,7 @@
 - [x] 1.1 Review the DATA-06 card, plan, DATA-05 export and coverage rules, S3T05 consumer contract, and ADR-0003 and ADR-0006. Write the proposal, design, and scoring specification.
 - [x] 1.2 Validate the change with strict OpenSpec validation and run `pnpm format:check`.
 - [ ] 1.3 Implement the provisional policy for customers outside the model now and record the PM's planning confirmation when it arrives. Track question 18 with DistriLux under the provisional common 90-day rule. Record the script import approval to obtain in the PR.
+- [x] 1.4 Specify the spreadsheet payment limit and five overdue balance scenarios. Record the legacy settlements and recent purchase drift as limitations and open questions for the PM.
 
 ## 2. Red
 
@@ -18,6 +19,9 @@
   - `ml/churn/.venv/bin/python -m pytest -q --tb=line ml/churn/tests` reported 7 failed. Each reached the assertion for the missing `ml/churn/train.py`.
   - `pnpm test src/shared/churn/score.test.ts src/modules/churn/churn.test.ts src/modules/churn/churn.schedule.test.ts` reported 29 failed. The missing modules were `score.ts` (14), `churn.service.ts` (12), and `start-schedule.ts` (3).
   - `pnpm test:integration src/modules/churn/churn.integration.test.ts` reported 3 failed on the missing `churn.service.ts` after the disposable PostgreSQL database applied migrations and prepared the synthetic fixtures.
+- [x] 2.8 Write focused unit tests for the five spreadsheet payment limit scenarios. Run them and record the assertion failures and strict OpenSpec validation result.
+  - `pnpm test src/shared/churn/churn-features.test.ts --reporter=verbose` reported 2 failed and 3 passed. The assertions for a spreadsheet due date after the payment limit and for missing dated spreadsheet payments both expected 0 cents and received 1,000 synthetic cents. The before-limit, on-limit, and ERP scenarios passed.
+  - `pnpm spec:validate` reported 25 passed and 0 failed.
 
 ## 3. Green
 
@@ -37,6 +41,8 @@
   - Python 3.12 passed 8 tests with warnings treated as errors, including the comparison without state. Typecheck passed.
   - The focused churn, DATA-05, and ERP sync unit suite passed 174 tests. The corresponding PostgreSQL integration suite passed 25 tests.
   - Full verification passed with 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. The full PostgreSQL suite passed all 158 tests on retry. Build and the production container smoke test passed.
+- [ ] 3.8 After explicit approval for Green, provide the database-wide spreadsheet payment limit and receivable origin to the shared feature calculation. Apply the overdue balance rule and rerun the focused tests, typecheck, and strict OpenSpec validation.
+- [ ] 3.9 Regenerate the private CSV from the same frozen training source and verify that its SHA-256 matches the baseline CSV. Record the comparison without exposing customer rows.
 
 ## 4. Refactor
 
