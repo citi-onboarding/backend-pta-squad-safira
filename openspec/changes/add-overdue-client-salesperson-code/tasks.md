@@ -9,7 +9,7 @@
 
 ## 3. Green
 
-- [ ] 3.1 Add `codigoVendedor` to `overdueClientSchema` in `dashboard.schemas.ts` and return it from `DashboardService.overdueClients`; regenerate `openapi.json` with `pnpm openapi:generate`; rerun the tests until they pass.
+- [x] 3.1 Add `codigoVendedor` to `overdueClientSchema` in `dashboard.schemas.ts` and return it from `DashboardService.overdueClients`; regenerate `openapi.json` with `pnpm openapi:generate`; rerun the tests until they pass (67 unit and 19 PostgreSQL dashboard tests passed, 2026-12-08).
 
 ## 4. Refactor
 
