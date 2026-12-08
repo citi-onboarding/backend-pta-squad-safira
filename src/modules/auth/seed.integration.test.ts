@@ -20,6 +20,7 @@ const seededUsers = [
   { email: "sergio@distrilux.test", papel: "FINANCEIRO", manageUsers: 403 },
   { email: "lucas@distrilux.test", papel: "ADMINISTRADOR", manageUsers: 200 },
   { email: "patricia@distrilux.test", papel: "VENDEDOR", manageUsers: 403 },
+  { email: "juliana@distrilux.test", papel: "VENDEDOR", manageUsers: 403 },
 ];
 
 function runSeed(password: string) {
@@ -88,13 +89,30 @@ describe("development seed", () => {
   it("links the seeded salesperson to the ERP salesperson name of the seeded clients", async () => {
     runSeed(seedPassword);
 
-    const salesperson = await database.usuario.findFirstOrThrow({
-      where: { papel: "VENDEDOR" },
+    const salesperson = await database.usuario.findUniqueOrThrow({
+      where: { email: "patricia@distrilux.test" },
     });
     expect(salesperson.codigoVendedor).toBe("Patrícia Lins");
     await expect(
       database.cliente.count({ where: { codigoVendedor: "Patrícia Lins" } }),
     ).resolves.toBeGreaterThan(0);
+  });
+
+  it("gives each seeded salesperson a portfolio of their own", async () => {
+    runSeed(seedPassword);
+
+    for (const [email, codigoVendedor] of [
+      ["patricia@distrilux.test", "Patrícia Lins"],
+      ["juliana@distrilux.test", "Juliana Freitas"],
+    ] as const) {
+      const salesperson = await database.usuario.findUniqueOrThrow({
+        where: { email },
+      });
+      expect(salesperson).toMatchObject({ papel: "VENDEDOR", codigoVendedor });
+      await expect(
+        database.cliente.count({ where: { codigoVendedor } }),
+      ).resolves.toBeGreaterThan(0);
+    }
   });
 
   it("creates one user per role who can sign in, and only the administrator manages users", async () => {
@@ -149,7 +167,7 @@ describe("development seed", () => {
       },
       {
         cliente: {
-          codigoErp: "C9003",
+          codigoErp: "C9005",
           razaoSocial: "Elétrica Exemplo Ltda",
           segmento: "Revenda",
         },
@@ -164,6 +182,21 @@ describe("development seed", () => {
     for (const item of response.body.itens) {
       expect(item.faturamento12MesesCentavos).toBeGreaterThan(0);
     }
+
+    // Juliana's clients (C9003 and C9004) get no seed risk, so her list is
+    // empty and never shows Patrícia's clients.
+    await expect(
+      database.riscoChurn.count({
+        where: { cliente: { codigoVendedor: "Juliana Freitas" } },
+      }),
+    ).resolves.toBe(0);
+    const juliana = request.agent(app);
+    await juliana
+      .post("/auth/login")
+      .send({ email: "juliana@distrilux.test", senha: seedPassword })
+      .expect(200);
+    const julianaList = await juliana.get("/clientes-em-risco").expect(200);
+    expect(julianaList.body.itens).toEqual([]);
   });
 
   // Review of PR #53: on a database the churn model already scored, the seed

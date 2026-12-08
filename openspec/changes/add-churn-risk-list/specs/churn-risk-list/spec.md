@@ -59,8 +59,8 @@ The list SHALL be ordered from the highest risk to the lowest: high band before 
 
 #### Scenario: High before medium
 
-- **WHEN** C9001 is high risk and C9003 is medium risk in the latest calculation
-- **THEN** C9001 comes before C9003
+- **WHEN** C9001 is high risk and C9005 is medium risk in the latest calculation
+- **THEN** C9001 comes before C9005
 
 #### Scenario: Same band, larger probability first
 

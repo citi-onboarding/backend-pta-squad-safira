@@ -65,7 +65,7 @@ Last purchase follows the churn dataset (DATA-05), so the date on screen agrees 
 
 ### Seed
 
-C9003 "Elétrica Exemplo Ltda" (`ATIVO`, Patrícia Lins, Recife/PE, Revenda) and one calculation with `versaoModelo = "seed"` dated the day the seed runs: C9001 `ALTO` ("Está há 75 dias sem comprar.") and C9003 `MEDIO` ("Comprou 40% menos nos últimos 3 meses."). C9002 is blocked and gets no risk. **Not in the card:** a few ERP receivables for C9001 (last issue 75 days before the seed date) and C9003, because the seed has no receivables and the card's "done when" asks for revenue and last purchase on screen. The seed writes its calculation only while no real calculation (`versaoModelo` other than `"seed"`) exists, so running it on a database that S3T06 already scored never hides the real list behind a newer seed calculation.
+C9005 "Elétrica Exemplo Ltda" (`ATIVO`, Patrícia Lins, Recife/PE, Revenda) and one calculation with `versaoModelo = "seed"` dated the day the seed runs: C9001 `ALTO` ("Está há 75 dias sem comprar.") and C9005 `MEDIO` ("Comprou 40% menos nos últimos 3 meses."). C9002 is blocked and gets no risk. Juliana's C9003 and C9004 (added by `seed-second-salesperson`) get no seed risk either, so her list is empty and Patrícia's new client is C9005. **Not in the card:** a few ERP receivables for C9001 (last issue 75 days before the seed date) and C9005, because the seed has no receivables and the card's "done when" asks for revenue and last purchase on screen. The seed writes its calculation only while no real calculation (`versaoModelo` other than `"seed"`) exists, so running it on a database that S3T06 already scored never hides the real list behind a newer seed calculation.
 
 ## Risks / Trade-offs
 

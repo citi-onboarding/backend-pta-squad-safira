@@ -25,7 +25,7 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 - The contact is one conditional `UPDATE` that checks the whole list rule (latest calculation, the client's newest row, `ALTO` or `MEDIO`, `ATIVO` client, no contact) and writes in the same statement. When it writes nothing, the service reads the risk again and answers `RISCO_DESATUALIZADO` before `CONTATO_JA_REGISTRADO`. The answer is read by the risk id, so it describes the written row.
 - `CustomerProfile.risco` reads the client's newest `RiscoChurn` row.
 - `latestRiskCounts()` on the dashboard counts the ATIVO clients of the latest calculation. It still returns that calculation's time when no ATIVO client is in it.
-- Seed: client C9003, four ERP receivables for C9001 and C9003, and one calculation with `versaoModelo = "seed"` at midnight in Recife on the seed day, never later than the run (an upsert, so a second run on the same day keeps a recorded contact). The seed writes no calculation when a real one (`versaoModelo` other than `"seed"`) exists, so it never hides the model's list.
+- Seed: client C9005 (Patrícia's; C9003 and C9004 are Juliana's, from `seed-second-salesperson`, and get no seed risk), four ERP receivables for C9001 and C9005, and one calculation with `versaoModelo = "seed"` at midnight in Recife on the seed day, never later than the run (an upsert, so a second run on the same day keeps a recorded contact). The seed writes no calculation when a real one (`versaoModelo` other than `"seed"`) exists, so it never hides the model's list.
 
 ## Resulting behavior
 
@@ -60,7 +60,7 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 
 ## Usage
 
-- Run `pnpm db:seed` and sign in as `fernanda@distrilux.test`: `GET /clientes-em-risco` lists C9001 (ALTO) and C9003 (MEDIO).
+- Run `pnpm db:seed` and sign in as `fernanda@distrilux.test`: `GET /clientes-em-risco` lists C9001 (ALTO) and C9005 (MEDIO). Signed in as `juliana@distrilux.test`, the list is empty and never shows C9001.
 - `POST /clientes-em-risco/{riscoId}/contato` with the manager's session records the contact; a second call answers 409.
 
 ## Implementation notes

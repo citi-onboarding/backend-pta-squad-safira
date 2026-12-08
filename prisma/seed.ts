@@ -36,6 +36,12 @@ const users = [
     papel: "VENDEDOR",
     codigoVendedor: "Patrícia Lins",
   },
+  {
+    nome: "Juliana Freitas",
+    email: "juliana@distrilux.test",
+    papel: "VENDEDOR",
+    codigoVendedor: "Juliana Freitas",
+  },
 ] as const;
 
 const clientes = [
@@ -63,6 +69,28 @@ const clientes = [
   },
   {
     codigoErp: "C9003",
+    razaoSocial: "Instaladora Modelo Ltda",
+    cnpj: "77888999000181",
+    cidade: "Olinda",
+    uf: "PE",
+    segmento: "Instaladora",
+    codigoVendedor: "Juliana Freitas",
+    limiteCreditoCentavos: 1_500_000,
+    status: "ATIVO",
+  },
+  {
+    codigoErp: "C9004",
+    razaoSocial: "Loja de Materiais Modelo ME",
+    cnpj: "22333444000181",
+    cidade: "Jaboatão dos Guararapes",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Juliana Freitas",
+    limiteCreditoCentavos: 600_000,
+    status: "ATIVO",
+  },
+  {
+    codigoErp: "C9005",
     razaoSocial: "Elétrica Exemplo Ltda",
     cnpj: "77788899900095",
     cidade: "Recife",
@@ -121,13 +149,13 @@ const receivables = [
   },
   {
     numero: "NF-SEED-03",
-    clientCode: "C9003",
+    clientCode: "C9005",
     issueOffset: -20,
     valorCentavos: 310_000,
   },
   {
     numero: "NF-SEED-04",
-    clientCode: "C9003",
+    clientCode: "C9005",
     issueOffset: -110,
     valorCentavos: 520_000,
   },
@@ -137,7 +165,7 @@ const receivableTermDays = 30;
 // S3T05: one churn-risk calculation dated the day the seed runs, until the
 // weekly calculation of S3T06 writes real ones. S3T06 should not count
 // versaoModelo "seed" when it checks for a recent calculation. C9002 is
-// blocked, so it gets no risk.
+// blocked and Juliana's C9003 and C9004 stay out, so they get no risk.
 const seedRisks = [
   {
     clientCode: "C9001",
@@ -146,7 +174,7 @@ const seedRisks = [
     motivoPrincipal: "Está há 75 dias sem comprar.",
   },
   {
-    clientCode: "C9003",
+    clientCode: "C9005",
     faixa: "MEDIO",
     probabilidade: 0.48,
     motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
