@@ -42,6 +42,6 @@
 ## Review fixes (#57)
 
 - [x] SDD: spec and design updated
-- [ ] Red: contract tests for `papel` in `usuario`, `codigoVendedor` min(1) in `ErpSalesperson`, `USER_PROBLEM_STATUS` consistency (example, description and test use the map), `UserBadRequest` `$ref`, and 409 example detail
-- [ ] Green: schemas, OpenAPI registration and regenerated `openapi.json`
-- [ ] Consolidation: gates on the new head, PR description updated, handoff for FRONT-12
+- [x] Red: contract tests for `papel` in `usuario`, `codigoVendedor` min(1) in `ErpSalesperson`, `USER_PROBLEM_STATUS` consistency (example, description and test use the map), `UserBadRequest` `$ref`, and 409 example detail
+- [x] Green: schemas, OpenAPI registration and regenerated `openapi.json`
+- [x] Consolidation: gates on the new head, PR description updated, handoff for FRONT-12
