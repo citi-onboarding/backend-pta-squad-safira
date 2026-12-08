@@ -1,3 +1,4 @@
+import { VERSAO_MODELO_SEED } from "../src/shared/churn/model-version.js";
 import { calcularDataLimiteAviso } from "../src/shared/contracts/notice-deadline.js";
 import {
   businessDate,
@@ -164,7 +165,7 @@ const receivableTermDays = 30;
 
 // S3T05: one churn-risk calculation dated the day the seed runs, until the
 // weekly calculation of S3T06 writes real ones. S3T06 should not count
-// versaoModelo "seed" when it checks for a recent calculation. C9002 is
+// VERSAO_MODELO_SEED rows when it checks for a recent calculation. C9002 is
 // blocked and Juliana's C9003 and C9004 stay out, so they get no risk.
 const seedRisks = [
   {
@@ -271,14 +272,14 @@ try {
   // Once the churn model (S3T06) has written a real calculation, a newer seed
   // calculation would hide it from the list and the dashboard.
   const realCalculations = await database.riscoChurn.count({
-    where: { versaoModelo: { not: "seed" } },
+    where: { versaoModelo: { not: VERSAO_MODELO_SEED } },
   });
   for (const { clientCode, ...risk } of realCalculations > 0 ? [] : seedRisks) {
     const { id: clienteId } = await database.cliente.findUniqueOrThrow({
       where: { codigoErp: clientCode },
       select: { id: true },
     });
-    const data = { ...risk, versaoModelo: "seed" };
+    const data = { ...risk, versaoModelo: VERSAO_MODELO_SEED };
     await database.riscoChurn.upsert({
       where: { clienteId_calculadoEm: { clienteId, calculadoEm } },
       update: data,

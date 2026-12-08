@@ -187,12 +187,11 @@ export class PrismaDashboardRepository implements DashboardRepository {
     });
   }
 
-  // Only each client's latest calculation counts. DISTINCT ON picks it in the
-  // database, with no parameter per client and the maximum time computed
-  // there too (PM review of #31: an OR per client passed PostgreSQL's
-  // parameter limit, and Math.max(...rows) could overflow the stack).
   // S3T05: the ATIVO clients of the latest calculation (the largest
   // calculadoEm), the same rule as GET /clientes-em-risco without filters.
+  // One query, with no parameter per client and the maximum computed in the
+  // database (PM review of #31: an OR per client passed PostgreSQL's
+  // parameter limit, and Math.max(...rows) could overflow the stack).
   async latestRiskCounts(): Promise<RiskCountsRecord> {
     const [row] = await this.database.$queryRaw<
       { alto: number; medio: number; calculadoEm: Date | null }[]

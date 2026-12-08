@@ -62,7 +62,7 @@ export const churnRiskListItemSchema = z
     calculadoEm: calculatedAt,
     ultimaCompraEm: z.iso.date().nullable().openapi({
       description:
-        "Date of the client's most recent purchase in the receivables, ERP or spreadsheet (RN-17), never the dashboard's orders placed: each order (pedidoErp) is one purchase, dated by the earliest issue date of its receivables, as in the churn dataset (DATA-05), so a later installment or a credit note does not change it. Null when the client has no receivable.",
+        "Latest issue date of the client's receivables, ERP or spreadsheet (RN-17), never the dashboard's orders placed; null when the client has no receivable.",
       example: "2026-09-23",
     }),
     faturamento12MesesCentavos: z.int().openapi({

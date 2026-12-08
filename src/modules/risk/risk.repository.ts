@@ -1,3 +1,4 @@
+import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
 import type { FaixaRisco } from "../../shared/database/generated/enums.js";
@@ -74,16 +75,27 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
 
   // One query for every item. Per client: the receivables (RN-17: the cutoff
   // between spreadsheet and ERP is applied when they are written, so both
-  // origins count), the most recent contact of any calculation, and the start
-  // of the current ALTO run (the oldest ALTO row after the newest non-ALTO row
-  // up to this calculation). The last purchase follows the churn dataset
-  // (DATA-05): one order (pedidoErp) is one purchase, dated by its earliest
-  // receivable, so a later installment or a credit note does not move it.
+  // origins count; the last purchase is the latest issue date, as in the
+  // profile), the most recent contact of any calculation, and the start of
+  // the current ALTO run. The run ends at the newest calculation, up to this
+  // one, in which the client was not ALTO, another band or no row at all
+  // (weekly calculations in a row). Once a real calculation exists, the seed
+  // rows count neither in the run nor as calculations.
   private async selectItems(
     where: Prisma.Sql,
     window: RevenueWindow,
   ): Promise<ChurnRiskRecord[]> {
     const rows = await this.database.$queryRaw<ListRow[]>`
+      WITH contagem AS (
+        SELECT EXISTS (
+          SELECT 1 FROM "RiscoChurn" WHERE "versaoModelo" <> ${VERSAO_MODELO_SEED}
+        ) AS "haCalculoReal"
+      ),
+      calculos AS MATERIALIZED (
+        SELECT DISTINCT g."calculadoEm"
+        FROM "RiscoChurn" g, contagem
+        WHERE NOT (contagem."haCalculoReal" AND g."versaoModelo" = ${VERSAO_MODELO_SEED})
+      )
       SELECT r.id AS "riscoId", r."calculadoEm", r.probabilidade,
         r.faixa::text AS faixa, r."motivoPrincipal",
         c.id AS "clienteId", c."codigoErp", c."razaoSocial", c.segmento,
@@ -96,13 +108,7 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
       LEFT JOIN LATERAL (
         SELECT
           (
-            SELECT MAX(pedido.primeiraEmissao)
-            FROM (
-              SELECT MIN(emissao) AS primeiraEmissao
-              FROM "Titulo"
-              WHERE "clienteId" = c.id
-              GROUP BY "pedidoErp"
-            ) pedido
+            SELECT MAX(emissao) FROM "Titulo" WHERE "clienteId" = c.id
           ) AS "ultimaCompraEm",
           (
             SELECT SUM("valorCentavos")
@@ -122,16 +128,20 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
       ) k ON true
       LEFT JOIN LATERAL (
         SELECT MIN(a."calculadoEm") AS inicio
-        FROM "RiscoChurn" a
-        WHERE a."clienteId" = c.id
-          AND a.faixa = 'ALTO'
-          AND a."calculadoEm" <= r."calculadoEm"
+        FROM calculos a
+        WHERE a."calculadoEm" <= r."calculadoEm"
           AND a."calculadoEm" > COALESCE((
-            SELECT MAX(b."calculadoEm")
-            FROM "RiscoChurn" b
-            WHERE b."clienteId" = c.id
-              AND b.faixa <> 'ALTO'
-              AND b."calculadoEm" <= r."calculadoEm"
+            SELECT g."calculadoEm"
+            FROM calculos g
+            WHERE g."calculadoEm" <= r."calculadoEm"
+              AND NOT EXISTS (
+                SELECT 1 FROM "RiscoChurn" b
+                WHERE b."clienteId" = c.id
+                  AND b."calculadoEm" = g."calculadoEm"
+                  AND b.faixa = 'ALTO'
+              )
+            ORDER BY g."calculadoEm" DESC
+            LIMIT 1
           ), '-infinity'::timestamp)
       ) s ON r.faixa = 'ALTO'
       WHERE ${where}`;

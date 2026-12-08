@@ -43,7 +43,7 @@ export interface ChurnRiskRecord {
     segmento: string;
   };
   codigoVendedor: string;
-  /** Latest issue date of the client's receivables, of any origin. */
+  /** Latest issue date of the client's receivables, of any origin, as in the profile. */
   ultimaCompraEm: Date | null;
   /** Receivables issued within the window of the criteria. */
   faturamento12MesesCentavos: number;

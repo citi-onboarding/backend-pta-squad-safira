@@ -49,3 +49,10 @@ export function addBusinessDays(date: string, days: number): string {
   }
   return toDateOnly(result);
 }
+
+/** Adds calendar days (negative to go back) to a calendar date (YYYY-MM-DD). */
+export function addDays(date: string, days: number): string {
+  const result = toUtcDate(date);
+  result.setUTCDate(result.getUTCDate() + days);
+  return toDateOnly(result);
+}
