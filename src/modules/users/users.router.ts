@@ -8,7 +8,7 @@ import {
   createUserSchema,
   resetPasswordSchema,
   updateUserSchema,
-  USER_PROBLEM_TYPES,
+  USER_PROBLEM_STATUS,
   userIdSchema,
   userListSchema,
   userSchema,
@@ -33,44 +33,35 @@ function userNotFound(): HttpProblem {
 }
 
 function codedUserProblem(
-  status: 400 | 409 | 422,
+  codigo: UserProblemCode,
   title: string,
   detail: string,
-  codigo: UserProblemCode,
 ): HttpProblem {
-  return new HttpProblem(status, title, detail, USER_PROBLEM_TYPES[codigo], {
-    codigo,
-  });
+  const { status, type } = USER_PROBLEM_STATUS[codigo];
+  return new HttpProblem(status, title, detail, type, { codigo });
 }
 
 function toProblem(error: unknown): unknown {
   if (error instanceof SalespersonCodeRequiredError) {
     return codedUserProblem(
-      400,
+      "VENDEDOR_SEM_CODIGO",
       "Bad Request",
       error.message,
-      "VENDEDOR_SEM_CODIGO",
     );
   }
   if (error instanceof UserConflictError) {
     const codigo =
       error.field === "email" ? "EMAIL_JA_CADASTRADO" : "VENDEDOR_JA_LIGADO";
-    return codedUserProblem(409, "Conflict", error.message, codigo);
+    return codedUserProblem(codigo, "Conflict", error.message);
   }
   if (error instanceof LastAdministratorError) {
-    return codedUserProblem(
-      409,
-      "Conflict",
-      error.message,
-      "ULTIMO_ADMINISTRADOR",
-    );
+    return codedUserProblem("ULTIMO_ADMINISTRADOR", "Conflict", error.message);
   }
   if (error instanceof UnknownSalespersonError) {
     return codedUserProblem(
-      422,
+      "VENDEDOR_DESCONHECIDO",
       "Unprocessable Content",
       error.message,
-      "VENDEDOR_DESCONHECIDO",
     );
   }
   return error;
