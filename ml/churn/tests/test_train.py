@@ -15,10 +15,10 @@ def loadTrainer():
 
 
 def test_segment_loss_days_match_shared_examples():
-    examples = json.loads(
-        Path(__file__).with_name("segment-loss-days.json").read_text(encoding="utf-8")
-    )
-    segmentLossDays = getattr(loadTrainer(), "segmentLossDays", None)
+    trainer = loadTrainer()
+    examplesPath = trainer.ROOT / "src/shared/churn/segment-loss-days.examples.json"
+    examples = json.loads(examplesPath.read_text(encoding="utf-8"))
+    segmentLossDays = getattr(trainer, "segmentLossDays", None)
 
     assert callable(segmentLossDays), "train.py must expose segmentLossDays"
     assert {segment: segmentLossDays(segment) for segment in examples} == examples

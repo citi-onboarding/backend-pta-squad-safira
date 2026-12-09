@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import segmentLossDays from "../../../ml/churn/tests/segment-loss-days.json" with { type: "json" };
+import segmentLossDays from "./segment-loss-days.examples.json" with { type: "json" };
 import { diasSemComprarParaAlerta } from "./churn-window.js";
 
 it.each(Object.entries(segmentLossDays))(

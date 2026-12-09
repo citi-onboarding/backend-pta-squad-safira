@@ -98,13 +98,14 @@ The dataset CSV, loss rule, and runtime one-hot encoding SHALL interpret segment
 
 ### Requirement: Refresh the published model after the dataset changes
 
-The published model SHALL be retrained on a freshly generated private CSV after the updated segment loss, settled-title, and segment normalization rules are in effect. The new JSON artifact and aggregate model report SHALL reflect that training run. The report SHALL identify the dataset rule changes and record the split, 60-day comparison, thresholds, and limitations.
+The published model SHALL be retrained on a freshly generated private CSV after the updated segment loss, settled-title, and segment normalization rules are in effect. The new JSON artifact and aggregate model report SHALL be generated from that training run. The generated report SHALL record the split, 60-day comparison, thresholds, and limitations. The change summary in `docs/changes/score-churn-risk.md` SHALL describe the dataset rule changes and compare the updated results with the previous training run.
 
 #### Scenario: Publish results from the regenerated dataset
 
 - **GIVEN** the segment loss, settled-title, and segment normalization changes are active
 - **WHEN** the offline model refresh is completed
-- **THEN** the JSON and report come from training on the regenerated CSV, and the report describes the rule changes and the updated measurements
+- **THEN** the JSON and aggregate report come from training on the regenerated CSV and reflect the updated measurements
+- **AND** the change summary describes the dataset rule changes and compares the updated results with the previous training run
 
 ### Requirement: Limit the spreadsheet contribution to overdue receivables
 
