@@ -6,19 +6,26 @@ Measure how early the churn model warns about lost customers and publish a compl
 
 ### Requirement: Apply the segment loss limit to dataset eligibility and labels
 
-Under RN-18, the loss limit SHALL be 180 calendar days for `Construtora` after trimming the segment and ignoring case, and 90 calendar days for all other values, including unknown. The model population SHALL include customers with a purchase on or before the cutoff and recency strictly below their segment limit. The label deadline SHALL be the last purchase as of the cutoff plus the segment limit. A later purchase observed on or before that deadline SHALL give label 0. A deadline within observed coverage with no qualifying purchase SHALL give label 1. When coverage ends before the deadline and no qualifying purchase is observed, the row MUST be excluded from training and validation. The report SHALL give the number of incomplete outcomes excluded per partition.
+Under RN-18, the same loss rule SHALL apply to dataset eligibility, outcome labels, offline model validation, and risk scoring. The loss limit SHALL be 180 calendar days when the trimmed segment begins with `constru` regardless of case, and 90 calendar days otherwise, including unknown. The offline validation and TypeScript loss rules MUST match the expected days in the same synthetic examples. The dataset MUST require source coverage through the cutoff plus the customer's loss limit. In an eligible cutoff, the model population SHALL include customers with a purchase on or before the cutoff and recency strictly below their segment limit. The label deadline SHALL be the last purchase as of the cutoff plus the segment limit. A later purchase observed on or before that deadline SHALL give label 0. A deadline within the applicable observation period with no qualifying purchase SHALL give label 1. The report SHALL give the number of incomplete outcomes excluded per partition. Monthly cutoff generation and the historical PRD reconciliation SHALL use the regular 90-day window.
+
+#### Scenario: Match the loss window in offline validation and TypeScript
+
+- **GIVEN** shared examples for `Construtora Civil`, `Construção`, `CONSTRUTORA` surrounded by spaces, `Varejo`, and the empty string
+- **WHEN** offline validation and TypeScript determine the loss window for each example
+- **THEN** both return the expected 180 days for each construction example and 90 days for the other two
 
 #### Scenario: Apply model eligibility at the segment boundary
 
-- **GIVEN** construction, regular, and unknown-segment customers at the day before and on their respective loss limits
+- **GIVEN** source coverage spans the full window and customers in `Construtora Civil`, `Construção`, regular, and unknown segments are at the day before and on their respective loss limits
 - **WHEN** the dataset population is selected
 - **THEN** the day-before rows are eligible and the at-limit rows are excluded
 
 #### Scenario: Label construction outcomes with complete and incomplete coverage
 
-- **GIVEN** eligible construction rows with complete and incomplete follow-up, including purchases observed before or on the 180-day deadline
+- **GIVEN** construction rows with full source follow-up after the cutoff, and others without it, including purchases observed before or on the 180-day deadline
 - **WHEN** the labels are determined
-- **THEN** observed qualifying purchases give label 0, complete windows without a qualifying purchase give label 1, and incomplete windows without a qualifying purchase are excluded
+- **THEN** rows without full source follow-up are excluded even when a repurchase is observed
+- **AND** within fully observed cutoffs, qualifying purchases give label 0 and a deadline observed without a qualifying purchase gives label 1
 
 ### Requirement: Train and validate on separated historical cutoffs
 
@@ -40,7 +47,7 @@ Training SHALL use the DATA-05 monthly dataset and fit preprocessing and model p
 
 ### Requirement: Report the early-warning comparison and band thresholds
 
-The report SHALL record the temporal split, observed row and positive counts, model and `regraMaisDe60Dias` results, precision and coverage for `ALTO`, validation-derived global thresholds for `ALTO`, `MEDIO`, and `BAIXO`, and source and sample limitations. The early-warning comparison under US-026 SHALL count distinct customers with a positive segment-based loss outcome who receive an `ALTO` warning on a validation cutoff at least 30 days before that loss. The inclusive recency limits are 60 days for regular and unknown segments and 150 days for `Construtora`. Apply the same timing and cohort to the strict more-than-60-day baseline required by S3T06.
+The report SHALL record the temporal split, observed row and positive counts, model and `regraMaisDe60Dias` results, precision and coverage for `ALTO`, validation-derived global thresholds for `ALTO`, `MEDIO`, and `BAIXO`, and source and sample limitations. The early-warning comparison under US-026 SHALL count distinct customers with a positive segment-based loss outcome who receive an `ALTO` warning on a validation cutoff at least 30 days before that loss. The inclusive recency limits are 60 days for regular and unknown segments and 150 days for construction segments. Apply the same timing and cohort to the strict more-than-60-day baseline required by S3T06.
 
 #### Scenario: Count eligible early warnings once per customer
 
@@ -79,9 +86,29 @@ The versioned JSON artifact SHALL contain the training date, ordered columns, nu
 - **WHEN** the customer is scored at that cutoff
 - **THEN** their features match the DATA-05 as-of purchase and payment rules, ignore the later title and any orders-placed metric, and map the status-like segment to `desconhecido`
 
+### Requirement: Normalize segments consistently
+
+The dataset CSV, loss rule, and runtime one-hot encoding SHALL interpret segment values with the same normalization. Leading and trailing whitespace and letter case SHALL be immaterial when resolving the segment category and loss window.
+
+#### Scenario: Match case and whitespace variants
+
+- **GIVEN** the segment values `CONSTRUTORA`, `construtora` surrounded by spaces, and `Construtora`
+- **WHEN** dataset export and runtime scoring resolve the segment
+- **THEN** all three values use the same CSV category, activate the same one-hot category, and receive the 180-day loss window
+
+### Requirement: Refresh the published model after the dataset changes
+
+The published model SHALL be retrained on a freshly generated private CSV after the updated segment loss, settled-title, and segment normalization rules are in effect. The new JSON artifact and aggregate model report SHALL reflect that training run. The report SHALL identify the dataset rule changes and record the split, 60-day comparison, thresholds, and limitations.
+
+#### Scenario: Publish results from the regenerated dataset
+
+- **GIVEN** the segment loss, settled-title, and segment normalization changes are active
+- **WHEN** the offline model refresh is completed
+- **THEN** the JSON and report come from training on the regenerated CSV, and the report describes the rule changes and the updated measurements
+
 ### Requirement: Limit the spreadsheet contribution to overdue receivables
 
-The spreadsheet payment limit SHALL be the earlier of the latest dated payment among all spreadsheet receivables minus seven calendar days and the calculation cutoff date. A spreadsheet receivable SHALL contribute to `valorVencidoCentavos` only if it meets the existing as-of conditions and its due date is on or before that limit. When no dated spreadsheet payment exists, spreadsheet receivables MUST contribute zero to the overdue balance. ERP receivables SHALL continue to use the existing as-of conditions. The scoring calculation SHALL log the effective limit with only the date as its data.
+The spreadsheet payment limit SHALL be the earlier of the latest dated payment among all spreadsheet receivables minus seven calendar days and the calculation cutoff date. A spreadsheet receivable SHALL contribute to `valorVencidoCentavos` only if it meets the as-of conditions and its due date is on or before that limit. When no dated spreadsheet payment exists, spreadsheet receivables MUST contribute zero to the overdue balance. The scoring calculation SHALL log the effective limit with only the date as its data.
 
 #### Scenario: Allow seven days for spreadsheet settlements
 
@@ -124,6 +151,16 @@ The spreadsheet payment limit SHALL be the earlier of the latest dated payment a
 - **GIVEN** an ERP receivable issued by the snapshot cutoff and unpaid as of that cutoff, with a due date after the spreadsheet payment limit and before the snapshot cutoff
 - **WHEN** the overdue balance is calculated
 - **THEN** the receivable contributes its full amount in cents
+
+### Requirement: Exclude settled receivables from overdue balances
+
+A `PAGO` receivable SHALL count as settled when calculating the overdue balance for the dataset and scoring. A settled receivable without a payment date SHALL contribute neither to the overdue balance nor to the inputs for the percentage of late payments or average delay.
+
+#### Scenario: Exclude an overdue-by-date paid receivable with no payment date
+
+- **GIVEN** a receivable issued by the cutoff with status `PAGO`, a due date before the cutoff, and no payment date
+- **WHEN** purchase and payment features are calculated
+- **THEN** the title contributes zero cents to `valorVencidoCentavos` and leaves both delay metrics unchanged
 
 ### Requirement: Explain each modeled risk in plain language
 
@@ -178,7 +215,7 @@ A customer who has never purchased SHALL receive `BAIXO`, probability 0, and “
 
 #### Scenario: Score construction customers below their loss limit
 
-- **GIVEN** active construction customers at 90 and 179 days of recency
+- **GIVEN** active construction customers at 90 and 179 days of recency and a `Construtora Civil` customer at 120 days
 - **WHEN** a due calculation completes
 - **THEN** their probabilities, bands, and reasons come from the model
 
@@ -190,38 +227,128 @@ A customer who has never purchased SHALL receive `BAIXO`, probability 0, and “
 
 ### Requirement: Check source readiness before publishing risk
 
-The scheduled and manual paths MUST require a completed historical load and a successful full ERP receivable synchronization with zero pending rows and errors. A finished partial receivable synchronization with unresolved rows after that baseline MUST block a new calculation until another successful full run establishes coverage. When readiness fails, the calculation SHALL keep the preceding batch and report the reason without customer data.
-
-Known limitation. An unresolved partial sync or a failed sync that wrote receivables leaves the previous batch in place and logs the skip reason until another full sync succeeds. The current sync has no operator action to request a full run on an existing database. Adding that action is a separate task for the PM to consider.
+The scheduled and manual paths MUST require a completed historical load and a full ERP receivable synchronization with `SUCESSO`, zero pending rows, and zero errors. Readiness SHALL consider receivable runs starting at or after the start of the latest such full run and whether a completed history load exists. For scoring and dataset export, a finished `FALHA` that may have written data, including `EXECUCAO_INTERROMPIDA` or a positive changed-row count, and a finished `PARCIAL` with unresolved rows SHALL each block readiness until a clean receivable `SUCESSO` starts at or after that run's finish. A clean success can be incremental and MUST have zero pending rows and zero errors. When readiness fails, the calculation SHALL keep the preceding batch and report the reason without customer data.
 
 #### Scenario: Refuse scoring without complete source coverage
 
 - **GIVEN** the historical load is absent or unfinished, or no successful full receivable synchronization exists
 - **WHEN** the scheduled job or operator attempts a calculation
 - **THEN** no risk rows are written and the reason identifies the missing prerequisite without exposing customer data
+- **AND** when history is available and no full baseline exists, the reason is `missing-full-receivable-sync`
 
-#### Scenario: An incremental success cannot resolve an incomplete baseline
+#### Scenario: Ignore receivable runs before the latest full baseline
 
-- **GIVEN** a successful full receivable synchronization followed by a partial run with unresolved rows and a successful incremental run
+- **GIVEN** a completed history load and receivable runs both before and after the start of the latest clean full run
+- **WHEN** the coverage evidence is read
+- **THEN** it includes the history prerequisite and only the receivable runs starting at or after that baseline
+
+#### Scenario: A later clean success resolves an interrupted failure
+
+- **GIVEN** a full baseline, an interrupted receivable failure, and a clean incremental success that started at or after the failure finished
+- **WHEN** readiness is checked
+- **THEN** the failure does not block an otherwise ready calculation
+
+#### Scenario: A potentially writing failure after the latest success blocks calculation
+
+- **GIVEN** a full baseline and a receivable failure that may have written data and finished after the latest clean success started
 - **WHEN** the calculation is attempted
-- **THEN** the previous calculation remains intact and no new batch is published
-- **AND** a later successful full synchronization allows a due calculation
+- **THEN** the preceding batch remains visible and the attempt reports `interrupted-receivable-sync`
 
-#### Scenario: Do not publish during a receivable sync
+#### Scenario: A later clean success resolves a partial run
 
-- **GIVEN** a receivable sync is in progress or its run records change while the source is being read
-- **WHEN** the scheduled job or operator attempts a due calculation
-- **THEN** no new risk rows are written and the preceding batch stays visible
+- **GIVEN** a full baseline, a partial receivable run with pending rows, and a clean incremental success that started at or after the partial run finished
+- **WHEN** readiness is checked
+- **THEN** the partial run does not block an otherwise ready calculation
 
-#### Scenario: Keep previous risk after a receivable sync fails after writing pages
+#### Scenario: A partial run after the latest success blocks calculation
 
-- **GIVEN** a failed receivable synchronization after the full baseline wrote some rows, or a terminated run was marked interrupted with unknown progress
+- **GIVEN** a full baseline and a partial receivable run with pending rows that finished after the latest clean success started
 - **WHEN** the calculation is attempted
-- **THEN** it keeps the preceding batch until a new successful full receivable sync establishes coverage
+- **THEN** the preceding batch remains visible and the attempt reports `unresolved-partial-receivable-sync`
+
+### Requirement: Check active synchronization and receivable freshness for scoring
+
+For a weekly scoring attempt, scheduled or manual, an `EM_ANDAMENTO` receivable synchronization SHALL count as active only if it started less than 30 minutes before the calculation time, using the ERP synchronization abandonment interval. Scoring MUST skip with `receivable-sync-in-progress` while such a run is active and MUST skip with `receivable-sync-changed` if a receivable synchronization changes during the source read. Scoring MUST skip with `stale-receivable-sync` when the latest clean receivable success finished more than 24 hours before the calculation time. Each skip SHALL preserve the preceding batch. For dataset export, a run marked `EM_ANDAMENTO` SHALL block readiness at any age, and an otherwise qualifying clean success SHALL satisfy coverage regardless of its age.
+
+#### Scenario: A recent in-progress run blocks scoring
+
+- **GIVEN** a receivable synchronization has been `EM_ANDAMENTO` for less than 30 minutes
+- **WHEN** a due calculation checks readiness
+- **THEN** it reports `receivable-sync-in-progress` and writes no risk rows
+
+#### Scenario: An abandoned in-progress run ages out
+
+- **GIVEN** the only `EM_ANDAMENTO` receivable run started at least 30 minutes ago and all other requirements are met
+- **WHEN** a due calculation checks readiness
+- **THEN** the run does not prevent the calculation
+
+#### Scenario: Discard a read when a receivable sync changes
+
+- **GIVEN** a receivable synchronization changes while a due calculation reads its source
+- **WHEN** the calculation rechecks synchronization after the read
+- **THEN** it discards the read, reports `receivable-sync-changed`, and writes no risk rows
+
+#### Scenario: An old receivable success blocks scoring
+
+- **GIVEN** the latest clean receivable success finished more than 24 hours ago
+- **WHEN** a due calculation checks readiness
+- **THEN** it reports `stale-receivable-sync` and writes no risk rows
+
+#### Scenario: A receivable success within 24 hours is fresh
+
+- **GIVEN** the latest clean receivable success finished no more than 24 hours ago and all other requirements are met
+- **WHEN** a due calculation checks readiness
+- **THEN** receivable freshness permits calculation
+
+#### Scenario: An older receivable success still permits dataset export
+
+- **GIVEN** the latest clean receivable success finished more than 24 hours ago and all other export prerequisites are met
+- **WHEN** the dataset export checks source coverage
+- **THEN** coverage is ready
+
+#### Scenario: An in-progress run continues to block dataset export
+
+- **GIVEN** a receivable synchronization is marked `EM_ANDAMENTO` and started at least 30 minutes ago
+- **WHEN** the dataset export checks source coverage
+- **THEN** it reports `receivable-sync-in-progress`
+
+### Requirement: Report the cause of scoring errors
+
+Scheduled and manual scoring failures SHALL log safe details of the error under the structured `err` field without exposing customer data.
+
+#### Scenario: Log the cause from both entry points
+
+- **GIVEN** the scheduled calculation or the operator command encounters an error
+- **WHEN** its error handler logs the failure
+- **THEN** the log includes the safe structured cause under `err`
 
 ### Requirement: Keep scheduled and manual calculations on one cadence
 
-The application SHALL attempt a calculation at startup and once every 24 hours. `pnpm data:churn-score` SHALL attempt it once using the same readiness and freshness rules. A calculation MUST skip when a committed non-seed result is less than six elapsed days old. Seed results MUST be ignored for freshness. Concurrent processes MUST produce at most one calculation when they start from the same due state.
+The application SHALL attempt a calculation at startup and once every 24 hours. A scheduled skip with `receivable-sync-in-progress` or `receivable-sync-changed` SHALL trigger a new attempt after five minutes, with at most six retries per scheduled run. A successful result or any other skip reason SHALL end the retry sequence. Shutdown MUST cancel a pending retry. ERP synchronization SHALL retain its existing cadence. `pnpm data:churn-score` SHALL attempt the calculation once using the same readiness and freshness rules. A calculation MUST skip when a committed non-seed result is less than six elapsed days old. Seed results MUST be ignored for freshness. Concurrent processes MUST produce at most one calculation when they start from the same due state.
+
+#### Scenario: Retry a scheduled skip caused by a receivable sync
+
+- **GIVEN** a scheduled attempt returned `receivable-sync-in-progress` or `receivable-sync-changed`
+- **WHEN** five minutes elapse
+- **THEN** the scheduler attempts the calculation again
+
+#### Scenario: Leave other skips on the daily cadence
+
+- **GIVEN** a scheduled attempt skipped because of a recent calculation or another reason outside the two receivable sync skips
+- **WHEN** five minutes elapse
+- **THEN** the scheduler has made no retry
+
+#### Scenario: Stop retrying after six attempts
+
+- **GIVEN** the initial scheduled attempt and every retry yield a retryable receivable sync skip
+- **WHEN** the sixth retry finishes
+- **THEN** the scheduler waits for the next regular check
+
+#### Scenario: Cancel a pending retry at shutdown
+
+- **GIVEN** a receivable sync skip has scheduled a retry
+- **WHEN** the scheduler is stopped before the five-minute delay elapses
+- **THEN** the pending retry never runs
 
 #### Scenario: Skip a restart or manual rerun during the same freshness period
 

@@ -5,6 +5,8 @@
 - [x] 1.3 Record DistriLux's answer to question 18 and the PM-approved segment loss, outcome coverage, early-warning, and spreadsheet rules.
 - [x] 1.4 Specify the spreadsheet payment limit and five overdue balance scenarios. Record the legacy settlements and recent purchase drift as limitations and open questions for the PM.
 - [x] 1.5 Audit construction coverage and the expanded validation population using aggregate-only, read-only checks on the disposable database. Record the population, training observation boundary, and validation limitation in the design.
+- [x] 1.6 Reconcile DATA-06 with #62. Keep the shared feature move, preserve the dataset's full post-cutoff observation gate and regular PRD benchmark, and use the #62 loss window. Specify the A–D adjustments from the PM review and validate the updated OpenSpec change strictly.
+- [x] 1.7 Record the December 9 decisions on shared loss-window examples, the shared sync timeout, and time checks for weekly scoring. Run strict OpenSpec validation.
 
 ## 2. Red
 
@@ -26,6 +28,11 @@
 - [x] 2.9 Add synthetic tests for the updated loss limits, dataset eligibility and labels, training observation boundary, early-warning boundaries, direct risk, and the spreadsheet limit and its log. Mark the three parity expectations for regeneration in Green. Run strict OpenSpec validation, pytest, and focused Vitest and record the assertion failures.
   - `pnpm spec:validate` passed all 25 items. Pytest reported 1 failed and 17 passed. At construction day 150, the model and baseline both counted zero early warnings instead of one.
   - Focused Vitest reported 9 failed, 56 passed, and 3 parity cases skipped. The assertions caught the 179-day population exclusion, the complete and incomplete construction labels, the training row retained past its observation boundary, direct high risk at construction days 90 and 179, the missing seven-day allowance, and both missing effective-date log entries.
+- [ ] 2.10 Add `ml/churn/tests/segment-loss-days.json` with the five shared synthetic examples. Check the same expected days with pytest for the Python function and Vitest for `diasSemComprarParaAlerta`. Record if pytest fails on the missing function. Write the A1 regression for `Construtora Civil` remaining modeled at day 120 and a regular customer becoming inactive at its loss limit, deriving the limits from `churn-window.ts`.
+- [ ] 2.11 Write B1 tests for a potentially writing failure and a partial run with pending rows. For each, cover recovery by clean success starting at or after the run's finish and blocking when no such success exists.
+- [ ] 2.12 Write B2 fake-timer tests for both retryable skips, a five-minute delay, other skips including recent calculations, six retries, shutdown cancellation, and unchanged scheduling without retry options. Cover B3 structured error logging where the entry points can be tested directly.
+- [ ] 2.13 Write C1 and C2 coverage checks for the 30-minute and 24-hour boundaries with `checkChurnCoverage(runs, { now })`. Cover the same runs without options to verify that an old `EM_ANDAMENTO` still blocks export and an old clean success still permits export when other prerequisites are met. Write a C3 PostgreSQL test for the latest successful full baseline, the history marker, and the missing-full result.
+- [ ] 2.14 Write D2 tests for a `PAGO` title without a payment date and D3 tests for equivalent segment spellings in the loss rule, CSV, and model encoding. Run focused Vitest and the C3 integration test and record the outcomes before Green.
 
 ## 3. Green
 
@@ -59,6 +66,10 @@
   - The in-memory CSV comparison found 1,565 rows versus 1,548. Eighteen additions, one exclusion for incomplete observation, and six label changes from 1 to 0 were confined to construction rows. Feature values and the baseline matched on the 1,547 common rows. Focused Vitest passed all 68 tests, including three refreshed parity cases, and typecheck passed.
 - [x] 3.14 Verify the retrained model with the operator command on the disposable database. Restore previous batch timestamps and record the batch and read-only contribution and purchase-source analyses.
   - The batch added 103 rows at `2026-12-09T01:13:13.284Z`. It contained 18 ALTO, 8 MEDIO, and 75 BAIXO from the model and 2 ALTO from the direct loss rules. The effective spreadsheet date was 2026-10-29. All seven preceding timestamps were restored across 721 rows.
+- [ ] 3.15 Implement the equivalent segment window function in `train.py` and verify it and `diasSemComprarParaAlerta` against the shared examples. Replace the trainer's legacy policy field reads with the Python function. Then remove the `churnLossDays` delegator and the three legacy loss fields from `churn-policy.json`. Verify that the dataset and scorer use `diasSemComprarParaAlerta`.
+- [ ] 3.16 Implement B1 and C1–C3. Apply success recovery on every call to `checkChurnCoverage(runs, options?)`. Pass `{ now }` only from `churn.service.ts` to enable the abandonment and 24-hour freshness checks. Preserve the existing call in `run-churn-dataset.ts`. Move `ABANDONED_AFTER_MS` to `src/shared/sync/sync-run-timeouts.ts` and change only the import source in `sync.repository.ts`. Record the move in the PR. Bound the coverage read with the latest successful full run and a history existence check.
+- [ ] 3.17 Implement B2 and B3. Add optional scheduler retry settings and cancellation, configure churn's retryable reasons, and log `{ err: loggableError(error) }` for scheduled and manual scoring failures.
+- [ ] 3.18 Implement D2 and D3. Carry receivable status into the shared feature computation and use one segment normalization for the loss rule, CSV, and one-hot scoring. Run `pnpm verify` and `pnpm test:integration`.
 
 ## 4. Refactor
 
@@ -68,6 +79,7 @@
   - Pytest passed 8 tests. Full verification passed 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. PostgreSQL integration passed all 158 tests on the first run.
   - Build and the production container smoke test passed. The moved churn test doubles were absent from both the compiled output and the production image.
 - [ ] 4.3 After approval for Refactor, review the shared threshold and cutoff logic for duplication and rerun the focused checks.
+- [ ] 4.4 Complete D1 by replacing `addCalendarDays` with `addDays` from `src/shared/credit/business-date.ts`, preserving calendar results. Complete D4 by renaming `recalcularRisco` to `recalculateChurnRisk` across this change's code, tests, and documentation. Run the verification and integration gates and record the rename requested by the PM in the PR.
 
 ## 5. Consolidation
 
@@ -81,3 +93,5 @@
 - [ ] 5.5 Prepare one English PR description against `develop` with F26 and the card's F10 discrepancy, the model comparison, validation outputs, and the rationale for one real `calculadoEm` per batch and rollback on collision. Prepare the handoffs for FRONT-10, FRONT-07, MOB-02, and QA-01. Obtain peer approval before PM review and obtain PM approval for the new script import.
 - [x] 5.6 Verify the revised scoring change with the project gates, strict OpenSpec validation, and pytest. Include the portfolio review and salesperson ownership in the FRONT-10 handoff.
   - Format, verify, coverage, build, and integration passed. Verification passed 1,346 unit tests, 3 architecture tests, and 25 OpenSpec items. Coverage reached 98.13% statements and 94.06% branches. Integration passed all 158 tests, and pytest passed all 18 tests. The change document records that the alert opens a portfolio review and the salesperson marks a customer as lost.
+- [ ] 5.7 After A1, D2, and D3, complete A3 in the disposable training database. Regenerate the private CSV, rerun `train.py`, refresh `churn-model.json` and parity expectations, and record the split, 60-day comparison, thresholds, limitations, and dataset rule changes in `docs/data/churn-modelo.md`. Run pytest.
+- [ ] 5.8 Record the adjustments from the PM review in `docs/changes/score-churn-risk.md` and update this checklist with their results. Run `pnpm verify`, `pnpm test:integration`, and pytest and include the results in the English PR description.
