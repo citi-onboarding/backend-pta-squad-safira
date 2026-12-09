@@ -218,10 +218,16 @@ def renderReport(
     construction = constructionRows(validation)
     constructionCustomers = dataset.loc[constructionRows(dataset), "clienteId"].nunique()
     constructionPositives = validation.loc[construction & (validation["rotulo"] == 1)]
+    if construction.any():
+        constructionLimitation = "Construction early-warning results depend on the positive customers counted above and are insufficient evidence of segment-level performance."
+    else:
+        constructionLimitation = "Construction has no validation rows with complete follow-up. Evaluating construction requires source coverage through the full 180-day horizon after a validation cutoff."
     lines = [
         "# Churn model validation (DATA-06)",
         "",
         f"Model `{model['version']}` was trained on {model['trainedAt']} with balanced logistic regression using the `liblinear` solver.",
+        "",
+        "<!-- prettier-ignore-start -->",
         "",
         "## Temporal split",
         "",
@@ -308,11 +314,13 @@ def renderReport(
         f"- The balanced model's probabilities are uncalibrated. Use them to rank risk and assign bands. Display the band instead of a percentage chance. In validation, {percentage(metrics['model']['truePositiveRows'], metrics['model']['flaggedRows'])} of ALTO rows had a positive outcome.",
         f"- State indicators account for {stateWeights} of the three largest coefficients by absolute value. The history has few customers per state, so these weights may be unstable in new data. State coefficients have no specific reason phrase.",
         "- Early cutoffs may have less than 365 days of history. Current registration attributes and current versions of old receivables can differ from historical values.",
-        "- The evaluation covers labeled cutoffs with a prior purchase and recency below the applicable segment loss limit. Construction early-warning results depend on the positive customers counted above and are insufficient evidence of segment-level performance.",
+        f"- The evaluation covers labeled cutoffs with a prior purchase and recency below the applicable segment loss limit. {constructionLimitation}",
         "",
         "## Why the model was not tuned further",
         "",
         f"Validation has {metrics['positiveCustomers']} distinct customers with a positive outcome. Selecting a variant from those results would be too sensitive to chance, and the card requires a clear gain to justify a different model. The published logistic regression stays simple and explainable. Retrain it manually when more history is available.",
+        "",
+        "<!-- prettier-ignore-end -->",
     ])
     return "\n".join(lines) + "\n"
 

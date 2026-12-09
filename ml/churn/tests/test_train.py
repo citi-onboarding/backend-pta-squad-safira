@@ -218,6 +218,25 @@ def test_json_export_contains_reproducible_parameters_without_customer_rows(
         assert customer not in rawModel
 
 
+@pytest.mark.parametrize(
+    ("segment", "expectedLimitation"),
+    [
+        ("Varejo", "Construction has no validation rows with complete follow-up."),
+        ("Construtora Civil", "Construction early-warning results depend on the positive customers counted above"),
+    ],
+)
+def test_report_describes_construction_validation_coverage(
+    dataset, segment, expectedLimitation
+):
+    trainer = loadTrainer()
+    dataset.loc[dataset["dataCorte"] == "2026-07-31", "segmento"] = segment
+
+    _, report = trainer.trainDataset(dataset)
+
+    limitations = report.split("## Limitations\n", 1)[1].split("\n## ", 1)[0]
+    assert expectedLimitation in limitations
+
+
 @pytest.fixture
 def validation():
     rows = [
