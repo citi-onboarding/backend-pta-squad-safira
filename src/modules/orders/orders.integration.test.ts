@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { GenericContainer, Wait } from "testcontainers";
 import type { StartedTestContainer } from "testcontainers";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { parseEnvironment } from "../../shared/config/env.js";
 import type { Database } from "../../shared/database/create-database.js";
@@ -15,6 +15,7 @@ let container: StartedTestContainer;
 let database: Database;
 let app: ReturnType<(typeof import("../../app/create-app.js"))["createApp"]>;
 
+const createErpOrder = vi.fn();
 const password = "integration-password";
 const users = {
   patricia: {
@@ -86,6 +87,68 @@ const clientDefaults = {
 };
 
 describe("order assembly with PostgreSQL", () => {
+  it("exposes the expired contract on the profile and editable order and refuses HTTP submission", async () => {
+    const customer = await database.cliente.create({
+      data: {
+        ...clientDefaults,
+        codigoErp: "C-EXPIRY",
+        razaoSocial: "Expiry fixture",
+        cnpj: "11222333009999",
+      },
+    });
+    await database.contrato.create({
+      data: {
+        numero: "CT-EXPIRY-HTTP",
+        clienteId: customer.id,
+        inicio: new Date("2000-01-01"),
+        fim: new Date("2001-12-31"),
+        avisoPrevioDias: 30,
+        dataLimiteAviso: new Date("2001-12-01"),
+        renovacaoAutomatica: false,
+        arquivo: "expiry-test.pdf",
+      },
+    });
+    const agent = await signInAs("patricia");
+    const opened = await agent
+      .post("/pedidos")
+      .send({ clienteId: customer.id })
+      .expect(201);
+    const orderPath = `/pedidos/${(opened.body as OrderBody).id}`;
+    const saved = await agent
+      .put(orderPath + "/itens")
+      .send(items(["P9001", 1]))
+      .expect(200);
+    const profile = await agent.get("/clientes/" + customer.id).expect(200);
+    const detail = await agent.get(orderPath).expect(200);
+    expect.soft(profile.body.contratoVencidoEm).toBe("2001-12-31");
+    expect.soft(detail.body.cliente.contratoVencidoEm).toBe("2001-12-31");
+    const refusal = await agent
+      .post(orderPath + "/enviar")
+      .send({ totalConfirmadoCentavos: saved.body.totalCentavos });
+    expect(createErpOrder).not.toHaveBeenCalled();
+    expect(refusal.status).toBe(422);
+    expect(refusal.body).toMatchObject({
+      type: "https://distrilux.dev/problems/order-contract-expired",
+      codigo: "CONTRATO_VENCIDO",
+      contratoVencidoEm: "2001-12-31",
+    });
+    // Expiry comes before credit: the zero ERP limit writes no credit block.
+    const after = await agent.get(orderPath).expect(200);
+    const history = after.body.historico as { de: string; para: string }[];
+    expect(after.body.status).toBe("RASCUNHO");
+    // The draft's creation and both transitions can share a millisecond, so
+    // the history order among them is not asserted.
+    expect(history.map(({ de, para }) => [de, para])).toEqual(
+      expect.arrayContaining([
+        ["RASCUNHO", "ENVIANDO"],
+        ["ENVIANDO", "RASCUNHO"],
+      ]),
+    );
+    expect(history.some(({ para }) => para === "BLOQUEADO_POR_CREDITO")).toBe(
+      false,
+    );
+  });
+
   beforeAll(async () => {
     container = await new GenericContainer("postgres:17-alpine")
       .withEnvironment({
@@ -209,7 +272,25 @@ describe("order assembly with PostgreSQL", () => {
       database,
       environment,
       signInAttemptsPerMinute: 1000,
-      erpClient: {} as ErpClient,
+      erpClient: {
+        listPedidos: vi.fn(),
+        listProdutos: vi.fn(),
+        criarPedido: createErpOrder,
+        getCliente: (codigo: string) =>
+          Promise.resolve({
+            codigo,
+            status: "ATIVO",
+            limiteCreditoCentavos: 0,
+          }),
+        listTitulos: () =>
+          Promise.resolve({
+            dados: [],
+            pagina: 1,
+            tamanho: 50,
+            total: 0,
+            totalPaginas: 1,
+          }),
+      } as unknown as ErpClient,
     });
   });
 

@@ -22,7 +22,7 @@
 
 - [x] 5.1 Run format:check, verify, typecheck, test:coverage, test:integration with Docker, build and strict OpenSpec validation. Record actual results.
 - [x] 5.2 Prepare the contract handoff with implementation and rollout dependencies. Keep the change open pending explicit archive confirmation.
-- [ ] 5.3 In the subsequent implementation PR, test each behavioral scenario with isolated data, including both initial statuses, ERP calls, history and renewal. Implement the shared decision for all four consumers, move the seed with its tests and repository references in a separate logical commit, and verify the UI in the web delivery.
+- [x] 5.3 In the subsequent implementation PR, test each behavioral scenario with isolated data, including both initial statuses, ERP calls, history and renewal. Implement the shared decision for all four consumers, move the seed with its tests and repository references in a separate logical commit, and verify the UI in the web delivery.
 
 ## 6. PR 64 review
 
@@ -37,4 +37,4 @@
 - [x] 7.3 Add the automatic renewal scenario and record the PM decision in design.md.
 - [x] 7.4 Write ADR-0011 for the shared rule and the breaking contract, and update the ADR index.
 - [x] 7.5 Rename the problem type to `order-contract-expired`, stop redeclaring `type`, describe `contratoVencidoEm` in the 422, and move the schema tests out of the published document suite.
-- [ ] 7.6 In PR #65, implement and test the separated contract check and the ERRO_DE_ENVIO scenario.
+- [x] 7.6 In PR #65, implement and test the separated contract check and the ERRO_DE_ENVIO scenario.

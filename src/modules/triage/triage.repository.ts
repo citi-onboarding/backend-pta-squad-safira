@@ -1,3 +1,4 @@
+import { readContractTerms } from "../../shared/contracts/expired-contract.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
 import type { CustomerRecord } from "./customer-identification.js";
@@ -86,6 +87,10 @@ function definitelyRejected(error: unknown): boolean {
 
 export class PrismaTriageRepository implements TriageRepository {
   constructor(private readonly database: Database) {}
+
+  findContractTerms(customerId: string) {
+    return readContractTerms(this.database, customerId);
+  }
 
   findByCnpj(cnpj: string): Promise<CustomerRecord | null> {
     return this.database.cliente.findUnique({

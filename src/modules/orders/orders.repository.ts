@@ -1,3 +1,4 @@
+import { readContractTerms } from "../../shared/contracts/expired-contract.js";
 import type {
   CreditReceivable,
   UnbilledOrderCandidate,
@@ -69,6 +70,10 @@ function orderListWhere({
 
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
+
+  findContractTerms(customerId: string) {
+    return readContractTerms(this.database, customerId);
+  }
 
   findClient(
     id: string,
