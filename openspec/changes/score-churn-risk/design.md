@@ -58,7 +58,7 @@ In `churn-features.ts`, apply this inclusive due-date limit only to `valorVencid
 
 After the settled-title and segment normalization changes, regenerate the private CSV, run `train.py`, and publish the new `churn-model.json` and aggregate results in `docs/data/churn-modelo.md`. The report shall record the split, comparison with the 60-day rule, thresholds, limitations, and effects of the three dataset changes from the PM review.
 
-Use `addDays` from `src/shared/credit/business-date.ts` for calendar arithmetic and remove the duplicate `addCalendarDays` helper during Refactor. Calendar-day results must stay the same.
+Use `addDays` from `src/shared/credit/business-date.ts` for calendar arithmetic in scoring and dataset export.
 
 ### Explain scores using the model contribution
 
@@ -94,7 +94,7 @@ Skip when the latest committed non-seed calculation is less than six elapsed day
 
 ### Expose the operator command and record approvals
 
-`pnpm data:churn-score` calls the same calculation once through `scripts/data/run-churn-score.ts`. It observes the same readiness checks, freshness rule, and database lock as scheduled runs. Both the scheduled `onError` in `create-app.ts` and the operator command's catch shall log `{ err: loggableError(error) }` with safe error details. Rename `recalcularRisco` to `recalculateChurnRisk` across the code, tests, and documentation for this change. Importing the function from `src/modules/churn/` into a script is a new architecture exception. Obtain approval for the import and record the rename requested by the PM in the PR. [ADR-0010](../../../docs/adr/0010-churn-operator-command-boundary.md)
+`pnpm data:churn-score` calls `recalculateChurnRisk` once through `scripts/data/run-churn-score.ts`. It observes the same readiness checks, freshness rule, and database lock as scheduled runs. Both the scheduled `onError` in `create-app.ts` and the operator command's catch shall log `{ err: loggableError(error) }` with safe error details. Importing the function from `src/modules/churn/` into a script is a new architecture exception. Obtain approval for the import and record the rename requested by the PM in the PR. [ADR-0010](../../../docs/adr/0010-churn-operator-command-boundary.md)
 
 Use F26 from the DocuData functionality field. The card header says F26 and the body says F10. Record that discrepancy in the PR. Submit one PR against `develop` from `feat/churnRiskScore`. The change touches the sync schedule under CODEOWNERS and requires critical review by the peer first, then the PM after peer approval.
 

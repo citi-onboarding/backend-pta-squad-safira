@@ -13,7 +13,7 @@ import swaggerUi from "swagger-ui-express";
 import { PrismaAuthRepository } from "../modules/auth/auth.repository.js";
 import { createAuthRouter } from "../modules/auth/auth.router.js";
 import { PrismaChurnRepository } from "../modules/churn/churn.repository.js";
-import { recalcularRisco } from "../modules/churn/churn.service.js";
+import { recalculateChurnRisk } from "../modules/churn/churn.service.js";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { ContractsService } from "../modules/contracts/contracts.service.js";
@@ -299,7 +299,11 @@ export function createApp({
       startSchedule({
         run: async () => {
           await syncInProgress?.catch(() => undefined);
-          return recalcularRisco({ repository, model: churnModel, logger });
+          return recalculateChurnRisk({
+            repository,
+            model: churnModel,
+            logger,
+          });
         },
         intervalMs: churnSchedule.intervalMs,
         retry: {

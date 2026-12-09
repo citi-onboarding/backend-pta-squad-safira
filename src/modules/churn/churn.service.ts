@@ -103,7 +103,7 @@ async function calculateBatch(
   } as const;
 }
 
-export async function recalcularRisco({
+export async function recalculateChurnRisk({
   repository,
   model,
   now = () => new Date(),

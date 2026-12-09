@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
 import { startSchedule } from "../../shared/schedule/start-schedule.js";
-import { recalcularRisco } from "./churn.service.js";
+import { recalculateChurnRisk } from "./churn.service.js";
 import {
   churnFixture,
   dayMs,
@@ -129,7 +129,7 @@ describe("daily churn schedule", () => {
   it("does not publish a second calculation after a same-day restart", async () => {
     const { repository, transaction } = churnFixture();
     const model = syntheticModel();
-    const run = () => recalcularRisco({ repository, model });
+    const run = () => recalculateChurnRisk({ repository, model });
     const initial = startSchedule({ run, intervalMs: dayMs });
 
     try {
@@ -159,7 +159,7 @@ describe("daily churn schedule", () => {
     ];
     const { repository, transaction, committed } = churnFixture({ coverage });
     const model = syntheticModel();
-    const run = () => recalcularRisco({ repository, model });
+    const run = () => recalculateChurnRisk({ repository, model });
     const initial = startSchedule({ run, intervalMs: dayMs });
 
     try {

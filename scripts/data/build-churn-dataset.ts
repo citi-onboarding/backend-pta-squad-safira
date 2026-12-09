@@ -1,5 +1,4 @@
 import {
-  addCalendarDays,
   churnSnapshot,
   customerHistories,
   monthStart,
@@ -10,7 +9,7 @@ import {
 } from "../../src/shared/churn/churn-features.js";
 import policy from "../../src/shared/churn/churn-policy.json" with { type: "json" };
 import { diasSemComprarParaAlerta } from "../../src/shared/churn/churn-window.js";
-import { daysBetween } from "../../src/shared/credit/business-date.js";
+import { addDays, daysBetween } from "../../src/shared/credit/business-date.js";
 
 const BASELINE_DAYS = 60;
 const REGULAR_LOSS_DAYS = diasSemComprarParaAlerta("");
@@ -38,8 +37,8 @@ function monthlyCutoffs(start: string, end: string): string[] {
   const firstMonth = start.endsWith("-01") ? start : monthStart(start, 1);
   const cutoffs: string[] = [];
   for (let month = monthStart(firstMonth, 5); ; month = monthStart(month, 1)) {
-    const cutoff = addCalendarDays(monthStart(month, 1), -1);
-    if (addCalendarDays(cutoff, REGULAR_LOSS_DAYS) > end) break;
+    const cutoff = addDays(monthStart(month, 1), -1);
+    if (addDays(cutoff, REGULAR_LOSS_DAYS) > end) break;
     cutoffs.push(cutoff);
   }
   return cutoffs;
@@ -75,7 +74,7 @@ function reconcilePrd(
     const observed = purchases.filter(({ issue }) => issue <= PRD_END);
     if (
       observed.some(({ issue }, index) => {
-        const threshold = addCalendarDays(issue, REGULAR_LOSS_DAYS);
+        const threshold = addDays(issue, REGULAR_LOSS_DAYS);
         const next = observed[index + 1];
         return (
           threshold >= PRD_REFERENCE_START &&
@@ -127,11 +126,11 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
       );
       if (snapshot.kind !== "modeled") continue;
       const { features, lastPurchase, nextPurchase, lossDays } = snapshot;
-      if (addCalendarDays(dataCorte, lossDays) > input.coberturaFim) {
+      if (addDays(dataCorte, lossDays) > input.coberturaFim) {
         incompleteOutcomes[partition] += 1;
         continue;
       }
-      const deadline = addCalendarDays(lastPurchase, lossDays);
+      const deadline = addDays(lastPurchase, lossDays);
       const observedDeadline =
         deadline < observationEnd ? deadline : observationEnd;
       const missedRepurchase = missesRepurchaseDeadline(

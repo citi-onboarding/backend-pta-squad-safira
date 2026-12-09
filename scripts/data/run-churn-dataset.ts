@@ -17,7 +17,6 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 
 import {
-  addCalendarDays,
   escapeCsvFormula,
   revenueChangeDecimal,
 } from "../../src/shared/churn/churn-features.js";
@@ -29,6 +28,7 @@ import {
   toChurnReceivable,
 } from "../../src/shared/churn/churn-source.js";
 import {
+  addDays,
   businessDate,
   toDateOnly,
   toUtcDate,
@@ -165,7 +165,7 @@ export async function readDatasetSource(): Promise<ChurnDatasetInput> {
         );
         if (!coverage.ready) throw new IncompleteHistoryError();
 
-        const completedDay = addCalendarDays(
+        const completedDay = addDays(
           businessDate(coverage.latestSyncStartedAt),
           -1,
         );

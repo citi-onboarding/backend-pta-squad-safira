@@ -1,4 +1,4 @@
-import { daysBetween } from "../credit/business-date.js";
+import { addDays, daysBetween } from "../credit/business-date.js";
 import type {
   OrigemTitulo,
   StatusTitulo,
@@ -60,23 +60,17 @@ export interface CustomerHistory {
   spreadsheetPaymentCutoff: string | null;
 }
 
-export function addCalendarDays(day: string, offset: number): string {
-  const date = new Date(day + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + offset);
-  return date.toISOString().slice(0, 10);
-}
-
 export function effectiveSpreadsheetPaymentCutoff(
   latestPayment: string | null,
   cutoff: string,
 ): string | null {
   if (latestPayment === null) return null;
-  const limit = addCalendarDays(latestPayment, -SPREADSHEET_SETTLEMENT_DAYS);
+  const limit = addDays(latestPayment, -SPREADSHEET_SETTLEMENT_DAYS);
   return limit < cutoff ? limit : cutoff;
 }
 
 function windowStart(cutoff: string, days: number): string {
-  return addCalendarDays(cutoff, 1 - days);
+  return addDays(cutoff, 1 - days);
 }
 
 export function monthStart(day: string, offset: number): string {

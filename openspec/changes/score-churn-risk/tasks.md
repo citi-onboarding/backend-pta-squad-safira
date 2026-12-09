@@ -44,7 +44,7 @@
   - The Python 3.12 suite passed all seven tests with warnings treated as errors. The three focused Vitest parity cases reach the missing `score.ts` import in task 3.4.
 - [x] 3.4 Move the pure DATA-05 feature calculations into `src/shared/churn/churn-features.ts` with `git mv` and keep the dataset export using them through its existing entry point. Implement `score.ts` and the contribution-based reasons.
   - The regenerated private CSV matched the original SHA-256. All three Python parity cases passed.
-- [x] 3.5 Implement `recalcularRisco()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
+- [x] 3.5 Implement `recalculateChurnRisk()` in `src/modules/churn/` with the coverage checks, distinct churn transaction lock, non-seed freshness, provisional outcomes, and atomic persistence. Reuse the existing `RiscoChurn` schema.
   - S3T05 can reuse `VERSAO_MODELO_SEED` from `src/shared/churn/model-version.ts`.
 - [x] 3.6 Move the scheduler to `src/shared/schedule/start-schedule.ts`, preserve the ERP sync interval and shutdown, and wire the optional daily churn schedule into `create-app.ts` and `server.ts`. Add `scripts/data/run-churn-score.ts` and the `pnpm data:churn-score` entry point. Record the module import for PM approval.
   - The operator script imports the churn service and repository directly. This exception needs PM approval in the PR.
@@ -79,7 +79,7 @@
   - Pytest passed 8 tests. Full verification passed 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. PostgreSQL integration passed all 158 tests on the first run.
   - Build and the production container smoke test passed. The moved churn test doubles were absent from both the compiled output and the production image.
 - [ ] 4.3 After approval for Refactor, review the shared threshold and cutoff logic for duplication and rerun the focused checks.
-- [ ] 4.4 Complete D1 by replacing `addCalendarDays` with `addDays` from `src/shared/credit/business-date.ts`, preserving calendar results. Complete D4 by renaming `recalcularRisco` to `recalculateChurnRisk` across this change's code, tests, and documentation. Run the verification and integration gates and record the rename requested by the PM in the PR.
+- [ ] 4.4 Complete D1 by standardizing on `addDays` from `src/shared/credit/business-date.ts`, preserving calendar results. Complete D4 by applying the `recalculateChurnRisk` rename across this change's code, tests, and documentation. Run the verification and integration gates and record the rename requested by the PM in the PR.
 
 ## 5. Consolidation
 

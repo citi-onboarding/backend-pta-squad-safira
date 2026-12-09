@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  addCalendarDays,
-  churnSnapshot,
-  customerHistories,
-} from "./churn-features.js";
+import { addDays } from "../credit/business-date.js";
+import { churnSnapshot, customerHistories } from "./churn-features.js";
 import { diasSemComprarParaAlerta } from "./churn-window.js";
 
 const amountCentavos = 1_000;
@@ -22,7 +19,7 @@ describe("churn model population", () => {
     "classifies $segment at $recency days as $kind",
     ({ segment, recency, kind }) => {
       const cutoff = "2026-10-01";
-      const issue = addCalendarDays(cutoff, -recency);
+      const issue = addDays(cutoff, -recency);
       const customer = {
         id: "synthetic-customer",
         segmento: segment,

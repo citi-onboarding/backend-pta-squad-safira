@@ -1,7 +1,7 @@
 import "dotenv/config";
 
 import { PrismaChurnRepository } from "../../src/modules/churn/churn.repository.js";
-import { recalcularRisco } from "../../src/modules/churn/churn.service.js";
+import { recalculateChurnRisk } from "../../src/modules/churn/churn.service.js";
 import { churnModel } from "../../src/shared/churn/score.js";
 import { env } from "../../src/shared/config/env.js";
 import { createDatabase } from "../../src/shared/database/create-database.js";
@@ -11,7 +11,7 @@ import { createLogger } from "../../src/shared/logging/logger.js";
 const logger = createLogger(env);
 const database = createDatabase();
 try {
-  const result = await recalcularRisco({
+  const result = await recalculateChurnRisk({
     repository: new PrismaChurnRepository(database),
     model: churnModel,
     logger,

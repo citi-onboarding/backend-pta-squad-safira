@@ -13,10 +13,8 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  addCalendarDays,
-  type ChurnReceivable,
-} from "../../../src/shared/churn/churn-features.js";
+import type { ChurnReceivable } from "../../../src/shared/churn/churn-features.js";
+import { addDays } from "../../../src/shared/credit/business-date.js";
 import {
   buildChurnDataset,
   type ChurnDatasetInput,
@@ -289,11 +287,11 @@ describe("churn dataset features and labels", () => {
       const dataset = buildChurnDataset(
         input(
           [
-            title("before-limit", "order", addCalendarDays(cutoff, 1 - limit)),
-            title("at-limit", "order", addCalendarDays(cutoff, -limit)),
+            title("before-limit", "order", addDays(cutoff, 1 - limit)),
+            title("at-limit", "order", addDays(cutoff, -limit)),
           ],
           {
-            coberturaFim: addCalendarDays(cutoff, limit),
+            coberturaFim: addDays(cutoff, limit),
             clientes: [
               customer("before-limit", { segmento }),
               customer("at-limit", { segmento }),
@@ -310,17 +308,17 @@ describe("churn dataset features and labels", () => {
 
   it("labels a complete construction window at the inclusive 180-day deadline", () => {
     const cutoff = "2026-08-31";
-    const deadline = addCalendarDays(cutoff, 180);
+    const deadline = addDays(cutoff, 180);
     const dataset = buildChurnDataset(
       input(
         [
           title("after-deadline", "last", cutoff),
-          title("after-deadline", "return", addCalendarDays(deadline, 1)),
+          title("after-deadline", "return", addDays(deadline, 1)),
           title("on-deadline", "last", cutoff),
           title("on-deadline", "return", deadline),
         ],
         {
-          coberturaFim: addCalendarDays(deadline, 1),
+          coberturaFim: addDays(deadline, 1),
           clientes: [
             customer("after-deadline", { segmento: " Construtora " }),
             customer("on-deadline", { segmento: "CONSTRUTORA" }),
@@ -344,7 +342,7 @@ describe("churn dataset features and labels", () => {
           title("observed", "last", cutoff),
           title("observed", "return", coverageEnd),
           title("unobserved", "last", cutoff),
-          title("unobserved", "return", addCalendarDays(coverageEnd, 1)),
+          title("unobserved", "return", addDays(coverageEnd, 1)),
         ],
         {
           coberturaFim: coverageEnd,

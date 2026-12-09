@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
 import { PrismaChurnRepository } from "./churn.repository.js";
-import { recalcularRisco } from "./churn.service.js";
+import { recalculateChurnRisk } from "./churn.service.js";
 import {
   dayMs,
   historyRun,
@@ -29,7 +29,7 @@ let contactUserId: string;
 function createCalculation() {
   const model = syntheticModel();
   return (now = runAt) =>
-    recalcularRisco({
+    recalculateChurnRisk({
       repository: new PrismaChurnRepository(database),
       model,
       now: () => now,

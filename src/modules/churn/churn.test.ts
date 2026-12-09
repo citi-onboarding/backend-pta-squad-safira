@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  addCalendarDays,
-  type ChurnReceivable,
-} from "../../shared/churn/churn-features.js";
+import type { ChurnReceivable } from "../../shared/churn/churn-features.js";
 import { checkChurnCoverage } from "../../shared/churn/churn-source.js";
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
-import { recalcularRisco } from "./churn.service.js";
+import { addDays } from "../../shared/credit/business-date.js";
+import { recalculateChurnRisk } from "./churn.service.js";
 import {
   churnFixture,
   dayMs,
@@ -34,7 +32,7 @@ function title(
 }
 
 function recalculate(fixture: ReturnType<typeof churnFixture>) {
-  return recalcularRisco({
+  return recalculateChurnRisk({
     repository: fixture.repository,
     logger: fixture.logger,
     model: syntheticModel(),
@@ -354,7 +352,7 @@ describe("churn calculation output", () => {
     const now = vi.fn(() => new Date(runAt.getTime() + 1000));
     now.mockReturnValueOnce(runAt);
 
-    await recalcularRisco({
+    await recalculateChurnRisk({
       repository: fixture.repository,
       model: syntheticModel(),
       now,
@@ -448,9 +446,7 @@ describe("churn calculation output", () => {
       const fixture = churnFixture({
         source: {
           clientes: [{ id: clienteId, segmento, uf: "PE" }],
-          titulos: [
-            title(clienteId, "order", addCalendarDays("2026-12-08", -recency)),
-          ],
+          titulos: [title(clienteId, "order", addDays("2026-12-08", -recency))],
           spreadsheetPaymentCutoff: null,
         },
       });
@@ -521,7 +517,7 @@ describe("churn calculation output", () => {
       },
     });
 
-    await recalcularRisco({
+    await recalculateChurnRisk({
       repository: fixture.repository,
       model: syntheticModel({ compras90Dias: 1, "segmento=desconhecido": 1 }),
       now: () => runAt,
