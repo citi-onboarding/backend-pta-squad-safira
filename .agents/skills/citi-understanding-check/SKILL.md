@@ -93,6 +93,8 @@ Resposta 200 significa enviado. Se o envio falhar (sem acesso à internet, erro 
 
 ## Passo 5: fechamento
 
+Rode `node scripts/understanding-check.mjs done` na branch da task. Isso libera o `gh pr create`, que o hook de `.claude/settings.json` bloqueia até o check rodar (o registro continua fora do repositório).
+
 Diga ao dev que o registro foi enviado e que ele pode abrir o PR. Se a recomendação for "revisar junto", diga apenas que vale combinar uma conversa curta com a PM sobre a task, sem detalhar a avaliação.
 
 ## Regras
@@ -101,4 +103,5 @@ Diga ao dev que o registro foi enviado e que ele pode abrir o PR. Se a recomenda
 - Nunca mostre a análise, a nota, o sinal de cópia ou a recomendação.
 - Nunca grave o registro no repositório.
 - Resultado fraco não bloqueia o PR: vira acompanhamento.
+- Só a PM decide pular o check. Quem precisar pular roda `pnpm understanding:skip`, que libera o PR da branch e avisa a PM pelo formulário.
 - Seja breve: Nível 1 deve levar cerca de 2 minutos.
