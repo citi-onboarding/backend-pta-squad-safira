@@ -131,6 +131,34 @@ function fakeRepository() {
       Promise.resolve(documents.has(id)),
     ),
     findContractTerms: vi.fn().mockResolvedValue([]),
+    findReviewProducts: vi
+      .fn<TriageRepository["findReviewProducts"]>()
+      .mockResolvedValue([]),
+    searchReviewProducts: vi
+      .fn<TriageRepository["searchReviewProducts"]>()
+      .mockResolvedValue([]),
+    findReviewCustomer: vi.fn<TriageRepository["findReviewCustomer"]>(
+      (where) => {
+        const entry =
+          "id" in where
+            ? customers.get(where.id)
+            : [...customers.values()].find(
+                (candidate) => candidate.codigoErp === where.codigoErp,
+              );
+        return Promise.resolve(
+          entry ? { ...entry, limiteCreditoCentavos: 100_000 } : null,
+        );
+      },
+    ),
+    findUnpaidReceivables: vi
+      .fn<TriageRepository["findUnpaidReceivables"]>()
+      .mockResolvedValue([]),
+    findUnbilledOrderCandidates: vi
+      .fn<TriageRepository["findUnbilledOrderCandidates"]>()
+      .mockResolvedValue([]),
+    findInvoicedOrderNumbers: vi
+      .fn<TriageRepository["findInvoicedOrderNumbers"]>()
+      .mockResolvedValue([]),
     findByCnpj: vi.fn<TriageRepository["findByCnpj"]>((cnpj) =>
       Promise.resolve(
         [...customers.values()].find((entry) => entry.cnpj === cnpj) ?? null,
@@ -284,7 +312,18 @@ describe("document triage routes", () => {
       cliente: { id: customer.id, naCarteira: false },
       observacoes: [modelObservation],
       alertas: [{ categoria: "CLIENTE_BLOQUEADO" }],
-      pedido: null,
+      pedido: {
+        itens: [
+          {
+            trechos: ["2 m Cabo"],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+        temItemNoCatalogo: false,
+        totalErpCentavos: 0,
+      },
       contrato: null,
     });
     expect(repository.record).toHaveBeenCalledOnce();

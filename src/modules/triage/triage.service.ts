@@ -3,6 +3,16 @@ import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ZodType } from "zod";
 
+import {
+  calcularLimiteDisponivel,
+  listOverdueReceivables,
+  listSentErpOrderNumbers,
+  somarPedidosNaoFaturados,
+} from "../../shared/credit/available-credit.js";
+import type {
+  CreditReceivable,
+  UnbilledOrderCandidate,
+} from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { businessDate } from "../../shared/credit/business-date.js";
 import type { SessionUser } from "../../shared/http/require-role.js";
@@ -18,6 +28,8 @@ import type {
   CustomerRecord,
 } from "./customer-identification.js";
 import type { createDocumentStorage } from "./document-storage.js";
+import { calculateOrderReview } from "./order-review.js";
+import type { ReviewProduct } from "./order-review.js";
 import {
   buildAgentClassificationRequest,
   buildAgentTriageRequest,
@@ -28,6 +40,7 @@ import type { CustomerReference } from "./triage-request.js";
 import {
   agentClassificationSchema,
   customerToolArguments,
+  orderToolArguments,
   triageExecutionSchema,
 } from "./triage.schemas.js";
 import type {
@@ -43,7 +56,6 @@ type AgentBlock =
   | Anthropic.ContentBlock
   | Anthropic.TextBlockParam
   | Anthropic.ToolUseBlockParam;
-type CustomerTool = keyof typeof customerToolArguments;
 
 interface AgentMessage {
   stop_reason: Anthropic.StopReason | null;
@@ -67,11 +79,12 @@ interface CustomerLookups {
 interface AgentDependencies {
   client: TriageModelClient;
   customers: CustomerLookups;
+  orderLookups?: { repository: TriageRepository; today: string };
 }
 
 interface AgentTrace {
   passos: { acao: string; detalhe: string }[];
-  ferramentasChamadas: { nome: CustomerTool; totalResultados: number }[];
+  ferramentasChamadas: { nome: string; totalResultados: number }[];
 }
 
 type AgentFailure =
@@ -87,6 +100,7 @@ type AgentResult = AgentTrace & {
   cnpjNoDocumento: string | null;
   nomeNoDocumento: string | null;
   observacoes: ModelObservation[];
+  itensPropostos: PropostaPedido["itens"] | null;
 } & (
     | {
         situacao: "AGUARDANDO_CONFIRMACAO";
@@ -106,39 +120,130 @@ type TurnResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: Exclude<AgentFailure, "UNREADABLE_DOCUMENT"> };
 
+interface ToolLookup {
+  content: unknown;
+  totalResults: number;
+  isError?: true;
+}
+
+function toolError(message: string): ToolLookup {
+  return { content: { error: message }, totalResults: 0, isError: true };
+}
+
 async function lookupCustomers(
   customers: CustomerLookups,
   block: Anthropic.ToolUseBlockParam,
-): Promise<{
-  nome: CustomerTool;
-  matches: readonly CustomerReference[];
-} | null> {
+): Promise<ToolLookup | null> {
+  let matches: readonly CustomerReference[];
   switch (block.name) {
     case "buscar_cliente_por_cnpj": {
       const input = customerToolArguments.buscar_cliente_por_cnpj.safeParse(
         block.input,
       );
-      return input.success
-        ? {
-            nome: block.name,
-            matches: await customers.findByCnpj(input.data.cnpj),
-          }
-        : null;
+      if (!input.success) return null;
+      matches = await customers.findByCnpj(input.data.cnpj);
+      break;
     }
     case "buscar_cliente_por_nome": {
       const input = customerToolArguments.buscar_cliente_por_nome.safeParse(
         block.input,
       );
-      return input.success
-        ? {
-            nome: block.name,
-            matches: await customers.findByName(input.data.nome),
-          }
-        : null;
+      if (!input.success)
+        return toolError("Provide a customer name to search.");
+      matches = await customers.findByName(input.data.nome);
+      break;
     }
     default:
       return null;
   }
+
+  return {
+    content: matches.map(toCustomerReference),
+    totalResults: matches.length,
+  };
+}
+
+async function loadReviewCredit(
+  repository: TriageRepository,
+  customer: ReviewCustomer,
+  today: string,
+) {
+  const [titulos, pedidos] = await Promise.all([
+    repository.findUnpaidReceivables(customer.id),
+    repository.findUnbilledOrderCandidates(customer.id),
+  ]);
+  const pedidosFaturados = await repository.findInvoicedOrderNumbers(
+    listSentErpOrderNumbers(pedidos),
+  );
+  const position = calcularLimiteDisponivel({
+    limiteCreditoCentavos: customer.limiteCreditoCentavos,
+    titulos,
+    pedidosNaoFaturadosCentavos: somarPedidosNaoFaturados({
+      pedidos,
+      pedidosFaturados,
+    }),
+    hoje: today,
+  });
+  return {
+    limiteDisponivelCentavos: position.limiteDisponivelCentavos,
+    overdue: listOverdueReceivables(titulos, today),
+  };
+}
+
+async function lookupOrderTool(
+  { repository, today }: NonNullable<AgentDependencies["orderLookups"]>,
+  block: Anthropic.ToolUseBlockParam,
+): Promise<ToolLookup> {
+  const { name } = block;
+  if (name === "buscar_produto") {
+    const input = orderToolArguments[name].safeParse(block.input);
+    if (!input.success)
+      return toolError("Provide a nonempty product code or description.");
+    const products = await repository.searchReviewProducts(input.data.termo);
+    const content = products.map(
+      ({ codigoErp, descricao, unidade, ativo, precoTabelaCentavos }) => ({
+        codigo: codigoErp,
+        descricao,
+        unidade,
+        ativo,
+        precoTabelaCentavos,
+      }),
+    );
+    return { content, totalResults: content.length };
+  }
+
+  if (
+    name !== "situacao_do_cliente" &&
+    name !== "consultar_credito" &&
+    name !== "consultar_titulos_vencidos"
+  ) {
+    return toolError("This tool is unavailable for this request.");
+  }
+  const input = orderToolArguments[name].safeParse(block.input);
+  if (!input.success)
+    return toolError(
+      "Provide a customer code in the form C followed by four digits.",
+    );
+
+  const customer = await repository.findReviewCustomer({
+    codigoErp: input.data.cliente,
+  });
+  if (!customer) return toolError("The customer code was not found.");
+  if (name === "situacao_do_cliente") {
+    return { content: { status: customer.status }, totalResults: 1 };
+  }
+  if (name === "consultar_credito") {
+    const { limiteDisponivelCentavos } = await loadReviewCredit(
+      repository,
+      customer,
+      today,
+    );
+    return { content: { limiteDisponivelCentavos }, totalResults: 1 };
+  }
+
+  const titles = await repository.findUnpaidReceivables(customer.id);
+  const overdue = listOverdueReceivables(titles, today);
+  return { content: overdue, totalResults: overdue.length };
 }
 
 function readJson(content: readonly AgentBlock[]): unknown {
@@ -158,7 +263,7 @@ function readJson(content: readonly AgentBlock[]): unknown {
 const MAX_LOOKUP_ROUNDS = 5;
 
 async function runStructuredTurn<T>(
-  { client, customers }: AgentDependencies,
+  { client, customers, orderLookups }: AgentDependencies,
   request: AgentRequest,
   schema: ZodType<T>,
   trace: AgentTrace,
@@ -198,18 +303,34 @@ async function runStructuredTurn<T>(
 
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     for (const block of toolCalls) {
-      const lookup = await lookupCustomers(customers, block);
-      if (lookup === null) return invalid;
-      const { nome, matches } = lookup;
+      if (
+        !request.tools?.some(
+          (tool) => "name" in tool && tool.name === block.name,
+        )
+      )
+        return invalid;
+      const customerLookup = await lookupCustomers(customers, block);
+      const lookup =
+        customerLookup ??
+        (orderLookups && Object.hasOwn(orderToolArguments, block.name)
+          ? await lookupOrderTool(orderLookups, block)
+          : null);
+      if (!lookup) return invalid;
       toolResults.push({
         type: "tool_result",
         tool_use_id: block.id,
-        content: JSON.stringify(matches.map(toCustomerReference)),
+        content: JSON.stringify(lookup.content),
+        ...(lookup.isError && { is_error: true }),
       });
-      trace.ferramentasChamadas.push({ nome, totalResultados: matches.length });
+      trace.ferramentasChamadas.push({
+        nome: block.name,
+        totalResultados: lookup.totalResults,
+      });
       trace.passos.push({
-        acao: "LOOK_UP_CUSTOMER",
-        detalhe: `${nome} returned ${String(matches.length)} customer matches.`,
+        acao: customerLookup ? "LOOK_UP_CUSTOMER" : "LOOK_UP_ORDER_DATA",
+        detalhe: customerLookup
+          ? `${block.name} returned ${String(lookup.totalResults)} customer matches.`
+          : `${block.name} returned ${String(lookup.totalResults)} results.`,
       });
     }
 
@@ -253,6 +374,7 @@ export async function runDocumentTriageAgent(
       cnpjNoDocumento: null,
       nomeNoDocumento: null,
       observacoes,
+      itensPropostos: null,
       erro,
     };
   }
@@ -283,6 +405,7 @@ export async function runDocumentTriageAgent(
 
   let cnpjNoDocumento: string | null = null;
   let nomeNoDocumento: string | null = null;
+  let itensPropostos: PropostaPedido["itens"] | null = null;
   if (tipo !== "outro") {
     const extraction = await runStructuredTurn<
       PropostaPedido | PropostaContrato
@@ -295,6 +418,7 @@ export async function runDocumentTriageAgent(
     if (!extraction.ok) return unread(extraction.error);
     cnpjNoDocumento = extraction.data.cnpj_no_documento;
     nomeNoDocumento = extraction.data.nome_cliente_no_documento;
+    if ("itens" in extraction.data) itensPropostos = extraction.data.itens;
     for (const observation of extraction.data.alertas) {
       const alreadyReported = observacoes.some(
         ({ categoria, detalhe }) =>
@@ -317,6 +441,7 @@ export async function runDocumentTriageAgent(
     cnpjNoDocumento,
     nomeNoDocumento,
     observacoes,
+    itensPropostos,
     erro: null,
   };
 }
@@ -345,7 +470,23 @@ export interface ReviewUpdate {
   passo?: TriageResult["passos"][number];
 }
 
+interface ReviewCustomer {
+  id: string;
+  status: CustomerRecord["status"];
+  limiteCreditoCentavos: number;
+}
+
 export interface TriageRepository extends CustomerDirectory {
+  findReviewProducts(codes: string[]): Promise<ReviewProduct[]>;
+  searchReviewProducts(term: string): Promise<ReviewProduct[]>;
+  findReviewCustomer(
+    where: { id: string } | { codigoErp: string },
+  ): Promise<ReviewCustomer | null>;
+  findUnpaidReceivables(customerId: string): Promise<CreditReceivable[]>;
+  findUnbilledOrderCandidates(
+    customerId: string,
+  ): Promise<UnbilledOrderCandidate[]>;
+  findInvoicedOrderNumbers(orderNumbers: string[]): Promise<string[]>;
   findCustomerById(id: string): Promise<CustomerRecord | null>;
   record(triage: NewTriage): Promise<StoredTriage>;
   documentExists(id: string): Promise<boolean>;
@@ -394,14 +535,37 @@ function internalTriageError(): HttpProblem {
   );
 }
 
+async function loadOrderReview(
+  repository: TriageRepository,
+  lines: PropostaPedido["itens"],
+  selectedCustomerId: string | null,
+  today: string,
+) {
+  const codes = [
+    ...new Set(
+      lines.flatMap(({ produto }) => (produto === null ? [] : [produto])),
+    ),
+  ];
+  const [products, customer] = await Promise.all([
+    repository.findReviewProducts(codes),
+    selectedCustomerId === null
+      ? null
+      : repository.findReviewCustomer({ id: selectedCustomerId }),
+  ]);
+  const credit = customer
+    ? await loadReviewCredit(repository, customer, today)
+    : null;
+  return calculateOrderReview(lines, products, credit);
+}
+
 async function asReviewResult(
   record: StoredTriage,
   viewer: Viewer,
-  repository: CustomerDirectory,
+  repository: TriageRepository,
   today: string,
 ): Promise<TriageResult> {
   const { cliente, execucao, situacao } = record;
-  const snapshot = execucao.resultado;
+  const { itensPropostos, ...snapshot } = execucao.resultado;
   const common = {
     ...snapshot,
     id: record.id,
@@ -418,7 +582,15 @@ async function asReviewResult(
       ),
     ],
     passos: execucao.passos,
-    pedido: null,
+    pedido:
+      snapshot.tipo === "PEDIDO" && situacao !== "ERRO" && itensPropostos
+        ? await loadOrderReview(
+            repository,
+            itensPropostos,
+            cliente?.id ?? null,
+            today,
+          )
+        : null,
     contrato: null,
   };
   if (situacao === "ERRO") {
@@ -439,6 +611,7 @@ function unreadUpload(error: FileFailure): AgentResult {
     cnpjNoDocumento: null,
     nomeNoDocumento: null,
     observacoes: [],
+    itensPropostos: null,
     passos: [{ acao: "DOCUMENT_READ_FAILED", detalhe: error }],
     ferramentasChamadas: [],
     erro: error,
@@ -577,6 +750,7 @@ export function createTriageService({
           ? await runDocumentTriageAgent(
               {
                 client: availableClient,
+                orderLookups: { repository, today: businessDate(now()) },
                 customers: {
                   async findByCnpj(cnpj) {
                     const digits = completeCnpj(cnpj);
@@ -633,6 +807,9 @@ export function createTriageService({
           candidatos: identity.candidatos,
           observacoes: agent.observacoes,
           alertas: identity.alertas,
+          ...(agent.itensPropostos === null
+            ? {}
+            : { itensPropostos: agent.itensPropostos }),
         },
         erro: agent.erro,
         duracaoMs: Math.round(performance.now() - started),

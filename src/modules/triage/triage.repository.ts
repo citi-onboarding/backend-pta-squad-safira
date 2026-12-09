@@ -1,4 +1,10 @@
 import { readContractTerms } from "../../shared/contracts/expired-contract.js";
+import {
+  findInvoicedOrderNumbers,
+  findUnbilledOrderCandidates,
+  findUnpaidReceivables,
+} from "../../shared/credit/unpaid-receivables.js";
+import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
 import type { CustomerRecord } from "./customer-identification.js";
@@ -25,6 +31,15 @@ const customerSelection = {
   status: true,
   codigoVendedor: true,
 } satisfies Prisma.ClienteSelect;
+
+const reviewProductSelection = {
+  id: true,
+  codigoErp: true,
+  descricao: true,
+  unidade: true,
+  ativo: true,
+  precoTabelaCentavos: true,
+} satisfies Prisma.ProdutoSelect;
 
 const triageSelection = {
   id: true,
@@ -108,6 +123,47 @@ export class PrismaTriageRepository implements TriageRepository {
 
   listForNameSearch(): Promise<CustomerRecord[]> {
     return this.database.cliente.findMany({ select: customerSelection });
+  }
+
+  findReviewProducts(codes: string[]) {
+    if (codes.length === 0) return Promise.resolve([]);
+    return this.database.produto.findMany({
+      where: { codigoErp: { in: codes } },
+      select: reviewProductSelection,
+    });
+  }
+
+  searchReviewProducts(term: string) {
+    return this.database.produto.findMany({
+      where: {
+        OR: [
+          { codigoErp: term.toUpperCase() },
+          { descricao: containsIgnoringCase(term) },
+        ],
+      },
+      orderBy: { codigoErp: "asc" },
+      take: 10,
+      select: reviewProductSelection,
+    });
+  }
+
+  findReviewCustomer(where: { id: string } | { codigoErp: string }) {
+    return this.database.cliente.findUnique({
+      where,
+      select: { id: true, status: true, limiteCreditoCentavos: true },
+    });
+  }
+
+  findUnpaidReceivables(customerId: string) {
+    return findUnpaidReceivables(this.database, [customerId]);
+  }
+
+  findUnbilledOrderCandidates(customerId: string) {
+    return findUnbilledOrderCandidates(this.database, [customerId]);
+  }
+
+  findInvoicedOrderNumbers(orderNumbers: string[]) {
+    return findInvoicedOrderNumbers(this.database, orderNumbers);
   }
 
   async record({ execucao, ...document }: NewTriage): Promise<StoredTriage> {

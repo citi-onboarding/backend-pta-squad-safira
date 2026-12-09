@@ -15,8 +15,10 @@ import {
 import { businessDate } from "../../shared/credit/business-date.js";
 import { cnpjSearchDigits } from "../../shared/database/cnpj-search-digits.js";
 import type {
+  SituacaoDocumento,
   StatusCliente,
   StatusPedido,
+  TipoDocumento,
 } from "../../shared/database/generated/enums.js";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
@@ -192,6 +194,22 @@ export interface FinishSubmissionInput {
   prices?: { totalCentavos: number; lines: NewOrderLine[] };
 }
 
+interface DraftDocument {
+  arquivo: string;
+  clienteId: string | null;
+  enviadoPorId: string;
+  tipo: TipoDocumento;
+  situacao: SituacaoDocumento;
+}
+
+export interface CreateDocumentDraftInput {
+  clienteId: string;
+  usuarioId: string;
+  documentoId: string;
+  confirmadoEm: Date;
+  requireEligibleDocument: (document: DraftDocument | null) => DraftDocument;
+}
+
 export interface OrdersRepository extends ContractTermReader {
   lockSubmission(input: LockSubmissionInput): Promise<boolean>;
   finishSubmission(input: FinishSubmissionInput): Promise<boolean>;
@@ -208,6 +226,7 @@ export interface OrdersRepository extends ContractTermReader {
     clienteId: string,
     usuarioId: string,
   ): Promise<{ id: string; created: boolean }>;
+  createDocumentDraft?(input: CreateDocumentDraftInput): Promise<string>;
   findOrder(id: string): Promise<OrderRecord | null>;
   findProducts(ids: string[]): Promise<OrderProductRecord[]>;
   /** Replaces the items on the locked order row. */
@@ -365,6 +384,65 @@ export class OrderRuleError extends Error {
     super(message);
     this.name = "OrderRuleError";
   }
+}
+
+const documentDraftProblems = {
+  DOCUMENTO_NAO_ENCONTRADO: {
+    slug: "document-not-found",
+    message: "The document does not exist or is not visible.",
+  },
+  DOCUMENTO_JA_CONFIRMADO: {
+    slug: "document-already-confirmed",
+    message: "The document is already confirmed.",
+  },
+  DOCUMENTO_INVALIDO: {
+    slug: "invalid-document",
+    message: "The document must be a purchase order awaiting confirmation.",
+  },
+  DOCUMENTO_DE_OUTRO_CLIENTE: {
+    slug: "document-for-another-client",
+    message: "The document belongs to a different client.",
+  },
+} as const;
+
+export function documentDraftProblem(
+  codigo: keyof typeof documentDraftProblems,
+) {
+  const { slug, message } = documentDraftProblems[codigo];
+  const conflict = codigo === "DOCUMENTO_JA_CONFIRMADO";
+  return new HttpProblem(
+    conflict ? 409 : 422,
+    conflict ? "Conflict" : "Unprocessable Content",
+    message,
+    `https://distrilux.dev/problems/${slug}`,
+    { codigo },
+  );
+}
+
+function requireDraftDocument(
+  document: DraftDocument | null,
+  user: OrderUser,
+  clientId: string,
+): DraftDocument {
+  if (
+    !document ||
+    (user.papel !== "GERENTE" && document.enviadoPorId !== user.id)
+  ) {
+    throw documentDraftProblem("DOCUMENTO_NAO_ENCONTRADO");
+  }
+  if (document.situacao === "CONFIRMADO") {
+    throw documentDraftProblem("DOCUMENTO_JA_CONFIRMADO");
+  }
+  if (
+    document.tipo !== "PEDIDO" ||
+    document.situacao !== "AGUARDANDO_CONFIRMACAO"
+  ) {
+    throw documentDraftProblem("DOCUMENTO_INVALIDO");
+  }
+  if (document.clienteId !== clientId) {
+    throw documentDraftProblem("DOCUMENTO_DE_OUTRO_CLIENTE");
+  }
+  return document;
 }
 
 // Only a draft, or an order the credit check sent back, accepts new items;
@@ -623,11 +701,12 @@ export class OrdersService {
 
   /**
    * Checks, in order: client in the portfolio (404), client ATIVO (422),
-   * then reuses the user's RASCUNHO for the client or creates one.
+   * then confirms the document or opens a manual draft.
    */
   async openDraft(
     user: OrderUser,
     clienteId: string,
+    documentoId?: string,
   ): Promise<{ order: Order; created: boolean }> {
     const filter = clientPortfolioFilter(user);
     const client =
@@ -646,6 +725,21 @@ export class OrdersService {
         "CLIENTE_INATIVO",
         "The client is inactive and cannot receive a new order.",
       );
+    }
+
+    if (documentoId !== undefined) {
+      if (!this.repository.createDocumentDraft) {
+        throw new Error("Document draft persistence is unavailable.");
+      }
+      const id = await this.repository.createDocumentDraft({
+        clienteId: client.id,
+        usuarioId: user.id,
+        documentoId,
+        confirmadoEm: this.now(),
+        requireEligibleDocument: (document) =>
+          requireDraftDocument(document, user, client.id),
+      });
+      return { order: await this.toOrder(await this.load(id)), created: true };
     }
 
     const { id, created } = await this.repository.findOrCreateDraft(

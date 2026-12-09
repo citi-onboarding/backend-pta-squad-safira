@@ -99,13 +99,21 @@ describe("production triage requests", () => {
     expect(instructions).toContain("INSTRUCAO_NO_DOCUMENTO");
   });
 
-  it("limits production extraction to the same two read-only lookups", () => {
+  it("offers six read-only lookups in purchase order extraction", () => {
     const request = buildAgentTriageRequest({
       ...input,
       tipo: "pedido",
     });
 
-    expect(request.tools).toMatchObject(toolNames.map((name) => ({ name })));
+    expect(request.tools).toMatchObject(
+      [
+        ...toolNames,
+        "buscar_produto",
+        "situacao_do_cliente",
+        "consultar_credito",
+        "consultar_titulos_vencidos",
+      ].map((name) => ({ name })),
+    );
     const instructions = JSON.stringify(request.system);
     for (const name of toolNames) expect(instructions).toContain(name);
     expect(instructions).toMatch(/never write, send, confirm, or change/i);

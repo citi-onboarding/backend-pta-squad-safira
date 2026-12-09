@@ -238,7 +238,18 @@ describe("document triage with PostgreSQL", () => {
       cnpjNoDocumento: cnpj,
       cliente: { id: otherCustomer.id, naCarteira: false },
       observacoes: [observation],
-      pedido: null,
+      pedido: {
+        itens: [
+          {
+            trechos: ["3 m Cabo"],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+        temItemNoCatalogo: false,
+        totalErpCentavos: 0,
+      },
       contrato: null,
     });
     expect(result.passos.length).toBeGreaterThanOrEqual(3);

@@ -18,9 +18,9 @@
 
 ## 4. Implementation (Green)
 
-- [ ] 4.1 Add the read-only tools and prompt examples from the synthetic spike cases. Persist proposed items in the execution result and calculate the current review result and alerts. Add the provisional roll-length table. Reuse the S3T15 contract expiry rule already in `develop`.
-- [ ] 4.2 Extend draft opening with ordered document checks, transactional draft creation and confirmation, and a conditional state update for concurrent confirmations. Preserve existing behavior when `documentoId` is absent.
-- [ ] 4.3 Run the focused tests from Red, including the affected PostgreSQL scenarios. Record results and pause for Refactor approval.
+- [x] 4.1 Add the read-only tools and prompt examples from the synthetic spike cases. Persist proposed items in the execution result and calculate the current review result and alerts. Add the provisional roll-length table. Reuse the S3T15 contract expiry rule already in `develop`. Implemented the four read-only tools, persisted extracted lines for review-time calculation, and configured eight ERP roll products, with all 42 focused triage tests passing.
+- [x] 4.2 Extend draft opening with ordered document checks, transactional draft creation and confirmation, and a conditional state update for concurrent confirmations. Preserve existing behavior when `documentoId` is absent. Implemented ordered document checks and atomic draft creation, with 5 HTTP compatibility cases and 16 document confirmation integration cases passing.
+- [x] 4.3 Run the focused tests from Red, including the affected PostgreSQL scenarios. Record results and pause for Refactor approval. Ran each focused suite, the full unit suite (1,740 tests), typecheck, lint, and three PostgreSQL suites (44 tests), and recorded the results for review.
 
 ## 5. Implementation (Refactor)
 

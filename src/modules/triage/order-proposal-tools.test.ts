@@ -298,4 +298,46 @@ describe("read-only order extraction tools", () => {
       },
     });
   });
+  it("returns tool errors for invalid lookup arguments and a missing customer and completes extraction", async () => {
+    const fixture = setupOrderProposal();
+    const product = syntheticProduct();
+    fixture.products.set(product.codigoErp, product);
+    const validProposal = orderProposal([proposedLine(product)]);
+    fixture.create
+      .mockResolvedValueOnce(classification("pedido"))
+      .mockResolvedValueOnce(
+        toolUse(
+          { id: "empty-term", name: "buscar_produto", input: { termo: "   " } },
+          {
+            id: "invalid-code",
+            name: "situacao_do_cliente",
+            input: { cliente: "C99" },
+          },
+          {
+            id: "missing-credit-customer",
+            name: "consultar_credito",
+            input: { cliente: "C9999" },
+          },
+          {
+            id: "missing-overdue-customer",
+            name: "consultar_titulos_vencidos",
+            input: { cliente: "C9999" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(modelOutput(validProposal));
+
+    const result = await fixture.submit();
+
+    expect(toolResults(fixture.create.mock.calls[2]?.[0])).toMatchObject([
+      { tool_use_id: "empty-term", is_error: true },
+      { tool_use_id: "invalid-code", is_error: true },
+      { tool_use_id: "missing-credit-customer", is_error: true },
+      { tool_use_id: "missing-overdue-customer", is_error: true },
+    ]);
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      pedido: { itens: [{ produto: product, situacao: "CONFERIDO" }] },
+    });
+  });
 });

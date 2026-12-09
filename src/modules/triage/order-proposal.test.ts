@@ -200,6 +200,47 @@ describe("order proposal review", () => {
     });
   });
 
+  it.each([
+    { scenario: "a single fractional line", quantities: [1.5] },
+    {
+      scenario: "fractional lines with an integer sum",
+      quantities: [1.5, 0.5],
+    },
+  ])(
+    "excludes $scenario from the total and requests review",
+    async ({ quantities }) => {
+      const fixture = setup(unitProduct, meterProduct);
+      const lines = quantities.map((quantidade) =>
+        proposedLine(meterProduct, {
+          quantidade,
+          unidade_no_documento: "M",
+          trecho_no_documento: `${quantidade} M Produto de Teste P99002`,
+          preco_unitario_no_documento_centavos: 250,
+        }),
+      );
+      const result = await fixture.submitOrder(
+        orderProposal([...lines, firstLine]),
+      );
+
+      expect(result.pedido).toMatchObject({
+        totalErpCentavos: 2_000,
+        itens: [
+          {
+            produto: meterProduct,
+            trechos: lines.map(
+              ({ trecho_no_documento }) => trecho_no_documento,
+            ),
+            situacao: "REVISAR_UNIDADE",
+            quantidade: null,
+            precoNoDocumentoCentavos: 250,
+            conversaoRolos: null,
+          },
+          { produto: unitProduct, situacao: "CONFERIDO", quantidade: 2 },
+        ],
+      });
+    },
+  );
+
   it("groups repeated products with conflicting units and leaves the quantity unresolved", async () => {
     const fixture = setup(unitProduct);
     const conflicting = {
@@ -406,6 +447,35 @@ describe("order proposal review", () => {
       "PRECO_DIFERENTE_DO_ERP",
       "PRECO_DIFERENTE_DO_ERP",
     ]);
+  });
+
+  it("shows the first differing printed price across grouped lines and raises one alert", async () => {
+    const fixture = setup(unitProduct);
+    const lines = [1_000, 900, 850].map((price) =>
+      proposedLine(unitProduct, {
+        trecho_no_documento: `2 UN Produto de Teste P99001 - ${price} centavos/un`,
+        preco_unitario_no_documento_centavos: price,
+      }),
+    );
+    const result = await fixture.submitOrder(orderProposal(lines));
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 6_000,
+      itens: [
+        {
+          trechos: lines.map(({ trecho_no_documento }) => trecho_no_documento),
+          situacao: "CONFIRMAR_SOMA",
+          precoNoDocumentoCentavos: 900,
+          quantidade: 6,
+        },
+      ],
+      alertas: [
+        {
+          categoria: "PRECO_DIFERENTE_DO_ERP",
+          detalhe: expect.stringMatching(/R\$\s*9,00.*R\$\s*10,00/),
+        },
+      ],
+    });
   });
 
   it("does not report price differences for an absent or equal printed price", async () => {
