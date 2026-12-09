@@ -1,0 +1,595 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
+import Anthropic from "@anthropic-ai/sdk";
+import type { ZodError, ZodType } from "zod";
+
+import {
+  CALL_TIMEOUT_MS,
+  DOCUMENT_BUDGET_MS,
+  MAX_LOOKUP_ROUNDS,
+  providerFailure,
+  recordedLookupInput,
+  recordedModel,
+  retryDelayMs,
+  totalCost,
+  usesFallbackModel,
+} from "./agent-policy.js";
+import { allowedTools, isAllowedTool } from "./allowed-tools.js";
+import type { AllowedToolName } from "./allowed-tools.js";
+import { costOf } from "./pricing.js";
+import type { TokenUsage } from "./pricing.js";
+import {
+  buildAgentClassificationRequest,
+  buildAgentTriageRequest,
+  proposalSchema,
+  toCustomerReference,
+} from "./triage-request.js";
+import type { CustomerReference } from "./triage-request.js";
+import { agentClassificationSchema } from "./triage.schemas.js";
+import type {
+  ModelObservation,
+  PropostaContrato,
+  PropostaPedido,
+} from "./triage.schemas.js";
+
+type AgentRequest = Anthropic.MessageCreateParamsNonStreaming;
+type AgentBlock =
+  | Anthropic.ContentBlock
+  | Anthropic.TextBlockParam
+  | Anthropic.ToolUseBlockParam;
+
+interface AgentMessage {
+  stop_reason: Anthropic.StopReason | null;
+  content: readonly AgentBlock[];
+  usage?: Pick<Anthropic.Usage, "input_tokens" | "output_tokens"> &
+    Partial<
+      Pick<
+        Anthropic.Usage,
+        "cache_creation_input_tokens" | "cache_read_input_tokens"
+      >
+    >;
+}
+
+export interface TriageModelClient {
+  messages: {
+    create(
+      request: AgentRequest,
+      options: { maxRetries: number; timeout: number; signal: AbortSignal },
+    ): Promise<AgentMessage>;
+  };
+}
+
+/** Time sources of the agent, injected so limits are testable without waiting. */
+export interface AgentClock {
+  now(): number;
+  wait(ms: number): Promise<unknown>;
+  deadline(ms: number): AbortSignal;
+}
+
+export const systemClock: AgentClock = {
+  now: () => performance.now(),
+  wait: (ms) => sleep(ms),
+  deadline: (ms) => AbortSignal.timeout(ms),
+};
+
+export interface CustomerLookups {
+  findByCnpj(cnpj: string): Promise<readonly CustomerReference[]>;
+  findByName(name: string): Promise<readonly CustomerReference[]>;
+}
+
+interface AgentDependencies {
+  client: TriageModelClient;
+  customers: CustomerLookups;
+  clock: AgentClock;
+}
+
+interface ToolCallRecord {
+  nome: string;
+  entrada: Record<string, string> | null;
+  totalResultados: number;
+  codigos: string[];
+  recusada: boolean;
+}
+
+interface AgentTrace {
+  passos: { acao: string; detalhe: string }[];
+  ferramentasChamadas: ToolCallRecord[];
+  modelCalls: { model: string; usage: TokenUsage | null }[];
+}
+
+/** State shared by every model call of one document. */
+interface AgentRun {
+  model: string;
+  fallbackModel: string;
+  usingFallback: boolean;
+  startedAt: number;
+}
+
+type AgentFailure =
+  | "INVALID_MODEL_RESPONSE"
+  | "MODEL_OUTPUT_TRUNCATED"
+  | "MODEL_TIMEOUT"
+  | "TIME_BUDGET_EXCEEDED"
+  | "PROVIDER_UNAVAILABLE"
+  | "PROVIDER_REJECTED_DOCUMENT"
+  | "UNREADABLE_DOCUMENT";
+
+export type FileFailure =
+  "FILE_TOO_LARGE" | "INVALID_PDF" | "TOO_MANY_PAGES" | "STORAGE_UNAVAILABLE";
+
+export type AgentResult = AgentTrace & {
+  cnpjNoDocumento: string | null;
+  nomeNoDocumento: string | null;
+  observacoes: ModelObservation[];
+} & (
+    | {
+        situacao: "AGUARDANDO_CONFIRMACAO";
+        tipo: "PEDIDO" | "CONTRATO" | "OUTRO";
+        motivo: string;
+        erro: null;
+      }
+    | {
+        situacao: "ERRO";
+        tipo: null;
+        motivo: null;
+        erro: AgentFailure | FileFailure;
+      }
+  );
+
+type CallFailure = Exclude<AgentFailure, "UNREADABLE_DOCUMENT">;
+type TurnResult<T> = { ok: true; data: T } | { ok: false; error: CallFailure };
+
+type ToolLookup = (
+  customers: CustomerLookups,
+  input: unknown,
+) => Promise<{
+  entrada: Record<string, string>;
+  matches: readonly CustomerReference[];
+} | null>;
+
+/** Validates a tool's arguments and looks them up; null means invalid ones. */
+function customerLookup<Args extends Record<string, string>>(
+  schema: ZodType<Args>,
+  find: (
+    customers: CustomerLookups,
+    args: Args,
+  ) => Promise<readonly CustomerReference[]>,
+): ToolLookup {
+  return async (customers, input) => {
+    const args = schema.safeParse(input);
+    if (!args.success) return null;
+    return {
+      entrada: recordedLookupInput(args.data),
+      matches: await find(customers, args.data),
+    };
+  };
+}
+
+const toolLookups: Record<AllowedToolName, ToolLookup> = {
+  buscar_cliente_por_cnpj: customerLookup(
+    allowedTools.buscar_cliente_por_cnpj.arguments,
+    (customers, { cnpj }) => customers.findByCnpj(cnpj),
+  ),
+  buscar_cliente_por_nome: customerLookup(
+    allowedTools.buscar_cliente_por_nome.arguments,
+    (customers, { nome }) => customers.findByName(nome),
+  ),
+};
+
+function parseAnswer<T>(
+  content: readonly AgentBlock[],
+  schema: ZodType<T>,
+): { ok: true; data: T } | { ok: false; problem: string } {
+  const text = content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+
+  let value: unknown;
+  try {
+    value = JSON.parse(text) as unknown;
+  } catch {
+    return { ok: false, problem: "The answer is not valid JSON." };
+  }
+  const result = schema.safeParse(value);
+  return result.success
+    ? { ok: true, data: result.data }
+    : { ok: false, problem: describeIssues(result.error) };
+}
+
+// Zod messages state the rule, not the received value.
+function describeIssues(error: ZodError): string {
+  return error.issues
+    .map(({ path, message }) => `${path.join(".") || "answer"}: ${message}`)
+    .join("\n");
+}
+
+function conversationContent(content: readonly AgentBlock[]) {
+  return content.filter(
+    (block) =>
+      block.type === "text" ||
+      block.type === "tool_use" ||
+      block.type === "thinking" ||
+      block.type === "redacted_thinking",
+  );
+}
+
+function tokenUsage(usage: AgentMessage["usage"]): TokenUsage | null {
+  if (!usage) return null;
+  return {
+    input: usage.input_tokens,
+    output: usage.output_tokens,
+    cacheWrite: usage.cache_creation_input_tokens ?? 0,
+    cacheRead: usage.cache_read_input_tokens ?? 0,
+  };
+}
+
+/** Rejects when the signal aborts, even if the client ignores it. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      reject(new Error("The model call passed its time limit."));
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort);
+    });
+    if (signal.aborted) abort();
+  });
+}
+
+function fitsBudget(clock: AgentClock, run: AgentRun, waitMs: number): boolean {
+  const spent = clock.now() - run.startedAt;
+  return spent + waitMs + CALL_TIMEOUT_MS <= DOCUMENT_BUDGET_MS;
+}
+
+/** One model call, with its single new attempt and the fallback model. */
+async function callModel(
+  { client, clock }: AgentDependencies,
+  run: AgentRun,
+  request: AgentRequest,
+  turn: { providerRetried: boolean },
+  trace: AgentTrace,
+): Promise<TurnResult<AgentMessage>> {
+  for (;;) {
+    if (!fitsBudget(clock, run, 0)) {
+      return { ok: false, error: "TIME_BUDGET_EXCEEDED" };
+    }
+    const signal = clock.deadline(CALL_TIMEOUT_MS);
+    const call: AgentTrace["modelCalls"][number] = {
+      model: run.model,
+      usage: null,
+    };
+    trace.modelCalls.push(call);
+    try {
+      const response = await untilAborted(
+        client.messages.create(
+          { ...request, model: run.model },
+          { maxRetries: 0, timeout: CALL_TIMEOUT_MS, signal },
+        ),
+        signal,
+      );
+      call.usage = tokenUsage(response.usage);
+      return { ok: true, data: response };
+    } catch (error) {
+      if (
+        signal.aborted ||
+        error instanceof Anthropic.APIConnectionTimeoutError
+      ) {
+        return { ok: false, error: "MODEL_TIMEOUT" };
+      }
+      const failure = providerFailure(error);
+      if (failure === "REJECTED") {
+        return { ok: false, error: "PROVIDER_REJECTED_DOCUMENT" };
+      }
+      if (failure === "OTHER") {
+        return { ok: false, error: "PROVIDER_UNAVAILABLE" };
+      }
+      if (!turn.providerRetried) {
+        turn.providerRetried = true;
+        const delay = retryDelayMs(error);
+        if (!fitsBudget(clock, run, delay)) {
+          return { ok: false, error: "TIME_BUDGET_EXCEEDED" };
+        }
+        trace.passos.push({
+          acao: "RETRY_PROVIDER_ERROR",
+          detalhe:
+            "O agente tentou a IA de novo depois de um erro do provedor.",
+        });
+        await clock.wait(delay);
+        continue;
+      }
+      if (!usesFallbackModel(failure) || run.usingFallback) {
+        return { ok: false, error: "PROVIDER_UNAVAILABLE" };
+      }
+      run.usingFallback = true;
+      run.model = run.fallbackModel;
+      trace.passos.push({
+        acao: "USE_FALLBACK_MODEL",
+        detalhe:
+          "O agente passou a usar o modelo reserva porque o principal continuou indisponível.",
+      });
+    }
+  }
+}
+
+const customerLookups: Record<AllowedToolName, string> = {
+  buscar_cliente_por_cnpj: "A busca do cliente pelo CNPJ",
+  buscar_cliente_por_nome: "A busca do cliente pelo nome",
+};
+
+function customerCount(count: number): string {
+  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
+}
+
+/** Runs one requested tool, or refuses it. Null means invalid arguments. */
+async function runTool(
+  customers: CustomerLookups,
+  block: Anthropic.ToolUseBlockParam,
+  trace: AgentTrace,
+): Promise<Anthropic.ToolResultBlockParam | null> {
+  if (!isAllowedTool(block.name)) {
+    trace.ferramentasChamadas.push({
+      nome: block.name,
+      entrada: null,
+      totalResultados: 0,
+      codigos: [],
+      recusada: true,
+    });
+    trace.passos.push({
+      acao: "REFUSE_TOOL",
+      detalhe:
+        "Um pedido de ferramenta fora da lista permitida foi recusado; nada foi executado.",
+    });
+    return {
+      type: "tool_result",
+      tool_use_id: block.id,
+      is_error: true,
+      content: "This tool is not available. Nothing was executed.",
+    };
+  }
+  const lookup = await toolLookups[block.name](customers, block.input);
+  if (lookup === null) return null;
+  const { entrada, matches } = lookup;
+  trace.ferramentasChamadas.push({
+    nome: block.name,
+    entrada,
+    totalResultados: matches.length,
+    codigos: matches.map(({ codigo }) => codigo),
+    recusada: false,
+  });
+  trace.passos.push({
+    acao: "LOOK_UP_CUSTOMER",
+    detalhe: `${customerLookups[block.name]} encontrou ${customerCount(matches.length)}.`,
+  });
+  return {
+    type: "tool_result",
+    tool_use_id: block.id,
+    content: JSON.stringify(matches.map(toCustomerReference)),
+  };
+}
+
+async function runStructuredTurn<T>(
+  dependencies: AgentDependencies,
+  run: AgentRun,
+  request: AgentRequest,
+  schema: ZodType<T>,
+  trace: AgentTrace,
+): Promise<TurnResult<T>> {
+  const messages = [...request.messages];
+  const invalid = { ok: false, error: "INVALID_MODEL_RESPONSE" } as const;
+  const turn = { providerRetried: false };
+  let answerRetried = false;
+  let round = 0;
+
+  for (;;) {
+    const call = await callModel(
+      dependencies,
+      run,
+      { ...request, messages: [...messages] },
+      turn,
+      trace,
+    );
+    if (!call.ok) return call;
+    const response = call.data;
+
+    if (response.stop_reason === "max_tokens") {
+      return { ok: false, error: "MODEL_OUTPUT_TRUNCATED" };
+    }
+    if (response.stop_reason === "end_turn") {
+      const answer = parseAnswer(response.content, schema);
+      if (answer.ok) return answer;
+      if (answerRetried) return invalid;
+      answerRetried = true;
+      trace.passos.push({
+        acao: "RETRY_INVALID_RESPONSE",
+        detalhe:
+          "O agente pediu a resposta de novo porque ela veio fora do formato.",
+      });
+      const previous = conversationContent(response.content);
+      if (previous.length > 0) {
+        messages.push({ role: "assistant", content: previous });
+      }
+      messages.push({
+        role: "user",
+        content: `Your answer does not match the required format:\n${answer.problem}\nAnswer again with only the corrected JSON.`,
+      });
+      continue;
+    }
+    if (response.stop_reason !== "tool_use") return invalid;
+    if (round === MAX_LOOKUP_ROUNDS) return invalid;
+    round += 1;
+
+    const toolCalls = response.content.filter(
+      (block) => block.type === "tool_use",
+    );
+    if (toolCalls.length === 0) return invalid;
+
+    const toolResults: Anthropic.ToolResultBlockParam[] = [];
+    for (const block of toolCalls) {
+      const result = await runTool(dependencies.customers, block, trace);
+      if (result === null) return invalid;
+      toolResults.push(result);
+    }
+
+    messages.push(
+      { role: "assistant", content: conversationContent(response.content) },
+      { role: "user", content: toolResults },
+    );
+  }
+}
+
+// How a step names the document type and the customer lookups; the person
+// reviewing the triage reads every step (US-018), so they are in Portuguese.
+const documentTypes = {
+  pedido: "PEDIDO",
+  contrato: "CONTRATO",
+  outro: "OUTRO",
+} as const;
+
+const documentTypeNames = {
+  pedido: "pedido",
+  contrato: "contrato",
+  outro: "outro documento",
+} as const;
+
+export async function runDocumentTriageAgent(
+  dependencies: AgentDependencies,
+  {
+    pdf,
+    model,
+    fallbackModel,
+  }: { pdf: Buffer; model: string; fallbackModel: string },
+): Promise<AgentResult> {
+  const trace: AgentTrace = {
+    passos: [{ acao: "READ_DOCUMENT", detalhe: "O agente leu o PDF enviado." }],
+    ferramentasChamadas: [],
+    modelCalls: [],
+  };
+  const run: AgentRun = {
+    model,
+    fallbackModel,
+    usingFallback: false,
+    startedAt: dependencies.clock.now(),
+  };
+  const observacoes: ModelObservation[] = [];
+
+  function unread(erro: AgentFailure): AgentResult {
+    trace.passos.push({ acao: "DOCUMENT_READ_FAILED", detalhe: erro });
+    return {
+      ...trace,
+      situacao: "ERRO",
+      tipo: null,
+      motivo: null,
+      cnpjNoDocumento: null,
+      nomeNoDocumento: null,
+      observacoes,
+      erro,
+    };
+  }
+
+  const input = {
+    modelo: model,
+    documento: { formato: "pdf", base64: pdf.toString("base64") } as const,
+  };
+  const classification = await runStructuredTurn(
+    dependencies,
+    run,
+    buildAgentClassificationRequest(input),
+    agentClassificationSchema,
+    trace,
+  );
+  if (!classification.ok) return unread(classification.error);
+  observacoes.push(...classification.data.observacoes);
+
+  const { legivel, tipo, motivo } = classification.data;
+  if (!legivel) return unread("UNREADABLE_DOCUMENT");
+  if (tipo === undefined || motivo === undefined) {
+    return unread("INVALID_MODEL_RESPONSE");
+  }
+  const documentType = documentTypes[tipo];
+  trace.passos.push({
+    acao: "CLASSIFY_DOCUMENT",
+    detalhe: `O documento foi classificado como ${documentTypeNames[tipo]}.`,
+  });
+
+  let cnpjNoDocumento: string | null = null;
+  let nomeNoDocumento: string | null = null;
+  if (tipo !== "outro") {
+    const extraction = await runStructuredTurn<
+      PropostaPedido | PropostaContrato
+    >(
+      dependencies,
+      run,
+      buildAgentTriageRequest({ ...input, tipo }),
+      proposalSchema(tipo),
+      trace,
+    );
+    if (!extraction.ok) return unread(extraction.error);
+    cnpjNoDocumento = extraction.data.cnpj_no_documento;
+    nomeNoDocumento = extraction.data.nome_cliente_no_documento;
+    for (const observation of extraction.data.alertas) {
+      const alreadyReported = observacoes.some(
+        ({ categoria, detalhe }) =>
+          categoria === observation.categoria &&
+          detalhe === observation.detalhe,
+      );
+      if (!alreadyReported) observacoes.push(observation);
+    }
+    trace.passos.push({
+      acao: "EXTRACT_DOCUMENT",
+      detalhe: "Os dados do cliente foram lidos do documento.",
+    });
+  }
+
+  return {
+    ...trace,
+    situacao: "AGUARDANDO_CONFIRMACAO",
+    tipo: documentType,
+    motivo,
+    cnpjNoDocumento,
+    nomeNoDocumento,
+    observacoes,
+    erro: null,
+  };
+}
+
+/** The checked price of one call, or null when its model has none. */
+function priceOf(
+  { model, usage }: { model: string; usage: TokenUsage },
+  onDate: string,
+): number | null {
+  try {
+    return costOf(model, usage, onDate);
+  } catch {
+    return null;
+  }
+}
+
+/** Calls, tokens, and cost of one execution. */
+export function summarizeModelCalls(
+  calls: AgentTrace["modelCalls"],
+  onDate: string,
+) {
+  const completed = calls.flatMap(({ model, usage }) =>
+    usage ? [{ model, usage }] : [],
+  );
+  const costs = completed.map((call) => priceOf(call, onDate));
+  const total = (tokens: (usage: TokenUsage) => number) =>
+    completed.length === 0
+      ? null
+      : completed.reduce((sum, { usage }) => sum + tokens(usage), 0);
+
+  return {
+    unpriced: costs.includes(null),
+    record: {
+      modelo: recordedModel(calls),
+      tentativas: calls.length,
+      tokensEntrada: total(
+        ({ input, cacheWrite, cacheRead }) => input + cacheWrite + cacheRead,
+      ),
+      tokensSaida: total(({ output }) => output),
+      custoEstimadoMicrodolares: totalCost(costs),
+    },
+  };
+}

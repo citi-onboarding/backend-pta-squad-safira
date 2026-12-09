@@ -768,6 +768,12 @@ describe("triage execution result contract", () => {
     },
     erro: null,
     duracaoMs: 50,
+    // As the columns read for a row written before IA-05.
+    modelo: null,
+    tentativas: 1,
+    tokensEntrada: null,
+    tokensSaida: null,
+    custoEstimadoMicrodolares: null,
   };
 
   it("preserves existing executions without itensPropostos", () => {
@@ -787,4 +793,81 @@ describe("triage execution result contract", () => {
       expect(triageExecutionSchema.parse(execution)).toEqual(execution);
     },
   );
+});
+
+describe("triage execution record contract", () => {
+  const execution = {
+    passos: [{ acao: "READ_DOCUMENT", detalhe: "Read the submitted PDF." }],
+    resultado: {
+      tipo: "OUTRO",
+      motivo: "Documento de outro tipo.",
+      identificacao: "NAO_IDENTIFICADO",
+      cnpjNoDocumento: null,
+      nomeNoDocumento: null,
+      candidatos: [],
+      observacoes: [],
+      alertas: [],
+    },
+    erro: null,
+    duracaoMs: 12,
+  };
+
+  it("reads a record written before IA-05", () => {
+    const legacy = {
+      ...execution,
+      ferramentasChamadas: [
+        { nome: "buscar_cliente_por_cnpj", totalResultados: 1 },
+      ],
+      modelo: null,
+      tentativas: 1,
+      tokensEntrada: null,
+      tokensSaida: null,
+      custoEstimadoMicrodolares: null,
+    };
+
+    expect(triageExecutionSchema.parse(legacy)).toEqual(legacy);
+  });
+
+  it("accepts lookups with their input and output summary and refused tools", () => {
+    const current = {
+      ...execution,
+      ferramentasChamadas: [
+        {
+          nome: "buscar_cliente_por_cnpj",
+          entrada: { cnpj: "00.000.000/0001-00" },
+          totalResultados: 1,
+          codigos: ["C0001"],
+          recusada: false,
+        },
+        {
+          nome: "enviar_pedido_ao_erp",
+          entrada: null,
+          totalResultados: 0,
+          codigos: [],
+          recusada: true,
+        },
+      ],
+      modelo: "claude-haiku-5-5",
+      tentativas: 3,
+      tokensEntrada: 82_000,
+      tokensSaida: 3_000,
+      custoEstimadoMicrodolares: 5_250,
+    };
+
+    expect(triageExecutionSchema.parse(current)).toEqual(current);
+  });
+
+  it("rejects a negative call count", () => {
+    expect(
+      triageExecutionSchema.safeParse({
+        ...execution,
+        ferramentasChamadas: [],
+        modelo: null,
+        tentativas: -1,
+        tokensEntrada: null,
+        tokensSaida: null,
+        custoEstimadoMicrodolares: null,
+      }).success,
+    ).toBe(false);
+  });
 });

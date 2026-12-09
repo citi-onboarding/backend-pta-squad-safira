@@ -2,16 +2,9 @@ import type {
   ClassificationRequestInput,
   TriageRequestInput,
 } from "../../../src/modules/triage/triage-request.js";
+import type { TokenUsage } from "../../../src/modules/triage/pricing.js";
 
 export type ProviderName = "anthropic" | "gemini";
-
-/** Tokens billed at each rate, whatever the provider calls them. */
-export interface TokenUsage {
-  input: number;
-  output: number;
-  cacheWrite: number;
-  cacheRead: number;
-}
 
 export interface ProviderResponse {
   parsed_output: unknown;

@@ -1,4 +1,10 @@
-import type { TokenUsage } from "./providers/triage-provider.js";
+/** Tokens billed at each rate, whatever the provider calls them. */
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+}
 
 /** Prices in USD per million tokens, as published on the official page. */
 interface Rates {

@@ -11,7 +11,6 @@ import {
   classificationInstructions,
   classificationPrompt,
   documentPrompt,
-  MAX_TOKENS,
   proposalSchema,
   referenceBlock,
   triageInstructions,
@@ -22,6 +21,7 @@ import type {
   Effort,
   TriageRequestInput,
 } from "../../../src/modules/triage/triage-request.js";
+import { MAX_TOKENS } from "../../../src/modules/triage/agent-policy.js";
 import { parseJsonOrNull } from "./triage-provider.js";
 import type { ProviderResponse, TriageProvider } from "./triage-provider.js";
 

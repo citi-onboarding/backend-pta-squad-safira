@@ -142,11 +142,6 @@ export const agentClassificationSchema = classificacaoComMotivoSchema
     },
   );
 
-export const customerToolArguments = {
-  buscar_cliente_por_cnpj: z.strictObject({ cnpj: z.string().trim().min(1) }),
-  buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
-};
-
 const orderCustomerToolArguments = z.strictObject({ cliente: codigoCliente });
 
 export const orderToolArguments = {
@@ -302,7 +297,7 @@ const triageResultBaseSchema = z.strictObject({
     z.strictObject({
       acao: z.string().openapi({
         description:
-          "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+          "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
         example: "SELECT_CUSTOMER",
       }),
       detalhe: z.string(),
@@ -396,15 +391,24 @@ const triageExecutionResultSchema = triageResultBaseSchema
 
 export const triageExecutionSchema = z.strictObject({
   passos: triageResultBaseSchema.shape.passos,
+  // Records written before IA-05 hold only nome and totalResultados.
   ferramentasChamadas: z.array(
     z.strictObject({
       nome: z.string(),
       totalResultados: z.int().nonnegative(),
+      entrada: z.record(z.string(), z.string()).nullable().optional(),
+      codigos: z.array(z.string()).optional(),
+      recusada: z.boolean().optional(),
     }),
   ),
   resultado: triageExecutionResultSchema,
   erro: z.string().nullable(),
   duracaoMs: z.int().nonnegative(),
+  modelo: z.string().nullable(),
+  tentativas: z.int().nonnegative(),
+  tokensEntrada: z.int().nonnegative().nullable(),
+  tokensSaida: z.int().nonnegative().nullable(),
+  custoEstimadoMicrodolares: z.int().nonnegative().nullable(),
 });
 
 export type TriageResult = z.infer<typeof triageResultSchema>;

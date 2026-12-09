@@ -49,7 +49,7 @@ The new attempt continues the same conversation: the assistant answer, then a us
 
 ### Usage, cost, and the execution record
 
-Each completed call contributes its requested model and its token usage (`input`, `output`, `cacheWrite`, `cacheRead`; missing usage counts as zero). The service, not the repository, computes `tokensEntrada` (input plus cache write plus cache read), `tokensSaida`, `tentativas` (every model call, failed ones included), `modelo`, and `custoEstimadoMicrodolares` (sum of `costOf` per call on the business date). If any call's model has no checked price, the cost is null and the service logs a warning with the document id. The repository writes the new columns in the same nested create as the document, which is one transaction.
+Each completed call contributes its requested model and its token usage (`input`, `output`, `cacheWrite`, `cacheRead`). A call that reported no usage (a failed or abandoned one) counts as a call but adds no tokens or cost, so a timed-out call that the provider still bills is not in the estimate. The triage module's code, not the repository, computes `tokensEntrada` (input plus cache write plus cache read), `tokensSaida`, `tentativas` (every model call, failed ones included), `modelo`, and `custoEstimadoMicrodolares` (sum of `costOf` per call on the business date). If any call's model has no checked price, the cost is null and the service logs a warning with the document id. The repository writes the new columns in the same nested create as the document, which is one transaction.
 
 `pricing.ts` and its test move with `git mv` to `src/modules/triage/`, and `TokenUsage` is defined there. The spike imports both from `src`, which is the allowed direction.
 
