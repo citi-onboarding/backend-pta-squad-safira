@@ -16,6 +16,7 @@ import {
   churnRiskListItemSchema,
   churnRiskListSchema,
 } from "./risk.schemas.js";
+import type { RecordContactBody } from "./risk.schemas.js";
 import type { ChurnRiskRecord, RiskForContact } from "./risk.service.js";
 import { ChurnRiskService } from "./risk.service.js";
 
@@ -48,9 +49,15 @@ const currentRisk: RiskForContact = {
   clienteId: alto.cliente.id,
   calculadoEm,
   faixa: "ALTO",
+  codigoVendedor: "Patrícia Lins",
   clienteAtivo: true,
   contatoRegistrado: false,
 };
+
+const contactBody = {
+  resultado: "SEM_INTERESSE",
+  proximaAcao: "Visitar a obra nova em janeiro.",
+} as const;
 
 // The real service over a stub repository, so the portfolio rules answer
 // through the router with Problem Details.
@@ -78,8 +85,14 @@ function createTestApp(
     findRiskForContact: vi.fn(() => Promise.resolve(contactRisk)),
     findListItem: vi.fn(() => Promise.resolve({ ...alto, contato: written })),
     recordContact: vi.fn(
-      (_riscoId: string, _userId: string, at: Date, _calculadoEm: Date) => {
-        written = { em: at, porNome: "Fernanda Cavalcanti" };
+      (
+        _riscoId: string,
+        _userId: string,
+        at: Date,
+        _calculadoEm: Date,
+        contato: RecordContactBody,
+      ) => {
+        written = { em: at, porNome: "Fernanda Cavalcanti", ...contato };
         return Promise.resolve(true);
       },
     ),
@@ -91,6 +104,7 @@ function createTestApp(
 
   const app = express();
   app.use(cookieParser());
+  app.use(express.json());
   app.use(
     "/clientes-em-risco",
     createRiskRouter({
@@ -149,7 +163,7 @@ describe("GET /clientes-em-risco", () => {
       expect(churnRiskListSchema.parse(response.body)).toMatchObject({
         calculadoEm: "2026-12-07T09:00:00.000Z",
         segmentos: ["Construtora"],
-        itens: [{ riscoId, prazoContato: "2026-12-14" }],
+        itens: [{ riscoId, prazoContato: "2026-12-09" }],
       });
     },
   );
@@ -238,18 +252,19 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
   it("responds 401 without a session", async () => {
     const { app, repository } = createTestApp();
 
-    expectProblem(await request(app).post(contactPath), 401);
+    expectProblem(await request(app).post(contactPath).send(contactBody), 401);
     expect(repository.recordContact).not.toHaveBeenCalled();
   });
 
-  it.each(["FINANCEIRO", "VENDEDOR", "ADMINISTRADOR"] as const)(
+  it.each(["FINANCEIRO", "ADMINISTRADOR"] as const)(
     "responds 403 to the %s role",
     async (role) => {
       const { app, repository } = createTestApp(role);
 
       const response = await request(app)
         .post(contactPath)
-        .set("Cookie", await sessionCookie());
+        .set("Cookie", await sessionCookie())
+        .send(contactBody);
 
       expectProblem(response, 403);
       expect(repository.recordContact).not.toHaveBeenCalled();
@@ -261,10 +276,58 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
 
     const response = await request(app)
       .post("/clientes-em-risco/not-a-uuid/contato")
-      .set("Cookie", await sessionCookie());
+      .set("Cookie", await sessionCookie())
+      .send(contactBody);
 
     expectProblem(response, 400);
     expect(repository.findRiskForContact).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["without a body", {}],
+    ["without the next action", { resultado: "SEM_INTERESSE" }],
+    ["with a blank next action", { ...contactBody, proximaAcao: "   " }],
+    ["with an unknown outcome", { ...contactBody, resultado: "TALVEZ" }],
+    [
+      "with a next action over 500 characters",
+      { ...contactBody, proximaAcao: "a".repeat(501) },
+    ],
+  ])("responds 400 %s", async (_case, body) => {
+    const { app, repository } = createTestApp();
+
+    const response = await request(app)
+      .post(contactPath)
+      .set("Cookie", await sessionCookie())
+      .send(body);
+
+    expectProblem(response, 400);
+    expect(repository.recordContact).not.toHaveBeenCalled();
+  });
+
+  it("lets a salesperson record the contact of their own client", async () => {
+    const { app, repository } = createTestApp("VENDEDOR");
+
+    await request(app)
+      .post(contactPath)
+      .set("Cookie", await sessionCookie())
+      .send(contactBody)
+      .expect(200);
+
+    expect(repository.recordContact).toHaveBeenCalledOnce();
+  });
+
+  it("responds 404 to a salesperson for another portfolio's client", async () => {
+    const { app, repository } = createTestApp("VENDEDOR", {
+      codigoVendedor: "Ricardo Souza",
+    });
+
+    const response = await request(app)
+      .post(contactPath)
+      .set("Cookie", await sessionCookie())
+      .send(contactBody);
+
+    expectProblem(response, 404);
+    expect(repository.recordContact).not.toHaveBeenCalled();
   });
 
   it("records the contact and responds with the updated item", async () => {
@@ -273,6 +336,10 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
     const response = await request(app)
       .post(contactPath)
       .set("Cookie", await sessionCookie())
+      .send({
+        ...contactBody,
+        proximaAcao: "  Visitar a obra nova em janeiro. ",
+      })
       .expect(200);
 
     expect(repository.recordContact).toHaveBeenCalledWith(
@@ -280,12 +347,14 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
       signedInUserId,
       new Date("2026-12-09T15:00:00Z"),
       calculadoEm,
+      contactBody,
     );
     expect(churnRiskListItemSchema.parse(response.body)).toMatchObject({
       riscoId,
       contato: {
         em: "2026-12-09T15:00:00.000Z",
         porNome: "Fernanda Cavalcanti",
+        ...contactBody,
       },
       contatoAtrasado: false,
     });
@@ -296,7 +365,8 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
 
     const response = await request(app)
       .post(contactPath)
-      .set("Cookie", await sessionCookie());
+      .set("Cookie", await sessionCookie())
+      .send(contactBody);
 
     expectProblem(response, 404);
   });
@@ -308,7 +378,8 @@ describe("POST /clientes-em-risco/:riscoId/contato", () => {
 
     const response = await request(app)
       .post(contactPath)
-      .set("Cookie", await sessionCookie());
+      .set("Cookie", await sessionCookie())
+      .send(contactBody);
 
     expectProblem(response, 409);
     // The request id comes from the app's logger, which this test app does

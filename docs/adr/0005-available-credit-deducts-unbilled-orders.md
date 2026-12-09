@@ -1,6 +1,6 @@
 ---
 title: ADR-0005
-status: proposed
+status: accepted
 date: 2026-12-01
 owners: ["Luana Allatta Guerra"]
 tags: [credit, orders, customers, erp, business-rule]
@@ -18,7 +18,7 @@ The available credit appears in three places that must agree: the client list (B
 
 ## Decision
 
-- The PM approved on 2026-11-30 a deviation from RN-01: available credit = credit limit − unpaid ERP receivables (open and overdue) − unbilled orders.
+- The PM approved on 2026-11-30 a deviation from RN-01: available credit = credit limit − unpaid ERP receivables (open and overdue) − unbilled orders. DistriLux confirmed it on 2026-12-08 (question 6, Sérgio): the order uses the limit when confirmed, counts once as a receivable when invoiced, frees the limit if cancelled before invoicing, and the payment frees what was paid.
 - Unbilled orders are the client's portal orders in `ENVIADO_AO_ERP` whose number no saved ERP receivable mentions, including orders with no ERP number, plus orders in `ENVIANDO`, `AGUARDANDO_FINANCEIRO`, and `APROVADO`. The PM added the finance statuses on 2026-12-02. The ERP number is global, and paid ERP receivables also release reservations. The credit check leaves out the order it checks.
 - The rule lives once in `src/shared/credit/available-credit.ts` (`calcularLimiteDisponivel` with the required input `pedidosNaoFaturadosCentavos`, and `somarPedidosNaoFaturados`). The database queries live once in `src/shared/credit/unpaid-receivables.ts`, called by the `customers` and `orders` repositories. `CreditPosition` publishes `pedidosNaoFaturadosCentavos`.
 - The screens use the receivables saved by the hourly sync. The credit check uses the ERP receivables of the moment, to sum receivables. It recognizes invoices from the current ERP read and from saved ERP receivables. It never saves the current ERP read.

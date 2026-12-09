@@ -20,7 +20,7 @@ The dataset SHALL count billed purchases from receivables under RN-17. It MUST s
 
 ### Requirement: Export eligible month-end snapshots
 
-The dataset SHALL export at most one snapshot per customer and month-end cutoff and SHALL consider only cutoffs with six full calendar months of observable history and at least 90 fully observed subsequent days. A customer SHALL qualify if their latest accepted purchase on or before the cutoff occurred fewer than 90 days earlier.
+The dataset SHALL export at most one snapshot per customer and month-end cutoff and SHALL consider only cutoffs with six full calendar months of observable history and at least 90 fully observed subsequent days. The churn window SHALL be 180 days for a construction company (a current segment that starts with "constru", ignoring case and surrounding whitespace) and 90 days for every other segment (question 18, answered by DistriLux on 2026-12-08). A customer SHALL qualify if their latest accepted purchase on or before the cutoff occurred fewer days earlier than their churn window, and only at cutoffs followed by their whole churn window of observed days.
 
 #### Scenario: History and follow-up boundaries
 
@@ -31,6 +31,11 @@ The dataset SHALL export at most one snapshot per customer and month-end cutoff 
 
 - **WHEN** one customer buys on the cutoff, another last bought exactly 90 days before it, and a third has no purchase by the cutoff
 - **THEN** only the customer who bought on the cutoff is eligible
+
+#### Scenario: Construction company
+
+- **WHEN** a construction company last bought 121 days before a cutoff followed by 180 observed days, and another one is at a cutoff followed by fewer than 180 observed days
+- **THEN** the first one is eligible and the second one is left out of that cutoff
 
 ### Requirement: Calculate purchase features as of each cutoff
 
@@ -82,7 +87,7 @@ Each row SHALL contain `percentualTitulosPagosComAtraso`, `diasMediosAtraso`, `v
 
 ### Requirement: Label churn and calculate the simple baseline
 
-For each eligible row, `rotulo` SHALL be 1 if there is no accepted purchase strictly after the cutoff through the 90th day after its latest purchase, including that 90th day. Otherwise it SHALL be 0. The independent `regraMaisDe60Dias` SHALL be 1 only when more than 60 days have elapsed since that latest purchase.
+For each eligible row, `rotulo` SHALL be 1 if there is no accepted purchase strictly after the cutoff through the last day of the customer's churn window after its latest purchase (the 90th day, or the 180th for a construction company), including that day. Otherwise it SHALL be 0. The independent `regraMaisDe60Dias` SHALL be 1 only when more than 60 days have elapsed since that latest purchase.
 
 #### Scenario: Customer reaches the churn threshold
 
@@ -92,6 +97,11 @@ For each eligible row, `rotulo` SHALL be 1 if there is no accepted purchase stri
 #### Scenario: Customer buys by the threshold
 
 - **WHEN** an eligible customer purchases again after the cutoff, including on the exact 90th day after the previous purchase
+- **THEN** the historical label is 0
+
+#### Scenario: Construction company buys by day 180
+
+- **WHEN** an eligible construction company purchases again 172 days after the previous purchase
 - **THEN** the historical label is 0
 
 #### Scenario: Baseline at 60 and 61 days
@@ -134,7 +144,7 @@ The administrator command `pnpm data:churn-dataset -- --output "<folder>"` SHALL
 
 ### Requirement: Reconcile the published churn counts
 
-The delivery SHALL compare the output's underlying purchase history with the PRD's two reference counts. It SHALL count distinct customers who reach the 90-day inactivity threshold between January 2025 and September 2026 and the customers still at least 90 days inactive on 2026-09-30. The check MUST use the same purchase source and daily threshold semantics as the label. The feature documentation SHALL report observed and expected counts, explain any discrepancy, report positives by cutoff, and propose chronological training and validation with separation for the 90-day label horizon. When the observed dates support reconciliation but start after 2025-01-01, the command MUST label the observed history as partial and report its start date with the reference counts.
+The delivery SHALL compare the output's underlying purchase history with the PRD's two reference counts. It SHALL count distinct customers who reach the 90-day inactivity threshold between January 2025 and September 2026 and the customers still at least 90 days inactive on 2026-09-30. The check MUST use the same purchase source and daily threshold semantics as the label, with the PRD's 90-day threshold for every segment, because the PRD's counts use it. The feature documentation SHALL report observed and expected counts, explain any discrepancy, report positives by cutoff, and propose chronological training and validation with separation for the 90-day label horizon. When the observed dates support reconciliation but start after 2025-01-01, the command MUST label the observed history as partial and report its start date with the reference counts.
 
 #### Scenario: Known purchase precedes the reference period
 
