@@ -160,6 +160,7 @@ export const ContratoScalarFieldEnum = {
   prazoPagamentoDias: 'prazoPagamentoDias',
   volumeMinimoCentavos: 'volumeMinimoCentavos',
   temAditivo: 'temAditivo',
+  antecedenciaAvisoDias: 'antecedenciaAvisoDias',
   dataLimiteAviso: 'dataLimiteAviso',
   arquivo: 'arquivo',
   documentoId: 'documentoId',
@@ -274,7 +275,9 @@ export const RiscoChurnScalarFieldEnum = {
   motivoPrincipal: 'motivoPrincipal',
   versaoModelo: 'versaoModelo',
   contatoRegistradoEm: 'contatoRegistradoEm',
-  contatoRegistradoPorId: 'contatoRegistradoPorId'
+  contatoRegistradoPorId: 'contatoRegistradoPorId',
+  contatoResultado: 'contatoResultado',
+  contatoProximaAcao: 'contatoProximaAcao'
 } as const
 
 export type RiscoChurnScalarFieldEnum = (typeof RiscoChurnScalarFieldEnum)[keyof typeof RiscoChurnScalarFieldEnum]
