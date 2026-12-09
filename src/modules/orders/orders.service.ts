@@ -45,6 +45,7 @@ import type {
   PortfolioUser,
 } from "../../shared/http/require-role.js";
 import {
+  OPEN_DRAFT_PROBLEM_TYPES,
   ORDER_MAX_LINES,
   ORDER_MAX_QUANTITY,
   ORDER_PAGE_SIZE,
@@ -386,35 +387,23 @@ export class OrderRuleError extends Error {
   }
 }
 
-const documentDraftProblems = {
-  DOCUMENTO_NAO_ENCONTRADO: {
-    slug: "document-not-found",
-    message: "The document does not exist or is not visible.",
-  },
-  DOCUMENTO_JA_CONFIRMADO: {
-    slug: "document-already-confirmed",
-    message: "The document is already confirmed.",
-  },
-  DOCUMENTO_INVALIDO: {
-    slug: "invalid-document",
-    message: "The document must be a purchase order awaiting confirmation.",
-  },
-  DOCUMENTO_DE_OUTRO_CLIENTE: {
-    slug: "document-for-another-client",
-    message: "The document belongs to a different client.",
-  },
+const documentDraftMessages = {
+  DOCUMENTO_NAO_ENCONTRADO: "The document does not exist or is not visible.",
+  DOCUMENTO_JA_CONFIRMADO: "The document is already confirmed.",
+  DOCUMENTO_INVALIDO:
+    "The document must be a purchase order awaiting confirmation.",
+  DOCUMENTO_DE_OUTRO_CLIENTE: "The document belongs to a different client.",
 } as const;
 
 export function documentDraftProblem(
-  codigo: keyof typeof documentDraftProblems,
+  codigo: keyof typeof documentDraftMessages,
 ) {
-  const { slug, message } = documentDraftProblems[codigo];
   const conflict = codigo === "DOCUMENTO_JA_CONFIRMADO";
   return new HttpProblem(
     conflict ? 409 : 422,
     conflict ? "Conflict" : "Unprocessable Content",
-    message,
-    `https://distrilux.dev/problems/${slug}`,
+    documentDraftMessages[codigo],
+    OPEN_DRAFT_PROBLEM_TYPES[codigo],
     { codigo },
   );
 }

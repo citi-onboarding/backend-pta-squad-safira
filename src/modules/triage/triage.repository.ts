@@ -7,6 +7,8 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
+import { clientPortfolioFilter } from "../../shared/http/require-role.js";
+import type { PortfolioUser } from "../../shared/http/require-role.js";
 import type { CustomerRecord } from "./customer-identification.js";
 import {
   triageExecutionSchema,
@@ -133,24 +135,41 @@ export class PrismaTriageRepository implements TriageRepository {
     });
   }
 
-  searchReviewProducts(term: string) {
-    return this.database.produto.findMany({
-      where: {
-        OR: [
-          { codigoErp: term.toUpperCase() },
-          { descricao: containsIgnoringCase(term) },
-        ],
-      },
-      orderBy: { codigoErp: "asc" },
-      take: 10,
-      select: reviewProductSelection,
-    });
+  async searchReviewProducts(term: string) {
+    const limit = 10;
+    const [exact, matches] = await Promise.all([
+      this.database.produto.findUnique({
+        where: { codigoErp: term.toUpperCase() },
+        select: reviewProductSelection,
+      }),
+      this.database.produto.findMany({
+        where: { descricao: containsIgnoringCase(term) },
+        orderBy: { codigoErp: "asc" },
+        take: limit,
+        select: reviewProductSelection,
+      }),
+    ]);
+    if (!exact) return matches;
+    return [exact, ...matches.filter(({ id }) => id !== exact.id)].slice(
+      0,
+      limit,
+    );
   }
 
-  findReviewCustomer(where: { id: string } | { codigoErp: string }) {
+  async findReviewCustomer(
+    where: { id: string } | { codigoErp: string },
+    viewer?: PortfolioUser,
+  ) {
+    const portfolio = viewer ? clientPortfolioFilter(viewer) : {};
+    if (portfolio === null) return null;
     return this.database.cliente.findUnique({
-      where,
-      select: { id: true, status: true, limiteCreditoCentavos: true },
+      where: { ...where, ...portfolio },
+      select: {
+        id: true,
+        status: true,
+        codigoVendedor: true,
+        limiteCreditoCentavos: true,
+      },
     });
   }
 

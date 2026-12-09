@@ -4,6 +4,7 @@ import type {
 } from "../../shared/credit/available-credit.js";
 import { formatarReais } from "../../shared/money.js";
 import { rollLengths } from "./roll-lengths.js";
+import { ORDER_LINE_MAX_QUANTITY } from "./triage.schemas.js";
 import type { PropostaPedido, TriageResult } from "./triage.schemas.js";
 
 type ProposedLine = PropostaPedido["itens"][number];
@@ -27,14 +28,19 @@ export interface ReviewCredit extends Pick<
 const unitAliases: Readonly<Record<string, string>> = {
   UND: "UN",
   UNID: "UN",
+  UNIDADE: "UN",
+  UNIDADES: "UN",
   PC: "UN",
   PECA: "UN",
+  PECAS: "UN",
   MT: "M",
   MTS: "M",
   METRO: "M",
   METROS: "M",
   ROLO: "RL",
+  ROLOS: "RL",
   CAIXA: "CX",
+  CAIXAS: "CX",
 };
 
 function normalizeUnit(unit: string | null): string | null {
@@ -112,20 +118,26 @@ function reviewItem({ posicao, produto, lines }: ReviewGroup): ReviewedItem {
   const quantity = lines.reduce((total, line) => total + line.quantidade, 0);
   const unitsMatch =
     catalogUnit !== null && documentUnits.every((unit) => unit === catalogUnit);
-  const quantitiesAreWhole =
+  const quantitiesAreValid =
     Number.isInteger(quantity) &&
-    lines.every(({ quantidade }) => Number.isInteger(quantidade));
+    quantity <= ORDER_LINE_MAX_QUANTITY &&
+    lines.every(
+      ({ quantidade }) =>
+        Number.isInteger(quantidade) && quantidade <= ORDER_LINE_MAX_QUANTITY,
+    );
 
-  if (!unitsMatch || !quantitiesAreWhole) {
+  if (!unitsMatch || !quantitiesAreValid) {
     const metersPerRoll = rollLengths[produto.codigoErp];
+    const metersRequested = Number(quantity.toFixed(3));
     const conversaoRolos =
       catalogUnit === "RL" &&
       metersPerRoll !== undefined &&
+      metersRequested > 0 &&
       documentUnits.every((unit) => unit === "M")
         ? {
-            metrosPedidos: quantity,
+            metrosPedidos: metersRequested,
             metrosPorRolo: metersPerRoll,
-            rolos: Math.ceil(quantity / metersPerRoll),
+            rolos: Math.ceil(metersRequested / metersPerRoll),
           }
         : null;
     return {
@@ -169,6 +181,7 @@ export function calculateOrderReview(
   ) {
     alertas.push({
       categoria: "TOTAL_ACIMA_DO_LIMITE",
+      posicao: null,
       detalhe: `O total de ${alertAmount(totalErpCentavos)} supera o limite disponível de ${alertAmount(limiteDisponivelCentavos)}.`,
     });
   }
@@ -182,16 +195,18 @@ export function calculateOrderReview(
     const title = count === 1 ? "título vencido" : "títulos vencidos";
     alertas.push({
       categoria: "TITULOS_VENCIDOS",
+      posicao: null,
       detalhe: `O cliente tem ${String(count)} ${title}, no total de ${alertAmount(amount)}.`,
     });
   }
 
-  for (const { produto, precoNoDocumentoCentavos } of itens) {
+  for (const { posicao, produto, precoNoDocumentoCentavos } of itens) {
     if (!produto) continue;
     const { codigoErp, ativo, precoTabelaCentavos } = produto;
     if (!ativo) {
       alertas.push({
         categoria: "PRODUTO_INATIVO",
+        posicao,
         detalhe: `O produto ${codigoErp} está inativo no catálogo.`,
       });
     }
@@ -201,6 +216,7 @@ export function calculateOrderReview(
     ) {
       alertas.push({
         categoria: "PRECO_DIFERENTE_DO_ERP",
+        posicao,
         detalhe: `O preço unitário do ${codigoErp} no documento é ${alertAmount(precoNoDocumentoCentavos)}. O preço de tabela é ${alertAmount(precoTabelaCentavos)}.`,
       });
     }

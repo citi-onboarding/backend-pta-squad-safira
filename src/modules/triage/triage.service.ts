@@ -16,7 +16,11 @@ import type {
 } from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { businessDate } from "../../shared/credit/business-date.js";
-import type { SessionUser } from "../../shared/http/require-role.js";
+import { canAccessClient } from "../../shared/http/require-role.js";
+import type {
+  PortfolioUser,
+  SessionUser,
+} from "../../shared/http/require-role.js";
 import {
   completeCnpj,
   customerForViewer,
@@ -80,6 +84,7 @@ interface CustomerLookups {
 interface OrderLookups {
   repository: OrderReviewReader;
   today: string;
+  uploader: PortfolioUser;
 }
 
 interface AgentDependencies {
@@ -199,7 +204,7 @@ function isOrderToolName(name: string): name is OrderToolName {
 }
 
 async function lookupOrderTool(
-  { repository, today }: OrderLookups,
+  { repository, today, uploader }: OrderLookups,
   name: OrderToolName,
   rawInput: unknown,
 ): Promise<ToolLookup> {
@@ -226,13 +231,18 @@ async function lookupOrderTool(
       "Provide a customer code in the form C followed by four digits.",
     );
 
-  const customer = await repository.findReviewCustomer({
-    codigoErp: input.data.cliente,
-  });
-  if (!customer) return toolError("The customer code was not found.");
+  const where = { codigoErp: input.data.cliente };
   if (name === "situacao_do_cliente") {
+    const customer = await repository.findReviewCustomer(where);
+    if (!customer) return toolError("The customer code was not found.");
     return { content: { status: customer.status }, totalResults: 1 };
   }
+
+  const customer = await repository.findReviewCustomer(where, uploader);
+  if (!customer || !canAccessClient(uploader, customer.codigoVendedor)) {
+    return toolError("The customer code was not found in your portfolio.");
+  }
+
   if (name === "consultar_credito") {
     const { limiteDisponivelCentavos } = await loadReviewCredit(
       repository,
@@ -311,10 +321,11 @@ async function runStructuredTurn<T>(
       )
         return invalid;
       const customerLookup = await lookupCustomers(customers, block);
+      const orderTool = isOrderToolName(block.name) ? block.name : null;
       const lookup =
         customerLookup ??
-        (orderLookups && isOrderToolName(block.name)
-          ? await lookupOrderTool(orderLookups, block.name, block.input)
+        (orderLookups && orderTool
+          ? await lookupOrderTool(orderLookups, orderTool, block.input)
           : null);
       if (!lookup) return invalid;
       toolResults.push({
@@ -329,9 +340,9 @@ async function runStructuredTurn<T>(
       });
       trace.passos.push({
         acao: customerLookup ? "LOOK_UP_CUSTOMER" : "LOOK_UP_ORDER_DATA",
-        detalhe: customerLookup
-          ? `${customerLookups[block.name as keyof typeof customerLookups]} encontrou ${customerCount(customerLookup.totalResults)}.`
-          : `${block.name} returned ${String(lookup.totalResults)} results.`,
+        detalhe: orderTool
+          ? orderLookupDetail(orderTool, lookup)
+          : `${customerLookups[block.name as keyof typeof customerLookups]} encontrou ${customerCount(lookup.totalResults)}.`,
       });
     }
 
@@ -370,6 +381,29 @@ const customerLookups = {
 
 function customerCount(count: number): string {
   return count === 1 ? "1 cliente" : `${String(count)} clientes`;
+}
+
+const orderLookupNames = {
+  buscar_produto: "A busca de produtos",
+  situacao_do_cliente: "A consulta da situação do cliente",
+  consultar_credito: "A consulta de crédito",
+  consultar_titulos_vencidos: "A consulta de títulos vencidos",
+} as const;
+
+function orderLookupDetail(
+  name: OrderToolName,
+  { isError, totalResults }: ToolLookup,
+): string {
+  const lookupName = orderLookupNames[name];
+  if (isError) return `${lookupName} não pôde ser concluída.`;
+
+  const [singular, plural] =
+    name === "buscar_produto"
+      ? ["produto", "produtos"]
+      : name === "consultar_titulos_vencidos"
+        ? ["título vencido", "títulos vencidos"]
+        : ["resultado", "resultados"];
+  return `${lookupName} encontrou ${String(totalResults)} ${totalResults === 1 ? singular : plural}.`;
 }
 
 export async function runDocumentTriageAgent(
@@ -488,7 +522,7 @@ export interface ReviewUpdate {
   passo?: TriageResult["passos"][number];
 }
 
-type ReviewCustomer = Pick<CustomerRecord, "id" | "status"> &
+type ReviewCustomer = Pick<CustomerRecord, "id" | "status" | "codigoVendedor"> &
   Pick<CreditPosition, "limiteCreditoCentavos">;
 
 interface OrderReviewReader {
@@ -496,6 +530,7 @@ interface OrderReviewReader {
   searchReviewProducts(term: string): Promise<ReviewProduct[]>;
   findReviewCustomer(
     where: { id: string } | { codigoErp: string },
+    viewer?: PortfolioUser,
   ): Promise<ReviewCustomer | null>;
   findUnpaidReceivables(customerId: string): Promise<CreditReceivable[]>;
   findUnbilledOrderCandidates(
@@ -557,6 +592,7 @@ async function loadOrderReview(
   repository: OrderReviewReader,
   lines: PropostaPedido["itens"],
   selectedCustomerId: string | null,
+  viewer: Viewer,
   today: string,
 ) {
   const productCodes = [
@@ -568,11 +604,12 @@ async function loadOrderReview(
     repository.findReviewProducts(productCodes),
     selectedCustomerId === null
       ? null
-      : repository.findReviewCustomer({ id: selectedCustomerId }),
+      : repository.findReviewCustomer({ id: selectedCustomerId }, viewer),
   ]);
-  const credit = customer
-    ? await loadReviewCredit(repository, customer, today)
-    : null;
+  const credit =
+    customer && canAccessClient(viewer, customer.codigoVendedor)
+      ? await loadReviewCredit(repository, customer, today)
+      : null;
   return calculateOrderReview(lines, products, credit);
 }
 
@@ -606,6 +643,7 @@ async function asReviewResult(
             repository,
             itensPropostos,
             cliente?.id ?? null,
+            viewer,
             today,
           )
         : null,
@@ -768,7 +806,11 @@ export function createTriageService({
           ? await runDocumentTriageAgent(
               {
                 client: availableClient,
-                orderLookups: { repository, today: businessDate(now()) },
+                orderLookups: {
+                  repository,
+                  today: businessDate(now()),
+                  uploader: viewer,
+                },
                 customers: {
                   async findByCnpj(cnpj) {
                     const digits = completeCnpj(cnpj);
