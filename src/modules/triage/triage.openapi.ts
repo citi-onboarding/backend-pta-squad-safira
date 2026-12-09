@@ -77,7 +77,7 @@ const orderReviewExample = triageResultSchema.parse({
   alertas: [
     {
       categoria: "CONTRATO_VENCIDO",
-      detalhe: "O pedido não pode ser enviado até a renovação do contrato.",
+      detalhe: "The customer contract expired on 2026-11-30.",
     },
   ],
   passos: [
