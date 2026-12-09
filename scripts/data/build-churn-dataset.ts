@@ -1,5 +1,8 @@
+import { diasSemComprarParaAlerta } from "../../src/shared/churn/churn-window.js";
 import { daysBetween } from "../../src/shared/credit/business-date.js";
 
+// The shortest churn window (regular clients) and the PRD's own definition,
+// which the published counts use for every segment.
 const CHURN_DAYS = 90;
 const BASELINE_DAYS = 60;
 const YEAR_DAYS = 365;
@@ -202,13 +205,18 @@ function snapshot(
   customer: ChurnCustomer,
   history: CustomerHistory,
   cutoff: string,
+  coberturaFim: string,
 ): ChurnDatasetRow | null {
+  const churnDays = diasSemComprarParaAlerta(customer.segmento);
+  // A label needs the whole window observed after the cutoff.
+  if (addCalendarDays(cutoff, churnDays) > coberturaFim) return null;
+
   const index = history.purchases.findLastIndex(({ issue }) => issue <= cutoff);
   const last = history.purchases[index];
   if (!last) return null;
 
   const recency = daysBetween(last.issue, cutoff);
-  if (recency >= CHURN_DAYS) return null;
+  if (recency >= churnDays) return null;
 
   const next = history.purchases[index + 1];
   const visible = history.titles.filter(({ emissao }) => emissao <= cutoff);
@@ -224,7 +232,7 @@ function snapshot(
     uf: customer.uf,
     regraMaisDe60Dias: Number(recency > BASELINE_DAYS),
     rotulo: Number(
-      !next || next.issue > addCalendarDays(last.issue, CHURN_DAYS),
+      !next || next.issue > addCalendarDays(last.issue, churnDays),
     ),
   };
 }
@@ -276,7 +284,7 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
     for (const customer of customers) {
       const history = histories.get(customer.id);
       if (!history) continue;
-      const row = snapshot(customer, history, dataCorte);
+      const row = snapshot(customer, history, dataCorte, input.coberturaFim);
       if (row) {
         linhas.push(row);
         positivos += row.rotulo;

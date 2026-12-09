@@ -8,6 +8,7 @@ import {
   churnRiskListItemSchema,
   churnRiskListQuerySchema,
   churnRiskListSchema,
+  recordContactBodySchema,
   riskIdSchema,
 } from "./risk.schemas.js";
 import type { ChurnRiskService } from "./risk.service.js";
@@ -39,15 +40,19 @@ export function createRiskRouter({
     response.json(churnRiskListSchema.parse(list));
   });
 
-  // US-027, criterion 3: only the sales manager records the contact.
+  // Question 20: the salesperson records the contact attempt, and the sales
+  // manager may record it too; the service keeps each salesperson to their
+  // own portfolio (RN-08).
   router.post(
     "/:riscoId/contato",
-    requireRole("GERENTE"),
+    requireRole("GERENTE", "VENDEDOR"),
     async (request, response) => {
       const { riscoId } = riskIdSchema.parse(request.params);
+      const body = recordContactBodySchema.parse(request.body);
       const item = await riskService.recordContact(
         sessionUser(request),
         riscoId,
+        body,
       );
       response.json(churnRiskListItemSchema.parse(item));
     },

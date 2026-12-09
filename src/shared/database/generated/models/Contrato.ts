@@ -30,12 +30,14 @@ export type ContratoAvgAggregateOutputType = {
   avisoPrevioDias: number | null
   prazoPagamentoDias: number | null
   volumeMinimoCentavos: number | null
+  antecedenciaAvisoDias: number | null
 }
 
 export type ContratoSumAggregateOutputType = {
   avisoPrevioDias: number | null
   prazoPagamentoDias: number | null
   volumeMinimoCentavos: number | null
+  antecedenciaAvisoDias: number | null
 }
 
 export type ContratoMinAggregateOutputType = {
@@ -49,6 +51,7 @@ export type ContratoMinAggregateOutputType = {
   prazoPagamentoDias: number | null
   volumeMinimoCentavos: number | null
   temAditivo: boolean | null
+  antecedenciaAvisoDias: number | null
   dataLimiteAviso: Date | null
   arquivo: string | null
   documentoId: string | null
@@ -68,6 +71,7 @@ export type ContratoMaxAggregateOutputType = {
   prazoPagamentoDias: number | null
   volumeMinimoCentavos: number | null
   temAditivo: boolean | null
+  antecedenciaAvisoDias: number | null
   dataLimiteAviso: Date | null
   arquivo: string | null
   documentoId: string | null
@@ -87,6 +91,7 @@ export type ContratoCountAggregateOutputType = {
   prazoPagamentoDias: number
   volumeMinimoCentavos: number
   temAditivo: number
+  antecedenciaAvisoDias: number
   dataLimiteAviso: number
   arquivo: number
   documentoId: number
@@ -101,12 +106,14 @@ export type ContratoAvgAggregateInputType = {
   avisoPrevioDias?: true
   prazoPagamentoDias?: true
   volumeMinimoCentavos?: true
+  antecedenciaAvisoDias?: true
 }
 
 export type ContratoSumAggregateInputType = {
   avisoPrevioDias?: true
   prazoPagamentoDias?: true
   volumeMinimoCentavos?: true
+  antecedenciaAvisoDias?: true
 }
 
 export type ContratoMinAggregateInputType = {
@@ -120,6 +127,7 @@ export type ContratoMinAggregateInputType = {
   prazoPagamentoDias?: true
   volumeMinimoCentavos?: true
   temAditivo?: true
+  antecedenciaAvisoDias?: true
   dataLimiteAviso?: true
   arquivo?: true
   documentoId?: true
@@ -139,6 +147,7 @@ export type ContratoMaxAggregateInputType = {
   prazoPagamentoDias?: true
   volumeMinimoCentavos?: true
   temAditivo?: true
+  antecedenciaAvisoDias?: true
   dataLimiteAviso?: true
   arquivo?: true
   documentoId?: true
@@ -158,6 +167,7 @@ export type ContratoCountAggregateInputType = {
   prazoPagamentoDias?: true
   volumeMinimoCentavos?: true
   temAditivo?: true
+  antecedenciaAvisoDias?: true
   dataLimiteAviso?: true
   arquivo?: true
   documentoId?: true
@@ -264,6 +274,7 @@ export type ContratoGroupByOutputType = {
   prazoPagamentoDias: number | null
   volumeMinimoCentavos: number | null
   temAditivo: boolean
+  antecedenciaAvisoDias: number
   dataLimiteAviso: Date
   arquivo: string
   documentoId: string | null
@@ -306,6 +317,7 @@ export type ContratoWhereInput = {
   prazoPagamentoDias?: Prisma.IntNullableFilter<"Contrato"> | number | null
   volumeMinimoCentavos?: Prisma.IntNullableFilter<"Contrato"> | number | null
   temAditivo?: Prisma.BoolFilter<"Contrato"> | boolean
+  antecedenciaAvisoDias?: Prisma.IntFilter<"Contrato"> | number
   dataLimiteAviso?: Prisma.DateTimeFilter<"Contrato"> | Date | string
   arquivo?: Prisma.StringFilter<"Contrato"> | string
   documentoId?: Prisma.StringNullableFilter<"Contrato"> | string | null
@@ -328,6 +340,7 @@ export type ContratoOrderByWithRelationInput = {
   prazoPagamentoDias?: Prisma.SortOrderInput | Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrderInput | Prisma.SortOrder
   temAditivo?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
   dataLimiteAviso?: Prisma.SortOrder
   arquivo?: Prisma.SortOrder
   documentoId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -353,6 +366,7 @@ export type ContratoWhereUniqueInput = Prisma.AtLeast<{
   prazoPagamentoDias?: Prisma.IntNullableFilter<"Contrato"> | number | null
   volumeMinimoCentavos?: Prisma.IntNullableFilter<"Contrato"> | number | null
   temAditivo?: Prisma.BoolFilter<"Contrato"> | boolean
+  antecedenciaAvisoDias?: Prisma.IntFilter<"Contrato"> | number
   dataLimiteAviso?: Prisma.DateTimeFilter<"Contrato"> | Date | string
   arquivo?: Prisma.StringFilter<"Contrato"> | string
   documentoId?: Prisma.StringNullableFilter<"Contrato"> | string | null
@@ -375,6 +389,7 @@ export type ContratoOrderByWithAggregationInput = {
   prazoPagamentoDias?: Prisma.SortOrderInput | Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrderInput | Prisma.SortOrder
   temAditivo?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
   dataLimiteAviso?: Prisma.SortOrder
   arquivo?: Prisma.SortOrder
   documentoId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -402,6 +417,7 @@ export type ContratoScalarWhereWithAggregatesInput = {
   prazoPagamentoDias?: Prisma.IntNullableWithAggregatesFilter<"Contrato"> | number | null
   volumeMinimoCentavos?: Prisma.IntNullableWithAggregatesFilter<"Contrato"> | number | null
   temAditivo?: Prisma.BoolWithAggregatesFilter<"Contrato"> | boolean
+  antecedenciaAvisoDias?: Prisma.IntWithAggregatesFilter<"Contrato"> | number
   dataLimiteAviso?: Prisma.DateTimeWithAggregatesFilter<"Contrato"> | Date | string
   arquivo?: Prisma.StringWithAggregatesFilter<"Contrato"> | string
   documentoId?: Prisma.StringNullableWithAggregatesFilter<"Contrato"> | string | null
@@ -420,6 +436,7 @@ export type ContratoCreateInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoEm?: Date | string | null
@@ -440,6 +457,7 @@ export type ContratoUncheckedCreateInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -458,6 +476,7 @@ export type ContratoUpdateInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -478,6 +497,7 @@ export type ContratoUncheckedUpdateInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -497,6 +517,7 @@ export type ContratoCreateManyInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -515,6 +536,7 @@ export type ContratoUpdateManyMutationInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -532,6 +554,7 @@ export type ContratoUncheckedUpdateManyInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -561,6 +584,7 @@ export type ContratoCountOrderByAggregateInput = {
   prazoPagamentoDias?: Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrder
   temAditivo?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
   dataLimiteAviso?: Prisma.SortOrder
   arquivo?: Prisma.SortOrder
   documentoId?: Prisma.SortOrder
@@ -573,6 +597,7 @@ export type ContratoAvgOrderByAggregateInput = {
   avisoPrevioDias?: Prisma.SortOrder
   prazoPagamentoDias?: Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
 }
 
 export type ContratoMaxOrderByAggregateInput = {
@@ -586,6 +611,7 @@ export type ContratoMaxOrderByAggregateInput = {
   prazoPagamentoDias?: Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrder
   temAditivo?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
   dataLimiteAviso?: Prisma.SortOrder
   arquivo?: Prisma.SortOrder
   documentoId?: Prisma.SortOrder
@@ -605,6 +631,7 @@ export type ContratoMinOrderByAggregateInput = {
   prazoPagamentoDias?: Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrder
   temAditivo?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
   dataLimiteAviso?: Prisma.SortOrder
   arquivo?: Prisma.SortOrder
   documentoId?: Prisma.SortOrder
@@ -617,6 +644,7 @@ export type ContratoSumOrderByAggregateInput = {
   avisoPrevioDias?: Prisma.SortOrder
   prazoPagamentoDias?: Prisma.SortOrder
   volumeMinimoCentavos?: Prisma.SortOrder
+  antecedenciaAvisoDias?: Prisma.SortOrder
 }
 
 export type ContratoCreateNestedManyWithoutAvisoTratadoPorInput = {
@@ -763,6 +791,7 @@ export type ContratoCreateWithoutAvisoTratadoPorInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoEm?: Date | string | null
@@ -782,6 +811,7 @@ export type ContratoUncheckedCreateWithoutAvisoTratadoPorInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -829,6 +859,7 @@ export type ContratoScalarWhereInput = {
   prazoPagamentoDias?: Prisma.IntNullableFilter<"Contrato"> | number | null
   volumeMinimoCentavos?: Prisma.IntNullableFilter<"Contrato"> | number | null
   temAditivo?: Prisma.BoolFilter<"Contrato"> | boolean
+  antecedenciaAvisoDias?: Prisma.IntFilter<"Contrato"> | number
   dataLimiteAviso?: Prisma.DateTimeFilter<"Contrato"> | Date | string
   arquivo?: Prisma.StringFilter<"Contrato"> | string
   documentoId?: Prisma.StringNullableFilter<"Contrato"> | string | null
@@ -847,6 +878,7 @@ export type ContratoCreateWithoutClienteInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoEm?: Date | string | null
@@ -865,6 +897,7 @@ export type ContratoUncheckedCreateWithoutClienteInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -909,6 +942,7 @@ export type ContratoCreateWithoutDocumentoInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoEm?: Date | string | null
@@ -928,6 +962,7 @@ export type ContratoUncheckedCreateWithoutDocumentoInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoPorId?: string | null
@@ -972,6 +1007,7 @@ export type ContratoCreateManyAvisoTratadoPorInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -989,6 +1025,7 @@ export type ContratoUpdateWithoutAvisoTratadoPorInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1008,6 +1045,7 @@ export type ContratoUncheckedUpdateWithoutAvisoTratadoPorInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1026,6 +1064,7 @@ export type ContratoUncheckedUpdateManyWithoutAvisoTratadoPorInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1043,6 +1082,7 @@ export type ContratoCreateManyClienteInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   documentoId?: string | null
@@ -1061,6 +1101,7 @@ export type ContratoUpdateWithoutClienteInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1079,6 +1120,7 @@ export type ContratoUncheckedUpdateWithoutClienteInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1097,6 +1139,7 @@ export type ContratoUncheckedUpdateManyWithoutClienteInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   documentoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1116,6 +1159,7 @@ export type ContratoCreateManyDocumentoInput = {
   prazoPagamentoDias?: number | null
   volumeMinimoCentavos?: number | null
   temAditivo?: boolean
+  antecedenciaAvisoDias?: number
   dataLimiteAviso: Date | string
   arquivo: string
   avisoTratadoPorId?: string | null
@@ -1133,6 +1177,7 @@ export type ContratoUpdateWithoutDocumentoInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1152,6 +1197,7 @@ export type ContratoUncheckedUpdateWithoutDocumentoInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1170,6 +1216,7 @@ export type ContratoUncheckedUpdateManyWithoutDocumentoInput = {
   prazoPagamentoDias?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   volumeMinimoCentavos?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   temAditivo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  antecedenciaAvisoDias?: Prisma.IntFieldUpdateOperationsInput | number
   dataLimiteAviso?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   arquivo?: Prisma.StringFieldUpdateOperationsInput | string
   avisoTratadoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1190,6 +1237,7 @@ export type ContratoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   prazoPagamentoDias?: boolean
   volumeMinimoCentavos?: boolean
   temAditivo?: boolean
+  antecedenciaAvisoDias?: boolean
   dataLimiteAviso?: boolean
   arquivo?: boolean
   documentoId?: boolean
@@ -1212,6 +1260,7 @@ export type ContratoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   prazoPagamentoDias?: boolean
   volumeMinimoCentavos?: boolean
   temAditivo?: boolean
+  antecedenciaAvisoDias?: boolean
   dataLimiteAviso?: boolean
   arquivo?: boolean
   documentoId?: boolean
@@ -1234,6 +1283,7 @@ export type ContratoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   prazoPagamentoDias?: boolean
   volumeMinimoCentavos?: boolean
   temAditivo?: boolean
+  antecedenciaAvisoDias?: boolean
   dataLimiteAviso?: boolean
   arquivo?: boolean
   documentoId?: boolean
@@ -1256,6 +1306,7 @@ export type ContratoSelectScalar = {
   prazoPagamentoDias?: boolean
   volumeMinimoCentavos?: boolean
   temAditivo?: boolean
+  antecedenciaAvisoDias?: boolean
   dataLimiteAviso?: boolean
   arquivo?: boolean
   documentoId?: boolean
@@ -1264,7 +1315,7 @@ export type ContratoSelectScalar = {
   criadoEm?: boolean
 }
 
-export type ContratoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "numero" | "clienteId" | "inicio" | "fim" | "avisoPrevioDias" | "renovacaoAutomatica" | "prazoPagamentoDias" | "volumeMinimoCentavos" | "temAditivo" | "dataLimiteAviso" | "arquivo" | "documentoId" | "avisoTratadoPorId" | "avisoTratadoEm" | "criadoEm", ExtArgs["result"]["contrato"]>
+export type ContratoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "numero" | "clienteId" | "inicio" | "fim" | "avisoPrevioDias" | "renovacaoAutomatica" | "prazoPagamentoDias" | "volumeMinimoCentavos" | "temAditivo" | "antecedenciaAvisoDias" | "dataLimiteAviso" | "arquivo" | "documentoId" | "avisoTratadoPorId" | "avisoTratadoEm" | "criadoEm", ExtArgs["result"]["contrato"]>
 export type ContratoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   documento?: boolean | Prisma.Contrato$documentoArgs<ExtArgs>
@@ -1299,6 +1350,7 @@ export type $ContratoPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     prazoPagamentoDias: number | null
     volumeMinimoCentavos: number | null
     temAditivo: boolean
+    antecedenciaAvisoDias: number
     dataLimiteAviso: Date
     arquivo: string
     documentoId: string | null
@@ -1741,6 +1793,7 @@ export interface ContratoFieldRefs {
   readonly prazoPagamentoDias: Prisma.FieldRef<"Contrato", 'Int'>
   readonly volumeMinimoCentavos: Prisma.FieldRef<"Contrato", 'Int'>
   readonly temAditivo: Prisma.FieldRef<"Contrato", 'Boolean'>
+  readonly antecedenciaAvisoDias: Prisma.FieldRef<"Contrato", 'Int'>
   readonly dataLimiteAviso: Prisma.FieldRef<"Contrato", 'DateTime'>
   readonly arquivo: Prisma.FieldRef<"Contrato", 'String'>
   readonly documentoId: Prisma.FieldRef<"Contrato", 'String'>

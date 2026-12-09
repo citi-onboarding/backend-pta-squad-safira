@@ -27,7 +27,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 | [0008](0008-dashboard-sales-are-orders-placed.md)               | Dashboard sales are the orders placed                          | Proposed | —             |
 | [0007](0007-idempotent-order-submission.md)                     | Idempotent order submission and reconciliation                 | Proposed | —             |
 | [0006](0006-churn-uses-current-customer-attributes.md)          | Use current customer attributes for churn                      | Proposed | —             |
-| [0005](0005-available-credit-deducts-unbilled-orders.md)        | Available credit deducts unbilled orders, from one shared rule | Proposed | —             |
+| [0005](0005-available-credit-deducts-unbilled-orders.md)        | Available credit deducts unbilled orders, from one shared rule | Accepted | —             |
 | [0004](0004-document-reading-approach-for-triage.md)            | Document reading approach for the triage agent                 | Accepted | —             |
 | [0003](0003-in-process-erp-sync-schedule-with-database-lock.md) | In-process ERP sync schedule with a database lock              | Proposed | —             |
 | [0002](0002-signed-session-token-and-argon2id.md)               | Signed session token in a cookie and argon2id password hashing | Accepted | —             |

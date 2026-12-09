@@ -1508,6 +1508,7 @@ export const ContratoScalarFieldEnum = {
   prazoPagamentoDias: 'prazoPagamentoDias',
   volumeMinimoCentavos: 'volumeMinimoCentavos',
   temAditivo: 'temAditivo',
+  antecedenciaAvisoDias: 'antecedenciaAvisoDias',
   dataLimiteAviso: 'dataLimiteAviso',
   arquivo: 'arquivo',
   documentoId: 'documentoId',
@@ -1622,7 +1623,9 @@ export const RiscoChurnScalarFieldEnum = {
   motivoPrincipal: 'motivoPrincipal',
   versaoModelo: 'versaoModelo',
   contatoRegistradoEm: 'contatoRegistradoEm',
-  contatoRegistradoPorId: 'contatoRegistradoPorId'
+  contatoRegistradoPorId: 'contatoRegistradoPorId',
+  contatoResultado: 'contatoResultado',
+  contatoProximaAcao: 'contatoProximaAcao'
 } as const
 
 export type RiscoChurnScalarFieldEnum = (typeof RiscoChurnScalarFieldEnum)[keyof typeof RiscoChurnScalarFieldEnum]
@@ -1884,6 +1887,20 @@ export type EnumFaixaRiscoFieldRefInput<$PrismaModel> = FieldRefInputType<$Prism
  * Reference to a field of type 'FaixaRisco[]'
  */
 export type ListEnumFaixaRiscoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FaixaRisco[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ResultadoContato'
+ */
+export type EnumResultadoContatoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ResultadoContato'>
+    
+
+
+/**
+ * Reference to a field of type 'ResultadoContato[]'
+ */
+export type ListEnumResultadoContatoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ResultadoContato[]'>
     
 
 
