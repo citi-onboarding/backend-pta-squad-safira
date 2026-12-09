@@ -128,9 +128,21 @@ describe("order assembly with PostgreSQL", () => {
     expect(createErpOrder).not.toHaveBeenCalled();
     expect(refusal.status).toBe(422);
     expect(refusal.body).toMatchObject({
+      type: "https://distrilux.dev/problems/order-contract-expired",
       codigo: "CONTRATO_VENCIDO",
       contratoVencidoEm: "2001-12-31",
     });
+    // Expiry comes before credit: the zero ERP limit writes no credit block.
+    const after = await agent.get(orderPath).expect(200);
+    const history = after.body.historico as { de: string; para: string }[];
+    expect(after.body.status).toBe("RASCUNHO");
+    expect(history.slice(-2)).toMatchObject([
+      { de: "RASCUNHO", para: "ENVIANDO" },
+      { de: "ENVIANDO", para: "RASCUNHO" },
+    ]);
+    expect(history.some(({ para }) => para === "BLOQUEADO_POR_CREDITO")).toBe(
+      false,
+    );
   });
 
   beforeAll(async () => {

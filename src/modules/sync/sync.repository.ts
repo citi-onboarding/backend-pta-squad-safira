@@ -1,4 +1,5 @@
 import type { Database } from "../../shared/database/create-database.js";
+import { ABANDONED_AFTER_MS } from "../../shared/sync/sync-run-timeouts.js";
 import type {
   ClienteData,
   CyclePage,
@@ -19,8 +20,6 @@ const SYNC_TYPES: SyncType[] = [
   "SINCRONIZACAO_PRODUTOS",
   "SINCRONIZACAO_TITULOS",
 ];
-// A run still in progress after this long was left behind by a crashed process.
-export const ABANDONED_AFTER_MS = 30 * 60 * 1000;
 
 const clienteFields = {
   codigoErp: true,

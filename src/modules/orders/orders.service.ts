@@ -255,13 +255,16 @@ export type StatusClienteErp =
 /** Result of the credit check that BACK-08 runs before sending an order. */
 export interface ConferenciaCredito {
   podeEnviar: boolean;
-  motivo: null | "CLIENTE_NAO_ATIVO" | "CREDITO_INSUFICIENTE";
+  motivo:
+    null | "CLIENTE_NAO_ATIVO" | "CONTRATO_VENCIDO" | "CREDITO_INSUFICIENTE";
   statusClienteErp: StatusClienteErp;
   /** Null when the client is not ATIVO: no credit was computed. */
   credito: CreditPosition | null;
   totalCentavos: number;
   /** Total minus available credit; 0 when it fits, null when not computed. */
   excedenteCentavos: number | null;
+  /** Latest contract end, only with CONTRATO_VENCIDO (S3T15). */
+  contratoVencidoEm?: string;
 }
 
 /**
@@ -299,6 +302,8 @@ export const MOTIVO_PRODUTO_INDISPONIVEL_ENVIO_NAO_CONFIRMADO =
 // (follow-up on PR #40, 2026-12-04).
 export const MOTIVO_CLIENTE_NAO_ATIVO_ENVIO_NAO_CONFIRMADO =
   "Cliente não ativo no ERP; o envio anterior não pôde ser confirmado no ERP.";
+export const MOTIVO_CONTRATO_VENCIDO_ENVIO_NAO_CONFIRMADO =
+  "Contrato vencido; o envio anterior não pôde ser confirmado no ERP.";
 export const MOTIVO_PRECOS_MUDARAM_ENVIO_NAO_CONFIRMADO =
   "Preços mudaram no ERP; o envio anterior não pôde ser confirmado no ERP.";
 export const MOTIVO_ERP_NAO_CONFERIDO_ENVIO_NAO_CONFIRMADO =
@@ -461,7 +466,7 @@ const submissionProblems = {
     "Service Unavailable",
     "order-prices-unavailable",
   ],
-  CONTRATO_VENCIDO: [422, "Unprocessable Content", "expired-contract"],
+  CONTRATO_VENCIDO: [422, "Unprocessable Content", "order-contract-expired"],
   CLIENTE_NAO_ATIVO: [
     422,
     "Unprocessable Content",
@@ -791,7 +796,8 @@ export class OrdersService {
    * 1. the status: ENVIADO_AO_ERP returns the order, the finance statuses
    *    answer ENVIO_NAO_PERMITIDO, a send in progress answers JA_EM_ENVIO;
    * 2. an order without items answers PEDIDO_SEM_ITENS, before the lock;
-   * 3. the lock; 4. reconciliation; 5. credit on the saved total (BACK-07);
+   * 3. the lock; 4. reconciliation; 5. the active customer, the contract
+   * (S3T15) and credit on the saved total (BACK-07);
    * 6. the current ERP prices against the confirmed total; 7. the ERP create.
    */
   async submitOrder(
@@ -891,7 +897,7 @@ export class OrdersService {
         reconciliationInconclusive = scan.kind === "inconclusive";
       }
 
-      // 5. Credit, on the saved total.
+      // 5. The active customer, the contract, and credit on the saved total.
       const credit = await this.conferirCredito(
         id,
         user.id,
@@ -914,6 +920,21 @@ export class OrdersService {
                   ? "NAO_ENCONTRADO"
                   : credit.statusClienteErp,
             },
+          );
+        }
+        if (credit.motivo === "CONTRATO_VENCIDO") {
+          // An order from ERRO_DE_ENVIO has locked items: after a complete
+          // scan it becomes an editable draft with a new key, as with
+          // PRODUTO_INDISPONIVEL (PM review of PR #64).
+          await finish(
+            reconciliationInconclusive || restoreStatus !== "ERRO_DE_ENVIO"
+              ? beforeCreate(MOTIVO_CONTRATO_VENCIDO_ENVIO_NAO_CONFIRMADO)
+              : { status: "RASCUNHO", chaveEnvio: randomUUID() },
+          );
+          throw submissionProblem(
+            "CONTRATO_VENCIDO",
+            "The customer contract has expired. Renew the contract before submitting the order.",
+            { contratoVencidoEm: credit.contratoVencidoEm },
           );
         }
         if (reconciliationInconclusive) {
@@ -1041,17 +1062,6 @@ export class OrdersService {
         throw submissionProblem("ERP_RECUSOU", "The ERP rejected the order.", {
           motivo,
         });
-      }
-      if (
-        error instanceof HttpProblem &&
-        error.extensions.codigo === "CONTRATO_VENCIDO"
-      ) {
-        await finish(
-          beforeCreate(
-            "Contrato vencido; o envio anterior não pôde ser confirmado no ERP.",
-          ),
-        );
-        throw error;
       }
       if (submission.createAttempts === 0) {
         await finish(
@@ -1270,8 +1280,10 @@ export class OrdersService {
   /**
    * The credit check before sending (BACK-07, US-006): the client's status,
    * limit, and receivables from the ERP at this moment, never saved, and the
-   * unbilled orders from the database. A refusal for credit writes the
-   * BLOQUEADO_POR_CREDITO block unless `writeCreditBlock` is false.
+   * unbilled orders from the database. An inactive customer and then an
+   * expired contract (S3T15) return before credit is read. A refusal for
+   * credit writes the BLOQUEADO_POR_CREDITO block unless `writeCreditBlock`
+   * is false.
    */
   async conferirCredito(
     pedidoId: string,
@@ -1311,16 +1323,23 @@ export class OrdersService {
       };
     }
 
-    const expiry = expiredContractDate(
+    // S3T15: the contract comes after the customer status and before any
+    // credit read or block, so an expired contract never writes
+    // BLOQUEADO_POR_CREDITO (PM review of PR #64).
+    const contratoVencidoEm = expiredContractDate(
       await this.repository.findContractTerms(clienteId),
       businessDate(this.now()),
     );
-    if (expiry !== null) {
-      throw submissionProblem(
-        "CONTRATO_VENCIDO",
-        "The customer contract has expired. Renew the contract before submitting the order.",
-        { contratoVencidoEm: expiry },
-      );
+    if (contratoVencidoEm !== null) {
+      return {
+        podeEnviar: false,
+        motivo: "CONTRATO_VENCIDO",
+        statusClienteErp: "ATIVO",
+        contratoVencidoEm,
+        credito: null,
+        totalCentavos,
+        excedenteCentavos: null,
+      };
     }
     const pedidos =
       await this.repository.findUnbilledOrderCandidates(clienteId);

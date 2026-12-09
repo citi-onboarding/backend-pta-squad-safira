@@ -105,7 +105,7 @@ const clientes = [
   {
     codigoErp: "C9006",
     razaoSocial: "Materiais Belo Jardim S.A.",
-    cnpj: "11234567000198",
+    cnpj: "11234567000149",
     cidade: "Recife",
     uf: "PE",
     segmento: "Revenda",

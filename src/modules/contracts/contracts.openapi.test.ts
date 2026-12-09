@@ -253,6 +253,7 @@ describe("contracts OpenAPI contract", () => {
     );
     expect(createSchema.properties).toMatchObject({
       avisoPrevioDias: { minimum: 0, maximum: 3650 },
+      antecedenciaAvisoDias: { minimum: 30, maximum: 3650, default: 30 },
       prazoPagamentoDias: { minimum: 0, maximum: 2_147_483_647 },
       volumeMinimoCentavos: { minimum: 0, maximum: 2_147_483_647 },
       fim: { description: expect.stringContaining("inicio") },

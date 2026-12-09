@@ -89,6 +89,7 @@ function setup(clock: () => Date = () => started) {
 const expiredTerm = { inicio: "2025-01-01", fim: "2026-12-02" };
 const contractRefusal = {
   status: 422,
+  type: "https://distrilux.dev/problems/order-contract-expired",
   message:
     "The customer contract has expired. Renew the contract before submitting the order.",
   extensions: {
@@ -722,6 +723,29 @@ describe("order submission: reconciliation scan outcome", () => {
     });
     expect(order.saved()?.status).toBe("RASCUNHO");
     expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
+  });
+
+  it("moves an expired contract order from ERRO_DE_ENVIO to RASCUNHO with a new key after a complete scan", async () => {
+    const { draft, erp, repository, service } = setup();
+    repository.contracts.set(c9001.id, [expiredTerm]);
+    const order = await draft("ERRO_DE_ENVIO");
+    const entries = order.stored.historico.length;
+    paginate(erp, 3);
+
+    await expect(order.send()).rejects.toMatchObject(contractRefusal);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    const stored = order.saved();
+    expect(stored?.status).toBe("RASCUNHO");
+    expect(stored?.chaveEnvio).not.toBe(originalKey);
+    expect(stored?.historico.slice(entries)).toMatchObject([
+      { de: "ERRO_DE_ENVIO", para: "ENVIANDO" },
+      { de: "ENVIANDO", para: "RASCUNHO" },
+    ]);
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).resolves.toMatchObject({ status: "RASCUNHO" });
   });
 
   it("keeps ERRO_DE_ENVIO, the key, and locked items for an unavailable product after an inconclusive scan", async () => {

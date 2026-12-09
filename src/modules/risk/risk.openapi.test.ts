@@ -12,6 +12,7 @@ import {
 interface SchemaObject {
   properties?: Record<string, { enum?: string[]; description?: string }>;
   required?: string[];
+  enum?: string[];
 }
 
 const listItem = {
@@ -56,12 +57,23 @@ describe("churn-risk OpenAPI contract", () => {
     ]);
   });
 
-  it("publishes the contact record with the two conflicts", () => {
+  it("publishes the contact record with its body and the two conflicts", () => {
     const contact =
       document.paths?.["/clientes-em-risco/{riscoId}/contato"]?.post;
 
     expect(contact).toBeDefined();
-    expect(contact?.requestBody).toBeUndefined();
+    expect(contact?.requestBody).toMatchObject({ required: true });
+    expect(schema("RecordChurnRiskContact").required).toEqual([
+      "resultado",
+      "proximaAcao",
+    ]);
+    expect(schema("ChurnContactOutcome").enum).toEqual([
+      "VAI_VOLTAR_A_COMPRAR",
+      "SEM_INTERESSE",
+      "PROBLEMA_COM_A_DISTRILUX",
+      "SEM_RESPOSTA",
+      "CLIENTE_PERDIDO",
+    ]);
     expect(Object.keys(contact?.responses ?? {}).sort()).toEqual([
       "200",
       "400",
@@ -173,6 +185,8 @@ describe("churn-risk OpenAPI contract", () => {
           contato: {
             em: "2026-12-08T13:30:00.000Z",
             porNome: "Fernanda Cavalcanti",
+            resultado: "SEM_RESPOSTA",
+            proximaAcao: "Tentar de novo amanhã cedo.",
           },
         },
       ],
