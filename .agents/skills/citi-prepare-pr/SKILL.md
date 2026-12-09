@@ -30,6 +30,12 @@ succeed.
 
 ## Steps
 
+0. **The understanding check comes first.** Every task passes
+   `/citi-understanding-check` before its pull request goes up. If it has not
+   run for this task, stop here and run it with the developer; only then
+   continue. Never fill in or open the pull request before it, and never run
+   the check on the developer's behalf.
+
 1. Read `.github/pull_request_template.md` **from this repository**. Its sections
    differ between repositories — never assume a shape you have seen elsewhere.
    Produce exactly the sections it declares, in its order.
