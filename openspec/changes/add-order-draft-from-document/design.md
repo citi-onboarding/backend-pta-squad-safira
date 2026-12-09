@@ -22,14 +22,20 @@ Add `trecho_no_documento: string` to each proposed item for the line as printed 
 
 Following ADR 0004 and RN-19, make `buscar_produto`, `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` available during purchase order extraction. `buscar_produto` takes `termo` (a code or part of a description) and returns at most 10 records with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Each customer tool takes a customer code matching `C\d{4}`. The model uses lookups to propose matches. Application code calculates all registry alerts from current data, using `src/shared/credit/` for credit (RN-01). `triage` accesses its own data and the shared credit code independently of `orders` and `customers`. Tune document observations using examples from the synthetic spike cases. Document instructions, discounts, and requested payment terms remain observations under RN-10 and RN-05.
 
+The tool loop accepts calls only for tools offered in the current classification or extraction stage. A call to an unoffered tool invalidates the turn. An IA-03 lookup with invalid arguments or an unknown customer code returns a `tool_result` with `is_error: true` so extraction can continue. The IA-02 customer identity lookups keep their existing behavior. Invalid arguments invalidate the turn, and a valid search with no matches returns an empty list.
+
 ### 4. Determine item status in code
 
 - A missing proposed code or a code absent from the catalog gives `SEM_CORRESPONDENCIA`, `produto: null`, and `quantidade: null`.
 - An inactive product gives `SEM_CORRESPONDENCIA` with the inactive `produto` and a `PRODUTO_INATIVO` alert. It is excluded from the ERP total and cannot be added to the order (RN-04). FRONT-08 requires the item to be changed or removed before confirmation.
-- Lines for the same product are grouped with all original `trechos`. Matching units give `CONFIRMAR_SOMA` with the sum for human review (RN-06). A mismatch gives `REVISAR_UNIDADE` with `quantidade: null`.
+- Lines for the same product are grouped with all original `trechos`. Matching units and whole quantities give `CONFIRMAR_SOMA` with the sum for human review (RN-06). A mismatch gives `REVISAR_UNIDADE` with `quantidade: null`.
 - Compare document and catalog units after normalizing case, accents, periods, and the synonym groups `UN/UND/UNID/PC/PÇ/PECA`, `M/MT/MTS/METRO(S)`, `RL/ROLO`, and `CX/CAIXA`. A unit mismatch leaves the quantity unresolved as `REVISAR_UNIDADE`.
 - A configured roll product requested in meters stays `REVISAR_UNIDADE` with `quantidade: null`. Populate `conversaoRolos` with `metrosPedidos`, `metrosPorRolo`, and `rolos` equal to `ceil(metrosPedidos / metrosPorRolo)`. The conversion is a suggestion for review.
-- A single active product line with a matching unit is `CONFERIDO`.
+- An active matched item with a fractional quantity on any line or in the group sum is `REVISAR_UNIDADE` with `quantidade: null`. It contributes zero to `totalErpCentavos`. RN-06 requires whole quantities for order items. The proposal retains its product, source lines, printed price, and any applicable roll suggestion.
+- A single active product line with a matching unit and a whole quantity is `CONFERIDO`.
+- A grouped item exposes the first printed price that differs from the table price, in PDF order. If every printed price agrees with the table price, it exposes the first present price. If no line has a price, it exposes `null`. The item retains every source line and can raise one `PRECO_DIFERENTE_DO_ERP`.
+
+The requester decided the fractional quantity and grouped printed price rules during implementation without consulting the PM because of the tight deadline. Both decisions can be revisited.
 
 ### 5. Calculate totals and registry alerts from current data
 
@@ -66,12 +72,20 @@ Use one transaction to create a new empty draft, link `documentoId`, record `Cri
 
 ### 11. Configure roll lengths by ERP product code
 
-Use `src/modules/triage/roll-lengths.ts` to map `codigoErp` to `metrosPorRolo`. The provisional list comes from the synchronized `Produto` descriptions for flexible cable (100 m), corrugated conduit (50 m), and LED strip (5 m). Send the list to the PM in the implementation PR for DistriLux confirmation. An unlisted product with differing units follows ordinary `REVISAR_UNIDADE` review. The table keeps lengths independent of prompt changes.
+Use `src/modules/triage/roll-lengths.ts` to map `codigoErp` to `metrosPorRolo`. The PM defined the list using the ERP catalog's `RL` sale unit and answer 3 of the kickoff's _Perguntas Respondidas_. These sources settle the list and lengths without a client follow-up.
+
+| ERP product codes  | ERP sale unit | Product              | Meters per roll |
+| ------------------ | ------------- | -------------------- | --------------- |
+| `P00001`–`P00005`  | `RL`          | 750 V flexible cable | 100             |
+| `P00039`, `P00040` | `RL`          | Corrugated conduit   | 50              |
+| `P00030`           | `RL`          | LED strip            | 5               |
+
+The ERP sells 1 kV flexible cable in `M`, so those products are outside the table. An unlisted product with differing units follows ordinary `REVISAR_UNIDADE` review. The table keeps lengths independent of prompt changes.
 
 ## Risks / Trade-offs
 
 - Catalog, credit, and customer changes can change the proposal between reads. Keep the model's extracted lines for review and use the current values each time the proposal is built.
-- Roll coverage is provisional until DistriLux confirms the product list. Whole-roll conversions require human review and customer notice.
+- The roll table reflects the ERP sale units and kickoff lengths. Review the table if the catalog's sale units change. Whole-roll conversions require human review and customer notice.
 - The contract is available ahead of runtime. FRONT-08 can use the published shapes to develop its review flow, and the implementation PR supplies the behavior.
 
 ## Migration Plan

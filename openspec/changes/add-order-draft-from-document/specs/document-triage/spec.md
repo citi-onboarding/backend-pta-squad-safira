@@ -6,11 +6,11 @@ During `PEDIDO` extraction, the agent SHALL use read-only product, customer stat
 
 The portal SHALL calculate `pedido` from the extracted proposal and current catalog and customer data for the upload, triage read, and customer selection responses. `pedido` SHALL contain `itens`, `alertas`, `totalErpCentavos`, `limiteDisponivelCentavos`, and `temItemNoCatalogo`. Each item SHALL contain `posicao`, `trechos`, `produto`, `quantidade`, `unidadeNoDocumento`, `precoNoDocumentoCentavos`, `situacao`, and `conversaoRolos`. A matched `produto` SHALL expose `id`, `codigoErp`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Without a catalog match, `produto` SHALL be `null`.
 
-The application SHALL determine `situacao` from the catalog and document lines. It SHALL recognize equivalent units after normalizing case, accents, periods, and the unit synonyms `UN/UND/UNID/PC/PÇ/PECA`, `M/MT/MTS/METRO(S)`, `RL/ROLO`, and `CX/CAIXA`. A single active match with a compatible unit SHALL be `CONFERIDO`. Repeated matches SHALL form one item with all source lines. If their units match the product unit, the item SHALL carry the summed quantity in `CONFIRMAR_SOMA`. A unit mismatch SHALL give `REVISAR_UNIDADE` and a null quantity. A missing match SHALL give `SEM_CORRESPONDENCIA` and a null quantity. An inactive match SHALL give `SEM_CORRESPONDENCIA` with the inactive product details. `temItemNoCatalogo` SHALL be `false` when no item matches a product in the catalog.
+The application SHALL determine `situacao` from the catalog and document lines. It SHALL recognize equivalent units after normalizing case, accents, periods, and the unit synonyms `UN/UND/UNID/PC/PÇ/PECA`, `M/MT/MTS/METRO(S)`, `RL/ROLO`, and `CX/CAIXA`. A single active match with a compatible unit and a whole quantity SHALL be `CONFERIDO`. Repeated matches SHALL form one item with all source lines. If their units match the product unit and the individual and summed quantities are whole, the item SHALL carry the summed quantity in `CONFIRMAR_SOMA`. A unit mismatch SHALL give `REVISAR_UNIDADE` and a null quantity. An active matched item SHALL also require `REVISAR_UNIDADE` with a null quantity when any line or the group sum has a fractional quantity (RN-06). It contributes zero to the ERP total and retains any applicable roll suggestion. A missing match SHALL give `SEM_CORRESPONDENCIA` and a null quantity. An inactive match SHALL give `SEM_CORRESPONDENCIA` with the inactive product details. `temItemNoCatalogo` SHALL be `false` when no item matches a product in the catalog.
 
 #### Scenario: Order with all items checked
 
-- **WHEN** a purchase order has distinct lines for active products with matching units and extracted quantities
+- **WHEN** a purchase order has distinct lines for active products with matching units and whole extracted quantities
 - **THEN** `pedido` returns each line as `CONFERIDO` with its source line, catalog product and table price, extracted quantity, document unit, and any printed price
 - **AND** `temItemNoCatalogo` is `true` and `totalErpCentavos` is the sum of quantities multiplied by their ERP table prices
 
@@ -46,6 +46,12 @@ The application SHALL determine `situacao` from the catalog and document lines. 
 - **WHEN** two lines request the same active product and one line's unit differs from the product unit after normalization
 - **THEN** one item contains both source lines, has `situacao: REVISAR_UNIDADE`, and has `quantidade: null`
 
+#### Scenario: A fractional quantity needs review
+
+- **WHEN** an active catalog product has a compatible unit but at least one matching line or the grouped sum has a fractional quantity
+- **THEN** the item is `REVISAR_UNIDADE` with `quantidade: null` and contributes zero to `totalErpCentavos`
+- **AND** the product, each source line, and any printed price stay available for review, even when the sum of fractional lines is a whole number
+
 #### Scenario: No item matches the catalog
 
 - **WHEN** the purchase order has no line that links to a catalog product
@@ -64,6 +70,8 @@ For a configured roll product requested in meters, the review result SHALL expos
 ### Requirement: Order review totals and registry alerts
 
 The portal SHALL sum only active matched products with a resolved quantity, at the ERP table price, in `totalErpCentavos`. It SHALL calculate `pedido.alertas` from registry data and application rules. Each alert SHALL carry `categoria` and `detalhe`. `TOTAL_ACIMA_DO_LIMITE` applies when the total exceeds the current available credit under BACK-07. `TITULOS_VENCIDOS` includes the count and value of overdue receivables. `PRODUTO_INATIVO` appears once per inactive product and `PRECO_DIFERENTE_DO_ERP` once per item whose printed price differs from the ERP price. Model observations SHALL remain in `observacoes` and SHALL have no effect on order pricing, payment terms, or approval.
+
+For a grouped item, `precoNoDocumentoCentavos` SHALL be the first printed unit price in PDF order that differs from the current ERP price. If no price differs, the item SHALL show the first printed price present, or `null` if no line has one. The grouped item SHALL retain all source lines and carry at most one `PRECO_DIFERENTE_DO_ERP` alert.
 
 When a customer is selected, the portal SHALL provide the current `limiteDisponivelCentavos` and determine credit, receivables, and contract alerts for that customer. `CONTRATO_VENCIDO` SHALL be in the top-level `alertas` when the shared customer expiry rule of S3T15 (`expiredContractDate`, ADR-0011) returns a date for today's Recife business date. Its detail SHALL be the S3T15 standard English text `The customer contract expired on {YYYY-MM-DD}.`; clients choose the seller-facing text by `categoria`. Without a selected customer, the order items and ERP total SHALL remain available with `limiteDisponivelCentavos: null` and without customer credit, overdue receivables, or contract alerts.
 
@@ -93,6 +101,12 @@ When a customer is selected, the portal SHALL provide the current `limiteDisponi
 - **WHEN** an item has a printed unit price and it differs from the matching product's current ERP table price
 - **THEN** `pedido.alertas` includes `PRECO_DIFERENTE_DO_ERP` for the item and the item retains the printed price for review
 - **AND** the item's contribution to `totalErpCentavos` uses the ERP table price
+
+#### Scenario: Grouped lines contain different printed prices
+
+- **WHEN** lines for the same product show unit prices of 1,000, 900, and 850 cents in PDF order and the ERP table price is 1,000 cents
+- **THEN** the grouped item keeps all source lines, shows `precoNoDocumentoCentavos: 900`, and produces one `PRECO_DIFERENTE_DO_ERP` alert for the difference between 900 and 1,000 cents
+- **AND** the total uses the ERP table price
 
 #### Scenario: Printed price is absent or equal to the ERP price
 

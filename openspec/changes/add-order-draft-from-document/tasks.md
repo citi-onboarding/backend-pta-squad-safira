@@ -28,7 +28,7 @@
 
 ## 6. Implementation (Consolidation)
 
-- [ ] 6.1 Run `pnpm format:check`, `pnpm verify` (including typecheck and strict OpenSpec validation), `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the actual results in the implementation PR.
-- [ ] 6.2 Verify the workflow with a synthetic order from the spike and a flexible cable order in meters. Confirm the linked draft and its history, and check the proposal, ERP total, alerts, and roll review.
-- [ ] 6.3 Write `docs/changes/add-order-draft-from-document.md`. Run `citi-code-review` and `/review` and report the findings.
-- [ ] 6.4 Prepare the stacked implementation PR text. Record that S3T03 was merged before implementation started, send the provisional roll list to the PM in the PR, and include the FRONT-08 and E08 handoff with the roll message mapping. Obtain peer review before PM review.
+- [x] 6.1 Run `pnpm format:check`, `pnpm verify` (including typecheck and strict OpenSpec validation), `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the actual results in the implementation PR. Passed format, verify (1,740 unit tests in 96 files), coverage (98.47% statements and 94.97% branches), build, integration (248 tests in 18 files), and the container smoke test with five existing migrations applied.
+- [ ] 6.2 Verify the workflow with a synthetic order from the spike and a flexible cable order in meters. Confirm the linked draft and its history, and check the proposal, ERP total, alerts, and roll review. Prepared the manual walkthrough and generator for two synthetic PDF fixtures, with live execution pending with the requester.
+- [x] 6.3 Write `docs/changes/add-order-draft-from-document.md`. Run `citi-code-review` and `/review` and report the findings. Created the change summary and index entry and recorded both reviews against origin/develop, with four blocking findings, five suggestions, and two follow-ups.
+- [ ] 6.4 Prepare the stacked implementation PR text. Record that S3T03 was merged before implementation started, list the ERP roll products (unit RL) for the PM in the PR, and include the FRONT-08 and E08 handoff with the roll message mapping. Request PM review.
