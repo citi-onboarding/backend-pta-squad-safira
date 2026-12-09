@@ -7,8 +7,8 @@ DATA-05 already exports leakage-aware monthly snapshots and documents their feat
 ## Goals / Non-Goals
 
 - Reproduce the offline model score in TypeScript with the same feature values, preprocessing, and risk thresholds.
-- Publish a complete dated calculation through the scheduled job or the operator command. Keep the existing DATA-05 export and ERP sync behavior.
-- Keep consumer UI work, per-segment thresholds, and automatic model training outside this change.
+- Publish a complete dated calculation through the scheduled job or the operator command. Reuse the DATA-05 feature calculations and ERP sync.
+- Keep consumer UI work and automatic model training outside this change.
 
 ## Decisions
 
@@ -24,13 +24,21 @@ Use logistic regression with `class_weight="balanced"` to account for the small 
 - One-hot encode the current `segmento` and `uf`, following ADR-0006. Use the DATA-05 normalization for status-like segment values. Use the same categorical representation as the CSV for scoring, including the export's escaping of spreadsheet formula prefixes. Reserve the `desconhecido` category for each field even when the training rows have no missing value. Map missing, blank, or unseen categories to that entry. Learn the other categories from the training rows only.
 - Match the DATA-05 CSV's two-decimal representation of `variacaoFaturamentoPct` for model input. Keep the other numeric feature precision from DATA-05. Feed three synthetic reference rows through both runtimes, including missing and unseen values, and compare probabilities within floating-point tolerance and bands exactly. Use the original observed values when choosing and rendering the reason.
 
+### Apply the RN-18 loss rule by segment
+
+DistriLux answered question 18 with a loss limit of 180 days for `Construtora` and 90 days for other customers, including unknown segments. Match the segment after trimming and without regard to case, using DATA-05 normalization. Keep the thresholds in a single shared code definition consumed by the TypeScript dataset and server and the Python trainer.
+
+Include customers with a purchase before or on the cutoff and recency below their segment limit in the model population. Set the loss deadline to the date of that last purchase plus the segment limit. A purchase on or before the deadline and within observed coverage establishes label 0, including when the full window is unobserved. A fully observed window without such a purchase establishes label 1. Omit rows when neither outcome is known and report the aggregate number of incomplete outcomes excluded in each partition.
+
 ### Validate on separated monthly cutoffs
 
-Train on 2025-07-31 through 2026-03-31. Hold out 2026-04-30 and 2026-05-31 from both sets. Validate on 2026-06-30, 2026-07-31, and 2026-08-31. The final training cutoff's 90-day outcome window ends on 2026-06-29, before validation starts. Imputation, scaling, category vocabulary, and coefficients are fitted from training only.
+Train on 2025-07-31 through 2026-03-31. Hold out 2026-04-30 and 2026-05-31 from both sets. Validate on 2026-06-30, 2026-07-31, and 2026-08-31. Bound observation for training labels by 2026-06-29, or the end of source coverage if earlier, so no training outcome depends on data from the validation period. A qualifying purchase observed by that date gives label 0. If the loss deadline is later and no qualifying purchase was observed by that date, exclude the row and count it in the training exclusions. Outside training, use the end of source coverage for labeling. Imputation, scaling, category vocabulary, and coefficients are fitted from training only.
 
-For US-026 criterion 2, use the observed 90-day outcomes associated with the validation cutoffs. Count distinct customers with a positive label, then count those warned at least once as `ALTO` with at least 30 days before the event on a positive cutoff where recency is at most 60 days. Compare `regraMaisDe60Dias` on the same cohort and cutoffs. Its strict greater-than-60 rule cannot meet that early-warning criterion, so also make its ordinary validation performance visible. For high-risk precision and coverage, report the positive `ALTO` predictions over all `ALTO` predictions, and the positive `ALTO` predictions over all positive validation rows, with their denominators. Keep these row-based metrics separate from the distinct-customer early-warning counts. Record outcomes with empty denominators as unavailable.
+For US-026 criterion 2, count distinct customers with a positive validation label and then those warned at least once as `ALTO` at least 30 days before their segment's loss deadline. This includes recency through day 60 for the 90-day rule and through day 150 for `Construtora`. Compare `regraMaisDe60Dias` on the same cohort and cutoffs because the S3T06 card uses the existing rule as the benchmark. The strict greater-than-60 flag can be early for `Construtora`. Report its ordinary validation performance as well. For high-risk precision and coverage, report the positive `ALTO` predictions over all `ALTO` predictions, and the positive `ALTO` predictions over all positive validation rows, with their denominators. Keep these row-based metrics separate from the distinct-customer early-warning counts. Record outcomes with empty denominators as unavailable.
 
 Choose the global high and medium cutoffs using the validation results. Record the precision and coverage trade-off and the observed counts before publishing `docs/data/churn-modelo.md`. Scores at or above the high threshold are `ALTO`. Scores at or above the medium threshold and below the high threshold are `MEDIO`. Lower scores are `BAIXO`. The DATA-05 reference had 16 positive validation rows. Report the measured split on the regenerated data, keep the small positive sample explicit, and make no claim of improvement unless the comparison shows it. Report aggregate evaluation by current segment when the sample supports it.
+
+The dataset has 38 distinct `Construtora` customers. With recency below 180 days, 111 construction validation rows are labelable, including three positive rows from one distinct customer. Record these aggregates in the retraining report. The early-warning result for `Construtora` depends on that one customer and provides no evidence of performance across the segment.
 
 ### Export parameters and reuse features in TypeScript
 
@@ -42,9 +50,11 @@ Move the reusable pure feature functions from `scripts/data/build-churn-dataset.
 
 Read `MAX(pagamento)` from all `Titulo` rows with `origem = PLANILHA` in `churn-source.ts`. Use one database-wide date per source read for both scoring and dataset generation. The maximum is independent of the customers selected and their snapshot cutoffs. It records the last observed spreadsheet payment. `CARGA_HISTORICO.terminouEm` records when the import ran and can advance when the same spreadsheet is reloaded.
 
+For each cutoff, use the earlier of the maximum payment date minus seven calendar days and the cutoff date. The PM reports that 90% of spreadsheet receivables are paid within seven days. The cap keeps a future-dated payment entry from silently disabling the due-date restriction. The scoring calculation logs the effective limit using only the date.
+
 In `churn-features.ts`, apply this inclusive due-date limit only to `valorVencidoCentavos` for spreadsheet titles. With no dated spreadsheet payment, exclude spreadsheet titles from the overdue balance. Keep the existing as-of issue, due, and payment checks for eligible titles and all ERP titles. The rule uses the existing schema.
 
-All cutoffs used for training and validation are on or before 2026-08-31, which precedes the spreadsheet payment limit in the reference training data. Every title that was overdue at those cutoffs already fell within the limit, so the rule leaves all training and validation cutoffs and their feature values unchanged. In Green, regenerate the private CSV from the same frozen training source and compare its SHA-256 with the baseline CSV. Record the comparison without exposing any rows.
+In Green, regenerate the private CSV from the same frozen source and retrain the model. The revised labels change the CSV hash. Compare rows by customer and cutoff in memory. Additions, removals, and label changes are confined to `Construtora`. For rows common to both files, compare every variable and `regraMaisDe60Dias` for equality and allow differences only in `rotulo` on construction rows. Record aggregate comparison results.
 
 ### Explain scores using the model contribution
 
@@ -62,7 +72,9 @@ Use a churn-specific `pg_advisory_xact_lock` key distinct from `SYNC_LOCK_KEY`, 
 
 Capture one real execution instant for `calculadoEm` and use it for every row. Derive the Recife calendar cutoff separately from that instant. The S3T05 list filters on the largest `calculadoEm`, so one timestamp makes the newest batch visible as a whole. The S3T05 seed uses midnight and the database key is `(clienteId, calculadoEm)`. Using the actual time avoids a same-day collision that truncating to midnight would cause. If any insert nevertheless collides or fails, roll back the entire calculation, preserve the previous batch, and let the next daily attempt retry. Initialize contact fields to null in each new row and leave existing contact history available to FRONT-10.
 
-Publish one new row for each `ATIVO` customer. Provisionally, a customer with no purchase receives `BAIXO`, probability 0, and “Ainda não há compras para calcular o risco.” A customer at 90 or more days without a purchase receives `ALTO`, probability 1, and “Está há {n} dias sem comprar.” This covers the active customers US-026 requires who are outside the model's training population. The PM confirms this policy in planning. Question 18 remains with DistriLux. Apply the provisional 90-day rule across segments until DistriLux decides whether the limit should vary.
+Publish one new row for each `ATIVO` customer. A customer with no purchase receives `BAIXO`, probability 0, and “Ainda não há compras para calcular o risco.” At or above the segment limit, assign `ALTO` directly with probability 1 and “Está há {n} dias sem comprar.” Construction customers at 90 through 179 days remain eligible for model scoring.
+
+For FRONT-10, an alert opens a portfolio review. The salesperson marks a customer as lost.
 
 ### Check daily for a due calculation
 
@@ -90,8 +102,6 @@ Use the existing schema. Prepare a disposable database and reconcile the real le
 
 ## Open Questions
 
-- The PM's confirmation of the provisional policy for customers outside the model is pending.
-- DistriLux's answer to question 18 remains pending. This change plans a single 90-day rule and leaves segment-specific thresholds for a follow-up.
 - The new script-to-module import requires approval from the PM in the PR.
 - Can the PM obtain an updated spreadsheet with settlements for the legacy titles so the history can be reloaded?
 - How does the PM want to assess the remaining drift in recent purchase features once the overdue balance is corrected?

@@ -2,8 +2,9 @@
 
 - [x] 1.1 Review the DATA-06 card, plan, DATA-05 export and coverage rules, S3T05 consumer contract, and ADR-0003 and ADR-0006. Write the proposal, design, and scoring specification.
 - [x] 1.2 Validate the change with strict OpenSpec validation and run `pnpm format:check`.
-- [ ] 1.3 Implement the provisional policy for customers outside the model now and record the PM's planning confirmation when it arrives. Track question 18 with DistriLux under the provisional common 90-day rule. Record the script import approval to obtain in the PR.
+- [x] 1.3 Record DistriLux's answer to question 18 and the PM-approved segment loss, outcome coverage, early-warning, and spreadsheet rules.
 - [x] 1.4 Specify the spreadsheet payment limit and five overdue balance scenarios. Record the legacy settlements and recent purchase drift as limitations and open questions for the PM.
+- [x] 1.5 Audit construction coverage and the expanded validation population using aggregate-only, read-only checks on the disposable database. Record the population, training observation boundary, and validation limitation in the design.
 
 ## 2. Red
 
@@ -22,6 +23,9 @@
 - [x] 2.8 Write focused unit tests for the five spreadsheet payment limit scenarios. Run them and record the assertion failures and strict OpenSpec validation result.
   - `pnpm test src/shared/churn/churn-features.test.ts --reporter=verbose` reported 2 failed and 3 passed. The assertions for a spreadsheet due date after the payment limit and for missing dated spreadsheet payments both expected 0 cents and received 1,000 synthetic cents. The before-limit, on-limit, and ERP scenarios passed.
   - `pnpm spec:validate` reported 25 passed and 0 failed.
+- [x] 2.9 Add synthetic tests for the updated loss limits, dataset eligibility and labels, training observation boundary, early-warning boundaries, direct risk, and the spreadsheet limit and its log. Mark the three parity expectations for regeneration in Green. Run strict OpenSpec validation, pytest, and focused Vitest and record the assertion failures.
+  - `pnpm spec:validate` passed all 25 items. Pytest reported 1 failed and 17 passed. At construction day 150, the model and baseline both counted zero early warnings instead of one.
+  - Focused Vitest reported 9 failed, 56 passed, and 3 parity cases skipped. The assertions caught the 179-day population exclusion, the complete and incomplete construction labels, the training row retained past its observation boundary, direct high risk at construction days 90 and 179, the missing seven-day allowance, and both missing effective-date log entries.
 
 ## 3. Green
 
@@ -50,6 +54,8 @@
 - [x] 3.11 Run the full validation gates for the spreadsheet payment limit and record the results.
   - `pnpm format:check`, `pnpm verify`, and `pnpm build` passed. Verification included 1,330 unit tests, 3 architecture tests, and 25 OpenSpec items.
   - `pnpm test:coverage` passed with 98.10% statements and 93.94% branches. `pnpm test:integration` passed all 158 tests in 14 files. Pytest passed all 12 tests using the Python 3.12.10 virtual environment.
+- [ ] 3.12 After approval for Green, implement the single shared loss rule, revised population and labels, partition exclusion counts, early-warning validation, direct scoring, and effective spreadsheet limit and logging.
+- [ ] 3.13 Regenerate the private CSV from the same frozen source. Check that additions, removals, and changes affect only construction rows, that only `rotulo` changes on common rows, and that common-row variables and `regraMaisDe60Dias` match. Retrain the model, refresh the three Python parity expectations, and update the report with the partition exclusions and the construction counts and limitation from the design. Rerun the focused tests and typecheck.
 
 ## 4. Refactor
 
@@ -58,6 +64,7 @@
 - [x] 4.2 Rerun the affected pytest, Vitest, and PostgreSQL checks, including the DATA-05 export and synchronization regressions. Record the results.
   - Pytest passed 8 tests. Full verification passed 1,321 unit tests, 3 architecture tests, and 25 OpenSpec items. PostgreSQL integration passed all 158 tests on the first run.
   - Build and the production container smoke test passed. The moved churn test doubles were absent from both the compiled output and the production image.
+- [ ] 4.3 After approval for Refactor, review the shared threshold and cutoff logic for duplication and rerun the focused checks.
 
 ## 5. Consolidation
 
@@ -69,3 +76,4 @@
 - [x] 5.4 Write `docs/changes/score-churn-risk.md`, update the change index, and evaluate the ADR criteria for the shared scheduler and proposed script boundary. Preserve the decisions in ADR-0003 and ADR-0006.
   - The scheduler applies ADR-0003. Proposed ADR-0009 records the scoped operator-script exception for PM approval.
 - [ ] 5.5 Prepare one English PR description against `develop` with F26 and the card's F10 discrepancy, the model comparison, validation outputs, and the rationale for one real `calculadoEm` per batch and rollback on collision. Prepare the handoffs for FRONT-10, FRONT-07, MOB-02, and QA-01. Obtain peer approval before PM review and obtain PM approval for the new script import.
+- [ ] 5.6 Verify the revised scoring change with the project gates, strict OpenSpec validation, and pytest. Include the portfolio review and salesperson ownership in the FRONT-10 handoff.
