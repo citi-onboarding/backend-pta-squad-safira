@@ -27,7 +27,9 @@ that every `citi-*` workflow follows.
   acceptance          tasks                     │                      ↓
   criteria,                                     └──────────→   /citi-review-change
   PENDING                                                             ↓
-  DECISIONS                                                     /citi-prepare-pr
+  DECISIONS                                               /citi-understanding-check
+                                                                      ↓
+                                                              /citi-prepare-pr
                                                                       ↓
                                                             /openspec-archive-change
 ```
