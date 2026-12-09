@@ -21,7 +21,7 @@ Estimate which active customers are approaching their segment's inactivity limit
 - Reused the in-process scheduler for daily churn attempts at startup and every 24 hours. The ERP sync runs hourly and shutdown waits for both jobs.
 - Scoring waits for a local sync already in progress, skips an active receivable sync, and discards source reads when the sync records change during the read. The coverage query starts at the latest clean full receivable sync and checks for a completed history load.
 - The December 9 review consolidated calendar arithmetic on `addDays` and renamed the scoring entry point to `recalculateChurnRisk` at the PM's request. Scheduled and manual errors include structured details from `loggableError`. The existing 30-minute `ABANDONED_AFTER_MS` now comes from `src/shared/sync/sync-run-timeouts.ts` for both sync and scoring.
-- Regenerated the private CSV and retrained after adopting the #62 loss window and full follow-up requirement, carrying receivable status into the shared features, and sharing `normalizeSegment` between the CSV and score. Python and TypeScript verify the segment windows against the same synthetic examples.
+- Regenerated the private CSV and retrained the model. Python and TypeScript verify the segment windows against the same synthetic examples.
 - The scorer and DATA-05 export share the spreadsheet payment limit. It subtracts seven days from the latest dated `PLANILHA` payment and caps the result at the calculation cutoff. Scoring logs the resulting date.
 
 ## Resulting behavior
@@ -64,7 +64,17 @@ After applying the spreadsheet payment limit, the regenerated DATA-05 CSV from `
 
 The regenerated dataset contains 1,565 rows. Compared with the previous 1,548 rows, 18 were added, one was excluded for incomplete observation, and six labels changed from 1 to 0. All differences are in construction rows. The feature values and the 60-day baseline match on all 1,547 common rows.
 
-The disposable run published **103 rows** at `2026-12-09T01:13:13.284Z` using a Recife cutoff of 2026-12-08. The model assigned 18 ALTO, 8 MEDIO, and 75 BAIXO. Direct loss rules assigned one ALTO in each segment group. The calculation logged 2026-10-29 as the spreadsheet payment limit. All seven previous batch timestamps were restored for 721 rows.
+The disposable run published **103 rows** for 103 active customers at `2026-12-09T01:13:13.284Z` using a Recife cutoff of 2026-12-08. The calculation logged 2026-10-29 as the spreadsheet payment limit. All seven previous batch timestamps were restored for 721 rows.
+
+| Segment             | Scoring source           | ALTO | MEDIO | BAIXO |
+| ------------------- | ------------------------ | ---: | ----: | ----: |
+| Regular and unknown | Model                    |   16 |     7 |    45 |
+| Regular and unknown | Direct 90-day loss rule  |    1 |     0 |     0 |
+| Regular and unknown | No-purchase rule         |    0 |     0 |     0 |
+| Construtora         | Model                    |    2 |     1 |    30 |
+| Construtora         | Direct 180-day loss rule |    1 |     0 |     0 |
+| Construtora         | No-purchase rule         |    0 |     0 |     0 |
+| Total               | All sources              |   20 |     8 |    75 |
 
 | Command                                              | Result                                                                                                                   |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -88,7 +98,9 @@ The disposable run published **103 rows** at `2026-12-09T01:13:13.284Z` using a 
 
 ### December 9 review and retraining
 
-The disposable database passed the read-only coverage check. The export produced 1,454 rows across 14 cutoffs. Incomplete follow-up excluded one training row and 111 validation rows. PRD reconciliation matched the 34 period cases and 11 September cases. The trainer exported model `churn-logreg-2026-12-09-a13c373498ac`.
+This retrain uses the segment loss window and full follow-up requirement from #62, treats undated `PAGO` receivables as settled for the overdue balance and excludes them from the delay metrics, and uses `normalizeSegment` in both the CSV and the score.
+
+The disposable database passed the read-only coverage check. The export produced 1,454 rows across 14 cutoffs, compared with 1,565 rows on December 8. Source coverage ran from 2025-01-02 through 2026-12-07. Incomplete follow-up excluded one training row and all 111 construction validation rows. Training and excluded-partition row and label counts match the December 8 export. PRD reconciliation matched the 34 period cases and 11 September cases. The trainer exported model `churn-logreg-2026-12-09-a13c373498ac`.
 
 | Command                                              | Result                                                                                                                                               |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -100,6 +112,28 @@ The disposable database passed the read-only coverage check. The export produced
 | `pnpm build`                                         | Typecheck and production compilation completed.                                                                                                      |
 
 The Node gates used the local Node.js 24.22.1. The first `pnpm verify` run hit `listen EPERM` in HTTP tests. The rerun passed with loopback access.
+
+#### Comparison with the previous validation
+
+| Measure                                      | December 8 training | December 9 training |
+| -------------------------------------------- | ------------------: | ------------------: |
+| Validation rows                              |                 322 |                 211 |
+| Positive validation rows                     |                  19 |                  16 |
+| Customers with a positive validation outcome |                   8 |                   7 |
+| Model early warnings                         |                 4/8 |                 3/7 |
+| 60-day rule early warnings                   |                 1/8 |                 0/7 |
+| ALTO precision                               |       11/22 (50.0%) |        8/19 (42.1%) |
+| ALTO coverage                                |       11/19 (57.9%) |        8/16 (50.0%) |
+| 60-day rule precision                        |        8/16 (50.0%) |        5/13 (38.5%) |
+| 60-day rule coverage                         |        8/19 (42.1%) |        5/16 (31.2%) |
+
+The December 8 validation included 111 construction rows with three positive outcomes from one customer. Within the regular and unknown cohort, the model and 60-day rule each have the same precision, coverage, and early-warning counts in both runs. Both risk thresholds match to four decimal places. [Aggregate validation report](../data/churn-modelo.md)
+
+#### Reproduction and operator validation
+
+Running `train.py` with the same private CSV and `--incomplete-outcomes 1 0 111` produced a byte-identical report at the temporary `--report` path. The model parameters matched the tracked JSON, and all 21 Python tests passed.
+
+The first operator attempt returned `recent-calculation` with zero new rows. With the previous batches temporarily older than six days and the latest clean receivable sync finish set to 25 hours earlier, the C2 check returned `stale-receivable-sync` and wrote zero rows. The original sync finish was restored exactly. The next incremental receivable sync completed with `SUCESSO`, 24 rows read, zero pending rows, and zero errors. The operator command then wrote 103 rows for 103 active customers with one calculation timestamp. The same-day rerun returned `recent-calculation` and wrote zero rows. All 824 original timestamps across eight previous batches matched the backups after restoration.
 
 ## Related artifacts
 
@@ -113,11 +147,10 @@ Run `pnpm data:churn-score` from the backend checkout with the target environmen
 
 ## Implementation notes
 
-- The December 9 validation had 211 rows and 16 positive outcomes from seven customers. ALTO warned three of those customers at least 30 days early, with 42.1% precision and 50.0% coverage. The strict 60-day rule warned zero customers early, with 38.5% precision and 31.2% coverage. All 111 construction validation rows were excluded because the source did not cover the full 180-day follow-up. The December 8 validation included those rows. The regular and unknown cohort metrics match across both runs. [Aggregate validation report](../data/churn-modelo.md)
-- The shared scheduler implements the execution pattern already recorded in ADR-0003. Moving the helper and adding a separately locked daily calculation use the existing infrastructure and introduce no new scheduling boundary, so the scheduler needs no separate ADR. The operator script introduces a durable dependency from a script to the churn module. ADR-0010 records that narrow exception as proposed pending the PM's approval.
+- The shared scheduler implements the execution pattern already recorded in ADR-0003. Moving the helper and adding a separately locked daily calculation use the existing infrastructure and introduce no new scheduling boundary, so the scheduler needs no separate ADR. The PM approved the operator script's import from `src/modules/churn/` in the PR review. ADR-0010 records that exception.
 
 ## Follow-ups
 
-- **Full receivable sync on demand.** A clean full sync establishes the required baseline. The current sync has no operator action to request a full run on an existing database. Adding that action is a separate task for the PM to consider.
+- **Full receivable sync on demand.** Once a clean full baseline exists, a later clean sync can clear a blocking failure or partial run, including when the later run is incremental. An operator-triggered full sync remains a follow-up for re-establishing the baseline on an existing database with historical gaps.
 - **Legacy settlements.** Can the PM obtain an updated spreadsheet with settlements for the legacy receivables? Reloading a complete, up-to-date settlement history would make the payment limit unnecessary.
 - **Recent purchase drift.** How does the PM want to assess the remaining drift in recent purchase features once newer outcomes are available? The overdue balance rule leaves the purchases inferred from receivables unchanged.

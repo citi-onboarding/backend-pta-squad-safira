@@ -1,6 +1,6 @@
 ---
 title: ADR-0010
-status: proposed
+status: accepted
 date: 2026-12-08
 owners: [Beatriz Holanda]
 tags: [churn, architecture, operations]
@@ -16,7 +16,7 @@ DATA-06 requires a scheduled calculation and an operator command. Both entry poi
 
 ## Decision
 
-Allow `scripts/data/run-churn-score.ts` to import `recalculateChurnRisk` and `PrismaChurnRepository` from the churn module. Keep this exception specific to the operator command. Compose its database, model, and logger at the entry point. Keep all scoring and publication rules behind the same service used by the server. The exception remains proposed pending the PM's approval in the PR.
+Allow `scripts/data/run-churn-score.ts` to import `recalculateChurnRisk` and `PrismaChurnRepository` from the churn module. Keep this exception specific to the operator command. Compose its database, model, and logger at the entry point. Keep all scoring and publication rules behind the same service used by the server. The PM approved this exception during the PR review.
 
 ## Consequences
 

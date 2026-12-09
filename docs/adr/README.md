@@ -23,7 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number                                                          | Title                                                          | Status   | Superseded by |
 | --------------------------------------------------------------- | -------------------------------------------------------------- | -------- | ------------- |
-| [0010](0010-churn-operator-command-boundary.md)                 | Allow the churn operator command to compose the churn module   | Proposed | —             |
+| [0010](0010-churn-operator-command-boundary.md)                 | Allow the churn operator command to compose the churn module   | Accepted | —             |
 | [0009](0009-persist-triage-pdfs-on-a-mounted-volume.md)         | Persist triage PDFs on a mounted volume                        | Accepted | —             |
 | [0008](0008-dashboard-sales-are-orders-placed.md)               | Dashboard sales are the orders placed                          | Proposed | —             |
 | [0007](0007-idempotent-order-submission.md)                     | Idempotent order submission and reconciliation                 | Proposed | —             |
