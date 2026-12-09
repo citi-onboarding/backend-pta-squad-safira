@@ -38,7 +38,7 @@ For US-026 criterion 2, count distinct customers with a positive validation labe
 
 Choose the global high and medium cutoffs using the validation results. Record the precision and coverage trade-off and the observed counts before publishing `docs/data/churn-modelo.md`. Scores at or above the high threshold are `ALTO`. Scores at or above the medium threshold and below the high threshold are `MEDIO`. Lower scores are `BAIXO`. The DATA-05 reference had 16 positive validation rows. Report the measured split on the regenerated data, keep the small positive sample explicit, and make no claim of improvement unless the comparison shows it. Report aggregate evaluation by current segment when the sample supports it.
 
-The dataset has 38 distinct `Construtora` customers. With recency below 180 days, 111 construction validation rows are labelable, including three positive rows from one distinct customer. Record these aggregates in the retraining report. The early-warning result for `Construtora` depends on that one customer and provides no evidence of performance across the segment.
+The previous dataset had 38 distinct `Construtora` customers. The regenerated dataset has 41 after admitting construction customers at 90 through 179 days of recency. In validation, 111 construction rows are labelable, including three positive rows from one distinct customer. The early-warning result for `Construtora` depends on that one customer and provides no evidence of performance across the segment.
 
 ### Export parameters and reuse features in TypeScript
 
@@ -55,6 +55,8 @@ For each cutoff, use the earlier of the maximum payment date minus seven calenda
 In `churn-features.ts`, apply this inclusive due-date limit only to `valorVencidoCentavos` for spreadsheet titles. With no dated spreadsheet payment, exclude spreadsheet titles from the overdue balance. Keep the existing as-of issue, due, and payment checks for eligible titles and all ERP titles. The rule uses the existing schema.
 
 In Green, regenerate the private CSV from the same frozen source and retrain the model. The revised labels change the CSV hash. Compare rows by customer and cutoff in memory. Additions, removals, and label changes are confined to `Construtora`. For rows common to both files, compare every variable and `regraMaisDe60Dias` for equality and allow differences only in `rotulo` on construction rows. Record aggregate comparison results.
+
+The regenerated dataset has 1,565 rows compared with 1,548 in the previous version. Eighteen rows were added, one was excluded for an incomplete outcome, and six labels changed from 1 to 0. All differences are in `Construtora`. Feature values and `regraMaisDe60Dias` match on all 1,547 common rows.
 
 ### Explain scores using the model contribution
 

@@ -168,7 +168,7 @@ def test_json_export_contains_reproducible_parameters_without_customer_rows(
     reportPath = tmp_path / "churn-modelo.md"
     dataset.to_csv(csv, index=False)
 
-    trainer.trainModel(csv, modelPath, reportPath)
+    trainer.trainModel(csv, modelPath, reportPath, (1, 2, 3))
 
     rawModel = modelPath.read_text(encoding="utf8")
     model = json.loads(rawModel)
@@ -200,6 +200,9 @@ def test_json_export_contains_reproducible_parameters_without_customer_rows(
     )
     assert 0 <= model["thresholds"]["medium"] < model["thresholds"]["high"] <= 1
     assert reportPath.is_file()
+    report = reportPath.read_text(encoding="utf8")
+    assert "| Training | 2025-07-31 to 2026-03-31 | 3 | 3 | 1 | 1 |" in report
+    assert "| Validation | 2026-06-30 to 2026-08-31 | 3 | 3 | 2 | 3 |" in report
     assert "clienteId" not in rawModel
     for customer in dataset["clienteId"].unique():
         assert customer not in rawModel

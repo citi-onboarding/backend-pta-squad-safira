@@ -25,7 +25,7 @@ const pythonExamples: {
       segmento: "Revenda",
       uf: "PE",
     },
-    expected: { probabilidade: 0.16423200829152929, faixa: "BAIXO" },
+    expected: { probabilidade: 0.14699428932406913, faixa: "BAIXO" },
   },
   {
     name: "missing numeric values and an empty segment",
@@ -43,7 +43,7 @@ const pythonExamples: {
       segmento: "",
       uf: null,
     },
-    expected: { probabilidade: 0.9900010281265015, faixa: "ALTO" },
+    expected: { probabilidade: 0.9896214395811644, faixa: "ALTO" },
   },
   {
     name: "two-decimal CSV parity and unseen categories",
@@ -62,13 +62,12 @@ const pythonExamples: {
       uf: "ZZ",
     },
     // The Python reference uses the DATA-05 CSV value of -33.34.
-    expected: { probabilidade: 0.9683573797018922, faixa: "ALTO" },
+    expected: { probabilidade: 0.949732822178238, faixa: "ALTO" },
   },
 ];
 
 describe("churn score parity with Python", () => {
-  // TODO(S3T06 Green): Replace all three expectations with the retrained model's Python scores.
-  it.skip.each(pythonExamples)("matches Python for $name", (example) => {
+  it.each(pythonExamples)("matches Python for $name", (example) => {
     const score = scoreChurn(example.features, churnModel);
 
     expect(score.probabilidade).toBeCloseTo(example.expected.probabilidade, 9);

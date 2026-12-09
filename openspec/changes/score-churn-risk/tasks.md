@@ -54,8 +54,11 @@
 - [x] 3.11 Run the full validation gates for the spreadsheet payment limit and record the results.
   - `pnpm format:check`, `pnpm verify`, and `pnpm build` passed. Verification included 1,330 unit tests, 3 architecture tests, and 25 OpenSpec items.
   - `pnpm test:coverage` passed with 98.10% statements and 93.94% branches. `pnpm test:integration` passed all 158 tests in 14 files. Pytest passed all 12 tests using the Python 3.12.10 virtual environment.
-- [ ] 3.12 After approval for Green, implement the single shared loss rule, revised population and labels, partition exclusion counts, early-warning validation, direct scoring, and effective spreadsheet limit and logging.
-- [ ] 3.13 Regenerate the private CSV from the same frozen source. Check that additions, removals, and changes affect only construction rows, that only `rotulo` changes on common rows, and that common-row variables and `regraMaisDe60Dias` match. Retrain the model, refresh the three Python parity expectations, and update the report with the partition exclusions and the construction counts and limitation from the design. Rerun the focused tests and typecheck.
+- [x] 3.12 After approval for Green, implement the single shared loss rule, revised population and labels, partition exclusion counts, early-warning validation, direct scoring, and effective spreadsheet limit and logging.
+- [x] 3.13 Regenerate the private CSV from the same frozen source. Check that additions, removals, and changes affect only construction rows, that only `rotulo` changes on common rows, and that common-row variables and `regraMaisDe60Dias` match. Retrain the model, refresh the three Python parity expectations, and update the report with the partition exclusions and the construction counts and limitation from the design. Rerun the focused tests and typecheck.
+  - The in-memory CSV comparison found 1,565 rows versus 1,548. Eighteen additions, one exclusion for incomplete observation, and six label changes from 1 to 0 were confined to construction rows. Feature values and the baseline matched on the 1,547 common rows. Focused Vitest passed all 68 tests, including three refreshed parity cases, and typecheck passed.
+- [x] 3.14 Verify the retrained model with the operator command on the disposable database. Restore previous batch timestamps and record the batch and read-only contribution and purchase-source analyses.
+  - The batch added 103 rows at `2026-12-09T01:13:13.284Z`. It contained 18 ALTO, 8 MEDIO, and 75 BAIXO from the model and 2 ALTO from the direct loss rules. The effective spreadsheet date was 2026-10-29. All seven preceding timestamps were restored across 721 rows.
 
 ## 4. Refactor
 
@@ -76,4 +79,5 @@
 - [x] 5.4 Write `docs/changes/score-churn-risk.md`, update the change index, and evaluate the ADR criteria for the shared scheduler and proposed script boundary. Preserve the decisions in ADR-0003 and ADR-0006.
   - The scheduler applies ADR-0003. Proposed ADR-0009 records the scoped operator-script exception for PM approval.
 - [ ] 5.5 Prepare one English PR description against `develop` with F26 and the card's F10 discrepancy, the model comparison, validation outputs, and the rationale for one real `calculadoEm` per batch and rollback on collision. Prepare the handoffs for FRONT-10, FRONT-07, MOB-02, and QA-01. Obtain peer approval before PM review and obtain PM approval for the new script import.
-- [ ] 5.6 Verify the revised scoring change with the project gates, strict OpenSpec validation, and pytest. Include the portfolio review and salesperson ownership in the FRONT-10 handoff.
+- [x] 5.6 Verify the revised scoring change with the project gates, strict OpenSpec validation, and pytest. Include the portfolio review and salesperson ownership in the FRONT-10 handoff.
+  - Format, verify, coverage, build, and integration passed. Verification passed 1,346 unit tests, 3 architecture tests, and 25 OpenSpec items. Coverage reached 98.13% statements and 94.06% branches. Integration passed all 158 tests, and pytest passed all 18 tests. The change document records that the alert opens a portfolio review and the salesperson marks a customer as lost.

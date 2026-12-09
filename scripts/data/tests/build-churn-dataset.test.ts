@@ -358,6 +358,11 @@ describe("churn dataset features and labels", () => {
     expect(rowsAt(dataset, cutoff)).toMatchObject([
       { clienteId: "observed", rotulo: 0 },
     ]);
+    expect(dataset.incompleteOutcomes).toEqual({
+      training: 0,
+      excluded: 0,
+      validation: 1,
+    });
   });
 
   it("uses June 29 as the last observed day for training outcomes", () => {
@@ -382,6 +387,11 @@ describe("churn dataset features and labels", () => {
     expect(rowsAt(dataset, cutoff)).toMatchObject([
       { clienteId: "before-validation", rotulo: 0 },
     ]);
+    expect(dataset.incompleteOutcomes).toEqual({
+      training: 1,
+      excluded: 0,
+      validation: 0,
+    });
   });
 
   it("uses earlier known purchases to reconcile the benchmark period", () => {

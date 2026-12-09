@@ -13,8 +13,11 @@ from sklearn.linear_model import LogisticRegression
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TRAIN_START, TRAIN_END = "2025-07-31", "2026-03-31"
-VALIDATION_START, VALIDATION_END = "2026-06-30", "2026-08-31"
+POLICY = json.loads(
+    (ROOT / "src/shared/churn/churn-policy.json").read_text(encoding="utf8")
+)
+TRAIN_START, TRAIN_END = POLICY["trainingStart"], POLICY["trainingEnd"]
+VALIDATION_START, VALIDATION_END = POLICY["validationStart"], POLICY["validationEnd"]
 UNKNOWN = "desconhecido"
 NUMERIC_COLUMNS = (
     "diasDesdeUltimaCompra",
@@ -119,11 +122,21 @@ def modelBand(probability, thresholds):
     return "BAIXO"
 
 
+def constructionRows(dataset):
+    return (
+        dataset["segmento"].astype("string").fillna("").str.strip().str.lower()
+        == POLICY["constructionSegment"]
+    ).to_numpy(dtype=bool)
+
+
 def evaluateValidation(validation, probabilities, highThreshold):
     positive = validation["rotulo"].to_numpy(dtype=int) == 1
     customers = validation["clienteId"].to_numpy()
     recency = validation["diasDesdeUltimaCompra"].to_numpy(dtype=int)
-    eligible = positive & (recency <= 60) & (90 - recency >= 30)
+    lossDays = np.where(
+        constructionRows(validation), POLICY["constructionLossDays"], POLICY["defaultLossDays"]
+    )
+    eligible = positive & (lossDays - recency >= 30)
     positiveRows = int(positive.sum())
 
     def summarize(flagged):
@@ -185,7 +198,10 @@ def percentage(numerator, denominator):
     return f"{numerator}/{denominator} ({numerator / denominator:.1%})"
 
 
-def renderReport(dataset, train, validation, probabilities, model, withoutState):
+def renderReport(
+    dataset, train, validation, probabilities, model, stateFreeModel,
+    stateFreeProbabilities, incompleteOutcomes,
+):
     thresholds = model["thresholds"]
     metrics = evaluateValidation(validation, probabilities, thresholds["high"])
     lowerBand = evaluateValidation(validation, probabilities, thresholds["medium"])["model"]
@@ -194,6 +210,9 @@ def renderReport(dataset, train, validation, probabilities, model, withoutState)
     bands = [modelBand(probability, thresholds) for probability in probabilities]
     weights = topWeights(model)
     stateWeights = sum(column.startswith("uf=") for column, _ in weights)
+    construction = constructionRows(validation)
+    constructionCustomers = dataset.loc[constructionRows(dataset), "clienteId"].nunique()
+    constructionPositives = validation.loc[construction & (validation["rotulo"] == 1)]
     lines = [
         "# Churn model validation (DATA-06)",
         "",
@@ -201,20 +220,21 @@ def renderReport(dataset, train, validation, probabilities, model, withoutState)
         "",
         "## Temporal split",
         "",
-        "| Partition | Monthly cutoffs | Cutoffs | Rows | Positive labels |",
-        "| --- | --- | ---: | ---: | ---: |",
+        "| Partition | Monthly cutoffs | Cutoffs | Rows | Positive labels | Incomplete outcomes excluded |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
     ]
-    for name, window, rows in (
+    for index, (name, window, rows) in enumerate((
         ("Training", f"{TRAIN_START} to {TRAIN_END}", train),
         ("Excluded", excludedCutoffs, excluded),
         ("Validation", f"{VALIDATION_START} to {VALIDATION_END}", validation),
-    ):
+    )):
+        incomplete = "Unavailable" if incompleteOutcomes is None else incompleteOutcomes[index]
         lines.append(
-            f"| {name} | {window} | {rows['dataCorte'].nunique()} | {len(rows)} | {int(rows['rotulo'].sum())} |"
+            f"| {name} | {window} | {rows['dataCorte'].nunique()} | {len(rows)} | {int(rows['rotulo'].sum())} | {incomplete} |"
         )
     lines.extend([
         "",
-        "The final training outcome window ends on 2026-06-29. Preprocessing and model fitting use the training partition.",
+        f"Training label observation ends by {POLICY['trainingCoverageEnd']} so no training outcome depends on data from the validation period. Preprocessing and model fitting use the training partition.",
         "",
         "| Cutoff | Rows | Positive labels |",
         "| --- | ---: | ---: |",
@@ -225,30 +245,38 @@ def renderReport(dataset, train, validation, probabilities, model, withoutState)
         "",
         "## Early warning and high-risk performance",
         "",
-        "| Method | Customers warned at least 30 days early | Positive flagged rows | Precision | Coverage |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "An early warning counts a distinct customer once at a positive validation cutoff that precedes loss by at least 30 days. That includes day 60 for regular and unknown segments and day 150 for construction. S3T06 requires the strict more-than-60-day baseline, which can warn early for construction. Precision and coverage use validation rows.",
+        "",
+        "Both models use the same split and fitting and threshold selection procedures. The comparison model omits state and uses its own validation thresholds.",
+        "",
+        "| Cohort | Method | Customers warned at least 30 days early | Positive flagged rows | Precision | Coverage |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
     ])
-    for label, method in (("Model at ALTO", "model"), ("`regraMaisDe60Dias`", "baseline")):
-        row = metrics[method]
-        truePositives = row["truePositiveRows"]
-        lines.append(
-            f"| {label} | {row['earlyWarningCustomers']}/{metrics['positiveCustomers']} "
-            f"| {truePositives} | {percentage(truePositives, row['flaggedRows'])} "
-            f"| {percentage(truePositives, metrics['positiveRows'])} |"
-        )
+    for cohort, selection in (
+        ("All", np.ones(len(validation), dtype=bool)),
+        ("Regular and unknown", ~construction),
+        ("Construtora", construction),
+    ):
+        rows = validation.loc[selection]
+        comparison = evaluateValidation(rows, np.asarray(probabilities)[selection], thresholds["high"])
+        withoutState = evaluateValidation(
+            rows, np.asarray(stateFreeProbabilities)[selection],
+            stateFreeModel["thresholds"]["high"],
+        )["model"]
+        for label, result in (
+            ("Model at ALTO", comparison["model"]),
+            ("`regraMaisDe60Dias`", comparison["baseline"]),
+            ("Model without state at ALTO", withoutState),
+        ):
+            truePositives = result["truePositiveRows"]
+            lines.append(
+                f"| {cohort} | {label} | {result['earlyWarningCustomers']}/{comparison['positiveCustomers']} "
+                f"| {truePositives} | {percentage(truePositives, result['flaggedRows'])} "
+                f"| {percentage(truePositives, comparison['positiveRows'])} |"
+            )
     lines.extend([
         "",
-        "An early warning counts a distinct customer once when a positive validation cutoff is at least 30 days before the 90-day event and recency is at most 60 days. The strict baseline starts after day 60, so it cannot warn within that window. Precision and coverage use validation rows.",
-        "",
-        "## Comparison without state",
-        "",
-        "Both models use the same temporal split, fitting procedure, and threshold selection rule. The comparison removes `uf` from the inputs and fits its own coefficients and thresholds. The published model includes segment and state as specified in the card.",
-        "",
-        "| ALTO metric | Published model | Model without state |",
-        "| --- | ---: | ---: |",
-        f"| Customers warned at least 30 days early | {metrics['model']['earlyWarningCustomers']}/{metrics['positiveCustomers']} | {withoutState['earlyWarningCustomers']}/{metrics['positiveCustomers']} |",
-        f"| Precision | {percentage(metrics['model']['truePositiveRows'], metrics['model']['flaggedRows'])} | {percentage(withoutState['truePositiveRows'], withoutState['flaggedRows'])} |",
-        f"| Coverage | {percentage(metrics['model']['truePositiveRows'], metrics['positiveRows'])} | {percentage(withoutState['truePositiveRows'], metrics['positiveRows'])} |",
+        f"The dataset includes {constructionCustomers} distinct construction customers. Construction validation has {int(construction.sum())} labelable rows and {len(constructionPositives)} positives. The distinct customer count among those positives is {constructionPositives['clienteId'].nunique()}.",
         "",
         "## Risk bands",
         "",
@@ -273,9 +301,9 @@ def renderReport(dataset, train, validation, probabilities, model, withoutState)
         f"- Validation contains {metrics['positiveRows']} positive rows from {metrics['positiveCustomers']} distinct customers. Individual outcomes can materially change the aggregate metrics. The sample is too small to report reliable metrics by segment.",
         "- The same validation cutoffs select the thresholds and measure performance. These are validation estimates.",
         f"- The balanced model's probabilities are uncalibrated. Use them to rank risk and assign bands. Display the band instead of a percentage chance. In validation, {percentage(metrics['model']['truePositiveRows'], metrics['model']['flaggedRows'])} of ALTO rows had a positive outcome.",
-        f"- State indicators account for {stateWeights} of the three largest coefficients by absolute value. The history has few customers per state, so these weights may be unstable in new data. State coefficients have no specific reason phrase. The comparison without state found {withoutState['earlyWarningCustomers']}/{metrics['positiveCustomers']} early warnings, with precision and coverage shown above.",
+        f"- State indicators account for {stateWeights} of the three largest coefficients by absolute value. The history has few customers per state, so these weights may be unstable in new data. State coefficients have no specific reason phrase.",
         "- Early cutoffs may have less than 365 days of history. Current registration attributes and current versions of old receivables can differ from historical values.",
-        "- The label applies one 90-day window to all segments pending question 18. The evaluation covers only the DATA-05 population with a prior purchase and under 90 days of inactivity at the cutoff.",
+        "- The evaluation covers labeled cutoffs with a prior purchase and recency below the applicable segment loss limit. Construction early-warning results depend on the positive customers counted above and are insufficient evidence of segment-level performance.",
         "",
         "## Why the model was not tuned further",
         "",
@@ -338,13 +366,15 @@ def validateExportPaths(csvPath, modelPath, reportPath):
     return inputFile, modelFile, reportFile
 
 
-def trainModel(csvPath, modelPath, reportPath):
-    csvPath, modelPath, reportPath = validateExportPaths(csvPath, modelPath, reportPath)
-    dataset = pd.read_csv(
-        csvPath,
+def readDataset(csvInput):
+    return pd.read_csv(
+        csvInput,
         dtype={column: "string" for column in ("clienteId", "dataCorte", *CATEGORICAL_COLUMNS)},
         keep_default_na=False,
     )
+
+
+def trainDataset(dataset, incompleteOutcomes=None):
     train, validation = splitDataset(dataset)
     if train.empty or validation.empty:
         raise ValueError("The fixed split requires both training and validation rows.")
@@ -354,11 +384,17 @@ def trainModel(csvPath, modelPath, reportPath):
     model["version"] = f"churn-logreg-{model['trainedAt']}-{fingerprint}"
 
     stateFreeModel, stateFreeProbabilities = fitModel(train, validation, ("segmento",))
-    withoutState = evaluateValidation(
-        validation, stateFreeProbabilities, stateFreeModel["thresholds"]["high"]
-    )["model"]
+    report = renderReport(
+        dataset, train, validation, probabilities, model, stateFreeModel,
+        stateFreeProbabilities, incompleteOutcomes,
+    )
+    return model, report
+
+
+def trainModel(csvPath, modelPath, reportPath, incompleteOutcomes=None):
+    csvPath, modelPath, reportPath = validateExportPaths(csvPath, modelPath, reportPath)
+    model, report = trainDataset(readDataset(csvPath), incompleteOutcomes)
     serialized = json.dumps(model, ensure_ascii=False, indent=2, allow_nan=False)
-    report = renderReport(dataset, train, validation, probabilities, model, withoutState)
     modelPath.parent.mkdir(parents=True, exist_ok=True)
     reportPath.parent.mkdir(parents=True, exist_ok=True)
     with (
@@ -379,9 +415,16 @@ def main():
     parser.add_argument("--input", type=Path, default=ROOT / "data/churn-dataset/churn-dataset.csv")
     parser.add_argument("--model", type=Path, default=ROOT / "src/shared/churn/churn-model.json")
     parser.add_argument("--report", type=Path, default=ROOT / "docs/data/churn-modelo.md")
+    parser.add_argument(
+        "--incomplete-outcomes", type=int, nargs=3,
+        metavar=("TRAINING", "EXCLUDED", "VALIDATION"),
+        help="Aggregate counts printed by the dataset export.",
+    )
     args = parser.parse_args()
+    if args.incomplete_outcomes and min(args.incomplete_outcomes) < 0:
+        parser.error("Incomplete outcome counts must be nonnegative.")
     try:
-        trainModel(args.input, args.model, args.report)
+        trainModel(args.input, args.model, args.report, args.incomplete_outcomes)
     except (OSError, ValueError, KeyError, TypeError):
         parser.exit(1, "Training failed. Check the private dataset, fixed split, and output paths.\n")
     print("Churn model and aggregate validation report exported.")

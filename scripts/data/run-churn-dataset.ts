@@ -152,7 +152,7 @@ async function outputLocation(
   return canonicalFolder;
 }
 
-async function readDatasetSource(): Promise<ChurnDatasetInput> {
+export async function readDatasetSource(): Promise<ChurnDatasetInput> {
   const { createDatabase } =
     await import("../../src/shared/database/create-database.js");
   const database = createDatabase();
@@ -218,6 +218,20 @@ function csvCell(value: ChurnDatasetRow[keyof ChurnDatasetRow]): string {
   return /[",\r\n]/u.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
 }
 
+export function churnDatasetCsv(rows: readonly ChurnDatasetRow[]): string {
+  const lines = [
+    COLUMNS.join(","),
+    ...rows.map((row) =>
+      COLUMNS.map((column) =>
+        column === "variacaoFaturamentoPct" && row[column] !== null
+          ? revenueChangeDecimal(row[column])
+          : csvCell(row[column]),
+      ).join(","),
+    ),
+  ];
+  return lines.join("\n") + "\n";
+}
+
 async function writeCsv(
   folder: string,
   rows: readonly ChurnDatasetRow[],
@@ -232,19 +246,7 @@ async function writeCsv(
   const handle = await open(temporary, "wx", 0o600);
   try {
     try {
-      const lines = [
-        COLUMNS.join(","),
-        ...rows.map((row) =>
-          COLUMNS.map((column) =>
-            column === "variacaoFaturamentoPct"
-              ? row[column] === null
-                ? ""
-                : revenueChangeDecimal(row[column])
-              : csvCell(row[column]),
-          ).join(","),
-        ),
-      ];
-      await handle.writeFile(lines.join("\n") + "\n", "utf8");
+      await handle.writeFile(churnDatasetCsv(rows), "utf8");
     } finally {
       await handle.close();
     }
@@ -270,7 +272,8 @@ export async function runChurnDataset({
   try {
     const output = await outputLocation(repoRoot, folder);
     const source = await read();
-    const { linhas, porCorte, conferenciaPrd } = buildChurnDataset(source);
+    const { linhas, porCorte, conferenciaPrd, incompleteOutcomes } =
+      buildChurnDataset(source);
     if (porCorte.length === 0) throw new IncompleteHistoryError();
     if ((await outputLocation(repoRoot, folder)) !== output) {
       throw new UnsafeOutputError();
@@ -287,6 +290,10 @@ export async function runChurnDataset({
           " positive",
       );
     }
+    const { training, excluded, validation } = incompleteOutcomes;
+    print(
+      `Incomplete outcomes excluded: ${String(training)} training, ${String(excluded)} excluded partition, ${String(validation)} validation.`,
+    );
     if (conferenciaPrd) {
       if (source.coberturaInicio > PRD_REFERENCE_START) {
         print(

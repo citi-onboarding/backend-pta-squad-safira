@@ -1,7 +1,6 @@
 import { daysBetween } from "../../src/shared/credit/business-date.js";
 import {
   addCalendarDays,
-  CHURN_DAYS,
   churnSnapshot,
   customerHistories,
   monthStart,
@@ -10,6 +9,7 @@ import {
   type ChurnReceivable,
   type CustomerHistory,
 } from "../../src/shared/churn/churn-features.js";
+import policy from "../../src/shared/churn/churn-policy.json" with { type: "json" };
 
 const BASELINE_DAYS = 60;
 export const PRD_REFERENCE_START = "2025-01-01";
@@ -37,10 +37,20 @@ function monthlyCutoffs(start: string, end: string): string[] {
   const cutoffs: string[] = [];
   for (let month = monthStart(firstMonth, 5); ; month = monthStart(month, 1)) {
     const cutoff = addCalendarDays(monthStart(month, 1), -1);
-    if (addCalendarDays(cutoff, CHURN_DAYS) > end) break;
+    if (addCalendarDays(cutoff, policy.defaultLossDays) > end) break;
     cutoffs.push(cutoff);
   }
   return cutoffs;
+}
+
+function datasetPartition(cutoff: string) {
+  if (cutoff >= policy.trainingStart && cutoff <= policy.trainingEnd) {
+    return "training";
+  }
+  if (cutoff >= policy.validationStart && cutoff <= policy.validationEnd) {
+    return "validation";
+  }
+  return "excluded";
 }
 
 function missesRepurchaseDeadline(
@@ -63,7 +73,7 @@ function reconcilePrd(
     const observed = purchases.filter(({ issue }) => issue <= PRD_END);
     if (
       observed.some(({ issue }, index) => {
-        const threshold = addCalendarDays(issue, CHURN_DAYS);
+        const threshold = addCalendarDays(issue, policy.defaultLossDays);
         const next = observed[index + 1];
         return (
           threshold >= PRD_REFERENCE_START &&
@@ -75,7 +85,7 @@ function reconcilePrd(
       clientesNoPeriodo += 1;
     }
     const last = observed.at(-1);
-    if (last && daysBetween(last.issue, PRD_END) >= CHURN_DAYS) {
+    if (last && daysBetween(last.issue, PRD_END) >= policy.defaultLossDays) {
       clientesEm30Setembro += 1;
     }
   }
@@ -94,10 +104,17 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
     left.id.localeCompare(right.id),
   );
   const linhas: ChurnDatasetRow[] = [];
+  const incompleteOutcomes = { training: 0, excluded: 0, validation: 0 };
   const porCorte = monthlyCutoffs(
     input.coberturaInicio,
     input.coberturaFim,
   ).map((dataCorte) => {
+    const partition = datasetPartition(dataCorte);
+    const observationEnd =
+      partition === "training" &&
+      policy.trainingCoverageEnd < input.coberturaFim
+        ? policy.trainingCoverageEnd
+        : input.coberturaFim;
     const before = linhas.length;
     let positivos = 0;
     for (const customer of customers) {
@@ -107,13 +124,19 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
         dataCorte,
       );
       if (snapshot.kind !== "modeled") continue;
-      const { features, lastPurchase, nextPurchase } = snapshot;
-      const rotulo = Number(
-        missesRepurchaseDeadline(
-          nextPurchase,
-          addCalendarDays(lastPurchase, CHURN_DAYS),
-        ),
+      const { features, lastPurchase, nextPurchase, lossDays } = snapshot;
+      const deadline = addCalendarDays(lastPurchase, lossDays);
+      const observedDeadline =
+        deadline < observationEnd ? deadline : observationEnd;
+      const missedRepurchase = missesRepurchaseDeadline(
+        nextPurchase,
+        observedDeadline,
       );
+      if (missedRepurchase && deadline > observationEnd) {
+        incompleteOutcomes[partition] += 1;
+        continue;
+      }
+      const rotulo = Number(missedRepurchase);
       linhas.push({
         clienteId: customer.id,
         dataCorte,
@@ -131,6 +154,7 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
   return {
     linhas,
     porCorte,
+    incompleteOutcomes,
     conferenciaPrd: reconcilePrd(
       histories,
       input.coberturaInicio,

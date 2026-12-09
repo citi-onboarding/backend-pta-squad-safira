@@ -1,6 +1,7 @@
 import {
   churnSnapshot,
   customerHistories,
+  effectiveSpreadsheetPaymentCutoff,
 } from "../../shared/churn/churn-features.js";
 import {
   checkChurnCoverage,
@@ -92,7 +93,14 @@ async function calculateBatch(
     versaoModelo: model.version,
   }));
   if (rows.length > 0) await transaction.saveScores(rows);
-  return { status: "completed", rows: rows.length } as const;
+  return {
+    status: "completed",
+    rows: rows.length,
+    paymentLimit: effectiveSpreadsheetPaymentCutoff(
+      spreadsheetPaymentCutoff,
+      cutoff,
+    ),
+  } as const;
 }
 
 export async function recalcularRisco({
@@ -110,7 +118,14 @@ export async function recalcularRisco({
   } else if (result.status === "recent") {
     logger?.info({ reason: "recent-calculation" }, "Churn calculation skipped");
   } else {
+    if (result.paymentLimit !== null) {
+      logger?.info(
+        { spreadsheetPaymentCutoff: result.paymentLimit },
+        "Churn spreadsheet payment limit applied",
+      );
+    }
     logger?.info({ rows: result.rows }, "Churn calculation completed");
+    return { status: result.status, rows: result.rows } as const;
   }
   return result;
 }

@@ -20,11 +20,11 @@ Prepare a disposable PostgreSQL database with the historical load and a successf
   unset DATABASE_URL
   DOTENV_CONFIG_PATH=.env.s3t06 pnpm data:churn-dataset -- --output "data/churn-dataset"
 )
-ml/churn/.venv/bin/python ml/churn/train.py
+ml/churn/.venv/bin/python ml/churn/train.py --incomplete-outcomes TRAINING EXCLUDED VALIDATION
 ml/churn/.venv/bin/python -m pytest ml/churn/tests -v
 ```
 
-Keep the source spreadsheets outside the repository. The export writes the private CSV to the Git-ignored `data/churn-dataset/` directory, which the Docker context also excludes. Keep the spreadsheets, CSV, disposable database contents, and credentials out of Git, PRs, fixtures, and logs. Run the tests on synthetic fixtures.
+Replace `TRAINING EXCLUDED VALIDATION` with the three counts printed by the export in that order. Keep the source spreadsheets outside the repository. The export writes the private CSV to the Git-ignored `data/churn-dataset/` directory, which the Docker context also excludes. Keep the spreadsheets, CSV, disposable database contents, and credentials out of Git, PRs, fixtures, and logs. Run the tests on synthetic fixtures.
 
 ## Retrain manually
 

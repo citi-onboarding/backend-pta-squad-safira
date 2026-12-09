@@ -1,8 +1,9 @@
 import { daysBetween } from "../credit/business-date.js";
 import type { OrigemTitulo } from "../database/generated/enums.js";
+import policy from "./churn-policy.json" with { type: "json" };
 
-export const CHURN_DAYS = 90;
 const YEAR_DAYS = 365;
+const SPREADSHEET_SETTLEMENT_DAYS = 7;
 export const UNKNOWN_CATEGORY = "desconhecido";
 const STATUS_SEGMENT = /^(?:cliente\s+)?(?:inativ[oa]|bloquead[oa])$/iu;
 
@@ -54,6 +55,21 @@ export function addCalendarDays(day: string, offset: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function churnLossDays(segment: string | null): number {
+  return segment?.trim().toLowerCase() === policy.constructionSegment
+    ? policy.constructionLossDays
+    : policy.defaultLossDays;
+}
+
+export function effectiveSpreadsheetPaymentCutoff(
+  latestPayment: string | null,
+  cutoff: string,
+): string | null {
+  if (latestPayment === null) return null;
+  const limit = addCalendarDays(latestPayment, -SPREADSHEET_SETTLEMENT_DAYS);
+  return limit < cutoff ? limit : cutoff;
+}
+
 function windowStart(cutoff: string, days: number): string {
   return addCalendarDays(cutoff, 1 - days);
 }
@@ -100,7 +116,7 @@ function purchaseFeatures(
   purchases: readonly Purchase[],
   cutoff: string,
 ) {
-  const first90 = windowStart(cutoff, CHURN_DAYS);
+  const first90 = windowStart(cutoff, 90);
   const first180 = windowStart(cutoff, 180);
   const firstYear = windowStart(cutoff, YEAR_DAYS);
   const recentRevenueStart = monthStart(cutoff, -2);
@@ -194,14 +210,22 @@ export function churnSnapshot(
   if (!history || !last) return { kind: "no-purchase" } as const;
 
   const recency = daysBetween(last.issue, cutoff);
-  if (recency >= CHURN_DAYS) return { kind: "inactive", recency } as const;
+  const lossDays = churnLossDays(customer.segmento);
+  if (recency >= lossDays) return { kind: "inactive", recency } as const;
 
   const visible = history.titles.filter(({ emissao }) => emissao <= cutoff);
   const segmento = customer.segmento.trim();
   const features = {
     diasDesdeUltimaCompra: recency,
     ...purchaseFeatures(visible, history.purchases.slice(0, index + 1), cutoff),
-    ...paymentFeatures(visible, cutoff, history.spreadsheetPaymentCutoff),
+    ...paymentFeatures(
+      visible,
+      cutoff,
+      effectiveSpreadsheetPaymentCutoff(
+        history.spreadsheetPaymentCutoff,
+        cutoff,
+      ),
+    ),
     segmento: STATUS_SEGMENT.test(segmento) ? UNKNOWN_CATEGORY : segmento,
     uf: customer.uf,
   };
@@ -209,6 +233,7 @@ export function churnSnapshot(
   return {
     kind: "modeled",
     features,
+    lossDays,
     lastPurchase: last.issue,
     nextPurchase: history.purchases[index + 1]?.issue,
   } as const;
