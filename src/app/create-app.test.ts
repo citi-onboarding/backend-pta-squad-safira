@@ -4,8 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseEnvironment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import type { ErpClient } from "../shared/erp/erp-client.service.js";
-import * as logging from "../shared/logging/logger.js";
-import { createApp, stopSchedulesOf } from "./create-app.js";
+import { createApp } from "./create-app.js";
 
 const environment = parseEnvironment({
   NODE_ENV: "test",
@@ -29,35 +28,6 @@ function createDatabaseDouble() {
 }
 
 describe("createApp", () => {
-  it("logs the cause of a scheduled churn failure", async () => {
-    const error = new Error("Synthetic churn transaction failure");
-    const database = Object.assign(createDatabaseDouble(), {
-      $transaction: vi.fn().mockRejectedValue(error),
-    });
-    const logger = logging.createLogger(environment);
-    const logError = vi.spyOn(logger, "error");
-    vi.spyOn(logging, "createLogger").mockReturnValue(logger);
-    vi.useFakeTimers();
-    const app = createApp({
-      database,
-      environment,
-      erpClient,
-      churnSchedule: { intervalMs: 86_400_000 },
-    });
-
-    try {
-      await vi.advanceTimersByTimeAsync(0);
-
-      expect(logError).toHaveBeenCalledWith(
-        { err: error },
-        "Churn calculation failed",
-      );
-    } finally {
-      await stopSchedulesOf(app);
-      vi.useRealTimers();
-    }
-  });
-
   it("serves liveness, readiness, and OpenAPI", async () => {
     const app = createApp({
       database: createDatabaseDouble(),

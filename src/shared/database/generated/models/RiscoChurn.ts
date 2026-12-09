@@ -44,8 +44,6 @@ export type RiscoChurnMinAggregateOutputType = {
   versaoModelo: string | null
   contatoRegistradoEm: Date | null
   contatoRegistradoPorId: string | null
-  contatoResultado: $Enums.ResultadoContato | null
-  contatoProximaAcao: string | null
 }
 
 export type RiscoChurnMaxAggregateOutputType = {
@@ -58,8 +56,6 @@ export type RiscoChurnMaxAggregateOutputType = {
   versaoModelo: string | null
   contatoRegistradoEm: Date | null
   contatoRegistradoPorId: string | null
-  contatoResultado: $Enums.ResultadoContato | null
-  contatoProximaAcao: string | null
 }
 
 export type RiscoChurnCountAggregateOutputType = {
@@ -72,8 +68,6 @@ export type RiscoChurnCountAggregateOutputType = {
   versaoModelo: number
   contatoRegistradoEm: number
   contatoRegistradoPorId: number
-  contatoResultado: number
-  contatoProximaAcao: number
   _all: number
 }
 
@@ -96,8 +90,6 @@ export type RiscoChurnMinAggregateInputType = {
   versaoModelo?: true
   contatoRegistradoEm?: true
   contatoRegistradoPorId?: true
-  contatoResultado?: true
-  contatoProximaAcao?: true
 }
 
 export type RiscoChurnMaxAggregateInputType = {
@@ -110,8 +102,6 @@ export type RiscoChurnMaxAggregateInputType = {
   versaoModelo?: true
   contatoRegistradoEm?: true
   contatoRegistradoPorId?: true
-  contatoResultado?: true
-  contatoProximaAcao?: true
 }
 
 export type RiscoChurnCountAggregateInputType = {
@@ -124,8 +114,6 @@ export type RiscoChurnCountAggregateInputType = {
   versaoModelo?: true
   contatoRegistradoEm?: true
   contatoRegistradoPorId?: true
-  contatoResultado?: true
-  contatoProximaAcao?: true
   _all?: true
 }
 
@@ -225,8 +213,6 @@ export type RiscoChurnGroupByOutputType = {
   versaoModelo: string
   contatoRegistradoEm: Date | null
   contatoRegistradoPorId: string | null
-  contatoResultado: $Enums.ResultadoContato | null
-  contatoProximaAcao: string | null
   _count: RiscoChurnCountAggregateOutputType | null
   _avg: RiscoChurnAvgAggregateOutputType | null
   _sum: RiscoChurnSumAggregateOutputType | null
@@ -262,8 +248,6 @@ export type RiscoChurnWhereInput = {
   versaoModelo?: Prisma.StringFilter<"RiscoChurn"> | string
   contatoRegistradoEm?: Prisma.DateTimeNullableFilter<"RiscoChurn"> | Date | string | null
   contatoRegistradoPorId?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
-  contatoResultado?: Prisma.EnumResultadoContatoNullableFilter<"RiscoChurn"> | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
   cliente?: Prisma.XOR<Prisma.ClienteScalarRelationFilter, Prisma.ClienteWhereInput>
   contatoRegistradoPor?: Prisma.XOR<Prisma.UsuarioNullableScalarRelationFilter, Prisma.UsuarioWhereInput> | null
 }
@@ -278,8 +262,6 @@ export type RiscoChurnOrderByWithRelationInput = {
   versaoModelo?: Prisma.SortOrder
   contatoRegistradoEm?: Prisma.SortOrderInput | Prisma.SortOrder
   contatoRegistradoPorId?: Prisma.SortOrderInput | Prisma.SortOrder
-  contatoResultado?: Prisma.SortOrderInput | Prisma.SortOrder
-  contatoProximaAcao?: Prisma.SortOrderInput | Prisma.SortOrder
   cliente?: Prisma.ClienteOrderByWithRelationInput
   contatoRegistradoPor?: Prisma.UsuarioOrderByWithRelationInput
 }
@@ -298,8 +280,6 @@ export type RiscoChurnWhereUniqueInput = Prisma.AtLeast<{
   versaoModelo?: Prisma.StringFilter<"RiscoChurn"> | string
   contatoRegistradoEm?: Prisma.DateTimeNullableFilter<"RiscoChurn"> | Date | string | null
   contatoRegistradoPorId?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
-  contatoResultado?: Prisma.EnumResultadoContatoNullableFilter<"RiscoChurn"> | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
   cliente?: Prisma.XOR<Prisma.ClienteScalarRelationFilter, Prisma.ClienteWhereInput>
   contatoRegistradoPor?: Prisma.XOR<Prisma.UsuarioNullableScalarRelationFilter, Prisma.UsuarioWhereInput> | null
 }, "id" | "clienteId_calculadoEm">
@@ -314,8 +294,6 @@ export type RiscoChurnOrderByWithAggregationInput = {
   versaoModelo?: Prisma.SortOrder
   contatoRegistradoEm?: Prisma.SortOrderInput | Prisma.SortOrder
   contatoRegistradoPorId?: Prisma.SortOrderInput | Prisma.SortOrder
-  contatoResultado?: Prisma.SortOrderInput | Prisma.SortOrder
-  contatoProximaAcao?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.RiscoChurnCountOrderByAggregateInput
   _avg?: Prisma.RiscoChurnAvgOrderByAggregateInput
   _max?: Prisma.RiscoChurnMaxOrderByAggregateInput
@@ -336,8 +314,6 @@ export type RiscoChurnScalarWhereWithAggregatesInput = {
   versaoModelo?: Prisma.StringWithAggregatesFilter<"RiscoChurn"> | string
   contatoRegistradoEm?: Prisma.DateTimeNullableWithAggregatesFilter<"RiscoChurn"> | Date | string | null
   contatoRegistradoPorId?: Prisma.StringNullableWithAggregatesFilter<"RiscoChurn"> | string | null
-  contatoResultado?: Prisma.EnumResultadoContatoNullableWithAggregatesFilter<"RiscoChurn"> | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.StringNullableWithAggregatesFilter<"RiscoChurn"> | string | null
 }
 
 export type RiscoChurnCreateInput = {
@@ -348,8 +324,6 @@ export type RiscoChurnCreateInput = {
   motivoPrincipal: string
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
   cliente: Prisma.ClienteCreateNestedOneWithoutRiscosInput
   contatoRegistradoPor?: Prisma.UsuarioCreateNestedOneWithoutContatosRegistradosInput
 }
@@ -364,8 +338,6 @@ export type RiscoChurnUncheckedCreateInput = {
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
   contatoRegistradoPorId?: string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnUpdateInput = {
@@ -376,8 +348,6 @@ export type RiscoChurnUpdateInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cliente?: Prisma.ClienteUpdateOneRequiredWithoutRiscosNestedInput
   contatoRegistradoPor?: Prisma.UsuarioUpdateOneWithoutContatosRegistradosNestedInput
 }
@@ -392,8 +362,6 @@ export type RiscoChurnUncheckedUpdateInput = {
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   contatoRegistradoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnCreateManyInput = {
@@ -406,8 +374,6 @@ export type RiscoChurnCreateManyInput = {
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
   contatoRegistradoPorId?: string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnUpdateManyMutationInput = {
@@ -418,8 +384,6 @@ export type RiscoChurnUpdateManyMutationInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnUncheckedUpdateManyInput = {
@@ -432,8 +396,6 @@ export type RiscoChurnUncheckedUpdateManyInput = {
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   contatoRegistradoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnListRelationFilter = {
@@ -461,8 +423,6 @@ export type RiscoChurnCountOrderByAggregateInput = {
   versaoModelo?: Prisma.SortOrder
   contatoRegistradoEm?: Prisma.SortOrder
   contatoRegistradoPorId?: Prisma.SortOrder
-  contatoResultado?: Prisma.SortOrder
-  contatoProximaAcao?: Prisma.SortOrder
 }
 
 export type RiscoChurnAvgOrderByAggregateInput = {
@@ -479,8 +439,6 @@ export type RiscoChurnMaxOrderByAggregateInput = {
   versaoModelo?: Prisma.SortOrder
   contatoRegistradoEm?: Prisma.SortOrder
   contatoRegistradoPorId?: Prisma.SortOrder
-  contatoResultado?: Prisma.SortOrder
-  contatoProximaAcao?: Prisma.SortOrder
 }
 
 export type RiscoChurnMinOrderByAggregateInput = {
@@ -493,8 +451,6 @@ export type RiscoChurnMinOrderByAggregateInput = {
   versaoModelo?: Prisma.SortOrder
   contatoRegistradoEm?: Prisma.SortOrder
   contatoRegistradoPorId?: Prisma.SortOrder
-  contatoResultado?: Prisma.SortOrder
-  contatoProximaAcao?: Prisma.SortOrder
 }
 
 export type RiscoChurnSumOrderByAggregateInput = {
@@ -597,10 +553,6 @@ export type EnumFaixaRiscoFieldUpdateOperationsInput = {
   set?: $Enums.FaixaRisco
 }
 
-export type NullableEnumResultadoContatoFieldUpdateOperationsInput = {
-  set?: $Enums.ResultadoContato | null
-}
-
 export type RiscoChurnCreateWithoutContatoRegistradoPorInput = {
   id?: string
   calculadoEm: Date | string
@@ -609,8 +561,6 @@ export type RiscoChurnCreateWithoutContatoRegistradoPorInput = {
   motivoPrincipal: string
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
   cliente: Prisma.ClienteCreateNestedOneWithoutRiscosInput
 }
 
@@ -623,8 +573,6 @@ export type RiscoChurnUncheckedCreateWithoutContatoRegistradoPorInput = {
   motivoPrincipal: string
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnCreateOrConnectWithoutContatoRegistradoPorInput = {
@@ -666,8 +614,6 @@ export type RiscoChurnScalarWhereInput = {
   versaoModelo?: Prisma.StringFilter<"RiscoChurn"> | string
   contatoRegistradoEm?: Prisma.DateTimeNullableFilter<"RiscoChurn"> | Date | string | null
   contatoRegistradoPorId?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
-  contatoResultado?: Prisma.EnumResultadoContatoNullableFilter<"RiscoChurn"> | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.StringNullableFilter<"RiscoChurn"> | string | null
 }
 
 export type RiscoChurnCreateWithoutClienteInput = {
@@ -678,8 +624,6 @@ export type RiscoChurnCreateWithoutClienteInput = {
   motivoPrincipal: string
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
   contatoRegistradoPor?: Prisma.UsuarioCreateNestedOneWithoutContatosRegistradosInput
 }
 
@@ -692,8 +636,6 @@ export type RiscoChurnUncheckedCreateWithoutClienteInput = {
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
   contatoRegistradoPorId?: string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnCreateOrConnectWithoutClienteInput = {
@@ -731,8 +673,6 @@ export type RiscoChurnCreateManyContatoRegistradoPorInput = {
   motivoPrincipal: string
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnUpdateWithoutContatoRegistradoPorInput = {
@@ -743,8 +683,6 @@ export type RiscoChurnUpdateWithoutContatoRegistradoPorInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cliente?: Prisma.ClienteUpdateOneRequiredWithoutRiscosNestedInput
 }
 
@@ -757,8 +695,6 @@ export type RiscoChurnUncheckedUpdateWithoutContatoRegistradoPorInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorInput = {
@@ -770,8 +706,6 @@ export type RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnCreateManyClienteInput = {
@@ -783,8 +717,6 @@ export type RiscoChurnCreateManyClienteInput = {
   versaoModelo: string
   contatoRegistradoEm?: Date | string | null
   contatoRegistradoPorId?: string | null
-  contatoResultado?: $Enums.ResultadoContato | null
-  contatoProximaAcao?: string | null
 }
 
 export type RiscoChurnUpdateWithoutClienteInput = {
@@ -795,8 +727,6 @@ export type RiscoChurnUpdateWithoutClienteInput = {
   motivoPrincipal?: Prisma.StringFieldUpdateOperationsInput | string
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   contatoRegistradoPor?: Prisma.UsuarioUpdateOneWithoutContatosRegistradosNestedInput
 }
 
@@ -809,8 +739,6 @@ export type RiscoChurnUncheckedUpdateWithoutClienteInput = {
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   contatoRegistradoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type RiscoChurnUncheckedUpdateManyWithoutClienteInput = {
@@ -822,8 +750,6 @@ export type RiscoChurnUncheckedUpdateManyWithoutClienteInput = {
   versaoModelo?: Prisma.StringFieldUpdateOperationsInput | string
   contatoRegistradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   contatoRegistradoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  contatoResultado?: Prisma.NullableEnumResultadoContatoFieldUpdateOperationsInput | $Enums.ResultadoContato | null
-  contatoProximaAcao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -838,8 +764,6 @@ export type RiscoChurnSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   versaoModelo?: boolean
   contatoRegistradoEm?: boolean
   contatoRegistradoPorId?: boolean
-  contatoResultado?: boolean
-  contatoProximaAcao?: boolean
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   contatoRegistradoPor?: boolean | Prisma.RiscoChurn$contatoRegistradoPorArgs<ExtArgs>
 }, ExtArgs["result"]["riscoChurn"]>
@@ -854,8 +778,6 @@ export type RiscoChurnSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   versaoModelo?: boolean
   contatoRegistradoEm?: boolean
   contatoRegistradoPorId?: boolean
-  contatoResultado?: boolean
-  contatoProximaAcao?: boolean
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   contatoRegistradoPor?: boolean | Prisma.RiscoChurn$contatoRegistradoPorArgs<ExtArgs>
 }, ExtArgs["result"]["riscoChurn"]>
@@ -870,8 +792,6 @@ export type RiscoChurnSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   versaoModelo?: boolean
   contatoRegistradoEm?: boolean
   contatoRegistradoPorId?: boolean
-  contatoResultado?: boolean
-  contatoProximaAcao?: boolean
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   contatoRegistradoPor?: boolean | Prisma.RiscoChurn$contatoRegistradoPorArgs<ExtArgs>
 }, ExtArgs["result"]["riscoChurn"]>
@@ -886,11 +806,9 @@ export type RiscoChurnSelectScalar = {
   versaoModelo?: boolean
   contatoRegistradoEm?: boolean
   contatoRegistradoPorId?: boolean
-  contatoResultado?: boolean
-  contatoProximaAcao?: boolean
 }
 
-export type RiscoChurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clienteId" | "calculadoEm" | "probabilidade" | "faixa" | "motivoPrincipal" | "versaoModelo" | "contatoRegistradoEm" | "contatoRegistradoPorId" | "contatoResultado" | "contatoProximaAcao", ExtArgs["result"]["riscoChurn"]>
+export type RiscoChurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clienteId" | "calculadoEm" | "probabilidade" | "faixa" | "motivoPrincipal" | "versaoModelo" | "contatoRegistradoEm" | "contatoRegistradoPorId", ExtArgs["result"]["riscoChurn"]>
 export type RiscoChurnInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   cliente?: boolean | Prisma.ClienteDefaultArgs<ExtArgs>
   contatoRegistradoPor?: boolean | Prisma.RiscoChurn$contatoRegistradoPorArgs<ExtArgs>
@@ -920,8 +838,6 @@ export type $RiscoChurnPayload<ExtArgs extends runtime.Types.Extensions.Internal
     versaoModelo: string
     contatoRegistradoEm: Date | null
     contatoRegistradoPorId: string | null
-    contatoResultado: $Enums.ResultadoContato | null
-    contatoProximaAcao: string | null
   }, ExtArgs["result"]["riscoChurn"]>
   composites: {}
 }
@@ -1356,8 +1272,6 @@ export interface RiscoChurnFieldRefs {
   readonly versaoModelo: Prisma.FieldRef<"RiscoChurn", 'String'>
   readonly contatoRegistradoEm: Prisma.FieldRef<"RiscoChurn", 'DateTime'>
   readonly contatoRegistradoPorId: Prisma.FieldRef<"RiscoChurn", 'String'>
-  readonly contatoResultado: Prisma.FieldRef<"RiscoChurn", 'ResultadoContato'>
-  readonly contatoProximaAcao: Prisma.FieldRef<"RiscoChurn", 'String'>
 }
     
 

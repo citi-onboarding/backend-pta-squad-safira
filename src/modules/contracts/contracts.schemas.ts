@@ -34,16 +34,6 @@ const contractNumber = z
 const nonNegativeInteger = z.int().min(0);
 const postgresNonNegativeInteger = nonNegativeInteger.max(2_147_483_647);
 const earliestContractDate = "0001-01-01";
-/** Question 19: notice 30 days before the deadline unless the contract sets more. */
-export const ANTECEDENCIA_AVISO_PADRAO_DIAS = 30;
-const noticeLeadTime = z
-  .int()
-  .min(ANTECEDENCIA_AVISO_PADRAO_DIAS)
-  .max(3650)
-  .openapi({
-    description:
-      "Calendar days before dataLimiteAviso when the contract enters AVISAR. 30 by default; the sales team may set a longer lead time per contract, never a shorter one.",
-  });
 const contractFilename = z.string().min(1).openapi({
   description: "Filename of the contract PDF.",
 });
@@ -60,9 +50,6 @@ export const createContractBodySchema = z
         "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later.",
     }),
     avisoPrevioDias: nonNegativeInteger.max(3650),
-    antecedenciaAvisoDias: noticeLeadTime.default(
-      ANTECEDENCIA_AVISO_PADRAO_DIAS,
-    ),
     renovacaoAutomatica: z.boolean(),
     prazoPagamentoDias: postgresNonNegativeInteger.optional(),
     volumeMinimoCentavos: postgresNonNegativeInteger.optional(),
@@ -100,7 +87,6 @@ export const contractListItemSchema = z
     inicio: z.iso.date(),
     fim: z.iso.date(),
     avisoPrevioDias: nonNegativeInteger,
-    antecedenciaAvisoDias: noticeLeadTime,
     renovacaoAutomatica: z.boolean(),
     temAditivo: z.boolean(),
     dataLimiteAviso: z.iso.date().openapi({

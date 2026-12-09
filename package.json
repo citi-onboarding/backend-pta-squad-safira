@@ -39,7 +39,6 @@
     "data:clean": "node --import tsx scripts/data/run-cleaning.ts",
     "data:load": "node --import tsx scripts/data/run-load.ts",
     "data:churn-dataset": "node --import tsx scripts/data/run-churn-dataset.ts",
-    "data:churn-score": "node --import tsx scripts/data/run-churn-score.ts",
     "db:studio": "prisma studio",
     "init:project": "node scripts/initialize-project.mjs",
     "gen:module": "node scripts/generate-module.mjs",

@@ -9,7 +9,6 @@ import type {
   ChurnRiskItemCriteria,
   ChurnRiskListCriteria,
   ChurnRiskRecord,
-  ContactInput,
   RiskForContact,
 } from "./risk.service.js";
 import { ChurnRiskService, PRAZO_CONTATO_DIAS_UTEIS } from "./risk.service.js";
@@ -67,11 +66,6 @@ function record(
   };
 }
 
-const contactBody = {
-  resultado: "VAI_VOLTAR_A_COMPRAR",
-  proximaAcao: "Ligar de novo na segunda para fechar o pedido da obra.",
-} as const;
-
 function riskForContact(
   overrides: Partial<RiskForContact> = {},
 ): RiskForContact {
@@ -80,7 +74,6 @@ function riskForContact(
     clienteId: uuid(1),
     calculadoEm: latest,
     faixa: "ALTO",
-    codigoVendedor: "Patrícia Lins",
     clienteAtivo: true,
     contatoRegistrado: false,
     ...overrides,
@@ -141,13 +134,8 @@ function createService({
       ),
     ),
     recordContact: vi.fn(
-      (
-        _riscoId: string,
-        _userId: string,
-        _at: Date,
-        _calculadoEm: Date,
-        _contato: ContactInput,
-      ) => Promise.resolve(contactWritten),
+      (_riscoId: string, _userId: string, _at: Date, _calculadoEm: Date) =>
+        Promise.resolve(contactWritten),
     ),
   };
 
@@ -366,7 +354,6 @@ describe("ChurnRiskService.list", () => {
           contato: {
             em: new Date("2026-12-08T13:30:00Z"),
             porNome: "Fernanda Cavalcanti",
-            ...contactBody,
           },
         }),
         record(2, { codigoVendedor: "Sem Usuário" }),
@@ -396,8 +383,6 @@ describe("ChurnRiskService.list", () => {
       contato: {
         em: "2026-12-08T13:30:00.000Z",
         porNome: "Fernanda Cavalcanti",
-        resultado: "VAI_VOLTAR_A_COMPRAR",
-        proximaAcao: "Ligar de novo na segunda para fechar o pedido da obra.",
       },
       prazoContato: null,
       contatoAtrasado: false,
@@ -422,9 +407,8 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
     return list.itens[0];
   }
 
-  // Question 20 (Sérgio, 2026-12-08): try the contact within two business days.
-  it("uses 2 business days", () => {
-    expect(PRAZO_CONTATO_DIAS_UTEIS).toBe(2);
+  it("uses 5 business days", () => {
+    expect(PRAZO_CONTATO_DIAS_UTEIS).toBe(5);
   });
 
   it("counts from the first calculation of the run, so it does not restart every week", async () => {
@@ -433,7 +417,7 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
       inicioSequenciaAltoEm: new Date("2026-11-23T09:00:00Z"),
     });
 
-    expect(item?.prazoContato).toBe("2026-11-25");
+    expect(item?.prazoContato).toBe("2026-11-30");
     expect(item?.contatoAtrasado).toBe(true);
   });
 
@@ -443,16 +427,16 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
       inicioSequenciaAltoEm: new Date("2026-12-07T02:00:00Z"),
     });
 
-    expect(item?.prazoContato).toBe("2026-12-08");
+    expect(item?.prazoContato).toBe("2026-12-11");
   });
 
   it("is not late on the deadline day and is late on the next business day", async () => {
     const run = { inicioSequenciaAltoEm: latest };
 
-    const onDeadline = await itemAt(new Date("2026-12-09T20:00:00Z"), run);
-    const nextDay = await itemAt(new Date("2026-12-10T12:00:00Z"), run);
+    const onDeadline = await itemAt(new Date("2026-12-14T20:00:00Z"), run);
+    const nextDay = await itemAt(new Date("2026-12-15T12:00:00Z"), run);
 
-    expect(onDeadline?.prazoContato).toBe("2026-12-09");
+    expect(onDeadline?.prazoContato).toBe("2026-12-14");
     expect(onDeadline?.contatoAtrasado).toBe(false);
     expect(nextDay?.contatoAtrasado).toBe(true);
   });
@@ -460,19 +444,16 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
   it("is not late when a contact was recorded on or after the start of the run", async () => {
     const item = await itemAt(new Date("2026-12-15T12:00:00Z"), {
       inicioSequenciaAltoEm: previous,
-      contato: { em: previous, porNome: "Fernanda Cavalcanti", ...contactBody },
+      contato: { em: previous, porNome: "Fernanda Cavalcanti" },
     });
 
     expect(item?.contatoAtrasado).toBe(false);
   });
 
   it("is late when the only contact is from before the run, and still shows it", async () => {
-    // Recorded before question 20 was answered: no outcome or next action.
     const contato = {
       em: new Date("2026-10-05T14:00:00Z"),
       porNome: "Fernanda Cavalcanti",
-      resultado: null,
-      proximaAcao: null,
     };
     const item = await itemAt(new Date("2026-12-15T12:00:00Z"), {
       inicioSequenciaAltoEm: previous,
@@ -483,8 +464,6 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
     expect(item?.contato).toEqual({
       em: "2026-10-05T14:00:00.000Z",
       porNome: "Fernanda Cavalcanti",
-      resultado: null,
-      proximaAcao: null,
     });
   });
 
@@ -501,7 +480,7 @@ describe("ChurnRiskService.list contact deadline (question 20)", () => {
 
 describe("ChurnRiskService.recordContact", () => {
   it("records the contact with the session user and the server time, and returns the updated item", async () => {
-    const contato = { em: now, porNome: "Fernanda Cavalcanti", ...contactBody };
+    const contato = { em: now, porNome: "Fernanda Cavalcanti" };
     const { service, repository } = createService({
       contactRisk: riskForContact(),
       records: [
@@ -513,7 +492,7 @@ describe("ChurnRiskService.recordContact", () => {
       ],
     });
 
-    const item = await service.recordContact(gerente, uuid(101), contactBody);
+    const item = await service.recordContact(gerente, uuid(101));
 
     // The write itself checks that the risk is still a list item.
     expect(repository.recordContact).toHaveBeenCalledWith(
@@ -521,7 +500,6 @@ describe("ChurnRiskService.recordContact", () => {
       gerente.id,
       now,
       latest,
-      contactBody,
     );
     // The answer is read by the risk id, so it describes the written row.
     expect(repository.findListItem).toHaveBeenCalledWith({
@@ -534,54 +512,10 @@ describe("ChurnRiskService.recordContact", () => {
       contato: {
         em: "2026-12-09T15:00:00.000Z",
         porNome: "Fernanda Cavalcanti",
-        ...contactBody,
       },
-      prazoContato: "2026-12-09",
+      prazoContato: "2026-12-14",
       contatoAtrasado: false,
     });
-  });
-
-  it("lets the salesperson record the contact of a client of their portfolio", async () => {
-    const { service, repository } = createService({
-      contactRisk: riskForContact(),
-      records: [record(1, { faixa: "ALTO", inicioSequenciaAltoEm: latest })],
-    });
-
-    await service.recordContact(patricia, uuid(101), contactBody);
-
-    expect(repository.recordContact).toHaveBeenCalledWith(
-      uuid(101),
-      patricia.id,
-      now,
-      latest,
-      contactBody,
-    );
-  });
-
-  it("answers 404 to a salesperson for a client of another portfolio", async () => {
-    const { service, repository } = createService({
-      contactRisk: riskForContact({ codigoVendedor: "Ricardo Souza" }),
-    });
-
-    await expect(
-      service.recordContact(patricia, uuid(101), contactBody),
-    ).rejects.toMatchObject({ status: 404 });
-    expect(repository.recordContact).not.toHaveBeenCalled();
-  });
-
-  it("answers 403 to a salesperson without a salesperson code", async () => {
-    const { service, repository } = createService({
-      contactRisk: riskForContact(),
-    });
-
-    await expect(
-      service.recordContact(
-        { ...patricia, codigoVendedor: null },
-        uuid(101),
-        contactBody,
-      ),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(repository.recordContact).not.toHaveBeenCalled();
   });
 
   it("answers RISCO_DESATUALIZADO when the write records nothing because the client left the list meanwhile", async () => {
@@ -591,7 +525,7 @@ describe("ChurnRiskService.recordContact", () => {
     });
 
     await expect(
-      service.recordContact(gerente, uuid(101), contactBody),
+      service.recordContact(gerente, uuid(101)),
     ).rejects.toMatchObject({
       status: 409,
       extensions: { codigo: "RISCO_DESATUALIZADO" },
@@ -611,7 +545,7 @@ describe("ChurnRiskService.recordContact", () => {
       .mockResolvedValueOnce(newer);
 
     await expect(
-      service.recordContact(gerente, uuid(101), contactBody),
+      service.recordContact(gerente, uuid(101)),
     ).rejects.toMatchObject({ extensions: { codigo: "RISCO_DESATUALIZADO" } });
   });
 
@@ -619,7 +553,7 @@ describe("ChurnRiskService.recordContact", () => {
     const { service, repository } = createService({ contactRisk: null });
 
     await expect(
-      service.recordContact(gerente, uuid(999), contactBody),
+      service.recordContact(gerente, uuid(999)),
     ).rejects.toMatchObject({ status: 404 });
     expect(repository.recordContact).not.toHaveBeenCalled();
   });
@@ -636,7 +570,7 @@ describe("ChurnRiskService.recordContact", () => {
       });
 
       await expect(
-        service.recordContact(gerente, uuid(101), contactBody),
+        service.recordContact(gerente, uuid(101)),
       ).rejects.toMatchObject({
         status: 409,
         type: "https://distrilux.dev/problems/churn-risk-contact",
@@ -655,7 +589,7 @@ describe("ChurnRiskService.recordContact", () => {
     });
 
     await expect(
-      service.recordContact(gerente, uuid(101), contactBody),
+      service.recordContact(gerente, uuid(101)),
     ).rejects.toMatchObject({ extensions: { codigo: "RISCO_DESATUALIZADO" } });
   });
 
@@ -665,7 +599,7 @@ describe("ChurnRiskService.recordContact", () => {
     });
 
     await expect(
-      service.recordContact(gerente, uuid(101), contactBody),
+      service.recordContact(gerente, uuid(101)),
     ).rejects.toMatchObject({
       status: 409,
       extensions: { codigo: "CONTATO_JA_REGISTRADO" },
@@ -683,7 +617,7 @@ describe("ChurnRiskService.recordContact", () => {
     });
 
     await expect(
-      service.recordContact(gerente, uuid(101), contactBody),
+      service.recordContact(gerente, uuid(101)),
     ).rejects.toMatchObject({
       status: 409,
       extensions: { codigo: "CONTATO_JA_REGISTRADO" },

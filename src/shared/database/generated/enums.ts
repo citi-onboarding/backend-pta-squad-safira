@@ -89,17 +89,6 @@ export const FaixaRisco = {
 export type FaixaRisco = (typeof FaixaRisco)[keyof typeof FaixaRisco]
 
 
-export const ResultadoContato = {
-  VAI_VOLTAR_A_COMPRAR: 'VAI_VOLTAR_A_COMPRAR',
-  SEM_INTERESSE: 'SEM_INTERESSE',
-  PROBLEMA_COM_A_DISTRILUX: 'PROBLEMA_COM_A_DISTRILUX',
-  SEM_RESPOSTA: 'SEM_RESPOSTA',
-  CLIENTE_PERDIDO: 'CLIENTE_PERDIDO'
-} as const
-
-export type ResultadoContato = (typeof ResultadoContato)[keyof typeof ResultadoContato]
-
-
 export const TipoRegistro = {
   SINCRONIZACAO_CLIENTES: 'SINCRONIZACAO_CLIENTES',
   SINCRONIZACAO_PRODUTOS: 'SINCRONIZACAO_PRODUTOS',

@@ -1,16 +1,12 @@
 import { VERSAO_MODELO_SEED } from "../../shared/churn/model-version.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
-import type {
-  FaixaRisco,
-  ResultadoContato,
-} from "../../shared/database/generated/enums.js";
+import type { FaixaRisco } from "../../shared/database/generated/enums.js";
 import type {
   ChurnRiskItemCriteria,
   ChurnRiskListCriteria,
   ChurnRiskRecord,
   ChurnRiskRepository,
-  ContactInput,
   RevenueWindow,
   RiskForContact,
 } from "./risk.service.js";
@@ -30,8 +26,6 @@ interface ListRow {
   faturamento: bigint;
   contatoEm: Date | null;
   contatoPorNome: string | null;
-  contatoResultado: ResultadoContato | null;
-  contatoProximaAcao: string | null;
   inicioSequenciaAltoEm: Date | null;
 }
 
@@ -108,7 +102,6 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
         c."codigoVendedor",
         t."ultimaCompraEm", COALESCE(t.faturamento, 0)::bigint AS faturamento,
         k.em AS "contatoEm", k."porNome" AS "contatoPorNome",
-        k.resultado AS "contatoResultado", k."proximaAcao" AS "contatoProximaAcao",
         s.inicio AS "inicioSequenciaAltoEm"
       FROM "RiscoChurn" r
       JOIN "Cliente" c ON c.id = r."clienteId"
@@ -126,9 +119,7 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
           ) AS faturamento
       ) t ON true
       LEFT JOIN LATERAL (
-        SELECT x."contatoRegistradoEm" AS em, u.nome AS "porNome",
-          x."contatoResultado"::text AS resultado,
-          x."contatoProximaAcao" AS "proximaAcao"
+        SELECT x."contatoRegistradoEm" AS em, u.nome AS "porNome"
         FROM "RiscoChurn" x
         JOIN "Usuario" u ON u.id = x."contatoRegistradoPorId"
         WHERE x."clienteId" = c.id AND x."contatoRegistradoEm" IS NOT NULL
@@ -174,12 +165,7 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
       contato:
         row.contatoEm === null || row.contatoPorNome === null
           ? null
-          : {
-              em: row.contatoEm,
-              porNome: row.contatoPorNome,
-              resultado: row.contatoResultado,
-              proximaAcao: row.contatoProximaAcao,
-            },
+          : { em: row.contatoEm, porNome: row.contatoPorNome },
       inicioSequenciaAltoEm: row.inicioSequenciaAltoEm,
     }));
   }
@@ -203,13 +189,12 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
         clienteId: string;
         calculadoEm: Date;
         faixa: FaixaRisco;
-        codigoVendedor: string;
         clienteAtivo: boolean;
         contatoRegistrado: boolean;
       }[]
     >`
       SELECT r.id AS "riscoId", r."clienteId", r."calculadoEm",
-        r.faixa::text AS faixa, c."codigoVendedor",
+        r.faixa::text AS faixa,
         c.status = 'ATIVO' AS "clienteAtivo",
         r."contatoRegistradoEm" IS NOT NULL AS "contatoRegistrado"
       FROM "RiscoChurn" r
@@ -228,14 +213,11 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
     userId: string,
     at: Date,
     calculadoEm: Date,
-    contato: ContactInput,
   ): Promise<boolean> {
     const count = await this.database.$executeRaw`
       UPDATE "RiscoChurn" r
       SET "contatoRegistradoEm" = ${utcTimestamp(at)},
-        "contatoRegistradoPorId" = ${userId},
-        "contatoResultado" = ${contato.resultado}::"ResultadoContato",
-        "contatoProximaAcao" = ${contato.proximaAcao}
+        "contatoRegistradoPorId" = ${userId}
       WHERE r.id = ${riscoId}
         AND r."contatoRegistradoEm" IS NULL
         AND r.faixa IN ('ALTO', 'MEDIO')

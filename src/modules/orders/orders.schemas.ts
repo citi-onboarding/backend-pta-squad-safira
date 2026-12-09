@@ -395,12 +395,12 @@ export const orderInsufficientCreditProblemSchema = submissionProblemSchema
 
 export const orderExpiredContractProblemSchema = submissionProblemSchema
   .extend({
+    type: z
+      .url()
+      .openapi({ example: "https://distrilux.dev/problems/expired-contract" }),
     status: z.literal(422),
     codigo: z.literal("CONTRATO_VENCIDO"),
-    contratoVencidoEm: contractExpiryDateSchema.openapi({
-      description:
-        "End date (YYYY-MM-DD) of the customer's latest contract, which ended before today in America/Recife. Submission is allowed again once a renewal is registered, including one starting in the future.",
-    }),
+    contratoVencidoEm: contractExpiryDateSchema,
   })
   .openapi("OrderExpiredContractProblem");
 

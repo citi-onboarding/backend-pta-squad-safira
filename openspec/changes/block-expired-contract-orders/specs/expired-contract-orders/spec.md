@@ -18,11 +18,6 @@ The system SHALL use today's calendar date in America/Recife. It SHALL return th
 - **WHEN** a customer has no contracts, has a term covering today, or has an expired term and a registered renewal starting in the future
 - **THEN** the order customer contains null
 
-#### Scenario: Automatic renewal does not extend the term
-
-- **WHEN** the customer's only contract has automatic renewal and its `fim` precedes today, and no new contract is registered
-- **THEN** the result is that `fim`, because automatic renewal counts only once the Commercial team registers the renewed contract
-
 #### Scenario: Recife date at the UTC boundary
 
 - **WHEN** it is 01:00 UTC on December 10 and a contract ends on December 9
@@ -30,17 +25,12 @@ The system SHALL use today's calendar date in America/Recife. It SHALL return th
 
 ### Requirement: Refuse submission until renewal
 
-POST /pedidos/{id}/enviar SHALL check expiry after active customer validation and before credit validation. The expiry check SHALL run before any credit computation, so a refused order is never moved to BLOQUEADO_POR_CREDITO. On refusal it SHALL return 422 Problem Details with type `https://distrilux.dev/problems/order-contract-expired`, `codigo: CONTRATO_VENCIDO`, non-null `contratoVencidoEm` and English detail explaining that renewal permits submission. The refusal SHALL issue no order creation request to the ERP and record only the status transitions for the submission attempt.
+POST /pedidos/{id}/enviar SHALL check expiry after active customer validation and before credit validation. On refusal it SHALL return 422 Problem Details with `codigo: CONTRATO_VENCIDO`, non-null `contratoVencidoEm` and English detail explaining that renewal permits submission. The refusal SHALL issue no order creation request to the ERP and record only the status transitions for the submission attempt.
 
 #### Scenario: Expiry blocks an otherwise eligible submission
 
 - **WHEN** a salesperson submits a nonempty order from RASCUNHO or BLOQUEADO_POR_CREDITO for an active customer with an expiry date
 - **THEN** the API returns the documented 422 with that date, even with insufficient credit, and restores the prior status without creating an ERP order. History records only the transition from the prior status to ENVIANDO and the return from ENVIANDO to that status
-
-#### Scenario: Expiry takes precedence over insufficient credit
-
-- **WHEN** a salesperson submits an order from RASCUNHO whose customer has an expiry date and whose total exceeds the available credit
-- **THEN** the API returns CONTRATO_VENCIDO, not CREDITO_INSUFICIENTE, and the order returns to RASCUNHO. No BLOQUEADO_POR_CREDITO transition is recorded
 
 #### Scenario: Inactive customer takes precedence
 
@@ -51,11 +41,6 @@ POST /pedidos/{id}/enviar SHALL check expiry after active customer validation an
 
 - **WHEN** reconciliation is inconclusive and the subsequent contract check refuses submission
 - **THEN** the response carries CONTRATO_VENCIDO and the order remains in ERRO_DE_ENVIO with its original key and locked items, without creating an ERP order. The transition from ENVIANDO to ERRO_DE_ENVIO records the reason "Contrato vencido; o envio anterior não pôde ser confirmado no ERP."
-
-#### Scenario: Order from ERRO_DE_ENVIO not found by reconciliation
-
-- **WHEN** a salesperson submits an order from ERRO_DE_ENVIO, reconciliation reads every ERP page without finding it, and the contract check refuses submission
-- **THEN** the response carries CONTRATO_VENCIDO and the order goes to RASCUNHO with a new `chaveEnvio` and editable items, as PRODUTO_INDISPONIVEL does, without creating an ERP order. History records ERRO_DE_ENVIO to ENVIANDO and ENVIANDO to RASCUNHO
 
 #### Scenario: Draft editing and renewal
 

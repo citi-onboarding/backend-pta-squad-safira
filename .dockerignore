@@ -5,6 +5,5 @@ node_modules
 .pnpm-store
 dist
 coverage
-data/churn-dataset
 test-results
 *.log

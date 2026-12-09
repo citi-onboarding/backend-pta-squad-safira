@@ -400,103 +400,6 @@ describe("order submission OpenAPI contract", () => {
     );
   });
 
-  it("documents the expired contract example, check order and reconciliation outcome", () => {
-    const response = submit?.responses?.["422"] as {
-      description: string;
-      content: Record<
-        string,
-        {
-          examples: Record<
-            string,
-            {
-              value: {
-                codigo: string;
-                detail: string;
-                contratoVencidoEm?: string;
-              };
-            }
-          >;
-        }
-      >;
-    };
-    const example = Object.values(
-      response.content["application/problem+json"]?.examples ?? {},
-    ).find(({ value }) => value.codigo === "CONTRATO_VENCIDO")?.value;
-    expect(example).toMatchObject({
-      contratoVencidoEm: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      detail: expect.stringMatching(/contract.*expired/i),
-    });
-    expect(response.description).toMatch(/CONTRATO_VENCIDO/);
-    expect(response.description).toMatch(
-      /after[^.]*?(active|CLIENTE_NAO_ATIVO)[^.]*?before[^.]*?credit/i,
-    );
-    expect(response.description).toMatch(
-      /inconclusive[^.]*CONTRATO_VENCIDO[^.]*ERRO_DE_ENVIO/i,
-    );
-  });
-
-  it("uses the standard English detail documentation for the expired contract refusal", () => {
-    const schemas = document.components?.schemas;
-    expect(schemas?.OrderExpiredContractProblem).toMatchObject({
-      properties: {
-        detail: {
-          description:
-            "English explanation for developers; not for the screen.",
-        },
-      },
-    });
-    expect(
-      document.paths?.["/pedidos/{id}/enviar"]?.post?.description,
-    ).not.toContain("Except for CONTRATO_VENCIDO");
-  });
-
-  const expiredContractProblem = () =>
-    document.components?.schemas?.OrderExpiredContractProblem as {
-      properties: Record<string, { description?: string; example?: string }>;
-    };
-
-  it("keeps the shared problem type field on the expired contract refusal", () => {
-    const inactive = document.components?.schemas
-      ?.OrderInactiveCustomerProblem as {
-      properties: Record<string, unknown>;
-    };
-    expect(expiredContractProblem().properties.type).toEqual(
-      inactive.properties.type,
-    );
-  });
-
-  it("describes the expiry date of the expired contract refusal", () => {
-    expect(
-      expiredContractProblem().properties.contratoVencidoEm?.description,
-    ).toMatch(/latest contract.*renewal/i);
-  });
-
-  it("documents the expired contract outcome for an order from ERRO_DE_ENVIO that reconciliation did not find", () => {
-    expect(submitDescription(422)).toMatch(
-      /CONTRATO_VENCIDO[^.]*ERRO_DE_ENVIO[^.]*RASCUNHO with a new chaveEnvio[^.]*every ERP page without finding it/,
-    );
-  });
-
-  it("documents that expiry never writes the credit block", () => {
-    expect(submitDescription(422)).toMatch(
-      /CONTRATO_VENCIDO[^.]*never[^.]*BLOQUEADO_POR_CREDITO/,
-    );
-  });
-
-  it("names the expired contract problem type after the order problems", () => {
-    const examples = (
-      submit?.responses?.["422"] as {
-        content: Record<
-          string,
-          { examples: Record<string, { value: { type: string } }> }
-        >;
-      }
-    ).content["application/problem+json"]?.examples;
-    expect(examples?.expiredContract?.value.type).toBe(
-      "https://distrilux.dev/problems/order-contract-expired",
-    );
-  });
-
   it.each([409, 422, 503])(
     "tells the client to read the order status on the %i",
     (status) => {
@@ -752,18 +655,7 @@ it("documents the idempotent success for an already-sent order", () => {
   });
 });
 
-const submissionRefusal = {
-  type: "https://distrilux.dev/problems/order-contract-expired",
-  title: "Unprocessable Content",
-  status: 422,
-  detail:
-    "The customer contract has expired. Renew the contract before submitting the order.",
-  instance: "/pedidos/example/enviar",
-  requestId: "test-request",
-  codigo: "CONTRATO_VENCIDO",
-};
-
-describe("expired contract schemas", () => {
+describe("order customer schema", () => {
   it("requires a nullable expiry date on the order customer schema", () => {
     const customer = {
       id: "019a0000-0000-7000-8000-000000000001",
@@ -782,23 +674,6 @@ describe("expired contract schemas", () => {
       schema.safeParse({ ...customer, contratoVencidoEm: "2026-02-30" })
         .success,
     ).toBe(false);
-  });
-
-  it("requires a valid expiry date in the runtime 422 schema", () => {
-    expect(
-      orderExpiredContractProblemSchema.safeParse({
-        ...submissionRefusal,
-        contratoVencidoEm: "2026-12-07",
-      }).success,
-    ).toBe(true);
-    for (const value of [undefined, null, "2026-02-30"]) {
-      expect(
-        orderExpiredContractProblemSchema.safeParse({
-          ...submissionRefusal,
-          contratoVencidoEm: value,
-        }).success,
-      ).toBe(false);
-    }
   });
 });
 
@@ -825,6 +700,34 @@ describe("published openapi.json", () => {
     },
   );
 
+  const submissionRefusal = {
+    type: "https://distrilux.dev/problems/expired-contract",
+    title: "Unprocessable Content",
+    status: 422,
+    detail:
+      "The customer contract has expired. Renew the contract before submitting the order.",
+    instance: "/pedidos/example/enviar",
+    requestId: "test-request",
+    codigo: "CONTRATO_VENCIDO",
+  };
+
+  it("requires a valid expiry date in the runtime 422 schema", () => {
+    expect(
+      orderExpiredContractProblemSchema.safeParse({
+        ...submissionRefusal,
+        contratoVencidoEm: "2026-12-07",
+      }).success,
+    ).toBe(true);
+    for (const value of [undefined, null, "2026-02-30"]) {
+      expect(
+        orderExpiredContractProblemSchema.safeParse({
+          ...submissionRefusal,
+          contratoVencidoEm: value,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
   it("publishes the expired contract refusal with a required date at the submission endpoint", () => {
     const validate = validatorAt([
       "paths",
@@ -844,6 +747,58 @@ describe("published openapi.json", () => {
         false,
       );
     }
+  });
+
+  it("documents the expired contract example, check order and reconciliation outcome", () => {
+    const response = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]
+      ?.post?.responses?.["422"] as {
+      description: string;
+      content: Record<
+        string,
+        {
+          examples: Record<
+            string,
+            {
+              value: {
+                codigo: string;
+                detail: string;
+                contratoVencidoEm?: string;
+              };
+            }
+          >;
+        }
+      >;
+    };
+    const example = Object.values(
+      response.content["application/problem+json"]?.examples ?? {},
+    ).find(({ value }) => value.codigo === "CONTRATO_VENCIDO")?.value;
+    expect(example).toMatchObject({
+      contratoVencidoEm: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      detail: expect.stringMatching(/contract.*expired/i),
+    });
+    expect(response.description).toMatch(/CONTRATO_VENCIDO/);
+    expect(response.description).toMatch(
+      /after[^.]*?(active|CLIENTE_NAO_ATIVO)[^.]*?before[^.]*?credit/i,
+    );
+    expect(response.description).toMatch(
+      /inconclusive[^.]*CONTRATO_VENCIDO[^.]*ERRO_DE_ENVIO/i,
+    );
+  });
+
+  it("uses the standard English detail documentation for the expired contract refusal", () => {
+    const document = createOpenApiDocument();
+    const schemas = document.components?.schemas;
+    expect(schemas?.OrderExpiredContractProblem).toMatchObject({
+      properties: {
+        detail: {
+          description:
+            "English explanation for developers; not for the screen.",
+        },
+      },
+    });
+    expect(
+      document.paths?.["/pedidos/{id}/enviar"]?.post?.description,
+    ).not.toContain("Except for CONTRATO_VENCIDO");
   });
 
   it("validates every published example against the schema it documents", () => {

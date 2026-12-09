@@ -12,7 +12,7 @@ openspec_change: openspec/changes/add-churn-risk-list/
 
 ## Objective
 
-Give the sales manager, finance, and each salesperson the list of clients at high and medium churn risk of the latest calculation (US-027), with revenue, last purchase, and the contact deadline, and let the salesperson or the sales manager record the contact attempt with its outcome and next action (question 20, answered on 2026-12-08).
+Give the sales manager, finance, and each salesperson the list of clients at high and medium churn risk of the latest calculation (US-027), with revenue, last purchase, and the contact deadline, and let the sales manager record the contact.
 
 ## Change made
 
@@ -59,7 +59,7 @@ Give the sales manager, finance, and each salesperson the list of clients at hig
 - Design: `openspec/changes/add-churn-risk-list/design.md`
 - Tasks: `openspec/changes/add-churn-risk-list/tasks.md`
 - Contract pull request: #48
-- ADR: not needed. The decisions (global latest calculation, 2 business days, no holidays, the list of contact outcomes) are reversible, live in one constant or one query, and are recorded in the design; the holiday question and the list of outcomes stay with DistriLux.
+- ADR: not needed. The decisions (global latest calculation, 5 business days, no holidays) are reversible, live in one constant or one query, and are recorded in the design; questions 20 and the holiday question stay with DistriLux.
 
 ## Usage
 

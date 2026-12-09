@@ -51,7 +51,3 @@
 - [x] 7.3 Green. Enforce the minimum `inicio` date in the create schema, update the published POST 400 response, and rerun the focused tests.
 - [x] 7.4 Rerun gates. Run formatting, verify, coverage, build, and PostgreSQL integration. Record the results in the change summary and review report.
 - [x] 7.5 Cover the seed rerun on a later business date
-
-## DistriLux answers of 2026-12-08 (PM)
-
-- [x] Question 19: `antecedenciaAvisoDias` per contract, 30 by default and never shorter, in an additive migration; the notice status uses it instead of the fixed 30 days.

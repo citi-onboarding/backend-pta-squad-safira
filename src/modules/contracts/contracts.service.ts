@@ -18,6 +18,8 @@ import type {
   ContractProblemCode,
 } from "./contracts.schemas.js";
 
+export const ANTECEDENCIA_AVISO_DIAS = 30;
+
 interface NoticeStatus {
   situacao: z.infer<typeof contractStatusSchema>;
   diasAteDataLimite: number;
@@ -74,11 +76,7 @@ const summaryKeyByStatus = {
 } as const;
 
 export function getNoticeStatus(
-  {
-    fim,
-    dataLimiteAviso,
-    antecedenciaAvisoDias,
-  }: Pick<ContractRecord, "fim" | "dataLimiteAviso" | "antecedenciaAvisoDias">,
+  { fim, dataLimiteAviso }: Pick<ContractRecord, "fim" | "dataLimiteAviso">,
   today: string,
 ): NoticeStatus {
   const diasAteDataLimite = daysBetween(today, dataLimiteAviso);
@@ -88,7 +86,7 @@ export function getNoticeStatus(
   if (dataLimiteAviso < today) {
     return { situacao: "PRAZO_DE_AVISO_VENCIDO", diasAteDataLimite };
   }
-  if (diasAteDataLimite <= antecedenciaAvisoDias) {
+  if (diasAteDataLimite <= ANTECEDENCIA_AVISO_DIAS) {
     return { situacao: "AVISAR", diasAteDataLimite };
   }
   return { situacao: "EM_DIA", diasAteDataLimite };
@@ -102,7 +100,6 @@ function toListItem(record: ContractRecord, today: string): ContractListItem {
     inicio: record.inicio,
     fim: record.fim,
     avisoPrevioDias: record.avisoPrevioDias,
-    antecedenciaAvisoDias: record.antecedenciaAvisoDias,
     renovacaoAutomatica: record.renovacaoAutomatica,
     temAditivo: record.temAditivo,
     dataLimiteAviso: record.dataLimiteAviso,

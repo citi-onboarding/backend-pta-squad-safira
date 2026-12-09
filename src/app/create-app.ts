@@ -12,8 +12,6 @@ import swaggerUi from "swagger-ui-express";
 
 import { PrismaAuthRepository } from "../modules/auth/auth.repository.js";
 import { createAuthRouter } from "../modules/auth/auth.router.js";
-import { PrismaChurnRepository } from "../modules/churn/churn.repository.js";
-import { recalculateChurnRisk } from "../modules/churn/churn.service.js";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { ContractsService } from "../modules/contracts/contracts.service.js";
@@ -35,6 +33,8 @@ import { createProductsRouter } from "../modules/products/products.router.js";
 import { ProductsService } from "../modules/products/products.service.js";
 import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
 import { createSyncRouter } from "../modules/sync/sync.router.js";
+import { startSyncSchedule } from "../modules/sync/sync.schedule.js";
+import type { SyncSchedule } from "../modules/sync/sync.schedule.js";
 import { SyncService } from "../modules/sync/sync.service.js";
 import { createDocumentStorage } from "../modules/triage/document-storage.js";
 import { PrismaTriageRepository } from "../modules/triage/triage.repository.js";
@@ -44,7 +44,6 @@ import type { TriageModelClient } from "../modules/triage/triage.service.js";
 import { PrismaUsersRepository } from "../modules/users/users.repository.js";
 import { createUsersRouter } from "../modules/users/users.router.js";
 import { UsersService } from "../modules/users/users.service.js";
-import { churnModel } from "../shared/churn/score.js";
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import type { ErpClient } from "../shared/erp/erp-client.service.js";
@@ -57,18 +56,13 @@ import {
   serializeRequest,
   serializeResponse,
 } from "../shared/logging/request-serializer.js";
-import {
-  type Schedule,
-  startSchedule,
-} from "../shared/schedule/start-schedule.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
 
-const appSchedules = new WeakMap<Express, Schedule[]>();
+// The schedule each app started, so the server can stop it on shutdown.
+const syncSchedules = new WeakMap<Express, SyncSchedule>();
 
-export async function stopSchedulesOf(app: Express): Promise<void> {
-  await Promise.all(
-    appSchedules.get(app)?.map((schedule) => schedule.stop()) ?? [],
-  );
+export function syncScheduleOf(app: Express): SyncSchedule | undefined {
+  return syncSchedules.get(app);
 }
 
 interface CreateAppOptions {
@@ -79,7 +73,6 @@ interface CreateAppOptions {
   signInAttemptsPerMinute?: number | undefined;
   /** Starts the ERP synchronization schedule; left out in tests. */
   syncSchedule?: { intervalMs: number } | undefined;
-  churnSchedule?: { intervalMs: number } | undefined;
   triageModelClient?: TriageModelClient | null;
 }
 
@@ -89,7 +82,6 @@ export function createApp({
   signInAttemptsPerMinute,
   erpClient,
   syncSchedule,
-  churnSchedule,
   triageModelClient,
 }: CreateAppOptions): Express {
   const app = express();
@@ -271,59 +263,19 @@ export function createApp({
   app.use(notFoundHandler);
   app.use(problemHandler);
 
-  const schedules: Schedule[] = [];
-  let syncInProgress: Promise<unknown> | undefined;
   if (syncSchedule) {
-    schedules.push(
-      startSchedule({
-        run: () => {
-          const run = syncService.runOnce().finally(() => {
-            if (syncInProgress === run) syncInProgress = undefined;
-          });
-          syncInProgress ??= run;
-          return run;
-        },
-        intervalMs: syncSchedule.intervalMs,
-        onError: (error) => {
-          logger.error(
-            { err: loggableError(error) },
-            "ERP synchronization run failed",
-          );
-        },
-      }),
-    );
+    const schedule = startSyncSchedule({
+      run: () => syncService.runOnce(),
+      intervalMs: syncSchedule.intervalMs,
+      onError: (error) => {
+        logger.error(
+          { err: loggableError(error) },
+          "ERP synchronization run failed",
+        );
+      },
+    });
+    syncSchedules.set(app, schedule);
   }
-  if (churnSchedule) {
-    const repository = new PrismaChurnRepository(database);
-    schedules.push(
-      startSchedule({
-        run: async () => {
-          await syncInProgress?.catch(() => undefined);
-          return recalculateChurnRisk({
-            repository,
-            model: churnModel,
-            logger,
-          });
-        },
-        intervalMs: churnSchedule.intervalMs,
-        retry: {
-          delayMs: 5 * 60_000,
-          maxAttempts: 6,
-          shouldRetry: (result) =>
-            result.status === "incomplete-coverage" &&
-            (result.reason === "receivable-sync-in-progress" ||
-              result.reason === "receivable-sync-changed"),
-        },
-        onError: (error) => {
-          logger.error(
-            { err: loggableError(error) },
-            "Churn calculation failed",
-          );
-        },
-      }),
-    );
-  }
-  appSchedules.set(app, schedules);
 
   return app;
 }

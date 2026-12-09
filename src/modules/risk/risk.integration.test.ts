@@ -121,12 +121,7 @@ const risks = {
   deltaLatest: "",
   ecoWeek2: "",
   focoLatest: "",
-  betaLatest: "",
 };
-const contactBody = {
-  resultado: "PROBLEMA_COM_A_DISTRILUX",
-  proximaAcao: "Levar a reclamação da entrega à gerente e retornar na sexta.",
-} as const;
 
 async function createClient(
   codigoErp: string,
@@ -267,7 +262,7 @@ describe("churn-risk list with PostgreSQL", () => {
     );
     // High on week 2, medium now: the profile shows the newer MEDIO.
     await createRisk(ids.beta, week2, "ALTO");
-    risks.betaLatest = await createRisk(ids.beta, latest, "MEDIO", {
+    await createRisk(ids.beta, latest, "MEDIO", {
       probabilidade: 0.7,
       motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
     });
@@ -414,15 +409,12 @@ describe("churn-risk list with PostgreSQL", () => {
         ultimaCompraEm: recifeDate(0).toISOString().slice(0, 10),
         faturamento12MesesCentavos: 123_000,
         // The most recent contact, from an earlier calculation.
-        // Recorded before question 20 was answered: no outcome yet.
         contato: {
           em: "2026-11-10T14:00:00.000Z",
           porNome: "Fernanda Cavalcanti",
-          resultado: null,
-          proximaAcao: null,
         },
-        // Monday 16/11 plus 2 business days; that contact was before the run.
-        prazoContato: "2026-11-18",
+        // Monday 16/11 plus 5 business days; that contact was before the run.
+        prazoContato: "2026-11-23",
         contatoAtrasado: true,
       });
       // The same day as the profile's last order.
@@ -450,11 +442,11 @@ describe("churn-risk list with PostgreSQL", () => {
 
       // The week without a row ended foco's first run: it starts on week 2.
       expect(foco).toMatchObject({
-        prazoContato: "2026-11-25",
+        prazoContato: "2026-11-30",
         contatoAtrasado: true,
       });
       // The seed row does not count: the run starts on week 0.
-      expect(icone?.prazoContato).toBe("2026-11-11");
+      expect(icone?.prazoContato).toBe("2026-11-16");
     });
 
     it("lists every portfolio for finance, the same as for the sales manager", async () => {
@@ -583,26 +575,12 @@ describe("churn-risk list with PostgreSQL", () => {
 
   // These run in order: they record contacts.
   describe("POST /clientes-em-risco/:riscoId/contato", () => {
-    it("refuses the finance role", async () => {
-      const agent = await signInAs("sergio");
-
-      await agent
-        .post(`/clientes-em-risco/${risks.focoLatest}/contato`)
-        .send(contactBody)
-        .expect(403);
-    });
-
-    it("answers 404 to a salesperson for another portfolio's client", async () => {
+    it("refuses the salesperson", async () => {
       const agent = await signInAs("patricia");
 
       await agent
-        .post(`/clientes-em-risco/${risks.betaLatest}/contato`)
-        .send(contactBody)
-        .expect(404);
-      const row = await database.riscoChurn.findUniqueOrThrow({
-        where: { id: risks.betaLatest },
-      });
-      expect(row.contatoRegistradoEm).toBeNull();
+        .post(`/clientes-em-risco/${risks.focoLatest}/contato`)
+        .expect(403);
     });
 
     it("answers 404 for an unknown risk", async () => {
@@ -610,7 +588,6 @@ describe("churn-risk list with PostgreSQL", () => {
 
       await agent
         .post("/clientes-em-risco/6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f5a6b/contato")
-        .send(contactBody)
         .expect(404);
     });
 
@@ -626,7 +603,6 @@ describe("churn-risk list with PostgreSQL", () => {
 
         const response = await agent
           .post(`/clientes-em-risco/${risks[risk]}/contato`)
-          .send(contactBody)
           .expect(409);
 
         expect(churnRiskContactProblemSchema.parse(response.body).codigo).toBe(
@@ -655,13 +631,7 @@ describe("churn-risk list with PostgreSQL", () => {
           risks.alfaWeek2,
           risks.ecoWeek2,
         ].map((id) =>
-          repository.recordContact(
-            id,
-            fernanda.id,
-            new Date(),
-            latest,
-            contactBody,
-          ),
+          repository.recordContact(id, fernanda.id, new Date(), latest),
         ),
       );
 
@@ -683,21 +653,17 @@ describe("churn-risk list with PostgreSQL", () => {
       ).resolves.toBe(0);
     });
 
-    it("records the salesperson's contact with its outcome and next action", async () => {
-      const agent = await signInAs("patricia");
+    it("records the contact and returns the updated item", async () => {
+      const agent = await signInAs("fernanda");
       const before = Date.now();
 
       const response = await agent
         .post(`/clientes-em-risco/${risks.focoLatest}/contato`)
-        .send(contactBody)
         .expect(200);
       const item = churnRiskListItemSchema.parse(response.body);
 
       expect(item.riscoId).toBe(risks.focoLatest);
-      expect(item.contato).toMatchObject({
-        porNome: users.patricia.nome,
-        ...contactBody,
-      });
+      expect(item.contato?.porNome).toBe("Fernanda Cavalcanti");
       expect(Date.parse(item.contato?.em ?? "")).toBeGreaterThanOrEqual(
         before - 1000,
       );
@@ -706,11 +672,7 @@ describe("churn-risk list with PostgreSQL", () => {
         where: { id: risks.focoLatest },
         include: { contatoRegistradoPor: true },
       });
-      expect(row).toMatchObject({
-        contatoResultado: contactBody.resultado,
-        contatoProximaAcao: contactBody.proximaAcao,
-      });
-      expect(row.contatoRegistradoPor?.email).toBe(users.patricia.email);
+      expect(row.contatoRegistradoPor?.email).toBe(users.fernanda.email);
     });
 
     it("keeps the first contact and answers CONTATO_JA_REGISTRADO", async () => {
@@ -721,7 +683,6 @@ describe("churn-risk list with PostgreSQL", () => {
 
       const response = await agent
         .post(`/clientes-em-risco/${risks.focoLatest}/contato`)
-        .send(contactBody)
         .expect(409);
 
       expect(churnRiskContactProblemSchema.parse(response.body).codigo).toBe(
@@ -737,10 +698,7 @@ describe("churn-risk list with PostgreSQL", () => {
       const agent = await signInAs("fernanda");
       const path = `/clientes-em-risco/${risks.alfaLatest}/contato`;
 
-      const responses = await Promise.all([
-        agent.post(path).send(contactBody),
-        agent.post(path).send(contactBody),
-      ]);
+      const responses = await Promise.all([agent.post(path), agent.post(path)]);
 
       expect(responses.map((response) => response.status).sort()).toEqual([
         200, 409,

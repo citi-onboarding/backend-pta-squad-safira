@@ -73,16 +73,6 @@ enum FaixaRisco {
   ALTO
 }
 
-// Outcome of the contact with a client at risk (question 20). CLIENTE_PERDIDO
-// is how the salesperson marks the client as lost (question 18).
-enum ResultadoContato {
-  VAI_VOLTAR_A_COMPRAR
-  SEM_INTERESSE
-  PROBLEMA_COM_A_DISTRILUX
-  SEM_RESPOSTA
-  CLIENTE_PERDIDO
-}
-
 enum TipoRegistro {
   SINCRONIZACAO_CLIENTES
   SINCRONIZACAO_PRODUTOS
@@ -188,28 +178,25 @@ model Titulo {
 }
 
 model Contrato {
-  id                    String    @id @default(uuid())
-  numero                String    @unique
-  clienteId             String
-  inicio                DateTime  @db.Date
-  fim                   DateTime  @db.Date
-  avisoPrevioDias       Int
-  renovacaoAutomatica   Boolean
-  prazoPagamentoDias    Int?
+  id                   String    @id @default(uuid())
+  numero               String    @unique
+  clienteId            String
+  inicio               DateTime  @db.Date
+  fim                  DateTime  @db.Date
+  avisoPrevioDias      Int
+  renovacaoAutomatica  Boolean
+  prazoPagamentoDias   Int?
   // Minimum monthly purchase in reais, as written in the contracts.
-  volumeMinimoCentavos  Int?
-  temAditivo            Boolean   @default(false)
-  // Days before dataLimiteAviso when the notice starts (question 19): 30 by
-  // default, and the sales team may set a longer one per contract.
-  antecedenciaAvisoDias Int       @default(30)
+  volumeMinimoCentavos Int?
+  temAditivo           Boolean   @default(false)
   // fim - avisoPrevioDias (RN-11), computed by the service and stored.
-  dataLimiteAviso       DateTime  @db.Date
-  arquivo               String
-  documentoId           String?
+  dataLimiteAviso      DateTime  @db.Date
+  arquivo              String
+  documentoId          String?
   // Who handled the notice and when (US-022).
-  avisoTratadoPorId     String?
-  avisoTratadoEm        DateTime?
-  criadoEm              DateTime  @default(now())
+  avisoTratadoPorId    String?
+  avisoTratadoEm       DateTime?
+  criadoEm             DateTime  @default(now())
 
   cliente         Cliente    @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   documento       Documento? @relation(fields: [documentoId], references: [id], onDelete: Restrict)
@@ -352,7 +339,7 @@ model ExecucaoAgente {
 }
 
 model RiscoChurn {
-  id                     String            @id @default(uuid())
+  id                     String     @id @default(uuid())
   clienteId              String
   calculadoEm            DateTime
   // 0 to 1. The only Float in the schema: it is not money.
@@ -362,9 +349,6 @@ model RiscoChurn {
   versaoModelo           String
   contatoRegistradoEm    DateTime?
   contatoRegistradoPorId String?
-  // Null only on contacts recorded before question 20 was answered.
-  contatoResultado       ResultadoContato?
-  contatoProximaAcao     String?
 
   cliente              Cliente  @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   contatoRegistradoPor Usuario? @relation(fields: [contatoRegistradoPorId], references: [id], onDelete: Restrict)

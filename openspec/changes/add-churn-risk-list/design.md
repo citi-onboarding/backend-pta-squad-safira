@@ -50,15 +50,9 @@ The list uses the rows whose `calculadoEm` equals the largest `calculadoEm` in t
 - The check and the write are one conditional `UPDATE`: the row must still be in the latest calculation, be the client's newest row, be `ALTO` or `MEDIO`, belong to an `ATIVO` client, and have no contact. When it writes nothing, the service reads the risk again to answer the right `codigo`. The answer is read by the risk id, so it always describes the row that was written.
 - The web shows its own text for each `codigo` ("O contato deste cliente já foi registrado." and "O risco foi recalculado. Atualize a lista."); `detail` is English for developers.
 
-### Contact outcome (question 20, answered on 2026-12-08)
+### Contact deadline (question 20, provisional)
 
-- DistriLux answered on 2026-12-08: the salesperson tries the contact within two business days of the alert, finds out why the client buys less, and records the outcome and the next action. The route now accepts `VENDEDOR` (own portfolio only; another portfolio's client answers 404, RN-08) besides `GERENTE`, and takes a body with `resultado` and `proximaAcao`.
-- `resultado` is the `ResultadoContato` enum: `VAI_VOLTAR_A_COMPRAR`, `SEM_INTERESSE`, `PROBLEMA_COM_A_DISTRILUX`, `SEM_RESPOSTA`, `CLIENTE_PERDIDO`. Question 18 says the salesperson marks the client as lost after checking; `CLIENTE_PERDIDO` is that mark, so no separate route is needed. The list of outcomes is a PM decision to confirm with DistriLux.
-- The two new columns are nullable: contacts recorded before the answer have no outcome. One contact per risk row stays the rule.
-
-### Contact deadline (question 20)
-
-- `PRAZO_CONTATO_DIAS_UTEIS = 2` in one constant and `addBusinessDays(date, days)` in `src/shared/credit/business-date.ts`, Monday to Friday, no holidays. E07 reuses the function for "1 business day".
+- `PRAZO_CONTATO_DIAS_UTEIS = 5` in one constant and `addBusinessDays(date, days)` in `src/shared/credit/business-date.ts`, Monday to Friday, no holidays. E07 reuses the function for "1 business day".
 - The run is the client's consecutive calculations in `ALTO`, newest first. It ends at the first calculation (a distinct `calculadoEm` of `RiscoChurn`) in which the client has a row in another band or no row at all, so a client left out of a week (for example while blocked) starts a new run, as the card's "weekly calculations in a row" asks (review of PR #53). While a real calculation exists, rows with `versaoModelo = VERSAO_MODELO_SEED` are ignored, so the first real run does not inherit the seed's start. The deadline counts from the calculation date (America/Recife) of the oldest row of the run, so it does not restart every week.
 - `VERSAO_MODELO_SEED = "seed"` lives in `src/shared/churn/model-version.ts`: the seed writes it, the list reads it, and S3T06 can use it to tell seed rows from real ones.
 - Late: today (America/Recife) after the deadline and no contact with `contatoRegistradoEm` on or after the start of the run. The deadline day itself is not late.

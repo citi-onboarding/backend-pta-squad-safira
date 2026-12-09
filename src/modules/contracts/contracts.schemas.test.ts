@@ -33,7 +33,6 @@ const validBody = {
 
 const numericLimits = [
   { field: "avisoPrevioDias", maximum: 3650 },
-  { field: "antecedenciaAvisoDias", maximum: 3650 },
   { field: "prazoPagamentoDias", maximum: 2_147_483_647 },
   { field: "volumeMinimoCentavos", maximum: 2_147_483_647 },
 ];
@@ -49,7 +48,6 @@ const listItemFields = {
   inicio: validBody.inicio,
   fim: validBody.fim,
   avisoPrevioDias: validBody.avisoPrevioDias,
-  antecedenciaAvisoDias: 30,
   renovacaoAutomatica: validBody.renovacaoAutomatica,
   dataLimiteAviso: "2026-12-15",
   situacao: "AVISAR",
@@ -104,33 +102,6 @@ describe("create contract body", () => {
       expect(result.success).toBe(false);
     },
   );
-
-  // Question 19: 30 days by default; the sales team may only lengthen it.
-  it("defaults the notice lead time to 30 days", () => {
-    expect(createContractBodySchema.parse(validBody)).toHaveProperty(
-      "antecedenciaAvisoDias",
-      30,
-    );
-  });
-
-  it.each([30, 90])("accepts a notice lead time of %i days", (days) => {
-    expect(
-      createContractBodySchema.parse({
-        ...validBody,
-        antecedenciaAvisoDias: days,
-      }),
-    ).toHaveProperty("antecedenciaAvisoDias", days);
-  });
-
-  it("rejects a notice lead time shorter than 30 days", () => {
-    const result = createContractBodySchema.safeParse({
-      ...validBody,
-      antecedenciaAvisoDias: 29,
-    });
-    expect(result.error?.issues.map(({ path }) => path)).toContainEqual([
-      "antecedenciaAvisoDias",
-    ]);
-  });
 
   it("accepts a calculated notice deadline on 0001-01-01", () => {
     const result = createContractBodySchema.safeParse({
