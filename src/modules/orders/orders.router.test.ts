@@ -32,6 +32,7 @@ const order: Order = {
   status: "RASCUNHO",
   cliente: {
     id: clienteId,
+    contratoVencidoEm: null,
     codigoErp: "C9001",
     razaoSocial: "Construtora Exemplo Ltda",
     status: "ATIVO",

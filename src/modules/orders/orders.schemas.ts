@@ -1,3 +1,7 @@
+import {
+  contractExpiryDateSchema,
+  customerContractExpirySchema,
+} from "../../shared/contracts/contract-expiry.schemas.js";
 import { creditPositionSchema } from "../../shared/credit/credit-position.schemas.js";
 import {
   StatusCliente,
@@ -95,6 +99,7 @@ export const orderSchema = z
       codigoErp: z.string().openapi({ example: "C9001" }),
       razaoSocial: z.string(),
       status: z.enum(StatusCliente),
+      contratoVencidoEm: customerContractExpirySchema,
     }),
     vendedor: orderSalespersonSchema.openapi({
       description: ORDER_SALESPERSON_DESCRIPTION,
@@ -387,6 +392,20 @@ export const orderInsufficientCreditProblemSchema = submissionProblemSchema
     excedenteCentavos: z.int().positive(),
   })
   .openapi("OrderInsufficientCreditProblem");
+
+export const orderExpiredContractProblemSchema = submissionProblemSchema
+  .extend({
+    type: z
+      .url()
+      .openapi({ example: "https://distrilux.dev/problems/expired-contract" }),
+    status: z.literal(422),
+    codigo: z.literal("CONTRATO_VENCIDO"),
+    detail: z.string().openapi({
+      description: "Portuguese explanation of contract expiry and renewal.",
+    }),
+    contratoVencidoEm: contractExpiryDateSchema,
+  })
+  .openapi("OrderExpiredContractProblem");
 
 export const orderInactiveCustomerProblemSchema = submissionProblemSchema
   .extend({

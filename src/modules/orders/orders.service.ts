@@ -1427,6 +1427,7 @@ export class OrdersService {
         codigoErp: cliente.codigoErp,
         razaoSocial: cliente.razaoSocial,
         status: cliente.status,
+        contratoVencidoEm: null,
       },
       vendedor: { codigoVendedor: cliente.codigoVendedor, nome },
       criadoPor: record.criadoPor,

@@ -10,6 +10,8 @@ import {
   ORDER_PAGE_SIZE,
   ORDER_PROBLEM_TYPES,
   orderPageSchema,
+  orderSchema,
+  orderExpiredContractProblemSchema,
   SUBMISSION_LOCK_STATUSES,
   orderAlreadySendingProblemSchema,
   orderEmptyProblemSchema,
@@ -395,7 +397,7 @@ describe("order submission OpenAPI contract", () => {
 
   it("names every 422 that keeps the order locked after an inconclusive scan", () => {
     expect(submitDescription(422)).toContain(
-      "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO",
+      "CONTRATO_VENCIDO, CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO",
     );
     expect(submitDescription(422)).toContain(
       "only when reconciliation read every ERP page without finding it",
@@ -639,6 +641,131 @@ it("documents the idempotent success for an already-sent order", () => {
 describe("published openapi.json", () => {
   const validatorAt = publishedValidator();
 
+  it("requires a nullable expiry date on the order customer schema", () => {
+    const customer = {
+      id: "019a0000-0000-7000-8000-000000000001",
+      codigoErp: "C01",
+      razaoSocial: "Example",
+      status: "ATIVO",
+    };
+    const schema = orderSchema.shape.cliente;
+    for (const date of [null, "2026-12-07"]) {
+      expect(
+        schema.safeParse({ ...customer, contratoVencidoEm: date }).success,
+      ).toBe(true);
+    }
+    expect(schema.safeParse(customer).success).toBe(false);
+    expect(
+      schema.safeParse({ ...customer, contratoVencidoEm: "2026-02-30" })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ["customer profile", ["components", "schemas", "CustomerProfile"]],
+    [
+      "order customer",
+      ["components", "schemas", "Order", "properties", "cliente"],
+    ],
+  ] as const)(
+    "publishes the required nullable expiry date on the %s",
+    (_, path) => {
+      const field = "contratoVencidoEm";
+      let parent = publishedDocument;
+      for (const part of path) parent = parent[part] as Record<string, unknown>;
+      expect(parent.required).toContain(field);
+      const validate = validatorAt([...path, "properties", field]);
+      expect(validate(null)).toBe(true);
+      expect(validate("2026-12-07")).toBe(true);
+      expect(validate("07/12/2026")).toBe(false);
+    },
+  );
+
+  const submissionRefusal = {
+    type: "https://distrilux.dev/problems/expired-contract",
+    title: "Unprocessable Content",
+    status: 422,
+    detail: "O contrato venceu. Renove o contrato para enviar o pedido.",
+    instance: "/pedidos/example/enviar",
+    requestId: "test-request",
+    codigo: "CONTRATO_VENCIDO",
+  };
+
+  it("requires a valid expiry date in the runtime 422 schema", () => {
+    expect(orderExpiredContractProblemSchema).toBeDefined();
+    expect(
+      orderExpiredContractProblemSchema.safeParse({
+        ...submissionRefusal,
+        contratoVencidoEm: "2026-12-07",
+      }).success,
+    ).toBe(true);
+    for (const value of [undefined, null, "2026-02-30"]) {
+      expect(
+        orderExpiredContractProblemSchema.safeParse({
+          ...submissionRefusal,
+          contratoVencidoEm: value,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("publishes the expired contract refusal with a required date at the submission endpoint", () => {
+    const validate = validatorAt([
+      "paths",
+      "/pedidos/{id}/enviar",
+      "post",
+      "responses",
+      "422",
+      "content",
+      "application/problem+json",
+      "schema",
+    ]);
+    expect(
+      validate({ ...submissionRefusal, contratoVencidoEm: "2026-12-07" }),
+    ).toBe(true);
+    for (const value of [undefined, null, "07/12/2026"]) {
+      expect(validate({ ...submissionRefusal, contratoVencidoEm: value })).toBe(
+        false,
+      );
+    }
+  });
+
+  it("documents the expired contract example, check order and reconciliation outcome", () => {
+    const response = createOpenApiDocument().paths?.["/pedidos/{id}/enviar"]
+      ?.post?.responses?.["422"] as {
+      description: string;
+      content: Record<
+        string,
+        {
+          examples: Record<
+            string,
+            {
+              value: {
+                codigo: string;
+                detail: string;
+                contratoVencidoEm?: string;
+              };
+            }
+          >;
+        }
+      >;
+    };
+    const example = Object.values(
+      response.content["application/problem+json"]?.examples ?? {},
+    ).find(({ value }) => value.codigo === "CONTRATO_VENCIDO")?.value;
+    expect(example).toMatchObject({
+      contratoVencidoEm: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      detail: expect.stringMatching(/renov/i),
+    });
+    expect(response.description).toMatch(/CONTRATO_VENCIDO/);
+    expect(response.description).toMatch(
+      /after[^.]*?(active|CLIENTE_NAO_ATIVO)[^.]*?before[^.]*?credit/i,
+    );
+    expect(response.description).toMatch(
+      /inconclusive[^.]*CONTRATO_VENCIDO[^.]*ERRO_DE_ENVIO/i,
+    );
+  });
+
   it("validates every published example against the schema it documents", () => {
     const examples = publishedExamples(publishedDocument);
     const failures = examples
@@ -818,7 +945,7 @@ describe("order submission review corrections", () => {
     const text = description("422");
 
     expect(text).toMatch(
-      /^CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS\./,
+      /^CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, CONTRATO_VENCIDO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS\./,
     );
     expect(text).toMatch(
       /PEDIDO_SEM_ITENS: .*after the status is resolved and before the lock is acquired/,

@@ -197,6 +197,7 @@ export class CustomersService {
 
     return {
       ...registration,
+      contratoVencidoEm: null,
       vendedorNome: salespersonNames.get(customer.codigoVendedor) ?? null,
       credito: calcularLimiteDisponivel({
         limiteCreditoCentavos,

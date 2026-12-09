@@ -136,6 +136,29 @@ function createService({
   };
 }
 
+describe("expired contract in the customer profile", () => {
+  it("requires a nullable calendar date in the profile schema", async () => {
+    const { service } = createService();
+    const profile = { ...(await service.getProfile({}, exemplo.id)) };
+    Reflect.deleteProperty(profile, "contratoVencidoEm");
+    for (const value of [null, "2026-11-26"]) {
+      expect(
+        customerProfileSchema.safeParse({
+          ...profile,
+          contratoVencidoEm: value,
+        }).success,
+      ).toBe(true);
+    }
+    expect(customerProfileSchema.safeParse(profile).success).toBe(false);
+    expect(
+      customerProfileSchema.safeParse({
+        ...profile,
+        contratoVencidoEm: "2026-02-30",
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("CustomersService.search", () => {
   it("passes the portfolio filter and the first page to the repository", async () => {
     const { service, repository } = createService();
@@ -337,6 +360,7 @@ describe("CustomersService.getProfile", () => {
     );
 
     expect(customerProfileSchema.parse(profile)).toEqual({
+      contratoVencidoEm: null,
       id: exemplo.id,
       codigoErp: "C9001",
       razaoSocial: "Construtora Exemplo Ltda",

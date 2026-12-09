@@ -5,6 +5,7 @@ import {
   openDraftBodySchema,
   orderAlreadySendingProblemSchema,
   orderInsufficientCreditProblemSchema,
+  orderExpiredContractProblemSchema,
   orderInactiveCustomerProblemSchema,
   orderCreditUnavailableProblemSchema,
   orderPricesChangedProblemSchema,
@@ -214,6 +215,17 @@ const submissionExamples = {
     totalCentavos: 12500,
     excedenteCentavos: 2500,
   }),
+  CONTRATO_VENCIDO: orderExpiredContractProblemSchema.parse({
+    type: "https://distrilux.dev/problems/expired-contract",
+    title: "Unprocessable Content",
+    status: 422,
+    detail:
+      "O contrato do cliente venceu. Fale com a gerente comercial para renovar o contrato antes de enviar o pedido.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "CONTRATO_VENCIDO",
+    contratoVencidoEm: "2026-12-07",
+  }),
   CLIENTE_NAO_ATIVO: orderInactiveCustomerProblemSchema.parse({
     type: "https://distrilux.dev/problems/order-customer-not-active",
     title: "Unprocessable Content",
@@ -298,7 +310,7 @@ openApiRegistry.registerPath({
   tags: ["Orders"],
   summary: "Submit an order to the ERP",
   description:
-    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Except for CONTRATO_VENCIDO, error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
   request: {
     params: orderIdSchema,
     body: {
@@ -334,6 +346,7 @@ openApiRegistry.registerPath({
             numero: 1,
             status: "ENVIADO_AO_ERP",
             cliente: {
+              contratoVencidoEm: null,
               id: "019a0000-0000-7000-8000-000000000002",
               codigoErp: "C9001",
               razaoSocial: "Example customer",
@@ -407,11 +420,12 @@ openApiRegistry.registerPath({
     },
     422: {
       description:
-        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio, except after an inconclusive reconciliation or a retried create attempt in the same request: then the order stays in ERRO_DE_ENVIO with the original chaveEnvio and its items locked, because the ERP may already hold it and refuse the repeat. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
+        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, CONTRATO_VENCIDO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. CONTRATO_VENCIDO is checked after active customer validation and before credit validation. The refusal includes contratoVencidoEm, creates no ERP order or history entry, and restores the previous order status unless reconciliation was inconclusive. A registered renewal permits submission, including a renewal starting in the future. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio, except after an inconclusive reconciliation or a retried create attempt in the same request: then the order stays in ERRO_DE_ENVIO with the original chaveEnvio and its items locked, because the ERP may already hold it and refuse the repeat. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CONTRATO_VENCIDO, CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
             orderInsufficientCreditProblemSchema,
+            orderExpiredContractProblemSchema,
             orderInactiveCustomerProblemSchema,
             orderErpRejectedProblemSchema,
             orderProductUnavailableProblemSchema,
@@ -421,6 +435,7 @@ openApiRegistry.registerPath({
             insufficientCredit: {
               value: submissionExamples.CREDITO_INSUFICIENTE,
             },
+            expiredContract: { value: submissionExamples.CONTRATO_VENCIDO },
             inactiveCustomer: { value: submissionExamples.CLIENTE_NAO_ATIVO },
             erpRejected: { value: submissionExamples.ERP_RECUSOU },
             productUnavailable: {
