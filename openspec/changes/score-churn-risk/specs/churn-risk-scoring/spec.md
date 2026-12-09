@@ -268,17 +268,17 @@ The scheduled and manual paths MUST require a completed historical load and a fu
 
 ### Requirement: Check active synchronization and receivable freshness for scoring
 
-For a weekly scoring attempt, scheduled or manual, an `EM_ANDAMENTO` receivable synchronization SHALL count as active only if it started less than 30 minutes before the calculation time, using the ERP synchronization abandonment interval. Scoring MUST skip with `receivable-sync-in-progress` while such a run is active and MUST skip with `receivable-sync-changed` if a receivable synchronization changes during the source read. Scoring MUST skip with `stale-receivable-sync` when the latest clean receivable success finished more than 24 hours before the calculation time. Each skip SHALL preserve the preceding batch. For dataset export, a run marked `EM_ANDAMENTO` SHALL block readiness at any age, and an otherwise qualifying clean success SHALL satisfy coverage regardless of its age.
+For a weekly scoring attempt, scheduled or manual, an `EM_ANDAMENTO` receivable synchronization SHALL count as abandoned only if it started more than 30 minutes before the calculation time, matching the ERP synchronization criterion. Scoring MUST skip with `receivable-sync-in-progress` if such a run started 30 minutes ago or more recently and MUST skip with `receivable-sync-changed` if a receivable synchronization changes during the source read. Scoring MUST skip with `stale-receivable-sync` when the latest clean receivable success finished more than 24 hours before the calculation time. Each skip SHALL preserve the preceding batch. For dataset export, a run marked `EM_ANDAMENTO` SHALL block readiness at any age, and an otherwise qualifying clean success SHALL satisfy coverage regardless of its age.
 
 #### Scenario: A recent in-progress run blocks scoring
 
-- **GIVEN** a receivable synchronization has been `EM_ANDAMENTO` for less than 30 minutes
+- **GIVEN** a receivable synchronization is marked `EM_ANDAMENTO` and started exactly 30 minutes ago or more recently
 - **WHEN** a due calculation checks readiness
 - **THEN** it reports `receivable-sync-in-progress` and writes no risk rows
 
 #### Scenario: An abandoned in-progress run ages out
 
-- **GIVEN** the only `EM_ANDAMENTO` receivable run started at least 30 minutes ago and all other requirements are met
+- **GIVEN** the only `EM_ANDAMENTO` receivable run started more than 30 minutes ago and all other requirements are met
 - **WHEN** a due calculation checks readiness
 - **THEN** the run does not prevent the calculation
 
@@ -308,7 +308,7 @@ For a weekly scoring attempt, scheduled or manual, an `EM_ANDAMENTO` receivable 
 
 #### Scenario: An in-progress run continues to block dataset export
 
-- **GIVEN** a receivable synchronization is marked `EM_ANDAMENTO` and started at least 30 minutes ago
+- **GIVEN** a receivable synchronization is marked `EM_ANDAMENTO` and started more than 30 minutes ago
 - **WHEN** the dataset export checks source coverage
 - **THEN** it reports `receivable-sync-in-progress`
 
