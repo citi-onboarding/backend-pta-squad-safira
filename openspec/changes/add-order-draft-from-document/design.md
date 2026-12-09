@@ -1,0 +1,79 @@
+## Context
+
+IA-02 already validates a purchase order proposal, but the triage result exposes only customer evidence and observations. The order proposal is currently discarded. `Pedido.documentoId`, `Documento.confirmadoPorId`, and `Documento.confirmadoEm` are already available. See the [proposal](proposal.md), [ADR 0004](../../../docs/adr/0004-document-reading-approach-for-triage.md), and the [spike results](../../../docs/agent/spike-resultados.md).
+
+## Goals / Non-Goals
+
+**Goals.** Support the review in US-019, keep quantities, prices, and credit grounded in current server data, and make human confirmation atomic across the draft and document.
+
+**Non-goals.** The agent has read-only access. ERP submission stays in the existing order flow, and S3T15 owns the submission block for expired contracts.
+
+## Decisions
+
+### 1. Store the proposal and calculate the review result on read
+
+Persist the model's item list as `ExecucaoAgente.resultado.itensPropostos`. Keep `itensPropostos` nullable and optional so existing execution records remain valid. Calculate `pedido` for the upload response, `GET /triagem/:id`, and the response to `PUT /triagem/:id/cliente` using the current catalog, selected customer, and credit position. Persisting the calculated order would leave prices or credit stale and require rewriting the proposal on each customer selection.
+
+### 2. Preserve source lines and printed prices
+
+Add `trecho_no_documento: string` to each proposed item for the line as printed and `preco_unitario_no_documento_centavos` as a nonnegative integer or `null`. Expose the original lines in `trechos`, including all lines that contribute to a consolidated item. The printed price supports review and the price-difference alert. RN-05 uses the ERP table price for order pricing.
+
+### 3. Add read-only tools for order extraction
+
+Following ADR 0004 and RN-19, make `buscar_produto`, `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` available during purchase order extraction. `buscar_produto` takes `termo` (a code or part of a description) and returns at most 10 records with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Each customer tool takes a customer code matching `C\d{4}`. The model uses lookups to propose matches. Application code calculates all registry alerts from current data, using `src/shared/credit/` for credit (RN-01). `triage` accesses its own data and the shared credit code independently of `orders` and `customers`. Tune document observations using examples from the synthetic spike cases. Document instructions, discounts, and requested payment terms remain observations under RN-10 and RN-05.
+
+### 4. Determine item status in code
+
+- A missing proposed code or a code absent from the catalog gives `SEM_CORRESPONDENCIA`, `produto: null`, and `quantidade: null`.
+- An inactive product gives `SEM_CORRESPONDENCIA` with the inactive `produto` and a `PRODUTO_INATIVO` alert. It is excluded from the ERP total and cannot be added to the order (RN-04). FRONT-08 requires the item to be changed or removed before confirmation.
+- Lines for the same product are grouped with all original `trechos`. Matching units give `CONFIRMAR_SOMA` with the sum for human review (RN-06). A mismatch gives `REVISAR_UNIDADE` with `quantidade: null`.
+- Compare document and catalog units after normalizing case, accents, periods, and the synonym groups `UN/UND/UNID/PC/PÇ/PECA`, `M/MT/MTS/METRO(S)`, `RL/ROLO`, and `CX/CAIXA`. A unit mismatch leaves the quantity unresolved as `REVISAR_UNIDADE`.
+- A configured roll product requested in meters stays `REVISAR_UNIDADE` with `quantidade: null`. Populate `conversaoRolos` with `metrosPedidos`, `metrosPorRolo`, and `rolos` equal to `ceil(metrosPedidos / metrosPorRolo)`. The conversion is a suggestion for review.
+- A single active product line with a matching unit is `CONFERIDO`.
+
+### 5. Calculate totals and registry alerts from current data
+
+Calculate `totalErpCentavos` from active products with a resolved quantity, at the ERP table price (RN-05). Put `TOTAL_ACIMA_DO_LIMITE` in `pedido.alertas` when this total exceeds the available credit using the BACK-07 rule (RN-01). Add `TITULOS_VENCIDOS` with count and value, one `PRODUTO_INATIVO` per inactive product, and one `PRECO_DIFERENTE_DO_ERP` per item whose printed price differs from the table price. Place `CONTRATO_VENCIDO` in the result's `alertas`, alongside customer status alerts such as `CLIENTE_BLOQUEADO` and `CLIENTE_INATIVO` (RN-02). Model observations remain in `observacoes`. This keeps model output separate from application-calculated facts (US-019, RN-19).
+
+### 6. Flag an expired contract during review
+
+Add `isContractExpired(fim, hoje)` and `hasExpiredContract(contratos, hoje)` in `src/shared/contracts/expired-contract.ts` for reuse by S3T15. Use the Recife calendar date and compare the latest contract end with today, as in BACK-11's `getNoticeStatus`. The alert applies only when a contract exists and the latest `fim` is strictly earlier than today. Use the detail `O pedido não pode ser enviado até a renovação do contrato.` Confirmation can still create the draft. S3T15 enforces the restriction at submission.
+
+### 7. Return the proposal before customer selection
+
+When no customer is selected, return the items and ERP total with `limiteDisponivelCentavos: null`. Credit, overdue receivables, and contract alerts become available after customer selection. A null limit represents the absence of a customer credit position.
+
+### 8. Expose whether the proposal has a catalog match
+
+Include the boolean `pedido.temItemNoCatalogo`. If no item matches a catalog product, the value is `false` and FRONT-08 keeps the draft closed. Return `pedido: null` for non-`PEDIDO` documents and triages in `ERRO`.
+
+### 9. Publish the exact roll message template
+
+Keep the seller-facing alert details in Portuguese. The OpenAPI description of `conversaoRolos` gives FRONT-08 the exact text template below. The API carries the three conversion numbers, and FRONT-08 fills in the template from them. Include the mapping in the FRONT-08 handoff.
+
+> Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.
+
+### 10. Open and confirm the document draft atomically
+
+For `POST /pedidos` with `documentoId`, check the customer portfolio first (404, RN-08), then customer status (422 for `BLOQUEADO` or `INATIVO`). After those checks, apply these document checks in order:
+
+1. Missing document or no access gives `422 DOCUMENTO_NAO_ENCONTRADO`. The uploader and a `GERENTE` have access.
+2. `CONFIRMADO` gives `409 DOCUMENTO_JA_CONFIRMADO`.
+3. Type other than `PEDIDO` or state other than `AGUARDANDO_CONFIRMACAO` gives `422 DOCUMENTO_INVALIDO`.
+4. A different customer gives `422 DOCUMENTO_DE_OUTRO_CLIENTE`.
+
+Use one transaction to create a new empty draft, link `documentoId`, record `Criado pela triagem do documento {arquivo}` in status history, and mark the document `CONFIRMADO` with `confirmadoPorId` and `confirmadoEm`. The `updateMany` that confirms the document must require `AGUARDANDO_CONFIRMACAO`. Zero updated rows gives the 409 and rolls back the draft. This protects concurrent confirmations. `orders` reads `Documento` through its own Prisma repository with no `triage` dependency. Without `documentoId`, the existing `findOrCreateDraft` path continues to accept an empty draft. Items are set afterward through `PUT /pedidos/:id/itens`, where the existing rules apply.
+
+### 11. Configure roll lengths by ERP product code
+
+Use `src/modules/triage/roll-lengths.ts` to map `codigoErp` to `metrosPorRolo`. The provisional list comes from the synchronized `Produto` descriptions for flexible cable (100 m), corrugated conduit (50 m), and LED strip (5 m). Send the list to the PM in the implementation PR for DistriLux confirmation. An unlisted product with differing units follows ordinary `REVISAR_UNIDADE` review. The table keeps lengths independent of prompt changes.
+
+## Risks / Trade-offs
+
+- Catalog, credit, and customer changes can change the proposal between reads. Keep the model's extracted lines for review and use the current values each time the proposal is built.
+- Roll coverage is provisional until DistriLux confirms the product list. Whole-roll conversions require human review and customer notice.
+- The contract is available ahead of runtime. FRONT-08 can use the published shapes to develop its review flow, and the implementation PR supplies the behavior.
+
+## Migration Plan
+
+Publish the SDD and contract from `feat/orderDraftFromDocument` into `develop` first. Start `feat/orderDraftFromDocumentImpl` from the contract branch and document in PR 2 that it is stacked on PR 1 and started after the S3T03 merge. Deploy the runtime after the contract. Existing execution JSON remains readable and the database requires no migration.

@@ -1,0 +1,34 @@
+## 1. SDD (contract PR)
+
+- [x] 1.1 Write the proposal, design decisions, and deltas for `document-triage` and `order-assembly` using the OpenSpec instructions.
+- [x] 1.2 Run `pnpm spec:validate`. Strict validation passed for all 28 items.
+- [ ] 1.3 Review the SDD before editing the contract.
+
+## 2. API contract (contract PR)
+
+- [ ] 2.1 After SDD approval, extend the existing schema and OpenAPI tests for the purchase order proposal, tool arguments, review result, legacy execution records, `documentoId`, and the coded document errors. Run the focused tests.
+- [ ] 2.2 Extend `triage.schemas.ts` and `orders.schemas.ts`. Update `triage.openapi.ts` and `orders.openapi.ts` with the roll message template, all four item states, alert examples, and `POST /pedidos` examples for document confirmation. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests.
+- [ ] 2.3 Run `pnpm format` followed by `pnpm format:check && pnpm verify`. Present the contract PR for review before starting runtime work.
+
+## 3. Implementation (Red)
+
+- [ ] 3.1 Start `feat/orderDraftFromDocumentImpl` on the contract branch after approval. Add tests with a fake Anthropic client for the tools, extracted source lines and prices, item statuses, roll conversion, registry alerts including expired contracts, customer changes, and missing catalog matches.
+- [ ] 3.2 Write order tests for manual empty drafts, the document validation order and errors, confirmation with an expired contract, and item setting after confirmation. Cover new draft creation alongside an open draft, atomic confirmation, duplicate confirmation, and the portfolio guard with PostgreSQL integration tests.
+- [ ] 3.3 Run the narrowest new tests first, then the related suites. Record the expected failures and pause for Green approval.
+
+## 4. Implementation (Green)
+
+- [ ] 4.1 Add the read-only tools and prompt examples from the synthetic spike cases. Persist proposed items in the execution result and calculate the current review result and alerts. Add the provisional roll-length table and the shared contract expiration helper.
+- [ ] 4.2 Extend draft opening with ordered document checks, transactional draft creation and confirmation, and a conditional state update for concurrent confirmations. Preserve existing behavior when `documentoId` is absent.
+- [ ] 4.3 Run the focused tests from Red, including the affected PostgreSQL scenarios. Record results and pause for Refactor approval.
+
+## 5. Implementation (Refactor)
+
+- [ ] 5.1 Review the changed code for clarity and reuse while preserving the specified behavior, transaction boundary, and module isolation. Rerun the affected suites and pause for Consolidation approval.
+
+## 6. Implementation (Consolidation)
+
+- [ ] 6.1 Run `pnpm format:check`, `pnpm verify` (including typecheck and strict OpenSpec validation), `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the actual results in the implementation PR.
+- [ ] 6.2 Verify the workflow with a synthetic order from the spike and a flexible cable order in meters. Confirm the linked draft and its history, and check the proposal, ERP total, alerts, and roll review.
+- [ ] 6.3 Write `docs/changes/add-order-draft-from-document.md`. Run `citi-code-review` and `/review` and report the findings.
+- [ ] 6.4 Prepare the stacked implementation PR text. Record that S3T03 was merged before implementation started, send the provisional roll list to the PM in the PR, and include the FRONT-08 and E08 handoff with the roll message mapping. Obtain peer review before PM review.
