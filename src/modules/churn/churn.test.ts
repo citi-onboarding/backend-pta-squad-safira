@@ -226,7 +226,13 @@ describe("scoring synchronization age", () => {
         reason: "receivable-sync-in-progress",
       },
     },
-    { ageMinutes: 31, expected: { status: "completed" } },
+    {
+      ageMinutes: 31,
+      expected: {
+        status: "incomplete-coverage",
+        reason: "interrupted-receivable-sync",
+      },
+    },
   ])(
     "checks an in-progress run aged $ageMinutes minutes",
     async ({ ageMinutes, expected }) => {

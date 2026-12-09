@@ -94,15 +94,22 @@ export function checkChurnCoverage(
   );
   if (!history) return { ready: false, reason: "missing-history" } as const;
 
+  const running = runs.filter(
+    ({ tipo, resultado }) =>
+      tipo === "SINCRONIZACAO_TITULOS" && resultado === "EM_ANDAMENTO",
+  );
   if (
-    runs.some(
-      ({ tipo, resultado, iniciouEm }) =>
-        tipo === "SINCRONIZACAO_TITULOS" &&
-        resultado === "EM_ANDAMENTO" &&
-        (now === undefined || iniciouEm.getTime() >= now - ABANDONED_AFTER_MS),
+    running.some(
+      ({ iniciouEm }) =>
+        now === undefined || iniciouEm.getTime() >= now - ABANDONED_AFTER_MS,
     )
   ) {
     return { ready: false, reason: "receivable-sync-in-progress" } as const;
+  }
+  // An abandoned run may have written pages, and no sync can start until the
+  // next one marks it as FALHA, so it counts as interrupted.
+  if (running.length > 0) {
+    return { ready: false, reason: "interrupted-receivable-sync" } as const;
   }
 
   const sync = finished.filter(({ tipo }) => tipo === "SINCRONIZACAO_TITULOS");
