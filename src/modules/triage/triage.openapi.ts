@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
 import { openApiRegistry } from "../../shared/http/openapi.js";
 
@@ -42,6 +42,14 @@ const customerNotFound = problemResponse(
   "The referenced customer does not exist.",
   triageCustomerNotFoundProblemSchema,
 );
+
+triageResultSchema.options[0].shape.pedido
+  .unwrap()
+  .shape.limiteDisponivelCentavos.register(z.globalRegistry, {
+    description:
+      "Available credit in cents. Null when no customer is selected or when the selected customer is outside the salesperson's portfolio.",
+  });
+
 const resultContent = {
   "application/json": { schema: triageResultSchema },
 };

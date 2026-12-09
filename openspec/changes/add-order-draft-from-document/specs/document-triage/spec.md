@@ -2,11 +2,11 @@
 
 ### Requirement: Purchase order extraction and review
 
-During `PEDIDO` extraction, the agent SHALL use read-only product, customer status, credit, and overdue receivables lookups. `buscar_produto` SHALL accept a code or part of a description in `termo` and return at most 10 matches with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` SHALL accept a customer code matching `C\d{4}`. The agent SHALL report one item for each printed line, even when a product repeats. Each extracted item SHALL include the line as printed in `trecho_no_documento` (not blank) and `preco_unitario_no_documento_centavos` as a nonnegative integer or `null`.
+During `PEDIDO` extraction, the agent SHALL use read-only product, customer status, credit, and overdue receivables lookups. `buscar_produto` SHALL accept a code or part of a description in `termo` and return at most 10 matches with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` SHALL accept a customer code matching `C\d{4}`. An exact product code match SHALL come first within the 10-result limit. The two financial tools SHALL require portfolio access for the uploader under RN-08. A `GERENTE` SHALL have access to both tools for any customer. The agent SHALL report one item for each printed line, even when a product repeats. Each extracted item SHALL include the line as printed in `trecho_no_documento` (not blank) and `preco_unitario_no_documento_centavos` as a nonnegative integer or `null`.
 
 The portal SHALL calculate `pedido` from the extracted proposal and current catalog and customer data for the upload, triage read, and customer selection responses. `pedido` SHALL contain `itens`, `alertas`, `totalErpCentavos`, `limiteDisponivelCentavos`, and `temItemNoCatalogo`. Each item SHALL contain `posicao`, `trechos`, `produto`, `quantidade`, `unidadeNoDocumento`, `precoNoDocumentoCentavos`, `situacao`, and `conversaoRolos`. A matched `produto` SHALL expose `id`, `codigoErp`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Without a catalog match, `produto` SHALL be `null`.
 
-The application SHALL determine `situacao` from the catalog and document lines. It SHALL recognize equivalent units after normalizing case, accents, periods, and the unit synonyms `UN/UND/UNID/PC/PÇ/PECA`, `M/MT/MTS/METRO(S)`, `RL/ROLO`, and `CX/CAIXA`. A single active match with a compatible unit and a whole quantity SHALL be `CONFERIDO`. Repeated matches SHALL form one item with all source lines. If their units match the product unit and the individual and summed quantities are whole, the item SHALL carry the summed quantity in `CONFIRMAR_SOMA`. A unit mismatch SHALL give `REVISAR_UNIDADE` and a null quantity. An active matched item SHALL also require `REVISAR_UNIDADE` with a null quantity when any line or the group sum has a fractional quantity (RN-06). It contributes zero to the ERP total and retains any applicable roll suggestion. A missing match SHALL give `SEM_CORRESPONDENCIA` and a null quantity. An inactive match SHALL give `SEM_CORRESPONDENCIA` with the inactive product details. `temItemNoCatalogo` SHALL be `false` when no item matches a product in the catalog.
+The application SHALL determine `situacao` from the catalog and document lines. It SHALL recognize equivalent units after normalizing case, accents, periods, and the unit synonyms `UN/UND/UNID/UNIDADE/UNIDADES/PC/PÇ/PECA/PECAS`, `M/MT/MTS/METRO(S)`, `RL/ROLO/ROLOS`, and `CX/CAIXA/CAIXAS`. A single active match with a compatible unit and a whole quantity from 1 to 9999 SHALL be `CONFERIDO`. Repeated matches SHALL form one item with all source lines. If their units match the product unit and the individual and summed quantities are whole and from 1 to 9999, the item SHALL carry the summed quantity in `CONFIRMAR_SOMA`. A unit mismatch SHALL give `REVISAR_UNIDADE` and a null quantity. An active matched item SHALL also require `REVISAR_UNIDADE` with a null quantity when any line or the group sum has a fractional quantity or exceeds 9999 (RN-06). It contributes zero to the ERP total and retains any applicable roll suggestion. A missing match SHALL give `SEM_CORRESPONDENCIA` and a null quantity. An inactive match SHALL give `SEM_CORRESPONDENCIA` with the inactive product details. `temItemNoCatalogo` SHALL be `false` when no item matches a product in the catalog.
 
 Response validation SHALL enforce, per item (RN-06, US-019): at least one line in `trechos`, and at least two for `CONFIRMAR_SOMA`; a `quantidade` that is a whole number from 1 to 9999 or null; a product and a quantity for `CONFERIDO` and `CONFIRMAR_SOMA`, with an active product; a null quantity for `REVISAR_UNIDADE` and `SEM_CORRESPONDENCIA`; and a product for `REVISAR_UNIDADE`.
 
@@ -21,6 +21,17 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 - **WHEN** the agent searches during purchase order extraction for a code or part of a description with at least 10 matching products
 - **THEN** the lookup returns at most 10 products with the code, description, unit, active flag, and ERP table price for each
 - **AND** the four order lookup tools are available only during `PEDIDO` extraction
+
+#### Scenario: Exact product code takes priority
+
+- **WHEN** the agent searches for a product code that also occurs in the descriptions of at least 10 other products
+- **THEN** the exact code match is first and the tool returns at most 10 distinct products in total
+
+#### Scenario: Financial tools use the uploader's portfolio
+
+- **WHEN** extraction invokes `consultar_credito` or `consultar_titulos_vencidos` for a customer outside the uploading salesperson's portfolio
+- **THEN** each tool returns a `tool_result` with `is_error: true` and the result contains no customer financial data
+- **AND** for an upload by a `GERENTE`, both tools return the requested financial data for the same customer
 
 #### Scenario: Missing catalog match
 
@@ -38,6 +49,11 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 - **WHEN** a single line requests an active product in `PÇ.` and the catalog uses `UN`
 - **THEN** the item is `CONFERIDO` with the extracted quantity and the original document unit
 
+#### Scenario: Spelled-out and plural units match the catalog
+
+- **WHEN** an active catalog product is requested in `UNIDADE`, `UNIDADES`, or `PECAS` for `UN`, in `ROLOS` for `RL`, or in `CAIXAS` for `CX`
+- **THEN** a single line with a whole quantity from 1 to 9999 is `CONFERIDO` and retains the original document unit
+
 #### Scenario: Same product on two lines
 
 - **WHEN** two lines request the same active product with quantities of 2 and 3 and both units match the catalog unit after normalization
@@ -54,15 +70,16 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 - **THEN** the item is `REVISAR_UNIDADE` with `quantidade: null` and contributes zero to `totalErpCentavos`
 - **AND** the product, each source line, and any printed price stay available for review, even when the sum of fractional lines is a whole number
 
+#### Scenario: An oversized line or sum needs review
+
+- **WHEN** a matching line requests 10000 units or matching lines for the same active product have a whole sum above 9999
+- **THEN** the item is `REVISAR_UNIDADE` with `quantidade: null` and contributes zero to `totalErpCentavos`
+- **AND** the review retains the product and all its source lines on upload and on a later read
+
 #### Scenario: No item matches the catalog
 
 - **WHEN** the purchase order has no line that links to a catalog product
 - **THEN** the extracted lines remain available for review, `temItemNoCatalogo` is `false`, and `totalErpCentavos` is zero
-
-#### Scenario: Item alerts point to their item
-
-- **WHEN** the order has an inactive product on the item at `posicao` 6 and a printed price that differs from the ERP on the item at `posicao` 1
-- **THEN** `PRODUTO_INATIVO` has `posicao: 6`, `PRECO_DIFERENTE_DO_ERP` has `posicao: 1`, and `TOTAL_ACIMA_DO_LIMITE` and `TITULOS_VENCIDOS` have `posicao: null`
 
 #### Scenario: Invalid item is refused by the contract
 
@@ -71,7 +88,7 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 
 ### Requirement: Whole-roll conversion remains subject to review
 
-For a configured roll product requested in meters, the review result SHALL expose `conversaoRolos` with `metrosPedidos`, `metrosPorRolo`, and `rolos` rounded up to the next whole roll or the exact count when evenly divisible. The item SHALL remain `REVISAR_UNIDADE` with `quantidade: null`. `conversaoRolos` SHALL be null when no conversion applies. The published description SHALL give the message template `Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.` for FRONT-08 to fill in from the three fields.
+For a configured roll product requested in meters, the review result SHALL expose `conversaoRolos` with `metrosPedidos`, `metrosPorRolo`, and `rolos` rounded up to the next whole roll or the exact count when evenly divisible. The sum of requested meters SHALL be rounded to three decimal places before determining the roll count. The item SHALL remain `REVISAR_UNIDADE` with `quantidade: null`. `conversaoRolos` SHALL be null when no conversion applies. The published description SHALL give the message template `Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.` for FRONT-08 to fill in from the three fields.
 
 #### Scenario: Flexible cable requested in meters
 
@@ -79,13 +96,23 @@ For a configured roll product requested in meters, the review result SHALL expos
 - **THEN** `conversaoRolos` has `metrosPedidos: 250`, `metrosPorRolo: 100`, and `rolos: 3`
 - **AND** `situacao` remains `REVISAR_UNIDADE`, `quantidade` remains null, and the published template renders `Cliente pediu 250 m: 3 rolos de 100 m (arredondado para cima). Avise o cliente.` with those values
 
+#### Scenario: Summed meters fall on a roll boundary
+
+- **WHEN** the PDF has three lines requesting 0.2 m, 4.4 m, and 0.4 m of the same LED strip configured in 5 m rolls
+- **THEN** the grouped item shows `metrosPedidos: 5`, `metrosPorRolo: 5`, and `rolos: 1`
+
+#### Scenario: Summed meters fall just above a roll boundary
+
+- **WHEN** the total requested for the same LED strip is 5.001 m
+- **THEN** the item shows `metrosPedidos: 5.001`, `metrosPorRolo: 5`, and `rolos: 2`
+
 ### Requirement: Order review totals and registry alerts
 
 The portal SHALL sum only active matched products with a resolved quantity, at the ERP table price, in `totalErpCentavos`. It SHALL calculate `pedido.alertas` from registry data and application rules. Each alert SHALL carry `categoria`, `posicao`, and `detalhe`. `PRODUTO_INATIVO` and `PRECO_DIFERENTE_DO_ERP` are about one item, and `posicao` SHALL be the `posicao` of that item, so the screen marks the line (the ERP keeps `ativo` and `precoTabelaCentavos` per product; US-025 and the prototype show the price difference on the item). `TOTAL_ACIMA_DO_LIMITE` and `TITULOS_VENCIDOS` are about the whole order, with `posicao: null`. These four categories SHALL appear only in `pedido.alertas`, never in the top-level `alertas`. Every `detalhe` SHALL be in Brazilian Portuguese, because the seller reads it. `TOTAL_ACIMA_DO_LIMITE` applies when the total exceeds the current available credit under BACK-07. `TITULOS_VENCIDOS` includes the count and value of overdue receivables. `PRODUTO_INATIVO` appears once per inactive product and `PRECO_DIFERENTE_DO_ERP` once per item whose printed price differs from the ERP price. Model observations SHALL remain in `observacoes` and SHALL have no effect on order pricing, payment terms, or approval.
 
 For a grouped item, `precoNoDocumentoCentavos` SHALL be the first printed unit price in PDF order that differs from the current ERP price. If no price differs, the item SHALL show the first printed price present, or `null` if no line has one. The grouped item SHALL retain all source lines and carry at most one `PRECO_DIFERENTE_DO_ERP` alert.
 
-When a customer is selected, the portal SHALL provide the current `limiteDisponivelCentavos` and determine credit, receivables, and contract alerts for that customer. `CONTRATO_VENCIDO` SHALL be in the top-level `alertas` when the shared customer expiry rule of S3T15 (`expiredContractDate`, ADR-0011) returns a date for today's Recife business date. Its detail SHALL read `O contrato do cliente venceu em {DD/MM/AAAA}. O pedido não pode ser enviado até a renovação do contrato.` (S3T10 card; the seller reads it, so it is in Portuguese). Without a selected customer, the order items and ERP total SHALL remain available with `limiteDisponivelCentavos: null` and without customer credit, overdue receivables, or contract alerts.
+When a customer is selected, the portal SHALL determine customer and contract alerts. The current `limiteDisponivelCentavos` and financial alerts SHALL be available to a `GERENTE` and to a `VENDEDOR` with the selected customer in their portfolio. For a `VENDEDOR` outside the portfolio, the portal SHALL return items and the ERP total with `limiteDisponivelCentavos: null` and omit both financial alerts on upload, read, and customer selection (RN-08). `CONTRATO_VENCIDO` SHALL be in the top-level `alertas` when the shared customer expiry rule of S3T15 (`expiredContractDate`, ADR-0011) returns a date for today's Recife business date. Its detail SHALL read `O contrato do cliente venceu em {DD/MM/AAAA}. O pedido não pode ser enviado até a renovação do contrato.` (S3T10 card; the seller reads it, so it is in Portuguese). Without a selected customer, the order items and ERP total SHALL remain available with `limiteDisponivelCentavos: null` and without customer credit, overdue receivables, or contract alerts.
 
 #### Scenario: ERP total exceeds available credit
 
@@ -101,6 +128,12 @@ When a customer is selected, the portal SHALL provide the current `limiteDisponi
 
 - **WHEN** the selected customer has overdue receivables in the current registry
 - **THEN** `pedido.alertas` includes `TITULOS_VENCIDOS` with the count and value of the overdue receivables
+
+#### Scenario: Item alerts point to their item
+
+- **WHEN** the order has an inactive product at `posicao` 6, an ERP price difference at `posicao` 1, and both financial alerts apply for the authorized reviewer
+- **THEN** `PRODUTO_INATIVO` has `posicao: 6` and `PRECO_DIFERENTE_DO_ERP` has `posicao: 1`
+- **AND** `TOTAL_ACIMA_DO_LIMITE` and `TITULOS_VENCIDOS` each have `posicao: null`
 
 #### Scenario: Repeated match to an inactive product
 
@@ -145,8 +178,14 @@ When a customer is selected, the portal SHALL provide the current `limiteDisponi
 #### Scenario: A person selects a different customer
 
 - **WHEN** a person selects a different customer with `PUT /triagem/:id/cliente`
-- **THEN** the response reports credit, overdue receivables, customer status, and contract alerts for the newly selected customer
+- **THEN** the response reports the customer status and contract alerts for the newly selected customer and applies the reviewer's portfolio access to its financial data
 - **AND** subsequent reads use the new selection and the extracted source lines remain available
+
+#### Scenario: Review of a customer outside the salesperson's portfolio
+
+- **WHEN** the selected customer is outside the reviewing salesperson's portfolio and has overdue receivables and a limit below the ERP total
+- **THEN** upload, GET, and the response to PUT of the customer include the order items and ERP total with `limiteDisponivelCentavos: null` and neither financial alert
+- **AND** a `GERENTE` sees the limit and both alerts for the same customer
 
 #### Scenario: Current catalog price changes after upload
 
@@ -187,6 +226,12 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 - **WHEN** the portal records a triage that looks up the customer by CNPJ and classifies a purchase order
 - **THEN** the steps read "O agente leu o PDF enviado.", "A busca do cliente pelo CNPJ encontrou 1 cliente.", "O documento foi classificado como pedido." and "Os dados do cliente foram lidos do documento."
 - **AND** a blocked customer's alert reads "O cliente está bloqueado no ERP."
+
+#### Scenario: Order lookup steps read in Portuguese
+
+- **WHEN** purchase order extraction looks up products, customer status, credit, and overdue receivables
+- **THEN** each `LOOK_UP_ORDER_DATA` step describes its lookup and result in Brazilian Portuguese, such as "A busca de produtos encontrou 1 produto." and "A consulta de títulos vencidos encontrou 2 títulos vencidos."
+- **AND** if an order lookup returns an error, the step describes the failure in Brazilian Portuguese. The tool error returned to the model can use English.
 
 #### Scenario: Document is not a purchase order or triage is in error
 

@@ -28,12 +28,20 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 - The review uses ERP table prices. The backend calculates available-credit, overdue-title, inactive-product, and price-difference alerts. Discounts and payment instructions from the PDF remain observations. The existing S3T15 contract alert stays in top-level `alertas`. Confirmation remains available to an otherwise eligible active customer with an expired contract.
 - `POST /pedidos` with an eligible `documentoId` creates a distinct empty draft, persists its link, and records `Criado pela triagem do documento {arquivo}` in history. A repeated confirmation returns 409 `DOCUMENTO_JA_CONFIRMADO`. The existing manual draft and item-replacement flows remain available.
 
+### PM and implementation review contract
+
+- Seller-facing order lookup steps and alert details use Brazilian Portuguese. The top-level `CONTRATO_VENCIDO` detail reads `O contrato do cliente venceu em {DD/MM/AAAA}. O pedido não pode ser enviado até a renovação do contrato.`
+- `PRODUTO_INATIVO` and `PRECO_DIFERENTE_DO_ERP` carry the reviewed item position in `pedido.alertas`. `TOTAL_ACIMA_DO_LIMITE` and `TITULOS_VENCIDOS` carry `posicao: null`.
+- Upload, read, and customer selection retain items and the ERP total for a salesperson reviewing a customer outside their portfolio. These responses show a null available limit and omit both financial alerts. The financial tools reject out-of-portfolio lookups for the uploader. Managers have access to both the review data and tools across portfolios.
+- Review normalizes `UNIDADE`, `UNIDADES`, `PECAS`, `ROLOS`, and `CAIXAS` and rounds the total requested meters to three decimal places before calculating whole rolls. Any matched active line or grouped quantity above 9999 has `REVISAR_UNIDADE`, a null quantity, and zero contribution to the ERP total.
+- Product lookup puts an exact ERP code match first within the 10-result limit. Document confirmation problems use the URI constants in `OPEN_DRAFT_PROBLEM_TYPES`. The roll configuration test covers the eight approved code and length pairs.
+
 ## Impact
 
 - **API and frontend.** FRONT-08 receives the order review under `TriageResult.pedido`. E08 can use the printed and table unit prices. The optional `documentoId` and coded confirmation problems were published in the stacked contract PR #66.
 - **Database.** Uses the existing execution JSON, document confirmation fields, order foreign key, and history. This change requires zero new migrations.
 - **Dependencies and deployment.** Uses the existing Anthropic client, document storage, ERP mirrors, and shared credit implementation. The existing triage environment variables apply.
-- **Rollout.** The contract preceded runtime delivery. The review identified financial portfolio authorization and numeric review issues for the PM to triage before release. The review findings are recorded in the workspace implementation review.
+- **Rollout.** The contract preceded runtime delivery. The SDD and Red tests record the PM decisions and implementation review adjustments before runtime changes.
 
 ## Validations executed
 
@@ -46,6 +54,8 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 | `pnpm build`            | Exit 0. Typecheck and production compilation completed.                                                                                                                                                                       |
 | `pnpm test:integration` | 248 passed in 18 files using PostgreSQL via Testcontainers.                                                                                                                                                                   |
 | `pnpm test:container`   | Exit 0. Built the application and migration images, applied 5 existing migrations, and checked `/health/live`, `/health/ready`, `/openapi.json`, and `/docs/`. The command reported `Production container smoke test passed.` |
+
+The table above records the original implementation verification. The review adjustments are in Red with the revised OpenSpec validated in strict mode (30 passed).
 
 The live Anthropic run is pending with the requester. The manual walkthrough includes two synthetic PDF inputs. The automated tests use an injected model client.
 
@@ -93,4 +103,6 @@ The requester decided the fractional quantity and grouped printed price rules wi
 
 - IA-05 / S3T14 owns the structured trace for a call rejected because its tool was absent from the current stage. Coordinate a single tool list per stage and record refusal without arguments or document contents. IA-03 returns a tool error for its invalid arguments or unknown client codes. The IA-02 identity lookup rules retain their existing behavior.
 - IA-02 / document storage should reconcile PDFs retained when an external read fails before the execution is recorded. Preserve the existing safeguard for ambiguous database commits.
+- Decision 10 uses a single `409 DOCUMENTO_JA_CONFIRMADO` fallback when the conditional `updateMany` updates zero rows. A customer change or discard can also trigger it. Revisit how to distinguish those concurrent changes while preserving rollback.
+- Validate the actual document confirmation Problem Details envelopes against the published 409 and 422 schemas at the HTTP boundary.
 - A new ADR is not applicable to this consolidation. The implementation uses the existing document reader, storage, shared credit boundary, and contract expiry policy. The application-level review rules and transaction are recorded in the SDD.
