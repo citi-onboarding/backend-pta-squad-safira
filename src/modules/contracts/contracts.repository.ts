@@ -15,6 +15,7 @@ const contractFields = {
   inicio: true,
   fim: true,
   avisoPrevioDias: true,
+  antecedenciaAvisoDias: true,
   renovacaoAutomatica: true,
   temAditivo: true,
   dataLimiteAviso: true,
