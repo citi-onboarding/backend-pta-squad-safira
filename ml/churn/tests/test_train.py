@@ -242,6 +242,40 @@ def test_early_warnings_include_day_60_once_and_exclude_day_61(validation):
     assert boundaryOnly["model"]["earlyWarningCustomers"] == 1
 
 
+@pytest.mark.parametrize(
+    ("segment", "recency", "modelWarnings", "baselineWarnings"),
+    [
+        ("Synthetic retail", 60, 1, 0),
+        ("Synthetic retail", 61, 0, 0),
+        ("desconhecido", 60, 1, 0),
+        ("desconhecido", 61, 0, 0),
+        ("  cOnStRuToRa  ", 150, 1, 1),
+        ("Construtora", 151, 0, 0),
+    ],
+)
+def test_early_warning_uses_segment_recency_for_both_methods(
+    segment, recency, modelWarnings, baselineWarnings
+):
+    validation = pd.DataFrame(
+        [
+            datasetRow(
+                "2026-08-31",
+                segmento=segment,
+                diasDesdeUltimaCompra=recency,
+                regraMaisDe60Dias=int(recency > 60),
+                rotulo=1,
+            )
+        ]
+    )
+
+    metrics = loadTrainer().evaluateValidation(validation, [0.9], 0.8)
+
+    assert (
+        metrics["model"]["earlyWarningCustomers"],
+        metrics["baseline"]["earlyWarningCustomers"],
+    ) == (modelWarnings, baselineWarnings)
+
+
 def test_high_band_precision_and_coverage_use_validation_rows(validation):
     metrics = loadTrainer().evaluateValidation(
         validation, [0.9, 0.9, 0.9, 0.2, 0.8, 0.2], 0.8

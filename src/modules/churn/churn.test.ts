@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { ChurnReceivable } from "../../shared/churn/churn-features.js";
+import {
+  addCalendarDays,
+  type ChurnReceivable,
+} from "../../shared/churn/churn-features.js";
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
 import { recalcularRisco } from "./churn.service.js";
 import {
@@ -288,7 +291,7 @@ describe("churn calculation output", () => {
     ]);
   });
 
-  it("assigns the provisional outcomes for no purchases and at least 90 inactive days", async () => {
+  it("assigns the no-purchase result and direct high risk to regular customers at 90 days or more", async () => {
     const fixture = churnFixture({
       source: {
         clientes: [
@@ -335,6 +338,78 @@ describe("churn calculation output", () => {
         motivoPrincipal: "Ainda não há compras para calcular o risco.",
       },
     ]);
+  });
+
+  it.each([
+    { segmento: "Synthetic retail", recency: 89, direct: false },
+    { segmento: "Synthetic retail", recency: 90, direct: true },
+    { segmento: "desconhecido", recency: 89, direct: false },
+    { segmento: "desconhecido", recency: 90, direct: true },
+    { segmento: "  cOnStRuToRa  ", recency: 90, direct: false },
+    { segmento: "Construtora", recency: 179, direct: false },
+    { segmento: "Construtora", recency: 180, direct: true },
+    { segmento: "Construtora", recency: 181, direct: true },
+  ])(
+    "scores $segmento at $recency days of inactivity",
+    async ({ segmento, recency, direct }) => {
+      const clienteId = "synthetic-buyer";
+      const fixture = churnFixture({
+        source: {
+          clientes: [{ id: clienteId, segmento, uf: "PE" }],
+          titulos: [
+            title(clienteId, "order", addCalendarDays("2026-12-08", -recency)),
+          ],
+          spreadsheetPaymentCutoff: null,
+        },
+      });
+
+      await recalculate(fixture);
+
+      const expected = direct
+        ? {
+            faixa: "ALTO",
+            probabilidade: 1,
+            motivoPrincipal: `Está há ${String(recency)} dias sem comprar.`,
+          }
+        : {
+            faixa: "MEDIO",
+            probabilidade: 0.5,
+            motivoPrincipal:
+              "Risco calculado pelo histórico de compras e pagamentos.",
+          };
+      expect(fixture.transaction.saveScores.mock.calls[0]?.[0]).toMatchObject([
+        expected,
+      ]);
+    },
+  );
+
+  it.each([
+    {
+      name: "logs the effective spreadsheet payment limit after the seven-day allowance",
+      latestPayment: "2026-11-30",
+      effectiveLimit: "2026-11-23",
+    },
+    {
+      name: "caps a future spreadsheet payment limit at the Recife cutoff in the log",
+      latestPayment: "2027-01-01",
+      effectiveLimit: "2026-12-08",
+    },
+  ])("$name", async ({ latestPayment, effectiveLimit }) => {
+    const clienteId = "synthetic-buyer";
+    const fixture = churnFixture({
+      source: {
+        clientes: [{ id: clienteId, segmento: "Synthetic retail", uf: "PE" }],
+        titulos: [title(clienteId, "order", "2026-11-20", "PLANILHA")],
+        spreadsheetPaymentCutoff: latestPayment,
+      },
+    });
+
+    await recalculate(fixture);
+
+    expect(fixture.logger.info).toHaveBeenCalledWith(
+      { spreadsheetPaymentCutoff: effectiveLimit },
+      expect.any(String),
+    );
   });
 
   it("uses billed purchases as of the Recife cutoff and maps an inactive segment to unknown", async () => {

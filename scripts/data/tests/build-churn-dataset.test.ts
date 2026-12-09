@@ -13,7 +13,10 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { ChurnReceivable } from "../../../src/shared/churn/churn-features.js";
+import {
+  addCalendarDays,
+  type ChurnReceivable,
+} from "../../../src/shared/churn/churn-features.js";
 import {
   buildChurnDataset,
   type ChurnDatasetInput,
@@ -271,6 +274,113 @@ describe("churn dataset features and labels", () => {
         regraMaisDe60Dias: 1,
         rotulo: 0,
       },
+    ]);
+  });
+
+  it.each([
+    { segmento: "Synthetic retail", limit: 90 },
+    { segmento: " Cliente BLOQUEADA ", limit: 90 },
+    { segmento: "  cOnStRuToRa  ", limit: 180 },
+  ])(
+    "selects the modeled population using the $limit-day limit for $segmento",
+    ({ segmento, limit }) => {
+      const cutoff = "2026-08-31";
+      const dataset = buildChurnDataset(
+        input(
+          [
+            title("before-limit", "order", addCalendarDays(cutoff, 1 - limit)),
+            title("at-limit", "order", addCalendarDays(cutoff, -limit)),
+          ],
+          {
+            clientes: [
+              customer("before-limit", { segmento }),
+              customer("at-limit", { segmento }),
+            ],
+          },
+        ),
+      );
+
+      expect(rowsAt(dataset, cutoff)).toMatchObject([
+        { clienteId: "before-limit", diasDesdeUltimaCompra: limit - 1 },
+      ]);
+    },
+  );
+
+  it("labels a complete construction window at the inclusive 180-day deadline", () => {
+    const cutoff = "2026-08-31";
+    const last = "2026-07-31";
+    const deadline = addCalendarDays(last, 180);
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("after-deadline", "last", last),
+          title("after-deadline", "return", addCalendarDays(deadline, 1)),
+          title("on-deadline", "last", last),
+          title("on-deadline", "return", deadline),
+        ],
+        {
+          coberturaFim: addCalendarDays(deadline, 1),
+          clientes: [
+            customer("after-deadline", { segmento: " Construtora " }),
+            customer("on-deadline", { segmento: "CONSTRUTORA" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toMatchObject([
+      { clienteId: "after-deadline", rotulo: 1 },
+      { clienteId: "on-deadline", rotulo: 0 },
+    ]);
+  });
+
+  it("keeps an observed construction repurchase and drops an unresolved validation row", () => {
+    const cutoff = "2026-08-31";
+    const coverageEnd = "2026-12-07";
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("observed", "last", cutoff),
+          title("observed", "return", coverageEnd),
+          title("unobserved", "last", cutoff),
+          title("unobserved", "return", addCalendarDays(coverageEnd, 1)),
+        ],
+        {
+          coberturaFim: coverageEnd,
+          clientes: [
+            customer("observed", { segmento: "Construtora" }),
+            customer("unobserved", { segmento: "Construtora" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toMatchObject([
+      { clienteId: "observed", rotulo: 0 },
+    ]);
+  });
+
+  it("uses June 29 as the last observed day for training outcomes", () => {
+    const cutoff = "2026-03-31";
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("before-validation", "last", cutoff),
+          title("before-validation", "return", "2026-06-29"),
+          title("during-validation", "last", cutoff),
+          title("during-validation", "return", "2026-06-30"),
+        ],
+        {
+          clientes: [
+            customer("before-validation", { segmento: "Construtora" }),
+            customer("during-validation", { segmento: "Construtora" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toMatchObject([
+      { clienteId: "before-validation", rotulo: 0 },
     ]);
   });
 

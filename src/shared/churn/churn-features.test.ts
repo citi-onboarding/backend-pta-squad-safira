@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { churnSnapshot } from "./churn-features.js";
 
 const amountCentavos = 1_000;
-const spreadsheetPaymentCutoff = "2026-09-15";
+const latestSpreadsheetPayment = "2026-09-22";
 
 describe("churn overdue balance and spreadsheet payment coverage", () => {
   it.each([
@@ -11,40 +11,40 @@ describe("churn overdue balance and spreadsheet payment coverage", () => {
       name: "spreadsheet due before the limit counts",
       origem: "PLANILHA",
       vencimento: "2026-09-14",
-      paymentLimit: spreadsheetPaymentCutoff,
+      latestPayment: latestSpreadsheetPayment,
       expectedCentavos: amountCentavos,
     },
     {
-      name: "spreadsheet due on the limit counts",
+      name: "spreadsheet due exactly seven days before the latest payment counts",
       origem: "PLANILHA",
-      vencimento: spreadsheetPaymentCutoff,
-      paymentLimit: spreadsheetPaymentCutoff,
+      vencimento: "2026-09-15",
+      latestPayment: latestSpreadsheetPayment,
       expectedCentavos: amountCentavos,
     },
     {
-      name: "spreadsheet due after limit is excluded",
+      name: "spreadsheet due within the seven-day settlement allowance is excluded",
       origem: "PLANILHA",
       vencimento: "2026-09-16",
-      paymentLimit: spreadsheetPaymentCutoff,
+      latestPayment: latestSpreadsheetPayment,
       expectedCentavos: 0,
     },
     {
       name: "excludes spreadsheet without payments",
       origem: "PLANILHA",
       vencimento: "2026-09-14",
-      paymentLimit: null,
+      latestPayment: null,
       expectedCentavos: 0,
     },
     {
       name: "ERP due after the limit counts",
       origem: "ERP",
       vencimento: "2026-09-16",
-      paymentLimit: spreadsheetPaymentCutoff,
+      latestPayment: latestSpreadsheetPayment,
       expectedCentavos: amountCentavos,
     },
   ] as const)(
     "$name",
-    ({ origem, vencimento, paymentLimit, expectedCentavos }) => {
+    ({ origem, vencimento, latestPayment, expectedCentavos }) => {
       const title = {
         clienteId: "synthetic-customer",
         pedidoErp: "synthetic-order",
@@ -57,7 +57,7 @@ describe("churn overdue balance and spreadsheet payment coverage", () => {
       const history = {
         titles: [title],
         purchases: [{ pedidoErp: title.pedidoErp, issue: title.emissao }],
-        spreadsheetPaymentCutoff: paymentLimit,
+        spreadsheetPaymentCutoff: latestPayment,
       };
 
       const snapshot = churnSnapshot(
