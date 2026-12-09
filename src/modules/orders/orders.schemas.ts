@@ -400,9 +400,6 @@ export const orderExpiredContractProblemSchema = submissionProblemSchema
       .openapi({ example: "https://distrilux.dev/problems/expired-contract" }),
     status: z.literal(422),
     codigo: z.literal("CONTRATO_VENCIDO"),
-    detail: z.string().openapi({
-      description: "Portuguese explanation of contract expiry and renewal.",
-    }),
     contratoVencidoEm: contractExpiryDateSchema,
   })
   .openapi("OrderExpiredContractProblem");

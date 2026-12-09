@@ -25,12 +25,12 @@ The system SHALL use today's calendar date in America/Recife. It SHALL return th
 
 ### Requirement: Refuse submission until renewal
 
-POST /pedidos/{id}/enviar SHALL check expiry after active customer validation and before credit validation. On refusal it SHALL return 422 Problem Details with `codigo: CONTRATO_VENCIDO`, non-null `contratoVencidoEm` and Portuguese detail explaining that renewal permits submission. The refusal SHALL issue no order creation request to the ERP and append no status history entry.
+POST /pedidos/{id}/enviar SHALL check expiry after active customer validation and before credit validation. On refusal it SHALL return 422 Problem Details with `codigo: CONTRATO_VENCIDO`, non-null `contratoVencidoEm` and English detail explaining that renewal permits submission. The refusal SHALL issue no order creation request to the ERP and record only the status transitions for the submission attempt.
 
 #### Scenario: Expiry blocks an otherwise eligible submission
 
 - **WHEN** a salesperson submits a nonempty order from RASCUNHO or BLOQUEADO_POR_CREDITO for an active customer with an expiry date
-- **THEN** the API returns the documented 422 with that date, even with insufficient credit, and restores the prior status without creating an ERP order or adding a history entry
+- **THEN** the API returns the documented 422 with that date, even with insufficient credit, and restores the prior status without creating an ERP order. History records only the transition from the prior status to ENVIANDO and the return from ENVIANDO to that status
 
 #### Scenario: Inactive customer takes precedence
 
@@ -40,7 +40,7 @@ POST /pedidos/{id}/enviar SHALL check expiry after active customer validation an
 #### Scenario: Inconclusive reconciliation
 
 - **WHEN** reconciliation is inconclusive and the subsequent contract check refuses submission
-- **THEN** the response carries CONTRATO_VENCIDO and the order remains in ERRO_DE_ENVIO with its original key and locked items, without a new ERP order or history entry
+- **THEN** the response carries CONTRATO_VENCIDO and the order remains in ERRO_DE_ENVIO with its original key and locked items, without creating an ERP order. The transition from ENVIANDO to ERRO_DE_ENVIO records the reason "Contrato vencido; o envio anterior não pôde ser confirmado no ERP."
 
 #### Scenario: Draft editing and renewal
 

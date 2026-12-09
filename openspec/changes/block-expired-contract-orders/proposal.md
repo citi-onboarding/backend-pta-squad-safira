@@ -5,7 +5,7 @@ S3T15 records the customer's answer to question 4: salespeople can prepare an or
 ## What Changes
 
 - Publish a required nullable date, `contratoVencidoEm`, on the customer profile and on the customer in an order detail.
-- **BREAKING**: document a new business refusal on order submission, HTTP 422 with code `CONTRATO_VENCIDO` and the expiry date. Document Portuguese detail for this code.
+- **BREAKING**: document a new business refusal on order submission, HTTP 422 with code `CONTRATO_VENCIDO` and the expiry date. Use the standard English detail and let clients select localized text by code.
 - Describe submission precedence, draft editing, recovery after renewal and the existing reconciliation exception.
 
 ## Capabilities
