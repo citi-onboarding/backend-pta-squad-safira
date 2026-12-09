@@ -120,6 +120,43 @@ describe("triage OpenAPI contract", () => {
     }
   });
 
+  // IA-04: the contract proposal for FRONT-08 and the review form.
+  it("publishes the nullable contract proposal with its excerpts and alerts", () => {
+    const result = definition(document.components?.schemas?.TriageResult);
+    for (const variant of result.oneOf ?? result.anyOf ?? [result]) {
+      const contrato = definition(definition(variant).properties?.contrato);
+
+      expect(contrato.description).toBe(
+        "null when the document is not CONTRATO or the triage is ERRO",
+      );
+      expect(JSON.stringify(contrato)).toContain('"null"');
+    }
+
+    const contract = definition(document.components?.schemas?.TriageContract);
+    expect([...(contract.required ?? [])].sort()).toEqual(
+      [
+        "numero",
+        "cliente",
+        "inicio",
+        "fim",
+        "fimCalculadoPelaVigencia",
+        "avisoPrevioDias",
+        "renovacaoAutomatica",
+        "prazoPagamentoDias",
+        "prazoPagamentoNoDocumento",
+        "volumeMinimoCentavos",
+        "temAditivo",
+        "antecedenciaAvisoDias",
+        "dataLimiteAviso",
+        "trechos",
+        "alertas",
+      ].sort(),
+    );
+    expect(JSON.stringify(contract)).toContain("CONTRATO_JA_CADASTRADO");
+    expect(JSON.stringify(contract)).toContain("CONTRATO_LIDO_JA_TERMINOU");
+    expect(JSON.stringify(contract)).toContain("PRAZO_DE_PAGAMENTO_A_CONFERIR");
+  });
+
   it("publishes the nullable purchase order and the exact roll message", () => {
     const result = definition(document.components?.schemas?.TriageResult);
     for (const variant of result.oneOf ?? result.anyOf ?? [result]) {

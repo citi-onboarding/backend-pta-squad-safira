@@ -228,7 +228,7 @@ describe("contracts OpenAPI contract", () => {
     },
   );
 
-  it("publishes the three contract creation problem codes as an enum", () => {
+  it("publishes the contract creation problem codes as an enum", () => {
     const problem = document.components?.schemas?.ContractCreateProblem;
     assert(
       problem && !isReferenceObject(problem),
@@ -240,6 +240,8 @@ describe("contracts OpenAPI contract", () => {
         "CONTRATO_JA_CADASTRADO",
         "CLIENTE_NAO_ENCONTRADO",
         "DOCUMENTO_NAO_ENCONTRADO",
+        "DOCUMENTO_JA_CONFIRMADO",
+        "DOCUMENTO_INVALIDO",
       ],
     });
     expect(problem.required).toContain("codigo");

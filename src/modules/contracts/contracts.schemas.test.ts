@@ -62,6 +62,9 @@ const problemTypes = {
     "https://distrilux.dev/problems/contract-already-registered",
   CLIENTE_NAO_ENCONTRADO: "https://distrilux.dev/problems/client-not-found",
   DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
 };
 
 const conflictProblemFields = {
@@ -226,7 +229,24 @@ describe("contract creation problems", () => {
       "CONTRATO_JA_CADASTRADO",
       "CLIENTE_NAO_ENCONTRADO",
       "DOCUMENTO_NAO_ENCONTRADO",
+      "DOCUMENTO_JA_CONFIRMADO",
+      "DOCUMENTO_INVALIDO",
     ]);
+  });
+
+  // IA-04: saving with documentoId confirms the document.
+  it.each([
+    [409, "DOCUMENTO_JA_CONFIRMADO"],
+    [422, "DOCUMENTO_INVALIDO"],
+  ] as const)("accepts a %d problem with %s", (status, codigo) => {
+    expect(
+      createProblemSchema().safeParse({
+        ...conflictProblemFields,
+        type: problemTypes[codigo],
+        status,
+        codigo,
+      }).success,
+    ).toBe(true);
   });
 
   it("exports the problem type URI for each contract creation code", () => {
