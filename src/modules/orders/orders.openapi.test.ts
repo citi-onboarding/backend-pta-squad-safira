@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -9,6 +10,7 @@ import "./orders.openapi.js";
 import {
   ORDER_PAGE_SIZE,
   ORDER_PROBLEM_TYPES,
+  openDraftBodySchema,
   orderPageSchema,
   SUBMISSION_LOCK_STATUSES,
   orderAlreadySendingProblemSchema,
@@ -103,7 +105,7 @@ function responseCodes(operation: { responses?: object } | undefined) {
 describe("orders OpenAPI contract", () => {
   const document = createOpenApiDocument();
 
-  it("publishes opening a draft with 201 for a new one and 200 for an existing one", () => {
+  it("publishes opening a draft, including document confirmation conflicts", () => {
     expect(responseCodes(document.paths?.["/pedidos"]?.post)).toEqual([
       "200",
       "201",
@@ -111,9 +113,87 @@ describe("orders OpenAPI contract", () => {
       "401",
       "403",
       "404",
+      "409",
       "422",
     ]);
   });
+
+  it("accepts both manual and document-linked draft requests", () => {
+    const manual = { clienteId: "20000000-0000-4000-8000-000000000001" };
+    const fromDocument = {
+      ...manual,
+      documentoId: "10000000-0000-4000-8000-000000000001",
+    };
+    const published = publishedValidator()([
+      "components",
+      "schemas",
+      "OpenOrderDraft",
+    ]);
+
+    for (const body of [manual, fromDocument]) {
+      expect(openDraftBodySchema.parse(body)).toEqual(body);
+      expect(published(body)).toBe(true);
+    }
+    for (const documentoId of ["not-a-uuid", null]) {
+      const body = { ...manual, documentoId };
+      expect(openDraftBodySchema.safeParse(body).success).toBe(false);
+      expect(published(body)).toBe(false);
+    }
+    expect(document.paths?.["/pedidos"]?.post?.requestBody).toMatchObject({
+      content: {
+        "application/json": {
+          examples: {
+            fromDocument: { value: { documentoId: expect.any(String) } },
+          },
+        },
+      },
+    });
+  });
+
+  it.each([
+    ["409", ["DOCUMENTO_JA_CONFIRMADO"]],
+    [
+      "422",
+      [
+        "CLIENTE_BLOQUEADO",
+        "CLIENTE_INATIVO",
+        "DOCUMENTO_NAO_ENCONTRADO",
+        "DOCUMENTO_INVALIDO",
+        "DOCUMENTO_DE_OUTRO_CLIENTE",
+      ],
+    ],
+  ] as const)(
+    "publishes the exact problem examples and accepts their codes for %s",
+    (status, codes) => {
+      const schema = [
+        "paths",
+        "/pedidos",
+        "post",
+        "responses",
+        status,
+        "content",
+        "application/problem+json",
+        "schema",
+      ];
+      const examples = publishedExamples(publishedDocument)
+        .filter((example) => example.schema.join("/") === schema.join("/"))
+        .map((example) => example.value);
+      expect(examples).toEqual(
+        codes.map((codigo) =>
+          expect.objectContaining({ codigo, status: Number(status) }),
+        ),
+      );
+
+      const published = publishedValidator()(schema);
+      for (const example of examples) expect(published(example)).toBe(true);
+      const [example] = examples;
+      assert(example && typeof example === "object");
+      expect(published({ ...example, codigo: "QUANTIDADE_INVALIDA" })).toBe(
+        false,
+      );
+      expect(published({ ...example, status: 400 })).toBe(false);
+    },
+  );
 
   it("publishes the order list with its query and page response", () => {
     const list = document.paths?.["/pedidos"]?.get;
@@ -273,16 +353,14 @@ describe("orders OpenAPI contract", () => {
     expect(creditRefs).toHaveLength(1);
   });
 
-  it("answers the 409 and 422 of the order routes with the OrderProblem schema", () => {
+  it("answers the 409 and 422 of item replacement with the OrderProblem schema", () => {
     const problemRef = {
       "application/problem+json": {
         schema: { $ref: "#/components/schemas/OrderProblem" },
       },
     };
-    const post = document.paths?.["/pedidos"]?.post?.responses;
     const put = document.paths?.["/pedidos/{id}/itens"]?.put?.responses;
 
-    expect(post?.["422"]).toMatchObject({ content: problemRef });
     expect(put?.["409"]).toMatchObject({ content: problemRef });
     expect(put?.["422"]).toMatchObject({ content: problemRef });
   });

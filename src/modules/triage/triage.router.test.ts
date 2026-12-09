@@ -83,6 +83,8 @@ const order = {
       descricao_no_documento: "Cabo",
       quantidade: 2,
       unidade_no_documento: "m",
+      trecho_no_documento: "2 m Cabo",
+      preco_unitario_no_documento_centavos: null,
     },
   ],
   alertas: [modelObservation],

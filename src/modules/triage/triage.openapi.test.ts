@@ -120,6 +120,90 @@ describe("triage OpenAPI contract", () => {
     }
   });
 
+  it("publishes the nullable purchase order and the exact roll message", () => {
+    const result = definition(document.components?.schemas?.TriageResult);
+    for (const variant of result.oneOf ?? result.anyOf ?? [result]) {
+      const pedido = definition(definition(variant).properties?.pedido);
+
+      expect(pedido.description).toBe(
+        "null when the document is not PEDIDO or the triage is ERRO",
+      );
+      expect(JSON.stringify(pedido)).toContain('"null"');
+    }
+
+    const order = definition(document.components?.schemas?.TriageOrder);
+    expect(order.required).toEqual([
+      "itens",
+      "alertas",
+      "totalErpCentavos",
+      "limiteDisponivelCentavos",
+      "temItemNoCatalogo",
+    ]);
+    expect(definition(order.properties?.limiteDisponivelCentavos).type).toEqual(
+      ["integer", "null"],
+    );
+    expect(definition(order.properties?.temItemNoCatalogo).type).toBe(
+      "boolean",
+    );
+
+    const item = definition(definition(order.properties?.itens).items);
+    expect(definition(item.properties?.situacao).enum).toEqual([
+      "CONFERIDO",
+      "REVISAR_UNIDADE",
+      "SEM_CORRESPONDENCIA",
+      "CONFIRMAR_SOMA",
+    ]);
+    const conversion = definition(item.properties?.conversaoRolos);
+    expect(conversion.type).toEqual(["object", "null"]);
+    expect(conversion.required).toEqual([
+      "metrosPedidos",
+      "metrosPorRolo",
+      "rolos",
+    ]);
+    expect(conversion.description).toContain(
+      "Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.",
+    );
+  });
+
+  it("shows all four item states, the rolled cable, and registry alerts in the result example", () => {
+    const response = operation("get", "/triagem/{id}").responses?.["200"];
+    expect(response?.content?.["application/json"]?.example).toMatchObject({
+      alertas: expect.arrayContaining([
+        {
+          categoria: "CONTRATO_VENCIDO",
+          detalhe: "O pedido não pode ser enviado até a renovação do contrato.",
+        },
+      ]),
+      pedido: {
+        itens: expect.arrayContaining([
+          expect.objectContaining({ situacao: "CONFERIDO" }),
+          expect.objectContaining({
+            situacao: "REVISAR_UNIDADE",
+            quantidade: null,
+            conversaoRolos: {
+              metrosPedidos: 250,
+              metrosPorRolo: 100,
+              rolos: 3,
+            },
+          }),
+          expect.objectContaining({
+            situacao: "SEM_CORRESPONDENCIA",
+            produto: null,
+          }),
+          expect.objectContaining({ situacao: "CONFIRMAR_SOMA" }),
+        ]),
+        alertas: expect.arrayContaining(
+          [
+            "TOTAL_ACIMA_DO_LIMITE",
+            "TITULOS_VENCIDOS",
+            "PRODUTO_INATIVO",
+            "PRECO_DIFERENTE_DO_ERP",
+          ].map((categoria) => expect.objectContaining({ categoria })),
+        ),
+      },
+    });
+  });
+
   it.each(operations)(
     "publishes $method $path with its status codes and shared 403",
     ({ method, path, statuses }) => {

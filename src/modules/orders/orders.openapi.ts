@@ -2,7 +2,10 @@ import { z } from "../../shared/http/openapi-zod.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   ORDER_PAGE_SIZE,
+  ORDER_PROBLEM_TYPES,
   openDraftBodySchema,
+  openDraftConflictProblemSchema,
+  openDraftUnprocessableProblemSchema,
   orderAlreadySendingProblemSchema,
   orderInsufficientCreditProblemSchema,
   orderInactiveCustomerProblemSchema,
@@ -40,15 +43,41 @@ const notInPortfolio = {
   },
 };
 
+const draftClientId = "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001";
+const draftProblemExample = {
+  instance: "/pedidos",
+  requestId: "example-request",
+};
+const draftUnprocessableExample = {
+  ...draftProblemExample,
+  title: "Unprocessable Content",
+  status: 422,
+};
+
 openApiRegistry.registerPath({
   method: "post",
   path: "/pedidos",
   tags: ["Orders"],
   summary: "Open an order draft for a client",
   description:
-    "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO or BLOQUEADO_POR_CREDITO order of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+    "Checks the client portfolio (404) and active status (422) first. Without documentoId, an existing RASCUNHO or BLOQUEADO_POR_CREDITO order for the same client and user answers 200; otherwise a new empty draft answers 201. With documentoId, checks document access, prior confirmation, type and state, then the client. Only the uploader or a GERENTE can use the document. An eligible PEDIDO in AGUARDANDO_CONFIRMACAO always creates a new empty draft and confirms the document in the same transaction. A customer with an expired contract can still confirm a draft. Set the reviewed items through PUT /pedidos/{id}/itens.",
   request: {
-    body: { content: { "application/json": { schema: openDraftBodySchema } } },
+    body: {
+      content: {
+        "application/json": {
+          schema: openDraftBodySchema,
+          examples: {
+            manual: { value: { clienteId: draftClientId } },
+            fromDocument: {
+              value: {
+                clienteId: draftClientId,
+                documentoId: "10000000-0000-4000-8000-000000000001",
+              },
+            },
+          },
+        },
+      },
+    },
   },
   responses: {
     200: {
@@ -56,18 +85,91 @@ openApiRegistry.registerPath({
         "The user's open order for this client, in RASCUNHO or BLOQUEADO_POR_CREDITO",
       content: orderContent,
     },
-    201: { description: "New draft", content: orderContent },
-    400: { description: "Malformed body or client id" },
+    201: {
+      description:
+        "New empty draft. When documentoId is supplied, the document is linked to the draft and marked CONFIRMADO.",
+      content: orderContent,
+    },
+    400: { description: "Malformed body, client ID, or document ID" },
     ...session,
     403: {
       description:
         "The role cannot open orders (finance, administrator, or a salesperson without a salesperson code)",
     },
     ...notInPortfolio,
+    409: {
+      description:
+        "DOCUMENTO_JA_CONFIRMADO: the document is already confirmed.",
+      content: {
+        "application/problem+json": {
+          schema: openDraftConflictProblemSchema,
+          examples: {
+            alreadyConfirmed: {
+              value: openDraftConflictProblemSchema.parse({
+                ...draftProblemExample,
+                type: "https://distrilux.dev/problems/document-already-confirmed",
+                title: "Conflict",
+                status: 409,
+                detail: "The document is already confirmed.",
+                codigo: "DOCUMENTO_JA_CONFIRMADO",
+              }),
+            },
+          },
+        },
+      },
+    },
     422: {
       description:
-        "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
-      content: problemContent,
+        "CLIENTE_BLOQUEADO or CLIENTE_INATIVO: the client is not active. DOCUMENTO_NAO_ENCONTRADO: the document is missing or inaccessible. DOCUMENTO_INVALIDO: the document is not a PEDIDO in AGUARDANDO_CONFIRMACAO. DOCUMENTO_DE_OUTRO_CLIENTE: the document belongs to a different client.",
+      content: {
+        "application/problem+json": {
+          schema: openDraftUnprocessableProblemSchema,
+          examples: {
+            blockedClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: ORDER_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
+                detail: "The client is blocked and cannot receive a new order.",
+                codigo: "CLIENTE_BLOQUEADO",
+              }),
+            },
+            inactiveClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: ORDER_PROBLEM_TYPES.CLIENTE_INATIVO,
+                detail:
+                  "The client is inactive and cannot receive a new order.",
+                codigo: "CLIENTE_INATIVO",
+              }),
+            },
+            documentNotFound: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: "https://distrilux.dev/problems/document-not-found",
+                detail: "The document does not exist or is not visible.",
+                codigo: "DOCUMENTO_NAO_ENCONTRADO",
+              }),
+            },
+            invalidDocument: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: "https://distrilux.dev/problems/invalid-document",
+                detail:
+                  "The document must be a purchase order awaiting confirmation.",
+                codigo: "DOCUMENTO_INVALIDO",
+              }),
+            },
+            wrongClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: "https://distrilux.dev/problems/document-for-another-client",
+                detail: "The document belongs to a different client.",
+                codigo: "DOCUMENTO_DE_OUTRO_CLIENTE",
+              }),
+            },
+          },
+        },
+      },
     },
   },
 });

@@ -17,6 +17,13 @@ export const categoriasDeAlertaDoModelo = [
   "INSTRUCAO_NO_DOCUMENTO",
 ] as const;
 
+const orderAlertCategories = [
+  "TOTAL_ACIMA_DO_LIMITE",
+  "TITULOS_VENCIDOS",
+  "PRODUTO_INATIVO",
+  "PRECO_DIFERENTE_DO_ERP",
+] as const;
+
 /** Alerts that depend on registry data; produced by code, never by the model. */
 export const categoriasDeAlertaDoCadastro = [
   "CLIENTE_BLOQUEADO",
@@ -24,6 +31,7 @@ export const categoriasDeAlertaDoCadastro = [
   "CONTRATO_VENCIDO",
   "NOME_PARECIDO",
   "NOME_DIFERENTE_DO_CADASTRO",
+  ...orderAlertCategories,
 ] as const;
 
 export type CategoriaDeAlertaDoModelo =
@@ -52,6 +60,8 @@ export const propostaPedidoSchema = z.strictObject({
         descricao_no_documento: textoDoDocumento,
         quantidade: z.number().positive(),
         unidade_no_documento: textoDoDocumento,
+        trecho_no_documento: z.string(),
+        preco_unitario_no_documento_centavos: z.int().nonnegative().nullable(),
       }),
     )
     .min(1),
@@ -125,6 +135,15 @@ export const customerToolArguments = {
   buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
 };
 
+const orderCustomerToolArguments = z.strictObject({ cliente: codigoCliente });
+
+export const orderToolArguments = {
+  buscar_produto: z.strictObject({ termo: z.string().trim().min(1) }),
+  situacao_do_cliente: orderCustomerToolArguments,
+  consultar_credito: orderCustomerToolArguments,
+  consultar_titulos_vencidos: orderCustomerToolArguments,
+};
+
 export type ModelObservation = z.infer<typeof alertaSchema>;
 
 export type Classificacao = z.infer<typeof classificacaoSchema>;
@@ -149,6 +168,56 @@ const triageCustomerSchema = triageCandidateSchema.extend({
       "Whether the viewer is a manager or owns the customer's portfolio.",
   }),
 });
+
+const pedidoSchema = z
+  .strictObject({
+    itens: z.array(
+      z.strictObject({
+        posicao: z.int().nonnegative(),
+        trechos: z.array(z.string()),
+        produto: z
+          .strictObject({
+            id: z.uuid(),
+            codigoErp: z.string(),
+            descricao: z.string(),
+            unidade: z.string(),
+            ativo: z.boolean(),
+            precoTabelaCentavos: z.int().nonnegative(),
+          })
+          .nullable(),
+        quantidade: z.number().nullable(),
+        unidadeNoDocumento: textoDoDocumento,
+        precoNoDocumentoCentavos: z.int().nonnegative().nullable(),
+        situacao: z.enum([
+          "CONFERIDO",
+          "REVISAR_UNIDADE",
+          "SEM_CORRESPONDENCIA",
+          "CONFIRMAR_SOMA",
+        ]),
+        conversaoRolos: z
+          .strictObject({
+            metrosPedidos: z.number().positive(),
+            metrosPorRolo: z.int().positive(),
+            rolos: z.int().positive(),
+          })
+          .nullable()
+          .openapi({
+            description:
+              "Message template: Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.",
+          }),
+      }),
+    ),
+    alertas: z.array(
+      z.strictObject({
+        categoria: z.enum(orderAlertCategories),
+        detalhe: z.string(),
+      }),
+    ),
+    totalErpCentavos: z.int().nonnegative(),
+    limiteDisponivelCentavos: z.int().nullable(),
+    temItemNoCatalogo: z.boolean(),
+  })
+  .openapi("TriageOrder");
 
 const triageResultBaseSchema = z.strictObject({
   id: z.uuid(),
@@ -178,7 +247,9 @@ const triageResultBaseSchema = z.strictObject({
       detalhe: z.string(),
     }),
   ),
-  pedido: z.null(),
+  pedido: pedidoSchema.nullable().openapi({
+    description: "null when the document is not PEDIDO or the triage is ERRO",
+  }),
   contrato: z.null(),
 });
 
@@ -227,6 +298,13 @@ export const triageResultSchema = z
         message: "CNPJ and INDICADO identifications include the customer.",
       });
     }
+    if (result.tipo !== "PEDIDO" && result.pedido !== null) {
+      context.addIssue({
+        code: "custom",
+        path: ["pedido"],
+        message: "Only a PEDIDO result can include an order proposal.",
+      });
+    }
   })
   .openapi("TriageResult", {
     description:
@@ -252,6 +330,7 @@ const triageExecutionResultSchema = triageResultBaseSchema
   .extend({
     tipo: tipoDocumentoSchema.nullable(),
     motivo: motivoSchema.nullable(),
+    itensPropostos: propostaPedidoSchema.shape.itens.nullable().optional(),
   });
 
 export const triageExecutionSchema = z.strictObject({

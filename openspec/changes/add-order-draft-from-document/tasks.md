@@ -2,7 +2,7 @@
 
 - [x] 1.1 Write the proposal, design decisions, and deltas for `document-triage` and `order-assembly` using the OpenSpec instructions.
 - [x] 1.2 Run `pnpm spec:validate`. Strict validation passed for all 28 items.
-- [ ] 1.3 Review the SDD before editing the contract.
+- [x] 1.3 Review the SDD before editing the contract.
 
 ## 2. API contract (contract PR)
 

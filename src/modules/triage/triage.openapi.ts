@@ -46,6 +46,151 @@ const resultContent = {
   "application/json": { schema: triageResultSchema },
 };
 
+const orderReviewExample = triageResultSchema.parse({
+  id: "10000000-0000-4000-8000-000000000001",
+  arquivo: "pedido-exemplo.pdf",
+  enviadoEm: "2026-12-08T13:00:00.000Z",
+  situacao: "AGUARDANDO_CONFIRMACAO",
+  tipo: "PEDIDO",
+  motivo: "O documento lista materiais e quantidades solicitadas.",
+  identificacao: "CNPJ",
+  cnpjNoDocumento: "11.222.333/0001-81",
+  nomeNoDocumento: "Construtora Exemplo Ltda",
+  cliente: {
+    id: "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001",
+    codigoErp: "C9001",
+    razaoSocial: "Construtora Exemplo Ltda",
+    cnpj: "11222333000181",
+    cidade: "Recife",
+    uf: "PE",
+    codigoVendedor: "Patrícia Lins",
+    status: "ATIVO",
+    naCarteira: true,
+  },
+  candidatos: [],
+  observacoes: [
+    {
+      categoria: "PEDIDO_DE_DESCONTO",
+      detalhe: "O documento pede 5% de desconto.",
+    },
+  ],
+  alertas: [
+    {
+      categoria: "CONTRATO_VENCIDO",
+      detalhe: "O pedido não pode ser enviado até a renovação do contrato.",
+    },
+  ],
+  passos: [
+    { acao: "EXTRACT_DOCUMENT", detalhe: "Proposta do pedido extraída." },
+  ],
+  pedido: {
+    itens: [
+      {
+        posicao: 1,
+        trechos: ["2 UN Disjuntor bipolar 32 A - R$ 45,00/un"],
+        produto: {
+          id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0002",
+          codigoErp: "P9002",
+          descricao: "Disjuntor bipolar 32 A",
+          unidade: "unidade",
+          ativo: true,
+          precoTabelaCentavos: 4_750,
+        },
+        quantidade: 2,
+        unidadeNoDocumento: "UN",
+        precoNoDocumentoCentavos: 4_500,
+        situacao: "CONFERIDO",
+        conversaoRolos: null,
+      },
+      {
+        posicao: 2,
+        trechos: ["250 m Cabo flexível 2,5 mm²"],
+        produto: {
+          id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0001",
+          codigoErp: "P9001",
+          descricao: "Cabo flexível 2,5 mm² 100 m",
+          unidade: "rolo",
+          ativo: true,
+          precoTabelaCentavos: 28_990,
+        },
+        quantidade: null,
+        unidadeNoDocumento: "m",
+        precoNoDocumentoCentavos: null,
+        situacao: "REVISAR_UNIDADE",
+        conversaoRolos: { metrosPedidos: 250, metrosPorRolo: 100, rolos: 3 },
+      },
+      {
+        posicao: 3,
+        trechos: ["6 UN Abraçadeira para eletroduto 40 mm"],
+        produto: null,
+        quantidade: null,
+        unidadeNoDocumento: "UN",
+        precoNoDocumentoCentavos: null,
+        situacao: "SEM_CORRESPONDENCIA",
+        conversaoRolos: null,
+      },
+      {
+        posicao: 4,
+        trechos: ["4 UN P9100", "6 UN P9100"],
+        produto: {
+          id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0100",
+          codigoErp: "P9100",
+          descricao: "Produto 100",
+          unidade: "un",
+          ativo: true,
+          precoTabelaCentavos: 1_000,
+        },
+        quantidade: 10,
+        unidadeNoDocumento: "UN",
+        precoNoDocumentoCentavos: null,
+        situacao: "CONFIRMAR_SOMA",
+        conversaoRolos: null,
+      },
+      {
+        posicao: 6,
+        trechos: ["1 UN P9099"],
+        produto: {
+          id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0099",
+          codigoErp: "P9099",
+          descricao: "Fora de linha",
+          unidade: "un",
+          ativo: false,
+          precoTabelaCentavos: 100,
+        },
+        quantidade: null,
+        unidadeNoDocumento: "UN",
+        precoNoDocumentoCentavos: null,
+        situacao: "SEM_CORRESPONDENCIA",
+        conversaoRolos: null,
+      },
+    ],
+    alertas: [
+      {
+        categoria: "TOTAL_ACIMA_DO_LIMITE",
+        detalhe:
+          "O total de R$ 195,00 supera o limite disponível de R$ 150,00.",
+      },
+      {
+        categoria: "TITULOS_VENCIDOS",
+        detalhe: "O cliente tem 2 títulos vencidos, no total de R$ 1.985,00.",
+      },
+      {
+        categoria: "PRODUTO_INATIVO",
+        detalhe: "O produto P9099 está inativo no catálogo.",
+      },
+      {
+        categoria: "PRECO_DIFERENTE_DO_ERP",
+        detalhe:
+          "O preço unitário do P9002 no documento é R$ 45,00. O preço de tabela é R$ 47,50.",
+      },
+    ],
+    totalErpCentavos: 19_500,
+    limiteDisponivelCentavos: 15_000,
+    temItemNoCatalogo: true,
+  },
+  contrato: null,
+});
+
 openApiRegistry.registerPath({
   method: "post",
   path: "/triagem",
@@ -82,7 +227,15 @@ openApiRegistry.registerPath({
   description: "The uploader and managers can view the triage result.",
   request: { params: triageIdSchema },
   responses: {
-    200: { description: "Triage result.", content: resultContent },
+    200: {
+      description: "Triage result.",
+      content: {
+        "application/json": {
+          ...resultContent["application/json"],
+          example: orderReviewExample,
+        },
+      },
+    },
     ...documentResponses,
   },
 });

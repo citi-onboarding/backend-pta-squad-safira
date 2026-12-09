@@ -1258,7 +1258,7 @@
         ],
         "additionalProperties": false
       },
-      "OrderProblem": {
+      "OpenDraftConflictProblem": {
         "type": "object",
         "properties": {
           "type": {
@@ -1271,19 +1271,55 @@
             "example": "Unprocessable Content"
           },
           "status": {
-            "anyOf": [
-              {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              }
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "DOCUMENTO_JA_CONFIRMADO"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "OpenDraftUnprocessableProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
             ]
           },
           "detail": {
@@ -1301,19 +1337,10 @@
             "enum": [
               "CLIENTE_BLOQUEADO",
               "CLIENTE_INATIVO",
-              "QUANTIDADE_INVALIDA",
-              "LIMITE_DE_ITENS",
-              "PRODUTO_INATIVO",
-              "PRODUTO_NAO_ENCONTRADO",
-              "VALOR_ACIMA_DO_PERMITIDO",
-              "STATUS_NAO_EDITAVEL"
-            ],
-            "description": "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422."
-          },
-          "produtoId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, PRODUTO_NAO_ENCONTRADO, and VALOR_ACIMA_DO_PERMITIDO when a line's subtotal is too large)."
+              "DOCUMENTO_NAO_ENCONTRADO",
+              "DOCUMENTO_INVALIDO",
+              "DOCUMENTO_DE_OUTRO_CLIENTE"
+            ]
           }
         },
         "required": [
@@ -1331,6 +1358,10 @@
         "type": "object",
         "properties": {
           "clienteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentoId": {
             "type": "string",
             "format": "uuid"
           }
@@ -1569,6 +1600,75 @@
             "nome": "Patrícia Lins"
           }
         ]
+      },
+      "OrderProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/inactive-product"
+          },
+          "title": {
+            "type": "string",
+            "example": "Unprocessable Content"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "CLIENTE_BLOQUEADO",
+              "CLIENTE_INATIVO",
+              "QUANTIDADE_INVALIDA",
+              "LIMITE_DE_ITENS",
+              "PRODUTO_INATIVO",
+              "PRODUTO_NAO_ENCONTRADO",
+              "VALOR_ACIMA_DO_PERMITIDO",
+              "STATUS_NAO_EDITAVEL"
+            ],
+            "description": "Stable code of the rule; the web client shows its own text for it. STATUS_NAO_EDITAVEL comes with 409, every other code with 422."
+          },
+          "produtoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product of the line that broke the rule (QUANTIDADE_INVALIDA, PRODUTO_INATIVO, PRODUTO_NAO_ENCONTRADO, and VALOR_ACIMA_DO_PERMITIDO when a line's subtotal is too large)."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
       },
       "SetOrderItems": {
         "type": "object",
@@ -3254,7 +3354,11 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO"
+                        "NOME_DIFERENTE_DO_CADASTRO",
+                        "TOTAL_ACIMA_DO_LIMITE",
+                        "TITULOS_VENCIDOS",
+                        "PRODUTO_INATIVO",
+                        "PRECO_DIFERENTE_DO_ERP"
                       ]
                     },
                     "detalhe": {
@@ -3290,7 +3394,7 @@
                 }
               },
               "pedido": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
                 "type": "null"
@@ -3516,7 +3620,11 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO"
+                        "NOME_DIFERENTE_DO_CADASTRO",
+                        "TOTAL_ACIMA_DO_LIMITE",
+                        "TITULOS_VENCIDOS",
+                        "PRODUTO_INATIVO",
+                        "PRECO_DIFERENTE_DO_ERP"
                       ]
                     },
                     "detalhe": {
@@ -3552,7 +3660,7 @@
                 }
               },
               "pedido": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
                 "type": "null"
@@ -3786,7 +3894,11 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO"
+                        "NOME_DIFERENTE_DO_CADASTRO",
+                        "TOTAL_ACIMA_DO_LIMITE",
+                        "TITULOS_VENCIDOS",
+                        "PRODUTO_INATIVO",
+                        "PRECO_DIFERENTE_DO_ERP"
                       ]
                     },
                     "detalhe": {
@@ -3822,7 +3934,7 @@
                 }
               },
               "pedido": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
                 "type": "null"
@@ -3862,6 +3974,182 @@
           }
         ],
         "description": "Document triage result. AGUARDANDO_CONFIRMACAO and CONFIRMADO always have tipo and motivo. ERRO has null tipo and motivo, and DESCARTADO keeps the values of the state it left. CNPJ and INDICADO identifications always include cliente. identificacao keeps its automatic value after a person selects a customer; a SELECT_CUSTOMER step in passos marks that choice."
+      },
+      "TriageOrder": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "posicao": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "trechos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "produto": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "codigoErp": {
+                      "type": "string"
+                    },
+                    "descricao": {
+                      "type": "string"
+                    },
+                    "unidade": {
+                      "type": "string"
+                    },
+                    "ativo": {
+                      "type": "boolean"
+                    },
+                    "precoTabelaCentavos": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "codigoErp",
+                    "descricao",
+                    "unidade",
+                    "ativo",
+                    "precoTabelaCentavos"
+                  ],
+                  "additionalProperties": false
+                },
+                "quantidade": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "unidadeNoDocumento": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "precoNoDocumentoCentavos": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "situacao": {
+                  "type": "string",
+                  "enum": [
+                    "CONFERIDO",
+                    "REVISAR_UNIDADE",
+                    "SEM_CORRESPONDENCIA",
+                    "CONFIRMAR_SOMA"
+                  ]
+                },
+                "conversaoRolos": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "metrosPedidos": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "metrosPorRolo": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "rolos": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "metrosPedidos",
+                    "metrosPorRolo",
+                    "rolos"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Message template: Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente."
+                }
+              },
+              "required": [
+                "posicao",
+                "trechos",
+                "produto",
+                "quantidade",
+                "unidadeNoDocumento",
+                "precoNoDocumentoCentavos",
+                "situacao",
+                "conversaoRolos"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "alertas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoria": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_ACIMA_DO_LIMITE",
+                    "TITULOS_VENCIDOS",
+                    "PRODUTO_INATIVO",
+                    "PRECO_DIFERENTE_DO_ERP"
+                  ]
+                },
+                "detalhe": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "categoria",
+                "detalhe"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalErpCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limiteDisponivelCentavos": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "temItemNoCatalogo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "itens",
+          "alertas",
+          "totalErpCentavos",
+          "limiteDisponivelCentavos",
+          "temItemNoCatalogo"
+        ],
+        "additionalProperties": false,
+        "description": "null when the document is not PEDIDO or the triage is ERRO"
       },
       "TriageValidationProblem": {
         "type": "object",
@@ -5382,10 +5670,23 @@
           "Orders"
         ],
         "summary": "Open an order draft for a client",
-        "description": "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO or BLOQUEADO_POR_CREDITO order of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+        "description": "Checks the client portfolio (404) and active status (422) first. Without documentoId, an existing RASCUNHO or BLOQUEADO_POR_CREDITO order for the same client and user answers 200; otherwise a new empty draft answers 201. With documentoId, checks document access, prior confirmation, type and state, then the client. Only the uploader or a GERENTE can use the document. An eligible PEDIDO in AGUARDANDO_CONFIRMACAO always creates a new empty draft and confirms the document in the same transaction. A customer with an expired contract can still confirm a draft. Set the reviewed items through PUT /pedidos/{id}/itens.",
         "requestBody": {
           "content": {
             "application/json": {
+              "examples": {
+                "manual": {
+                  "value": {
+                    "clienteId": "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001"
+                  }
+                },
+                "fromDocument": {
+                  "value": {
+                    "clienteId": "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001",
+                    "documentoId": "10000000-0000-4000-8000-000000000001"
+                  }
+                }
+              },
               "schema": {
                 "$ref": "#/components/schemas/OpenOrderDraft"
               }
@@ -5404,7 +5705,7 @@
             }
           },
           "201": {
-            "description": "New draft",
+            "description": "New empty draft. When documentoId is supplied, the document is linked to the draft and marked CONFIRMADO.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5414,7 +5715,7 @@
             }
           },
           "400": {
-            "description": "Malformed body or client id"
+            "description": "Malformed body, client ID, or document ID"
           },
           "401": {
             "description": "No valid session"
@@ -5425,12 +5726,92 @@
           "404": {
             "description": "Client or order not found in the user's portfolio (the same answer as one that does not exist)"
           },
-          "422": {
-            "description": "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
+          "409": {
+            "description": "DOCUMENTO_JA_CONFIRMADO: the document is already confirmed.",
             "content": {
               "application/problem+json": {
+                "examples": {
+                  "alreadyConfirmed": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/document-already-confirmed",
+                      "title": "Conflict",
+                      "status": 409,
+                      "detail": "The document is already confirmed.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "DOCUMENTO_JA_CONFIRMADO"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/OrderProblem"
+                  "$ref": "#/components/schemas/OpenDraftConflictProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CLIENTE_BLOQUEADO or CLIENTE_INATIVO: the client is not active. DOCUMENTO_NAO_ENCONTRADO: the document is missing or inaccessible. DOCUMENTO_INVALIDO: the document is not a PEDIDO in AGUARDANDO_CONFIRMACAO. DOCUMENTO_DE_OUTRO_CLIENTE: the document belongs to a different client.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "blockedClient": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/client-blocked",
+                      "title": "Unprocessable Content",
+                      "status": 422,
+                      "detail": "The client is blocked and cannot receive a new order.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "CLIENTE_BLOQUEADO"
+                    }
+                  },
+                  "inactiveClient": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/client-inactive",
+                      "title": "Unprocessable Content",
+                      "status": 422,
+                      "detail": "The client is inactive and cannot receive a new order.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "CLIENTE_INATIVO"
+                    }
+                  },
+                  "documentNotFound": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/document-not-found",
+                      "title": "Unprocessable Content",
+                      "status": 422,
+                      "detail": "The document does not exist or is not visible.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "DOCUMENTO_NAO_ENCONTRADO"
+                    }
+                  },
+                  "invalidDocument": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/invalid-document",
+                      "title": "Unprocessable Content",
+                      "status": 422,
+                      "detail": "The document must be a purchase order awaiting confirmation.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "DOCUMENTO_INVALIDO"
+                    }
+                  },
+                  "wrongClient": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/document-for-another-client",
+                      "title": "Unprocessable Content",
+                      "status": 422,
+                      "detail": "The document belongs to a different client.",
+                      "instance": "/pedidos",
+                      "requestId": "example-request",
+                      "codigo": "DOCUMENTO_DE_OUTRO_CLIENTE"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDraftUnprocessableProblem"
                 }
               }
             }
@@ -6624,6 +7005,166 @@
             "description": "Triage result.",
             "content": {
               "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "arquivo": "pedido-exemplo.pdf",
+                  "enviadoEm": "2026-12-08T13:00:00.000Z",
+                  "identificacao": "CNPJ",
+                  "cnpjNoDocumento": "11.222.333/0001-81",
+                  "nomeNoDocumento": "Construtora Exemplo Ltda",
+                  "cliente": {
+                    "id": "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Construtora Exemplo Ltda",
+                    "cnpj": "11222333000181",
+                    "cidade": "Recife",
+                    "uf": "PE",
+                    "codigoVendedor": "Patrícia Lins",
+                    "status": "ATIVO",
+                    "naCarteira": true
+                  },
+                  "candidatos": [],
+                  "observacoes": [
+                    {
+                      "categoria": "PEDIDO_DE_DESCONTO",
+                      "detalhe": "O documento pede 5% de desconto."
+                    }
+                  ],
+                  "alertas": [
+                    {
+                      "categoria": "CONTRATO_VENCIDO",
+                      "detalhe": "O pedido não pode ser enviado até a renovação do contrato."
+                    }
+                  ],
+                  "passos": [
+                    {
+                      "acao": "EXTRACT_DOCUMENT",
+                      "detalhe": "Proposta do pedido extraída."
+                    }
+                  ],
+                  "pedido": {
+                    "itens": [
+                      {
+                        "posicao": 1,
+                        "trechos": [
+                          "2 UN Disjuntor bipolar 32 A - R$ 45,00/un"
+                        ],
+                        "produto": {
+                          "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0002",
+                          "codigoErp": "P9002",
+                          "descricao": "Disjuntor bipolar 32 A",
+                          "unidade": "unidade",
+                          "ativo": true,
+                          "precoTabelaCentavos": 4750
+                        },
+                        "quantidade": 2,
+                        "unidadeNoDocumento": "UN",
+                        "precoNoDocumentoCentavos": 4500,
+                        "situacao": "CONFERIDO",
+                        "conversaoRolos": null
+                      },
+                      {
+                        "posicao": 2,
+                        "trechos": [
+                          "250 m Cabo flexível 2,5 mm²"
+                        ],
+                        "produto": {
+                          "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0001",
+                          "codigoErp": "P9001",
+                          "descricao": "Cabo flexível 2,5 mm² 100 m",
+                          "unidade": "rolo",
+                          "ativo": true,
+                          "precoTabelaCentavos": 28990
+                        },
+                        "quantidade": null,
+                        "unidadeNoDocumento": "m",
+                        "precoNoDocumentoCentavos": null,
+                        "situacao": "REVISAR_UNIDADE",
+                        "conversaoRolos": {
+                          "metrosPedidos": 250,
+                          "metrosPorRolo": 100,
+                          "rolos": 3
+                        }
+                      },
+                      {
+                        "posicao": 3,
+                        "trechos": [
+                          "6 UN Abraçadeira para eletroduto 40 mm"
+                        ],
+                        "produto": null,
+                        "quantidade": null,
+                        "unidadeNoDocumento": "UN",
+                        "precoNoDocumentoCentavos": null,
+                        "situacao": "SEM_CORRESPONDENCIA",
+                        "conversaoRolos": null
+                      },
+                      {
+                        "posicao": 4,
+                        "trechos": [
+                          "4 UN P9100",
+                          "6 UN P9100"
+                        ],
+                        "produto": {
+                          "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0100",
+                          "codigoErp": "P9100",
+                          "descricao": "Produto 100",
+                          "unidade": "un",
+                          "ativo": true,
+                          "precoTabelaCentavos": 1000
+                        },
+                        "quantidade": 10,
+                        "unidadeNoDocumento": "UN",
+                        "precoNoDocumentoCentavos": null,
+                        "situacao": "CONFIRMAR_SOMA",
+                        "conversaoRolos": null
+                      },
+                      {
+                        "posicao": 6,
+                        "trechos": [
+                          "1 UN P9099"
+                        ],
+                        "produto": {
+                          "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0099",
+                          "codigoErp": "P9099",
+                          "descricao": "Fora de linha",
+                          "unidade": "un",
+                          "ativo": false,
+                          "precoTabelaCentavos": 100
+                        },
+                        "quantidade": null,
+                        "unidadeNoDocumento": "UN",
+                        "precoNoDocumentoCentavos": null,
+                        "situacao": "SEM_CORRESPONDENCIA",
+                        "conversaoRolos": null
+                      }
+                    ],
+                    "alertas": [
+                      {
+                        "categoria": "TOTAL_ACIMA_DO_LIMITE",
+                        "detalhe": "O total de R$ 195,00 supera o limite disponível de R$ 150,00."
+                      },
+                      {
+                        "categoria": "TITULOS_VENCIDOS",
+                        "detalhe": "O cliente tem 2 títulos vencidos, no total de R$ 1.985,00."
+                      },
+                      {
+                        "categoria": "PRODUTO_INATIVO",
+                        "detalhe": "O produto P9099 está inativo no catálogo."
+                      },
+                      {
+                        "categoria": "PRECO_DIFERENTE_DO_ERP",
+                        "detalhe": "O preço unitário do P9002 no documento é R$ 45,00. O preço de tabela é R$ 47,50."
+                      }
+                    ],
+                    "totalErpCentavos": 19500,
+                    "limiteDisponivelCentavos": 15000,
+                    "temItemNoCatalogo": true
+                  },
+                  "contrato": null,
+                  "situacao": "AGUARDANDO_CONFIRMACAO",
+                  "tipo": "PEDIDO",
+                  "motivo": "O documento lista materiais e quantidades solicitadas."
+                },
                 "schema": {
                   "$ref": "#/components/schemas/TriageResult"
                 }
