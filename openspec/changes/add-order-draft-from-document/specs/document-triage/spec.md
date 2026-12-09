@@ -65,7 +65,7 @@ For a configured roll product requested in meters, the review result SHALL expos
 
 The portal SHALL sum only active matched products with a resolved quantity, at the ERP table price, in `totalErpCentavos`. It SHALL calculate `pedido.alertas` from registry data and application rules. Each alert SHALL carry `categoria` and `detalhe`. `TOTAL_ACIMA_DO_LIMITE` applies when the total exceeds the current available credit under BACK-07. `TITULOS_VENCIDOS` includes the count and value of overdue receivables. `PRODUTO_INATIVO` appears once per inactive product and `PRECO_DIFERENTE_DO_ERP` once per item whose printed price differs from the ERP price. Model observations SHALL remain in `observacoes` and SHALL have no effect on order pricing, payment terms, or approval.
 
-When a customer is selected, the portal SHALL provide the current `limiteDisponivelCentavos` and determine credit, receivables, and contract alerts for that customer. `CONTRATO_VENCIDO` SHALL be in the top-level `alertas` when the customer's latest contract end is strictly before today's Recife calendar date. Its detail SHALL be `O pedido não pode ser enviado até a renovação do contrato.` Without a selected customer, the order items and ERP total SHALL remain available with `limiteDisponivelCentavos: null` and without customer credit, overdue receivables, or contract alerts.
+When a customer is selected, the portal SHALL provide the current `limiteDisponivelCentavos` and determine credit, receivables, and contract alerts for that customer. `CONTRATO_VENCIDO` SHALL be in the top-level `alertas` when the shared customer expiry rule of S3T15 (`expiredContractDate`, ADR-0011) returns a date for today's Recife business date. Its detail SHALL be the S3T15 standard English text `The customer contract expired on {YYYY-MM-DD}.`; clients choose the seller-facing text by `categoria`. Without a selected customer, the order items and ERP total SHALL remain available with `limiteDisponivelCentavos: null` and without customer credit, overdue receivables, or contract alerts.
 
 #### Scenario: ERP total exceeds available credit
 
@@ -101,13 +101,13 @@ When a customer is selected, the portal SHALL provide the current `limiteDisponi
 
 #### Scenario: Customer's latest contract expired
 
-- **WHEN** the selected customer has at least one contract and its latest end date is before today in Recife
-- **THEN** the result's `alertas` includes `CONTRATO_VENCIDO` with `detalhe: "O pedido não pode ser enviado até a renovação do contrato."`
+- **WHEN** the selected customer has at least one contract and every contract ended before today in Recife
+- **THEN** the result's `alertas` includes `CONTRATO_VENCIDO` with `detalhe: "The customer contract expired on {latest end date}."`
 - **AND** confirmation remains possible for an otherwise eligible document and customer
 
 #### Scenario: Customer has no expired latest contract
 
-- **WHEN** the selected customer has no contracts or the latest end date is today in Recife or later
+- **WHEN** the selected customer has no contracts, or a contract ends today in Recife or later (including a registered renewal starting in the future)
 - **THEN** the result's `alertas` does not contain `CONTRATO_VENCIDO`
 
 #### Scenario: Customer has yet to be chosen

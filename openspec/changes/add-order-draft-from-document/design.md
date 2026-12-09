@@ -37,7 +37,7 @@ Calculate `totalErpCentavos` from active products with a resolved quantity, at t
 
 ### 6. Flag an expired contract during review
 
-Add `isContractExpired(fim, hoje)` and `hasExpiredContract(contratos, hoje)` in `src/shared/contracts/expired-contract.ts` for reuse by S3T15. Use the Recife calendar date and compare the latest contract end with today, as in BACK-11's `getNoticeStatus`. The alert applies only when a contract exists and the latest `fim` is strictly earlier than today. Use the detail `O pedido não pode ser enviado até a renovação do contrato.` Confirmation can still create the draft. S3T15 enforces the restriction at submission.
+Reuse the S3T15 rule merged in `develop` (ADR-0011): `expiredContractDate(terms, today)` in `src/shared/contracts/expired-contract.ts`, already called by `customerAlerts` in `triage`. It returns the latest end date when every contract of the customer has ended before today's Recife business date, and null otherwise (no contract, a contract in force, or a registered renewal starting in the future). IA-03 creates no new helper and does not change the S3T15 code. `CONTRATO_VENCIDO` stays in the result's top-level `alertas` and is recalculated on every read and after `PUT /triagem/:id/cliente`. Its detail is the S3T15 standard English text `The customer contract expired on {YYYY-MM-DD}.`; FRONT-08 shows the card text `O pedido não pode ser enviado até a renovação do contrato.` by `categoria`. This replaces the Portuguese detail first planned from the card and was decided without consulting the PM because of the tight deadline; it can be revisited. Confirmation can still create the draft. S3T15 enforces the restriction at submission.
 
 ### 7. Return the proposal before customer selection
 
@@ -49,7 +49,7 @@ Include the boolean `pedido.temItemNoCatalogo`. If no item matches a catalog pro
 
 ### 9. Publish the exact roll message template
 
-Keep the seller-facing alert details in Portuguese. The OpenAPI description of `conversaoRolos` gives FRONT-08 the exact text template below. The API carries the three conversion numbers, and FRONT-08 fills in the template from them. Include the mapping in the FRONT-08 handoff.
+Keep the details of the order alerts in `pedido.alertas` in Portuguese. The OpenAPI description of `conversaoRolos` gives FRONT-08 the exact text template below. The API carries the three conversion numbers, and FRONT-08 fills in the template from them. Include the mapping in the FRONT-08 handoff.
 
 > Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.
 
