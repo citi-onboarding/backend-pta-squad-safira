@@ -101,6 +101,13 @@ function contractProposal(
     data_base_vigencia: null,
     nome_cliente_no_documento: "Cliente",
     cnpj_no_documento: null,
+    trechos: {
+      fim: null,
+      aviso_previo: null,
+      renovacao: null,
+      prazo_pagamento: null,
+      volume_minimo: null,
+    },
     alertas: [],
     ...overrides,
   };

@@ -119,7 +119,12 @@ export function gradeOrder(
   };
 }
 
-function sameText(a: string, b: string): boolean {
+// A missing text (IA-04: the model leaves an absent term null) matches only
+// another missing text.
+function sameText(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
   const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
   return normalize(a) === normalize(b);
 }

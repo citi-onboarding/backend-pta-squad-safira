@@ -61,6 +61,16 @@ const createProblems = {
     title: "Unprocessable Entity",
     detail: "The referenced document was not found.",
   },
+  DOCUMENTO_JA_CONFIRMADO: {
+    status: 409,
+    title: "Conflict",
+    detail: "The referenced document is already confirmed.",
+  },
+  DOCUMENTO_INVALIDO: {
+    status: 422,
+    title: "Unprocessable Entity",
+    detail: "The referenced document is not a contract awaiting confirmation.",
+  },
 } satisfies Record<
   ContractProblemCode,
   { status: number; title: string; detail: string }

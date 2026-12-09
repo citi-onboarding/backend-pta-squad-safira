@@ -162,6 +162,8 @@ export const CONTRACT_PROBLEM_CODES = [
   "CONTRATO_JA_CADASTRADO",
   "CLIENTE_NAO_ENCONTRADO",
   "DOCUMENTO_NAO_ENCONTRADO",
+  "DOCUMENTO_JA_CONFIRMADO",
+  "DOCUMENTO_INVALIDO",
 ] as const;
 
 export type ContractProblemCode = (typeof CONTRACT_PROBLEM_CODES)[number];
@@ -171,6 +173,9 @@ export const CONTRACT_PROBLEM_TYPES: Record<ContractProblemCode, string> = {
     "https://distrilux.dev/problems/contract-already-registered",
   CLIENTE_NAO_ENCONTRADO: "https://distrilux.dev/problems/client-not-found",
   DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
 };
 
 export const contractCreateProblemSchema = z
@@ -183,7 +188,7 @@ export const contractCreateProblemSchema = z
     requestId: z.string(),
     codigo: z.enum(CONTRACT_PROBLEM_CODES).openapi({
       description:
-        "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409.",
+        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO (a document that is not a CONTRATO awaiting confirmation) are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
     }),
   })
   .openapi("ContractCreateProblem");

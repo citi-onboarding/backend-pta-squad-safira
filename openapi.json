@@ -3238,9 +3238,11 @@
             "enum": [
               "CONTRATO_JA_CADASTRADO",
               "CLIENTE_NAO_ENCONTRADO",
-              "DOCUMENTO_NAO_ENCONTRADO"
+              "DOCUMENTO_NAO_ENCONTRADO",
+              "DOCUMENTO_JA_CONFIRMADO",
+              "DOCUMENTO_INVALIDO"
             ],
-            "description": "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409."
+            "description": "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO (a document that is not a CONTRATO awaiting confirmation) are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers."
           }
         },
         "required": [
@@ -3547,7 +3549,7 @@
                 "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageContract"
               },
               "situacao": {
                 "type": "string",
@@ -3809,7 +3811,7 @@
                 "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageContract"
               },
               "situacao": {
                 "type": "string",
@@ -4079,7 +4081,7 @@
                 "$ref": "#/components/schemas/TriageOrder"
               },
               "contrato": {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageContract"
               },
               "situacao": {
                 "type": "string",
@@ -4304,6 +4306,186 @@
         ],
         "additionalProperties": false,
         "description": "null when the document is not PEDIDO or the triage is ERRO"
+      },
+      "TriageContract": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "numero": {
+            "type": "string"
+          },
+          "cliente": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "fimCalculadoPelaVigencia": {
+            "type": "boolean",
+            "description": "True when the end was computed from a term in months: base date + N months − 1 day (provisional rule)."
+          },
+          "avisoPrevioDias": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renovacaoAutomatica": {
+            "type": "boolean"
+          },
+          "prazoPagamentoDias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "prazoPagamentoNoDocumento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "volumeMinimoCentavos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "temAditivo": {
+            "type": "boolean"
+          },
+          "antecedenciaAvisoDias": {
+            "type": "number",
+            "enum": [
+              30
+            ],
+            "description": "Always 30 in the proposal: the model does not read it. The manager may raise it in the form (question 19)."
+          },
+          "dataLimiteAviso": {
+            "type": "string",
+            "format": "date",
+            "description": "End of term minus the notice period (RN-11)."
+          },
+          "trechos": {
+            "type": "object",
+            "properties": {
+              "fim": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              },
+              "avisoPrevio": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              },
+              "renovacao": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              },
+              "prazoPagamento": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              },
+              "volumeMinimo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "fim",
+              "avisoPrevio",
+              "renovacao",
+              "prazoPagamento",
+              "volumeMinimo"
+            ],
+            "additionalProperties": false
+          },
+          "alertas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoria": {
+                  "type": "string",
+                  "enum": [
+                    "CONTRATO_JA_CADASTRADO",
+                    "CONTRATO_LIDO_JA_TERMINOU",
+                    "PRAZO_DE_PAGAMENTO_A_CONFERIR"
+                  ]
+                },
+                "detalhe": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "categoria",
+                "detalhe"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "numero",
+          "cliente",
+          "inicio",
+          "fim",
+          "fimCalculadoPelaVigencia",
+          "avisoPrevioDias",
+          "renovacaoAutomatica",
+          "prazoPagamentoDias",
+          "prazoPagamentoNoDocumento",
+          "volumeMinimoCentavos",
+          "temAditivo",
+          "antecedenciaAvisoDias",
+          "dataLimiteAviso",
+          "trechos",
+          "alertas"
+        ],
+        "additionalProperties": false,
+        "description": "null when the document is not CONTRATO or the triage is ERRO"
       },
       "TriageValidationProblem": {
         "type": "object",
@@ -6847,7 +7029,7 @@
           "Contracts"
         ],
         "summary": "Save a reviewed contract",
-        "description": "Calculates and stores the notice deadline from the supplied end date and notice period.",
+        "description": "Calculates and stores the notice deadline from the supplied end date and notice period. With documentoId, the document must be a CONTRATO awaiting confirmation: it is marked CONFIRMADO, with the signed-in manager and the time, in the same transaction as the contract (IA-04).",
         "requestBody": {
           "required": true,
           "content": {
@@ -6935,7 +7117,7 @@
             }
           },
           "409": {
-            "description": "A contract with this number already exists.",
+            "description": "CONTRATO_JA_CADASTRADO: a contract with this number already exists. DOCUMENTO_JA_CONFIRMADO: the document of documentoId was already confirmed.",
             "content": {
               "application/problem+json": {
                 "example": {
@@ -6954,7 +7136,7 @@
             }
           },
           "422": {
-            "description": "The referenced client or document does not exist.",
+            "description": "CLIENTE_NAO_ENCONTRADO or DOCUMENTO_NAO_ENCONTRADO: the referenced client or document does not exist. DOCUMENTO_INVALIDO: the document is not a CONTRATO awaiting confirmation.",
             "content": {
               "application/problem+json": {
                 "example": {

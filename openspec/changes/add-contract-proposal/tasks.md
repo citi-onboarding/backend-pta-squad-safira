@@ -6,7 +6,7 @@
 ## 2. API contract (contract PR)
 
 - [x] 2.1 Red: extend the schema and OpenAPI tests for the nullable payment term and volume, the excerpts, `TriageResult.contrato`, the three contract alerts, the execution record with `contratoProposto`, and the two new contract problem codes. Run them and record the failures. Result, 09/12: 14 of 184 tests fail as expected. The proposal schema does not accept nullable values or excerpts; `TriageResult.contrato` only accepts null; the execution record does not accept `contratoProposto`; `TriageContract` is not published; the two codes do not exist yet.
-- [ ] 2.2 Green: extend `triage.schemas.ts`, `triage.openapi.ts`, `contracts.schemas.ts`, and `contracts.openapi.ts`. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests.
+- [x] 2.2 Green: extend `triage.schemas.ts`, `triage.openapi.ts`, `contracts.schemas.ts`, and `contracts.openapi.ts`. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests. Result: the triage, contracts, and spike tests pass, 503 of 503, and `pnpm openapi:check` passes. The spike grader accepts a null payment term. The service test's model answer gained `trechos`, which the contract now requires.
 - [ ] 2.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results. Open the contract PR.
 
 ## 3. Implementation (Red, stacked PR)

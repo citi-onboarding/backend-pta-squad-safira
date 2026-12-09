@@ -99,6 +99,13 @@ const contract = {
   prazo_pagamento: "30 dias",
   volume_minimo_mensal_centavos: 0,
   tem_aditivo: false,
+  trechos: {
+    fim: null,
+    aviso_previo: null,
+    renovacao: null,
+    prazo_pagamento: null,
+    volume_minimo: null,
+  },
   alertas: [],
 };
 

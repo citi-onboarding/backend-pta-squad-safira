@@ -119,7 +119,7 @@ openApiRegistry.registerPath({
   tags: ["Contracts"],
   summary: "Save a reviewed contract",
   description:
-    "Calculates and stores the notice deadline from the supplied end date and notice period.",
+    "Calculates and stores the notice deadline from the supplied end date and notice period. With documentoId, the document must be a CONTRATO awaiting confirmation: it is marked CONFIRMADO, with the signed-in manager and the time, in the same transaction as the contract (IA-04).",
   request: {
     body: {
       required: true,
@@ -140,7 +140,8 @@ openApiRegistry.registerPath({
     },
     ...managerAccess,
     409: {
-      description: "A contract with this number already exists.",
+      description:
+        "CONTRATO_JA_CADASTRADO: a contract with this number already exists. DOCUMENTO_JA_CONFIRMADO: the document of documentoId was already confirmed.",
       content: {
         "application/problem+json": {
           schema: contractCreateProblemSchema,
@@ -157,7 +158,8 @@ openApiRegistry.registerPath({
       },
     },
     422: {
-      description: "The referenced client or document does not exist.",
+      description:
+        "CLIENTE_NAO_ENCONTRADO or DOCUMENTO_NAO_ENCONTRADO: the referenced client or document does not exist. DOCUMENTO_INVALIDO: the document is not a CONTRATO awaiting confirmation.",
       content: {
         "application/problem+json": {
           schema: contractCreateProblemSchema,
