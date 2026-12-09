@@ -21,7 +21,7 @@ import type {
 import { createTriageService } from "./triage.service.js";
 import type { NewTriage, TriageModelClient } from "./triage.service.js";
 
-const viewer: SessionUser = {
+const salesperson: SessionUser = {
   id: "90000000-0000-4000-8000-000000000001",
   nome: "Synthetic Salesperson",
   papel: "VENDEDOR",
@@ -156,7 +156,17 @@ function matchesProduct(
   );
 }
 
-export function setupOrderProposal() {
+export function setupOrderProposal(role: "VENDEDOR" | "GERENTE" = "VENDEDOR") {
+  const viewer: SessionUser =
+    role === "GERENTE"
+      ? {
+          ...salesperson,
+          id: "90000000-0000-4000-8000-000000000002",
+          nome: "Synthetic Manager",
+          papel: "GERENTE",
+          codigoVendedor: null,
+        }
+      : salesperson;
   const customers = new Map<string, ReturnType<typeof syntheticCustomer>>();
   const products = new Map<string, Product>();
   const documents = new Map<string, DocumentRow>();
@@ -181,16 +191,22 @@ export function setupOrderProposal() {
 
   const database = {
     cliente: {
-      findUnique: vi.fn(
-        ({ where }: Prisma.ClienteFindUniqueArgs) =>
-          [...customers.values()].find(
-            (customer) =>
-              (where.id === undefined || customer.id === where.id) &&
-              (where.cnpj === undefined || customer.cnpj === where.cnpj) &&
-              (where.codigoErp === undefined ||
-                customer.codigoErp === where.codigoErp),
-          ) ?? null,
-      ),
+      findUnique: vi.fn(({ where, select }: Prisma.ClienteFindUniqueArgs) => {
+        const customer = [...customers.values()].find(
+          (customer) =>
+            (where.id === undefined || customer.id === where.id) &&
+            (where.cnpj === undefined || customer.cnpj === where.cnpj) &&
+            (where.codigoErp === undefined ||
+              customer.codigoErp === where.codigoErp),
+        );
+        if (!customer) return null;
+        if (!select) return customer;
+        return Object.fromEntries(
+          Object.entries(customer).filter(
+            ([field]) => select[field as keyof typeof select] === true,
+          ),
+        );
+      }),
       findMany: vi.fn(() => [...customers.values()]),
     },
     produto: {
@@ -347,6 +363,8 @@ export function setupOrderProposal() {
     submit: (clienteId?: string) =>
       triageService.submit({ ...upload, clienteId }, viewer),
     get: (id: string) => triageService.get(id, viewer),
+    selectCustomer: (id: string, clienteId: string) =>
+      triageService.selectCustomer(id, clienteId, viewer),
     select: (id: string, clienteId: string) =>
       request(app).put(`/triagem/${id}/cliente`).send({ clienteId }),
     submitOrder(proposal: PropostaPedido, clienteId?: string) {

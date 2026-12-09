@@ -204,6 +204,165 @@ describe("read-only order extraction tools", () => {
     });
   });
 
+  it("returns the exact product code first when description matches fill the limit", async () => {
+    const fixture = setupOrderProposal();
+    const exact = syntheticProduct("P99030", { descricao: "Produto exato" });
+    const matches = Array.from({ length: 12 }, (_, index) =>
+      syntheticProduct(`P${99010 + index}`, {
+        descricao: `Complemento de teste para ${exact.codigoErp}`,
+      }),
+    );
+    for (const product of [...matches, exact]) {
+      fixture.products.set(product.codigoErp, product);
+    }
+    fixture.create
+      .mockResolvedValueOnce(classification("pedido"))
+      .mockResolvedValueOnce(
+        toolUse({
+          id: "exact-code",
+          name: "buscar_produto",
+          input: { termo: exact.codigoErp },
+        }),
+      )
+      .mockResolvedValueOnce(modelOutput(orderProposal([proposedLine(exact)])));
+
+    await fixture.submit();
+
+    const results = toolResults(fixture.create.mock.calls[2]?.[0]);
+    const rows = resultFor(results, "exact-code") as ReturnType<
+      typeof lookupShape
+    >[];
+    expect.soft(rows).toHaveLength(10);
+    expect.soft(new Set(rows.map(({ codigo }) => codigo)).size).toBe(10);
+    expect(rows[0]).toEqual(lookupShape(exact));
+  });
+
+  it("describes successful and failed order lookup steps in Brazilian Portuguese", async () => {
+    const fixture = setupOrderProposal();
+    const product = syntheticProduct();
+    const customer = syntheticCustomer();
+    fixture.products.set(product.codigoErp, product);
+    fixture.customers.set(customer.id, customer);
+    fixture.receivables.set(
+      customer.id,
+      [150, 200].map((valorCentavos, index) => ({
+        numero: `T-TEST-STEP-${index}`,
+        parcela: 1,
+        valorCentavos,
+        vencimento: new Date("2026-12-08"),
+        status: "VENCIDO",
+        origem: "ERP",
+      })),
+    );
+    const input = { cliente: customer.codigoErp };
+    fixture.create
+      .mockResolvedValueOnce(classification("pedido"))
+      .mockResolvedValueOnce(
+        toolUse(
+          {
+            id: "product",
+            name: "buscar_produto",
+            input: { termo: product.codigoErp },
+          },
+          {
+            id: "no-product",
+            name: "buscar_produto",
+            input: { termo: "Peça ausente" },
+          },
+          { id: "status", name: "situacao_do_cliente", input },
+          { id: "credit", name: "consultar_credito", input },
+          { id: "overdue", name: "consultar_titulos_vencidos", input },
+          {
+            id: "invalid",
+            name: "consultar_credito",
+            input: { cliente: "C99" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        modelOutput(orderProposal([proposedLine(product)])),
+      );
+
+    const uploaded = await fixture.submit();
+    const read = await fixture.get(uploaded.id);
+    const details = [
+      "A busca de produtos encontrou 1 produto.",
+      "A busca de produtos encontrou 0 produtos.",
+      "A consulta da situação do cliente encontrou 1 resultado.",
+      "A consulta de crédito encontrou 1 resultado.",
+      "A consulta de títulos vencidos encontrou 2 títulos vencidos.",
+      "A consulta de crédito não pôde ser concluída.",
+    ];
+    for (const result of [uploaded, read]) {
+      expect
+        .soft(
+          result.passos
+            .filter(({ acao }) => acao === "LOOK_UP_ORDER_DATA")
+            .map(({ detalhe }) => detalhe),
+        )
+        .toEqual(details);
+    }
+  });
+
+  it.each(["VENDEDOR", "GERENTE"] as const)(
+    "applies the uploading %s's portfolio access to both financial tools",
+    async (role) => {
+      const fixture = setupOrderProposal(role);
+      const product = syntheticProduct();
+      const customer = syntheticCustomer("C9901", {
+        codigoVendedor: "V9002",
+        limiteCreditoCentavos: 99_821,
+      });
+      fixture.products.set(product.codigoErp, product);
+      fixture.customers.set(customer.id, customer);
+      fixture.receivables.set(customer.id, [
+        {
+          numero: "T-TEST-PRIVATE",
+          parcela: 1,
+          valorCentavos: 12_345,
+          vencimento: new Date("2026-12-08"),
+          status: "VENCIDO",
+          origem: "ERP",
+        },
+      ]);
+      const input = { cliente: customer.codigoErp };
+      fixture.create
+        .mockResolvedValueOnce(classification("pedido"))
+        .mockResolvedValueOnce(
+          toolUse(
+            { id: "credit", name: "consultar_credito", input },
+            { id: "overdue", name: "consultar_titulos_vencidos", input },
+          ),
+        )
+        .mockResolvedValueOnce(
+          modelOutput(orderProposal([proposedLine(product)])),
+        );
+
+      const uploaded = await fixture.submit();
+      expect(uploaded.situacao).toBe("AGUARDANDO_CONFIRMACAO");
+
+      const results = toolResults(fixture.create.mock.calls[2]?.[0]);
+      if (role === "GERENTE") {
+        expect(resultFor(results, "credit")).toEqual({
+          limiteDisponivelCentavos: 87_476,
+        });
+        expect(resultFor(results, "overdue")).toMatchObject([
+          { numero: "T-TEST-PRIVATE", valorCentavos: 12_345 },
+        ]);
+      } else {
+        expect.soft(results).toMatchObject([
+          { tool_use_id: "credit", is_error: true },
+          { tool_use_id: "overdue", is_error: true },
+        ]);
+        for (const { content } of results) {
+          const json = typeof content === "string" ? content : "{}";
+          expect.soft(JSON.parse(json)).toEqual({ error: expect.any(String) });
+          expect.soft(json).not.toMatch(/87476|12345|T-TEST-PRIVATE/);
+        }
+      }
+    },
+  );
+
   it("runs the status, credit and overdue tool calls and calculates alerts from the current registry", async () => {
     const fixture = setupOrderProposal();
     const customer = syntheticCustomer("C9901", {

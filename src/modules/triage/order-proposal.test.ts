@@ -11,7 +11,12 @@ import {
 import { modelOutput } from "./triage-test-doubles.js";
 import { triageResultSchema } from "./triage.schemas.js";
 
-vi.mock("./roll-lengths.js", () => ({ rollLengths: { P99003: 100 } }));
+vi.mock("./roll-lengths.js", async (importOriginal) => ({
+  rollLengths: {
+    ...(await importOriginal<typeof import("./roll-lengths.js")>()).rollLengths,
+    P99003: 100,
+  },
+}));
 
 const unitProduct = syntheticProduct();
 const meterProduct = syntheticProduct("P99002", {
@@ -178,6 +183,38 @@ describe("order proposal review", () => {
     },
   );
 
+  it.each([
+    { product: unitProduct, documentUnit: "UNIDADE" },
+    { product: unitProduct, documentUnit: "UNIDADES" },
+    { product: unitProduct, documentUnit: "peças." },
+    { product: cable, documentUnit: "ROLOS" },
+    {
+      product: syntheticProduct("P99005", { unidade: "CX" }),
+      documentUnit: "CAIXAS",
+    },
+  ])(
+    "checks the added unit synonym $documentUnit for $product.unidade",
+    async ({ product, documentUnit }) => {
+      const fixture = setup(product);
+      const result = await fixture.submitOrder(
+        orderProposal([
+          proposedLine(product, { unidade_no_documento: documentUnit }),
+        ]),
+      );
+
+      expect(result.pedido).toMatchObject({
+        totalErpCentavos: 2 * product.precoTabelaCentavos,
+        itens: [
+          {
+            situacao: "CONFERIDO",
+            quantidade: 2,
+            unidadeNoDocumento: documentUnit,
+          },
+        ],
+      });
+    },
+  );
+
   it("groups repeated products with both source lines and asks the reviewer to confirm the sum", async () => {
     const fixture = setup(unitProduct);
     const result = await fixture.submitOrder(
@@ -300,6 +337,88 @@ describe("order proposal review", () => {
           },
         ],
       });
+    },
+  );
+
+  it.each([
+    { quantities: [0.2, 4.4, 0.4], meters: 5, rolls: 1 },
+    { quantities: [0.2, 4.4, 0.401], meters: 5.001, rolls: 2 },
+  ])(
+    "suggests $rolls LED strip rolls for a sum of $meters meters",
+    async ({ quantities, meters, rolls }) => {
+      const strip = syntheticProduct("P00030", {
+        descricao: "Fita LED de teste",
+        unidade: "RL",
+      });
+      const fixture = setup(strip);
+      const lines = quantities.map((quantidade) =>
+        proposedLine(strip, {
+          quantidade,
+          unidade_no_documento: "M",
+          trecho_no_documento: `${quantidade} m Fita LED de teste`,
+        }),
+      );
+      const result = await fixture.submitOrder(orderProposal(lines));
+
+      expect(result.pedido).toMatchObject({
+        totalErpCentavos: 0,
+        itens: [
+          {
+            situacao: "REVISAR_UNIDADE",
+            quantidade: null,
+            trechos: lines.map(
+              ({ trecho_no_documento }) => trecho_no_documento,
+            ),
+            conversaoRolos: {
+              metrosPedidos: meters,
+              metrosPorRolo: 5,
+              rolos: rolls,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  it.each([
+    { scenario: "one oversized line", quantities: [10_000] },
+    { scenario: "a sum over the limit", quantities: [5_001, 4_999] },
+  ])(
+    "keeps $scenario under unit review and out of the ERP total on upload and read",
+    async ({ quantities }) => {
+      const fixture = setup(unitProduct, meterProduct);
+      const lines = quantities.map((quantidade) =>
+        proposedLine(unitProduct, {
+          quantidade,
+          trecho_no_documento: `${quantidade} UN Produto de Teste P99001`,
+        }),
+      );
+      const maxValidLine = proposedLine(meterProduct, {
+        quantidade: 9_999,
+        unidade_no_documento: "M",
+        trecho_no_documento: "9999 M Produto de Teste P99002",
+      });
+      const uploaded = await fixture.submitOrder(
+        orderProposal([...lines, maxValidLine]),
+      );
+      const read = await fixture.get(uploaded.id);
+      const expected = {
+        totalErpCentavos: 9_999 * meterProduct.precoTabelaCentavos,
+        itens: [
+          {
+            produto: unitProduct,
+            trechos: lines.map(
+              ({ trecho_no_documento }) => trecho_no_documento,
+            ),
+            situacao: "REVISAR_UNIDADE",
+            quantidade: null,
+          },
+          { produto: meterProduct, situacao: "CONFERIDO", quantidade: 9_999 },
+        ],
+      };
+
+      expect.soft(uploaded.pedido).toMatchObject(expected);
+      expect.soft(read.pedido).toMatchObject(expected);
     },
   );
 
@@ -478,6 +597,38 @@ describe("order proposal review", () => {
     });
   });
 
+  it("sets item positions on catalog alerts and null on financial alerts", async () => {
+    const inactive = syntheticProduct("P99008", { ativo: false });
+    const fixture = setup(unitProduct, inactive);
+    const customer = syntheticCustomer("C9901", {
+      limiteCreditoCentavos: 3_000,
+    });
+    fixture.customers.set(customer.id, customer);
+    fixture.receivables.set(customer.id, [
+      overdueTitle("T-TEST-POSITIONS", 100),
+    ]);
+    const result = await fixture.submitOrder(
+      orderProposal([
+        { ...firstLine, preco_unitario_no_documento_centavos: 900 },
+        ...Array.from({ length: 4 }, () => secondLine),
+        proposedLine(inactive),
+      ]),
+      customer.id,
+    );
+
+    expect(result.pedido?.itens.map(({ posicao }) => posicao)).toEqual([1, 6]);
+    expect(
+      result.pedido?.alertas
+        .map(({ categoria, posicao }) => ({ categoria, posicao }))
+        .sort((left, right) => left.categoria.localeCompare(right.categoria)),
+    ).toEqual([
+      { categoria: "PRECO_DIFERENTE_DO_ERP", posicao: 1 },
+      { categoria: "PRODUTO_INATIVO", posicao: 6 },
+      { categoria: "TITULOS_VENCIDOS", posicao: null },
+      { categoria: "TOTAL_ACIMA_DO_LIMITE", posicao: null },
+    ]);
+  });
+
   it("does not report price differences for an absent or equal printed price", async () => {
     const fixture = setup(unitProduct, meterProduct);
     const result = await fixture.submitOrder(
@@ -519,7 +670,8 @@ describe("order proposal review", () => {
     expect(read.alertas).toEqual([
       {
         categoria: "CONTRATO_VENCIDO",
-        detalhe: "The customer contract expired on 2026-12-08.",
+        detalhe:
+          "O contrato do cliente venceu em 08/12/2026. O pedido não pode ser enviado até a renovação do contrato.",
       },
     ]);
     expect.soft(read.pedido).toMatchObject({ alertas: [] });
@@ -547,6 +699,58 @@ describe("order proposal review", () => {
       },
     });
   });
+
+  describe.each(["VENDEDOR", "GERENTE"] as const)(
+    "order credit visibility for %s",
+    (role) => {
+      it.each(["upload", "GET", "PUT"] as const)(
+        "applies portfolio access on %s and preserves the items and ERP total",
+        async (operation) => {
+          const fixture = setupOrderProposal(role);
+          fixture.products.set(unitProduct.codigoErp, unitProduct);
+          const original = syntheticCustomer();
+          const outside = syntheticCustomer("C9902", {
+            codigoVendedor: "V9002",
+            limiteCreditoCentavos: 2_000,
+          });
+          fixture.customers.set(original.id, original);
+          fixture.customers.set(outside.id, outside);
+          fixture.receivables.set(outside.id, [
+            overdueTitle("T-TEST-OUTSIDE", 500),
+          ]);
+
+          const uploaded = await fixture.submitOrder(
+            orderProposal([firstLine]),
+            operation === "PUT" ? original.id : outside.id,
+          );
+          const result =
+            operation === "GET"
+              ? await fixture.get(uploaded.id)
+              : operation === "PUT"
+                ? await fixture.selectCustomer(uploaded.id, outside.id)
+                : uploaded;
+
+          expect(result).toMatchObject({
+            cliente: { id: outside.id, naCarteira: role === "GERENTE" },
+            pedido: {
+              itens: [{ produto: unitProduct, quantidade: 2 }],
+              totalErpCentavos: 2_000,
+            },
+          });
+          expect
+            .soft(result.pedido?.limiteDisponivelCentavos)
+            .toBe(role === "GERENTE" ? 1_500 : null);
+          expect(
+            result.pedido?.alertas.map(({ categoria }) => categoria).sort(),
+          ).toEqual(
+            role === "GERENTE"
+              ? ["TITULOS_VENCIDOS", "TOTAL_ACIMA_DO_LIMITE"]
+              : [],
+          );
+        },
+      );
+    },
+  );
 
   it("recalculates status, contract, overdue receivables and credit after PUT selects another customer", async () => {
     const fixture = setup(unitProduct);
