@@ -237,6 +237,49 @@ describe("conferirCredito: the block by credit", () => {
   });
 });
 
+describe("conferirCredito: expired contract before credit (PM review of PR #64)", () => {
+  it("returns CONTRATO_VENCIDO without reading receivables or writing the credit block", async () => {
+    const { repository, erp, service, order } = setup();
+    repository.contracts.set(c9001.id, [
+      { inicio: "2025-01-01", fim: "2026-11-29" },
+    ]);
+    const id = order("ENVIANDO", 1_500_000);
+    const before = structuredClone(repository.orders.get(id));
+    erp.beforeListTitulos = () => {
+      throw new Error("Receivables must not be read.");
+    };
+
+    const result = await service.conferirCredito(id, patricia.id);
+
+    expect(result).toEqual({
+      podeEnviar: false,
+      motivo: "CONTRATO_VENCIDO",
+      statusClienteErp: "ATIVO",
+      contratoVencidoEm: "2026-11-29",
+      credito: null,
+      totalCentavos: 1_500_000,
+      excedenteCentavos: null,
+    });
+    expect(repository.orders.get(id)).toEqual(before);
+  });
+
+  it("checks the active customer before the contract", async () => {
+    const { repository, erp, service, order } = setup();
+    repository.contracts.set(c9001.id, [
+      { inicio: "2025-01-01", fim: "2026-11-29" },
+    ]);
+    erp.clientes.set(
+      c9001.codigoErp,
+      erpCliente(c9001.codigoErp, { status: "BLOQUEADO" }),
+    );
+    const id = order("ENVIANDO", 100_000);
+
+    const result = await service.conferirCredito(id, patricia.id);
+
+    expect(result.motivo).toBe("CLIENTE_NAO_ATIVO");
+  });
+});
+
 describe("conferirCredito: order above the available credit", () => {
   it("refuses an order one cent above the available credit, with the excess", async () => {
     const { erp, service, order } = setup();

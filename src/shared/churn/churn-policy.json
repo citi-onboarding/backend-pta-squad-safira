@@ -1,0 +1,7 @@
+{
+  "trainingStart": "2025-07-31",
+  "trainingEnd": "2026-03-31",
+  "trainingCoverageEnd": "2026-06-29",
+  "validationStart": "2026-06-30",
+  "validationEnd": "2026-08-31"
+}

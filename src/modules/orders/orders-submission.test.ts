@@ -86,6 +86,71 @@ function setup(clock: () => Date = () => started) {
   return { credit, erp, prices, page, draft, repository, service };
 }
 
+const expiredTerm = { inicio: "2025-01-01", fim: "2026-12-02" };
+const contractRefusal = {
+  status: 422,
+  type: "https://distrilux.dev/problems/order-contract-expired",
+  message:
+    "The customer contract has expired. Renew the contract before submitting the order.",
+  extensions: {
+    codigo: "CONTRATO_VENCIDO",
+    contratoVencidoEm: expiredTerm.fim,
+  },
+};
+
+describe("expired contract submission", () => {
+  it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO"] as const)(
+    "restores %s after contract expiry before checking credit",
+    async (status) => {
+      const { draft, credit, erp, repository } = setup();
+      repository.contracts.set(c9001.id, [expiredTerm]);
+      credit.clientes.set(
+        c9001.codigoErp,
+        erpCliente(c9001.codigoErp, { limiteCreditoCentavos: 0 }),
+      );
+      const order = await draft(status);
+      const entries = order.stored.historico.length;
+      await expect(order.send()).rejects.toMatchObject(contractRefusal);
+      expect(order.saved()?.status).toBe(status);
+      expect(order.saved()?.historico.slice(entries)).toMatchObject([
+        { de: status, para: "ENVIANDO" },
+        { de: "ENVIANDO", para: status },
+      ]);
+      expect(erp.listTitulos).not.toHaveBeenCalled();
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports an inactive customer before contract expiry", async () => {
+    const { draft, repository, credit, erp } = setup();
+    repository.contracts.set(c9001.id, [expiredTerm]);
+    credit.clientes.delete(c9001.codigoErp);
+    const order = await draft();
+    await expect(order.send()).rejects.toMatchObject({
+      status: 422,
+      extensions: { codigo: "CLIENTE_NAO_ATIVO" },
+    });
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("sends the same draft once a future renewal has been registered", async () => {
+    const { draft, erp, repository } = setup();
+    repository.contracts.set(c9001.id, [expiredTerm]);
+    const order = await draft();
+    await expect(order.send()).rejects.toMatchObject(contractRefusal);
+    repository.contracts.set(c9001.id, [
+      expiredTerm,
+      { inicio: "2027-01-01", fim: "2027-12-31" },
+    ]);
+    erp.criarPedido.mockResolvedValueOnce(erpOrderFor(order.stored));
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+      cliente: { contratoVencidoEm: null },
+    });
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("order submission service", () => {
   it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO", "ERRO_DE_ENVIO"] as const)(
     "restores %s from the sending entry after an inactive customer",
@@ -660,6 +725,29 @@ describe("order submission: reconciliation scan outcome", () => {
     expect(order.saved()?.chaveEnvio).not.toBe(originalKey);
   });
 
+  it("moves an expired contract order from ERRO_DE_ENVIO to RASCUNHO with a new key after a complete scan", async () => {
+    const { draft, erp, repository, service } = setup();
+    repository.contracts.set(c9001.id, [expiredTerm]);
+    const order = await draft("ERRO_DE_ENVIO");
+    const entries = order.stored.historico.length;
+    paginate(erp, 3);
+
+    await expect(order.send()).rejects.toMatchObject(contractRefusal);
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+    const stored = order.saved();
+    expect(stored?.status).toBe("RASCUNHO");
+    expect(stored?.chaveEnvio).not.toBe(originalKey);
+    expect(stored?.historico.slice(entries)).toMatchObject([
+      { de: "ERRO_DE_ENVIO", para: "ENVIANDO" },
+      { de: "ENVIANDO", para: "RASCUNHO" },
+    ]);
+    await expect(
+      service.setItems(patricia, order.stored.id, {
+        itens: [{ produtoId: p9001.id, quantidade: 2 }],
+      }),
+    ).resolves.toMatchObject({ status: "RASCUNHO" });
+  });
+
   it("keeps ERRO_DE_ENVIO, the key, and locked items for an unavailable product after an inconclusive scan", async () => {
     const { draft, erp, prices, page, service } = setup();
     const order = await draft("ERRO_DE_ENVIO");
@@ -792,6 +880,15 @@ describe("order submission: reconciliation scan outcome", () => {
   // the order under the original key, so every pre-create outcome must leave
   // it in ERRO_DE_ENVIO with that key and its items locked.
   describe.each([
+    {
+      path: "an expired contract",
+      arrange: ({ repository }: ReturnType<typeof setup>) => {
+        repository.contracts.set(c9001.id, [expiredTerm]);
+      },
+      answer: contractRefusal,
+      motivo:
+        "Contrato vencido; o envio anterior não pôde ser confirmado no ERP.",
+    },
     {
       path: "an inactive customer",
       arrange: ({ credit }: ReturnType<typeof setup>) => {

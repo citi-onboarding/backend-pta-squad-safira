@@ -4,11 +4,12 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
+import { businessDate } from "../../shared/credit/business-date.js";
 import type { SessionUser } from "../../shared/http/require-role.js";
 import {
   completeCnpj,
   customerForViewer,
-  customerStatusAlerts,
+  customerAlerts,
   findCustomersByName,
   identifyCustomer,
 } from "./customer-identification.js";
@@ -369,6 +370,7 @@ interface TriageServiceOptions {
   client: TriageModelClient | null;
   model: string;
   logger: { warn(fields: { documentoId: string }, message: string): void };
+  now?: () => Date;
 }
 
 type Upload =
@@ -392,7 +394,12 @@ function internalTriageError(): HttpProblem {
   );
 }
 
-function asReviewResult(record: StoredTriage, viewer: Viewer): TriageResult {
+async function asReviewResult(
+  record: StoredTriage,
+  viewer: Viewer,
+  repository: CustomerDirectory,
+  today: string,
+): Promise<TriageResult> {
   const { cliente, execucao, situacao } = record;
   const snapshot = execucao.resultado;
   const common = {
@@ -402,10 +409,12 @@ function asReviewResult(record: StoredTriage, viewer: Viewer): TriageResult {
     enviadoEm: record.enviadoEm.toISOString(),
     cliente: cliente ? customerForViewer(cliente, viewer) : null,
     alertas: [
-      ...(cliente ? customerStatusAlerts(cliente) : []),
+      ...(cliente ? await customerAlerts(cliente, repository, today) : []),
       ...snapshot.alertas.filter(
         ({ categoria }) =>
-          categoria !== "CLIENTE_BLOQUEADO" && categoria !== "CLIENTE_INATIVO",
+          categoria !== "CLIENTE_BLOQUEADO" &&
+          categoria !== "CLIENTE_INATIVO" &&
+          categoria !== "CONTRATO_VENCIDO",
       ),
     ],
     passos: execucao.passos,
@@ -442,6 +451,7 @@ export function createTriageService({
   client,
   model,
   logger,
+  now = () => new Date(),
 }: TriageServiceOptions) {
   function requireModel(): TriageModelClient {
     if (client) return client;
@@ -506,7 +516,8 @@ export function createTriageService({
     update: ReviewUpdate,
   ): Promise<TriageResult> {
     const record = await repository.updateReview(id, allowed, update);
-    if (record) return asReviewResult(record, viewer);
+    if (record)
+      return asReviewResult(record, viewer, repository, businessDate(now()));
 
     const current = await visibleDocument(id, viewer);
     guardReview(current.situacao, allowed);
@@ -601,6 +612,7 @@ export function createTriageService({
           ? await identifyCustomer(
               { ...agent, clienteIndicado: indicado },
               repository,
+              businessDate(now()),
             )
           : {
               identificacao: "NAO_IDENTIFICADO" as const,
@@ -647,11 +659,16 @@ export function createTriageService({
         if (keptFile) await cleanupRejectedWrite(id, error);
         throw internalTriageError();
       }
-      return asReviewResult(record, viewer);
+      return asReviewResult(record, viewer, repository, businessDate(now()));
     },
 
     async get(id: string, viewer: Viewer): Promise<TriageResult> {
-      return asReviewResult(await visibleDocument(id, viewer), viewer);
+      return asReviewResult(
+        await visibleDocument(id, viewer),
+        viewer,
+        repository,
+        businessDate(now()),
+      );
     },
 
     async getFile(id: string, viewer: Viewer): Promise<Buffer> {

@@ -31,6 +31,7 @@ function customer(
 
 function directoryFor(...registry: CustomerRecord[]) {
   return {
+    findContractTerms: vi.fn().mockResolvedValue([]),
     findByCnpj: vi.fn<CustomerDirectory["findByCnpj"]>((cnpj) =>
       Promise.resolve(registry.find((record) => record.cnpj === cnpj) ?? null),
     ),
@@ -50,6 +51,46 @@ function evidence(overrides: Partial<CustomerEvidence>): CustomerEvidence {
 }
 
 describe("triage customer identification", () => {
+  it("reports contract expiry for the identified customer and clears it after renewal", async () => {
+    const registered = customer(42, "Expired customer");
+    const contracts = [{ inicio: "2000-01-01", fim: "2001-12-31" }];
+    const directory = {
+      ...directoryFor(registered),
+      findContractTerms: vi.fn().mockResolvedValue(contracts),
+    };
+    const input = evidence({ cnpjNoDocumento: registered.cnpj });
+    expect((await identifyCustomer(input, directory)).alertas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ categoria: "CONTRATO_VENCIDO" }),
+      ]),
+    );
+    contracts.push({ inicio: "2090-01-01", fim: "2091-12-31" });
+    expect((await identifyCustomer(input, directory)).alertas).toEqual([]);
+  });
+
+  it("decides contract expiry on the business date it is given", async () => {
+    const registered = customer(43, "Ends today");
+    const directory = {
+      ...directoryFor(registered),
+      findContractTerms: vi
+        .fn()
+        .mockResolvedValue([{ inicio: "2026-01-01", fim: "2026-12-09" }]),
+    };
+    const input = evidence({ cnpjNoDocumento: registered.cnpj });
+
+    expect(
+      (await identifyCustomer(input, directory, "2026-12-09")).alertas,
+    ).toEqual([]);
+    expect(
+      (await identifyCustomer(input, directory, "2026-12-10")).alertas,
+    ).toEqual([
+      expect.objectContaining({
+        categoria: "CONTRATO_VENCIDO",
+        detalhe: "The customer contract expired on 2026-12-09.",
+      }),
+    ]);
+  });
+
   it("matches the complete CNPJ ignoring document punctuation", async () => {
     const registered = customer(2, "Elétrica Cabo");
     const directory = directoryFor(registered);

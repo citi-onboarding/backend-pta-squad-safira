@@ -13,10 +13,11 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import type { ChurnReceivable } from "../../../src/shared/churn/churn-features.js";
+import { addDays } from "../../../src/shared/credit/business-date.js";
 import {
   buildChurnDataset,
   type ChurnDatasetInput,
-  type ChurnReceivable,
 } from "../build-churn-dataset.js";
 import { runChurnDataset } from "../run-churn-dataset.js";
 
@@ -36,6 +37,8 @@ function title(
     vencimento: emissao,
     pagamento: emissao,
     valorCentavos: 100,
+    origem: "ERP",
+    status: changes.pagamento === null ? "EM_ABERTO" : "PAGO",
     ...changes,
   };
 }
@@ -58,6 +61,7 @@ function input(
       (id) => customer(id),
     ),
     titulos,
+    spreadsheetPaymentCutoff: null,
     coberturaInicio: "2025-01-01",
     coberturaFim: "2027-02-01",
     ...changes,
@@ -161,9 +165,9 @@ describe("churn dataset features and labels", () => {
     const before = buildChurnDataset(input(titles));
     const after = buildChurnDataset(
       input([
-        ...titles.map((row) =>
+        ...titles.map<ChurnReceivable>((row) =>
           row.pedidoErp === "unpaid"
-            ? { ...row, pagamento: "2026-09-02" }
+            ? { ...row, pagamento: "2026-09-02", status: "PAGO" }
             : row,
         ),
         title("a", "old", "2026-09-05", { valorCentavos: 9_999 }),
@@ -216,10 +220,10 @@ describe("churn dataset features and labels", () => {
         percentualTitulosPagosComAtraso: 50,
         diasMediosAtraso: 10,
         valorVencidoCentavos: 0,
-        segmento: "Indústria",
+        segmento: "indústria",
         uf: "AL",
       },
-      { clienteId: "b", segmento: "Revenda", uf: "PE", diasMediosAtraso: null },
+      { clienteId: "b", segmento: "revenda", uf: "PE", diasMediosAtraso: null },
     ]);
   });
 
@@ -270,6 +274,122 @@ describe("churn dataset features and labels", () => {
         rotulo: 0,
       },
     ]);
+  });
+
+  it.each([
+    { segmento: "Synthetic retail", limit: 90 },
+    { segmento: " Cliente BLOQUEADA ", limit: 90 },
+    { segmento: "  cOnStRuToRa  ", limit: 180 },
+  ])(
+    "selects the modeled population using the $limit-day limit for $segmento",
+    ({ segmento, limit }) => {
+      const cutoff = "2026-08-31";
+      const dataset = buildChurnDataset(
+        input(
+          [
+            title("before-limit", "order", addDays(cutoff, 1 - limit)),
+            title("at-limit", "order", addDays(cutoff, -limit)),
+          ],
+          {
+            coberturaFim: addDays(cutoff, limit),
+            clientes: [
+              customer("before-limit", { segmento }),
+              customer("at-limit", { segmento }),
+            ],
+          },
+        ),
+      );
+
+      expect(rowsAt(dataset, cutoff)).toMatchObject([
+        { clienteId: "before-limit", diasDesdeUltimaCompra: limit - 1 },
+      ]);
+    },
+  );
+
+  it("labels a complete construction window at the inclusive 180-day deadline", () => {
+    const cutoff = "2026-08-31";
+    const deadline = addDays(cutoff, 180);
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("after-deadline", "last", cutoff),
+          title("after-deadline", "return", addDays(deadline, 1)),
+          title("on-deadline", "last", cutoff),
+          title("on-deadline", "return", deadline),
+        ],
+        {
+          coberturaFim: addDays(deadline, 1),
+          clientes: [
+            customer("after-deadline", { segmento: " Construtora " }),
+            customer("on-deadline", { segmento: "CONSTRUTORA" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toMatchObject([
+      { clienteId: "after-deadline", rotulo: 1 },
+      { clienteId: "on-deadline", rotulo: 0 },
+    ]);
+  });
+
+  it("drops construction rows without complete source coverage even if a repurchase is observed", () => {
+    const cutoff = "2026-08-31";
+    const coverageEnd = "2026-12-07";
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("observed", "last", cutoff),
+          title("observed", "return", coverageEnd),
+          title("unobserved", "last", cutoff),
+          title("unobserved", "return", addDays(coverageEnd, 1)),
+        ],
+        {
+          coberturaFim: coverageEnd,
+          clientes: [
+            customer("observed", { segmento: "Construtora" }),
+            customer("unobserved", { segmento: "Construtora" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toEqual([]);
+    expect(dataset.incompleteOutcomes).toEqual({
+      training: 0,
+      excluded: 0,
+      validation: 2,
+    });
+  });
+
+  it("uses June 29 as the last observed day for training outcomes", () => {
+    const cutoff = "2026-03-31";
+    const dataset = buildChurnDataset(
+      input(
+        [
+          title("before-validation", "last", cutoff),
+          title("before-validation", "return", "2026-06-29"),
+          title("during-validation", "last", cutoff),
+          title("during-validation", "return", "2026-06-30"),
+        ],
+        {
+          coberturaFim: "2027-06-30",
+          clientes: [
+            customer("before-validation", { segmento: "Construtora" }),
+            customer("during-validation", { segmento: "Construtora" }),
+          ],
+        },
+      ),
+    );
+
+    expect(rowsAt(dataset, cutoff)).toMatchObject([
+      { clienteId: "before-validation", rotulo: 0 },
+    ]);
+    expect(dataset.incompleteOutcomes).toEqual({
+      training: 1,
+      excluded: 0,
+      validation: 0,
+    });
   });
 
   it("gives construction companies 180 days and keeps them out of cutoffs without 180 observed days", () => {
@@ -386,7 +506,7 @@ describe("churn dataset CSV command", () => {
       expect(await runChurnDataset(options)).toBe(0);
       expect(await readFile(file, "utf8")).toBe(first);
       expect(first.split(/\r?\n/u)[0]).toContain("clienteId,dataCorte,");
-      expect(first).toContain('"Retail, ""Trade"""');
+      expect(first).toContain('"retail, ""trade"""');
       expect(first).not.toMatch(
         /razaoSocial|cnpj|Private company|Private identifier/u,
       );
@@ -394,7 +514,7 @@ describe("churn dataset CSV command", () => {
         first.indexOf("b,2026-08-31,"),
       );
       expect(stdout).toContain("2026-08-31: 2 rows, 1 positive");
-      expect(stdout.join("\n")).not.toContain("Retail");
+      expect(stdout.join("\n")).not.toContain("retail");
       expect(stderr).toEqual([]);
     } finally {
       await rm(scratch, { recursive: true, force: true });
