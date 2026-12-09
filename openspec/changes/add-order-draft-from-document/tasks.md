@@ -6,9 +6,9 @@
 
 ## 2. API contract (contract PR)
 
-- [ ] 2.1 After SDD approval, extend the existing schema and OpenAPI tests for the purchase order proposal, tool arguments, review result, legacy execution records, `documentoId`, and the coded document errors. Run the focused tests.
-- [ ] 2.2 Extend `triage.schemas.ts` and `orders.schemas.ts`. Update `triage.openapi.ts` and `orders.openapi.ts` with the roll message template, all four item states, alert examples, and `POST /pedidos` examples for document confirmation. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests.
-- [ ] 2.3 Run `pnpm format` followed by `pnpm format:check && pnpm verify`. Present the contract PR for review before starting runtime work.
+- [x] 2.1 After SDD approval, extend the existing schema and OpenAPI tests for the purchase order proposal, tool arguments, review result, legacy execution records, `documentoId`, and the coded document errors. Run the focused tests.
+- [x] 2.2 Extend `triage.schemas.ts` and `orders.schemas.ts`. Update `triage.openapi.ts` and `orders.openapi.ts` with the roll message template, all four item states, alert examples, and `POST /pedidos` examples for document confirmation. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests.
+- [x] 2.3 Run `pnpm format` followed by `pnpm format:check && pnpm verify`. Present the contract PR for review before starting runtime work. After merging `develop` (#62), all gates passed: `verify` with 87 files and 1,580 tests, coverage 99.12% statements and 95.69% branches, build, 16 integration files with 226 tests, and the container smoke test.
 
 ## 3. Implementation (Red)
 
