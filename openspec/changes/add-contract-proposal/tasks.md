@@ -1,0 +1,33 @@
+## 1. SDD (contract PR)
+
+- [x] 1.1 Read the task, the IA-02, IA-03, and BACK-11 changes, ADR 0004, and the spike results. Write the proposal, the design, and the `document-triage` and `contract-deadlines` deltas.
+- [x] 1.2 Run `pnpm spec:validate` and `openspec validate add-contract-proposal --strict`: valid.
+
+## 2. API contract (contract PR)
+
+- [ ] 2.1 Red: extend the schema and OpenAPI tests for the nullable payment term and volume, the excerpts, `TriageResult.contrato`, the three contract alerts, the execution record with `contratoProposto`, and the two new contract problem codes. Run them and record the failures.
+- [ ] 2.2 Green: extend `triage.schemas.ts`, `triage.openapi.ts`, `contracts.schemas.ts`, and `contracts.openapi.ts`. Generate `openapi.json` with `pnpm openapi:generate` and rerun the focused tests.
+- [ ] 2.3 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results. Open the contract PR.
+
+## 3. Implementation (Red, stacked PR)
+
+- [ ] 3.1 Start `feat/contractProposalImpl` on the contract branch. With the fake Anthropic client, add tests for a contract with a printed end, a term in months, dates in words, an addendum, the payment terms "30 dias", "à vista", and "30/60/90", a registered number, a term already over, and `consultar_contratos`.
+- [ ] 3.2 Add contract tests for the document confirmation: 201 with the document confirmed in the same transaction, 409 on the second save, 422 for another type or state, and the document unchanged when the contract fails. Cover the transaction with PostgreSQL integration tests.
+- [ ] 3.3 Run the new tests and record the expected failures.
+
+## 4. Implementation (Green)
+
+- [ ] 4.1 Add `payment-term.ts`, the `consultar_contratos` tool and the addendum instruction in `triage-request.ts`, the stored proposal, and the computed `contrato` in `triage.service.ts`. Reuse `calcularFimDaVigencia` and `calcularDataLimiteAviso`.
+- [ ] 4.2 Extend contract creation with the ordered document checks and the transaction with the conditional document update.
+- [ ] 4.3 Run the focused tests from Red and record the results.
+
+## 5. Implementation (Refactor)
+
+- [ ] 5.1 Improve the changed code without changing behavior, keeping module isolation and the transaction boundary. Rerun the affected suites.
+
+## 6. Implementation (Consolidation)
+
+- [ ] 6.1 Review with `/code-review` and `/citi-code-review` and fix the findings with tests.
+- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results in the implementation PR.
+- [ ] 6.3 Run the spike contracts through the real triage and grade them with `gradeContract`, only with the PM's approval, since this sends client PDFs to the model provider and spends quota. Record the table in the PR, or record that it was not run.
+- [ ] 6.4 Write `docs/changes/add-contract-proposal.md`, and the handoff to QA-01 and to whoever is on S3T14 (`consultar_contratos` in the allowed tools).
