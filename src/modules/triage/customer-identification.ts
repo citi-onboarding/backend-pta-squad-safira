@@ -108,6 +108,13 @@ export function customerForViewer(
 
 // `today` is the business date in Recife of the caller's clock, so triage
 // agrees with the customer profile and the order on the same day.
+// The person reviewing the triage reads the alerts, so they are in
+// Portuguese, with dates as DD/MM/AAAA.
+function brazilianDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  return `${day ?? ""}/${month ?? ""}/${year ?? ""}`;
+}
+
 export async function customerAlerts(
   customer: CustomerRecord,
   reader: ContractTermReader,
@@ -121,7 +128,7 @@ export async function customerAlerts(
   if (expiry !== null)
     alerts.push({
       categoria: "CONTRATO_VENCIDO",
-      detalhe: `The customer contract expired on ${expiry}.`,
+      detalhe: `O contrato do cliente venceu em ${brazilianDate(expiry)}. O pedido não pode ser enviado até a renovação do contrato.`,
     });
   return alerts;
 }
@@ -130,11 +137,17 @@ function customerStatusAlerts(customer: CustomerRecord): CustomerAlerts {
   switch (customer.status) {
     case "BLOQUEADO":
       return [
-        { categoria: "CLIENTE_BLOQUEADO", detalhe: "The customer is blocked." },
+        {
+          categoria: "CLIENTE_BLOQUEADO",
+          detalhe: "O cliente está bloqueado no ERP.",
+        },
       ];
     case "INATIVO":
       return [
-        { categoria: "CLIENTE_INATIVO", detalhe: "The customer is inactive." },
+        {
+          categoria: "CLIENTE_INATIVO",
+          detalhe: "O cliente está inativo no ERP.",
+        },
       ];
     case "ATIVO":
       return [];
@@ -172,8 +185,7 @@ export async function identifyCustomer(
     if (clienteIndicado && clienteIndicado.id !== match.id) {
       alertas.push({
         categoria: "NOME_DIFERENTE_DO_CADASTRO",
-        detalhe:
-          "The document CNPJ belongs to a different customer than the one indicated.",
+        detalhe: "O CNPJ do documento é de um cliente diferente do indicado.",
       });
     }
     return {

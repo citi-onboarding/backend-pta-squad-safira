@@ -1,6 +1,6 @@
 # Repository instructions
 
-- Keep code, comments, errors, documentation, specifications, and test names in English.
+- Keep code, comments, errors, documentation, specifications, and test names in English. Text the portal's users read, such as the `detalhe` of triage alerts and steps, is in Brazilian Portuguese; codes and the developer `detail` of Problem Details stay in English.
 - Use Node.js 22 and pnpm; preserve `pnpm-lock.yaml`.
 - Use kebab-case and concrete imports; do not create barrel files.
 - Dependencies flow from `src/app` to `src/modules` to `src/shared`.

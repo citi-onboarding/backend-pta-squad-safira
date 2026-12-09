@@ -151,6 +151,15 @@ describe("buildTriageRequest", () => {
       expect(instructions).toMatch(/do not calculate dates or credit/i);
     });
 
+    it("asks for each printed line, its excerpt and its printed price", () => {
+      const instructions = systemText(buildTriageRequest(textInput("x")));
+
+      expect(instructions).toContain("trecho_no_documento");
+      expect(instructions).toContain("preco_unitario_no_documento_centavos");
+      expect(instructions).toMatch(/one item for each printed line/i);
+      expect(instructions).not.toMatch(/consolidate/i);
+    });
+
     it("asks contracts with only a duration for the duration, not the end", () => {
       const instructions = systemText(
         buildTriageRequest(textInput("x", "contrato")),

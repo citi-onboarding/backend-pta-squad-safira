@@ -78,6 +78,8 @@ const order = {
       descricao_no_documento: "Cabo",
       quantidade: 2,
       unidade_no_documento: "m",
+      trecho_no_documento: "2 m Cabo",
+      preco_unitario_no_documento_centavos: null,
     },
   ],
   alertas: [],
@@ -379,5 +381,41 @@ describe("production document triage agent", () => {
     expect(result.passos.length).toBeGreaterThanOrEqual(3);
     expect(result.observacoes).toContainEqual(embeddedInstruction);
     expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  // The person reviewing the triage reads every step (US-018), so the steps
+  // are in Portuguese.
+  it("describes each step in Portuguese", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_cnpj",
+            name: "buscar_cliente_por_cnpj",
+            input: { cnpj: registryCustomer.cnpj },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "pedido",
+          motivo: orderReason,
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(finalResponse(order));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result.passos.map(({ detalhe }) => detalhe)).toEqual([
+      "O agente leu o PDF enviado.",
+      "A busca do cliente pelo CNPJ encontrou 1 cliente.",
+      "O documento foi classificado como pedido.",
+      "Os dados do cliente foram lidos do documento.",
+    ]);
   });
 });

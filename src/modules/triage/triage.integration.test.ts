@@ -109,6 +109,8 @@ function orderProposal(
         descricao_no_documento: "Cabo",
         quantidade: 3,
         unidade_no_documento: "m",
+        trecho_no_documento: "3 m Cabo",
+        preco_unitario_no_documento_centavos: null,
       },
     ],
     alertas,

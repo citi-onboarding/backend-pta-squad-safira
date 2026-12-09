@@ -5,8 +5,10 @@ import {
   categoriasDeAlertaDoModelo,
   classificacaoComMotivoSchema,
   classificacaoSchema,
+  orderToolArguments,
   propostaContratoSchema,
   propostaPedidoSchema,
+  triageExecutionSchema,
   triageResultSchema,
 } from "./triage.schemas.js";
 
@@ -21,6 +23,8 @@ const pedidoValido = {
       descricao_no_documento: "Cabo flexível 6mm² 750V",
       quantidade: 30,
       unidade_no_documento: "RL",
+      trecho_no_documento: "30 RL Cabo flexível 6mm² 750V",
+      preco_unitario_no_documento_centavos: null,
     },
   ],
   alertas: [],
@@ -60,6 +64,34 @@ describe("order proposal contract", () => {
 
     expect(propostaPedidoSchema.parse(proposta).itens[0]?.produto).toBeNull();
   });
+
+  it.each([0, 28_990, null])("preserves the printed price %s", (price) => {
+    const proposal = withItem({ preco_unitario_no_documento_centavos: price });
+
+    expect(propostaPedidoSchema.parse(proposal)).toEqual(proposal);
+  });
+
+  it.each([-1, 1.5, "28990", undefined])(
+    "rejects a negative, fractional, nonnumeric, or missing printed price (%s)",
+    (price) => {
+      expect(
+        propostaPedidoSchema.safeParse(
+          withItem({ preco_unitario_no_documento_centavos: price }),
+        ).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([null, undefined, "", "   "])(
+    "requires a source line (%j)",
+    (excerpt) => {
+      expect(
+        propostaPedidoSchema.safeParse(
+          withItem({ trecho_no_documento: excerpt }),
+        ).success,
+      ).toBe(false);
+    },
+  );
 
   it("accepts nulls for fields the document does not show", () => {
     const proposta = {
@@ -114,6 +146,32 @@ describe("order proposal contract", () => {
       propostaPedidoSchema.safeParse({ ...pedidoValido, aprovado: true })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("order lookup arguments", () => {
+  it("accepts a product search term and requires it to be nonempty", () => {
+    const schema = orderToolArguments.buscar_produto;
+
+    expect(schema.parse({ termo: "Cabo flexível" })).toEqual({
+      termo: "Cabo flexível",
+    });
+    expect(schema.safeParse({ termo: "   " }).success).toBe(false);
+    expect(schema.safeParse({}).success).toBe(false);
+  });
+
+  it.each([
+    "situacao_do_cliente",
+    "consultar_credito",
+    "consultar_titulos_vencidos",
+  ] as const)("requires a valid ERP customer code for %s", (tool) => {
+    const schema = orderToolArguments[tool];
+
+    expect(schema.parse({ cliente: "C9001" })).toEqual({ cliente: "C9001" });
+    for (const cliente of ["C901", "c9001", "C90001", "X9001"]) {
+      expect(schema.safeParse({ cliente }).success).toBe(false);
+    }
+    expect(schema.safeParse({}).success).toBe(false);
   });
 });
 
@@ -318,6 +376,32 @@ const unreadResult = {
   alertas: [],
 };
 
+const reviewItem = {
+  posicao: 1,
+  trechos: ["250 m Cabo flexível 2,5 mm²"],
+  produto: {
+    id: "30000000-0000-4000-8000-000000000001",
+    codigoErp: "P9001",
+    descricao: "Cabo flexível 2,5 mm² 100 m",
+    unidade: "rolo",
+    ativo: true,
+    precoTabelaCentavos: 28_990,
+  },
+  quantidade: null,
+  unidadeNoDocumento: "m",
+  precoNoDocumentoCentavos: null,
+  situacao: "REVISAR_UNIDADE",
+  conversaoRolos: { metrosPedidos: 250, metrosPorRolo: 100, rolos: 3 },
+};
+
+const reviewOrder = {
+  itens: [reviewItem],
+  alertas: [],
+  totalErpCentavos: 0,
+  limiteDisponivelCentavos: null,
+  temItemNoCatalogo: true,
+};
+
 describe("triage review result contract", () => {
   it("preserves the classified result, including the viewer's portfolio flag", () => {
     expect(triageResultSchema.parse(classifiedResult)).toEqual(
@@ -455,15 +539,252 @@ describe("triage review result contract", () => {
     },
   );
 
-  it.each(["pedido", "contrato"])(
-    "keeps the %s draft null in IA-02",
-    (field) => {
+  it("keeps the contract proposal null", () => {
+    expect(
+      triageResultSchema.safeParse({ ...classifiedResult, contrato: {} })
+        .success,
+    ).toBe(false);
+  });
+
+  it("accepts an order review with a roll conversion and no selected customer", () => {
+    const result = {
+      ...unreadResult,
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "PEDIDO",
+      motivo: classifiedResult.motivo,
+      pedido: reviewOrder,
+    };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it.each(["CONFERIDO", "SEM_CORRESPONDENCIA", "CONFIRMAR_SOMA"])(
+    "accepts the item status %s without a roll conversion",
+    (situacao) => {
+      const hasMatch = situacao !== "SEM_CORRESPONDENCIA";
+      const result = {
+        ...classifiedResult,
+        pedido: {
+          ...reviewOrder,
+          itens: [
+            {
+              ...reviewItem,
+              situacao,
+              conversaoRolos: null,
+              produto: hasMatch ? reviewItem.produto : null,
+              quantidade: hasMatch ? 3 : null,
+              trechos:
+                situacao === "CONFIRMAR_SOMA"
+                  ? ["1 RL Cabo flexível", "2 RL Cabo flexível"]
+                  : reviewItem.trechos,
+            },
+          ],
+          totalErpCentavos: hasMatch ? 86_970 : 0,
+          limiteDisponivelCentavos: -100,
+          temItemNoCatalogo: hasMatch,
+        },
+      };
+
+      expect(triageResultSchema.parse(result)).toEqual(result);
+    },
+  );
+
+  it.each([
+    ["TOTAL_ACIMA_DO_LIMITE", null],
+    ["TITULOS_VENCIDOS", null],
+    ["PRODUTO_INATIVO", 1],
+    ["PRECO_DIFERENTE_DO_ERP", 1],
+  ])(
+    "accepts %s only as an order alert, with posicao %s",
+    (categoria, posicao) => {
+      const alertas = [{ categoria, posicao, detalhe: "Alerta do cadastro." }];
+
+      expect(categoriasDeAlertaDoCadastro).not.toContain(categoria);
       expect(
         triageResultSchema.safeParse({
           ...classifiedResult,
-          [field]: {},
+          pedido: { ...reviewOrder, alertas },
+        }).success,
+      ).toBe(true);
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          alertas: [{ categoria, detalhe: "Alerta do cadastro." }],
         }).success,
       ).toBe(false);
+      expect(
+        propostaPedidoSchema.safeParse({ ...pedidoValido, alertas }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([
+    ["TOTAL_ACIMA_DO_LIMITE", 1],
+    ["TITULOS_VENCIDOS", 1],
+    ["PRODUTO_INATIVO", null],
+    ["PRECO_DIFERENTE_DO_ERP", null],
+    ["PRODUTO_INATIVO", 9],
+  ])(
+    "rejects %s with posicao %s: item alerts point to an item of the order, order alerts to none",
+    (categoria, posicao) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          pedido: {
+            ...reviewOrder,
+            alertas: [{ categoria, posicao, detalhe: "Alerta do cadastro." }],
+          },
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  const resolvedItem = {
+    ...reviewItem,
+    situacao: "CONFERIDO",
+    quantidade: 3,
+    conversaoRolos: null,
+  };
+
+  it.each([
+    ["a zero quantity", { ...resolvedItem, quantidade: 0 }],
+    ["a negative quantity", { ...resolvedItem, quantidade: -3 }],
+    ["a fractional quantity", { ...resolvedItem, quantidade: 2.5 }],
+    ["a quantity above 9999", { ...resolvedItem, quantidade: 10_000 }],
+    ["a checked item without a product", { ...resolvedItem, produto: null }],
+    [
+      "a checked item without a quantity",
+      { ...resolvedItem, quantidade: null },
+    ],
+    [
+      "a checked item with an inactive product",
+      {
+        ...resolvedItem,
+        produto: { ...resolvedItem.produto, ativo: false },
+      },
+    ],
+    ["an item without source lines", { ...resolvedItem, trechos: [] }],
+    [
+      "a sum to confirm with one line",
+      { ...resolvedItem, situacao: "CONFIRMAR_SOMA" },
+    ],
+    [
+      "an item without a match that keeps a quantity",
+      {
+        ...resolvedItem,
+        situacao: "SEM_CORRESPONDENCIA",
+        produto: null,
+      },
+    ],
+    [
+      "a unit to review that keeps a quantity",
+      { ...reviewItem, quantidade: 250 },
+    ],
+    ["a unit to review without a product", { ...reviewItem, produto: null }],
+  ])("rejects %s (RN-06, US-019)", (_case, item) => {
+    expect(
+      triageResultSchema.safeParse({
+        ...classifiedResult,
+        pedido: { ...reviewOrder, itens: [item] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an inactive product without a match and a sum of two lines", () => {
+    const pedido = {
+      ...reviewOrder,
+      itens: [
+        {
+          ...resolvedItem,
+          posicao: 1,
+          situacao: "SEM_CORRESPONDENCIA",
+          produto: { ...resolvedItem.produto, ativo: false },
+          quantidade: null,
+        },
+        {
+          ...resolvedItem,
+          posicao: 2,
+          situacao: "CONFIRMAR_SOMA",
+          trechos: ["4 UN P9100", "6 UN P9100"],
+          quantidade: 10,
+        },
+      ],
+    };
+
+    expect(
+      triageResultSchema.safeParse({ ...classifiedResult, pedido }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    { ...classifiedResult, tipo: "CONTRATO" },
+    { ...classifiedResult, tipo: "OUTRO" },
+    unreadResult,
+  ])(
+    "requires a null order when type is $tipo and state is $situacao",
+    (result) => {
+      expect(triageResultSchema.safeParse(result).success).toBe(true);
+      expect(
+        triageResultSchema.safeParse({ ...result, pedido: reviewOrder })
+          .success,
+      ).toBe(false);
+    },
+  );
+
+  it("rejects invalid order review fields", () => {
+    const invalidOrders = [
+      { ...reviewOrder, temItemNoCatalogo: undefined },
+      { ...reviewOrder, itens: [{ ...reviewItem, situacao: "OUTRO" }] },
+      { ...reviewOrder, alertas: classifiedResult.observacoes },
+      {
+        ...reviewOrder,
+        alertas: [
+          { categoria: "CONTRATO_VENCIDO", detalhe: "Contrato vencido." },
+        ],
+      },
+    ];
+
+    for (const pedido of invalidOrders) {
+      expect(
+        triageResultSchema.safeParse({ ...classifiedResult, pedido }).success,
+      ).toBe(false);
+    }
+  });
+});
+
+describe("triage execution result contract", () => {
+  const legacyExecution = {
+    passos: classifiedResult.passos,
+    ferramentasChamadas: [],
+    resultado: {
+      identificacao: classifiedResult.identificacao,
+      cnpjNoDocumento: classifiedResult.cnpjNoDocumento,
+      nomeNoDocumento: classifiedResult.nomeNoDocumento,
+      candidatos: classifiedResult.candidatos,
+      observacoes: classifiedResult.observacoes,
+      alertas: classifiedResult.alertas,
+      tipo: classifiedResult.tipo,
+      motivo: classifiedResult.motivo,
+    },
+    erro: null,
+    duracaoMs: 50,
+  };
+
+  it("preserves existing executions without itensPropostos", () => {
+    expect(triageExecutionSchema.parse(legacyExecution)).toEqual(
+      legacyExecution,
+    );
+  });
+
+  it.each([{ itensPropostos: null }, { itensPropostos: pedidoValido.itens }])(
+    "accepts itensPropostos as %j",
+    ({ itensPropostos }) => {
+      const execution = {
+        ...legacyExecution,
+        resultado: { ...legacyExecution.resultado, itensPropostos },
+      };
+
+      expect(triageExecutionSchema.parse(execution)).toEqual(execution);
     },
   );
 });
