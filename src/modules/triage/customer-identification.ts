@@ -1,3 +1,8 @@
+import { businessDate } from "../../shared/credit/business-date.js";
+import {
+  expiredContractDate,
+  type ContractTermReader,
+} from "../../shared/contracts/expired-contract.js";
 import type { z } from "zod";
 
 import { canAccessClient } from "../../shared/http/require-role.js";
@@ -12,7 +17,7 @@ type CustomerAlerts = TriageResult["alertas"];
 
 export type CustomerRecord = Omit<Customer, "naCarteira">;
 
-export interface CustomerDirectory {
+export interface CustomerDirectory extends ContractTermReader {
   findByCnpj(cnpj: string): Promise<CustomerRecord | null>;
   listForNameSearch(): Promise<readonly CustomerRecord[]>;
 }
@@ -101,7 +106,24 @@ export function customerForViewer(
   };
 }
 
-export function customerStatusAlerts(customer: CustomerRecord): CustomerAlerts {
+export async function customerAlerts(
+  customer: CustomerRecord,
+  reader: ContractTermReader,
+): Promise<CustomerAlerts> {
+  const alerts = customerStatusAlerts(customer);
+  const expiry = expiredContractDate(
+    await reader.findContractTerms(customer.id),
+    businessDate(new Date()),
+  );
+  if (expiry !== null)
+    alerts.push({
+      categoria: "CONTRATO_VENCIDO",
+      detalhe: `The customer contract expired on ${expiry}.`,
+    });
+  return alerts;
+}
+
+function customerStatusAlerts(customer: CustomerRecord): CustomerAlerts {
   switch (customer.status) {
     case "BLOQUEADO":
       return [
@@ -142,7 +164,7 @@ export async function identifyCustomer(
   const match = documentCnpj ? await directory.findByCnpj(documentCnpj) : null;
 
   if (match) {
-    const alertas = customerStatusAlerts(match);
+    const alertas = await customerAlerts(match, directory);
     if (clienteIndicado && clienteIndicado.id !== match.id) {
       alertas.push({
         categoria: "NOME_DIFERENTE_DO_CADASTRO",
@@ -167,7 +189,7 @@ export async function identifyCustomer(
       identificacao: "INDICADO",
       cliente: clienteIndicado,
       candidatos: [],
-      alertas: customerStatusAlerts(clienteIndicado),
+      alertas: await customerAlerts(clienteIndicado, directory),
       cnpjNoDocumento,
     };
   }

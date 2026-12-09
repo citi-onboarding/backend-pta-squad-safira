@@ -137,8 +137,8 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 
 #### Scenario: Filter by client
 
-- **WHEN** the seed has run in a fresh development database and a sales manager supplies the UUID of `C9001` as `clienteId` on the same Recife date
-- **THEN** `contratos` contains exactly one contract, belonging to `C9001` and classified as `VENCIDO`
+- **WHEN** the seed has run in a fresh development database and a sales manager supplies the UUID of `C9006` as `clienteId` on the same Recife date
+- **THEN** `contratos` contains exactly one contract, belonging to `C9006` and classified as `VENCIDO`
 
 #### Scenario: Combine filters without affecting the summary
 
@@ -369,7 +369,7 @@ The OpenAPI document SHALL publish the two `/contratos` operations and `GET /con
 
 ### Requirement: Representative contracts in the development seed
 
-The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9001` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. The `VENCIDO` contract SHALL be the only contract for `C9001` so S3T15 can show the expired-contract notice for that active client. The `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts SHALL belong to `C9002`. Repeated runs MUST preserve a single row per seed number and refresh dates.
+The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9006` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. The `VENCIDO` contract SHALL be the only contract for `C9006` so S3T15 can show the expired-contract notice for that active client. The `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts SHALL belong to `C9002`. Repeated runs MUST preserve a single row per seed number and refresh dates.
 
 #### Scenario: A manager lists the seeded examples
 
@@ -379,7 +379,7 @@ The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-
 #### Scenario: Seed contracts are assigned to the expected clients
 
 - **WHEN** the seed has run in a fresh development database and a sales manager lists contracts on the same Recife date
-- **THEN** the only contract for `C9001` is the `VENCIDO` fixture and the three contracts for `C9002` have statuses `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO`
+- **THEN** the only contract for `C9006` is the `VENCIDO` fixture and the three contracts for `C9002` have statuses `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO`
 
 #### Scenario: Rerun the seed on a later business date
 

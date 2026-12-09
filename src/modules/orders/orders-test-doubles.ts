@@ -111,6 +111,10 @@ export class InMemoryOrdersRepository implements OrdersRepository {
   readonly products = new Map(
     [p9001, p9002, inativo, ...manyProducts].map((row) => [row.id, row]),
   );
+  readonly contracts = new Map<string, { inicio: string; fim: string }[]>();
+  findContractTerms(customerId: string) {
+    return Promise.resolve(this.contracts.get(customerId) ?? []);
+  }
   readonly orders = new Map<string, StoredOrder>();
   readonly receivables = new Map<string, CreditReceivable[]>();
   readonly salespersonNames = new Map([

@@ -1,3 +1,7 @@
+import {
+  expiredContractDate,
+  type ContractTermReader,
+} from "../../shared/contracts/expired-contract.js";
 import type {
   CreditPosition,
   CreditReceivable,
@@ -188,7 +192,7 @@ export interface FinishSubmissionInput {
   prices?: { totalCentavos: number; lines: NewOrderLine[] };
 }
 
-export interface OrdersRepository {
+export interface OrdersRepository extends ContractTermReader {
   lockSubmission(input: LockSubmissionInput): Promise<boolean>;
   finishSubmission(input: FinishSubmissionInput): Promise<boolean>;
   /** Looks the client up inside the portfolio; null outside it. */
@@ -434,6 +438,7 @@ type SubmissionCode =
   | "JA_EM_ENVIO"
   | "ENVIO_NAO_PERMITIDO"
   | "PEDIDO_SEM_ITENS"
+  | "CONTRATO_VENCIDO"
   | "CLIENTE_NAO_ATIVO"
   | "CREDITO_INSUFICIENTE"
   | "PRECOS_MUDARAM"
@@ -456,6 +461,7 @@ const submissionProblems = {
     "Service Unavailable",
     "order-prices-unavailable",
   ],
+  CONTRATO_VENCIDO: [422, "Unprocessable Content", "expired-contract"],
   CLIENTE_NAO_ATIVO: [
     422,
     "Unprocessable Content",
@@ -1036,6 +1042,17 @@ export class OrdersService {
           motivo,
         });
       }
+      if (
+        error instanceof HttpProblem &&
+        error.extensions.codigo === "CONTRATO_VENCIDO"
+      ) {
+        await finish(
+          beforeCreate(
+            "Contrato vencido; o envio anterior não pôde ser confirmado no ERP.",
+          ),
+        );
+        throw error;
+      }
       if (submission.createAttempts === 0) {
         await finish(
           beforeCreate(
@@ -1294,6 +1311,17 @@ export class OrdersService {
       };
     }
 
+    const expiry = expiredContractDate(
+      await this.repository.findContractTerms(clienteId),
+      businessDate(this.now()),
+    );
+    if (expiry !== null) {
+      throw submissionProblem(
+        "CONTRATO_VENCIDO",
+        "The customer contract has expired. Renew the contract before submitting the order.",
+        { contratoVencidoEm: expiry },
+      );
+    }
     const pedidos =
       await this.repository.findUnbilledOrderCandidates(clienteId);
     const savedInvoicedOrderNumbers =
@@ -1398,14 +1426,16 @@ export class OrdersService {
 
   private async toOrder(record: OrderRecord): Promise<Order> {
     const { cliente } = record;
-    const [receivables, nome, pedidos] = await Promise.all([
+    const [receivables, nome, pedidos, contracts] = await Promise.all([
       this.repository.findUnpaidReceivables(cliente.id),
       this.repository.findSalespersonName(cliente.codigoVendedor),
       this.repository.findUnbilledOrderCandidates(cliente.id),
+      this.repository.findContractTerms(cliente.id),
     ]);
     const pedidosFaturados = await this.repository.findInvoicedOrderNumbers(
       listSentErpOrderNumbers(pedidos),
     );
+    const today = businessDate(this.now());
     const credito = calcularLimiteDisponivel({
       limiteCreditoCentavos: cliente.limiteCreditoCentavos,
       titulos: receivables,
@@ -1415,7 +1445,7 @@ export class OrdersService {
         ignorarPedidoId:
           record.status === "AGUARDANDO_FINANCEIRO" ? record.id : undefined,
       }),
-      hoje: businessDate(this.now()),
+      hoje: today,
     });
 
     return {
@@ -1427,7 +1457,7 @@ export class OrdersService {
         codigoErp: cliente.codigoErp,
         razaoSocial: cliente.razaoSocial,
         status: cliente.status,
-        contratoVencidoEm: null,
+        contratoVencidoEm: expiredContractDate(contracts, today),
       },
       vendedor: { codigoVendedor: cliente.codigoVendedor, nome },
       criadoPor: record.criadoPor,

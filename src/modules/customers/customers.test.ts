@@ -76,6 +76,8 @@ function createService({
   invoicedOrderNumbers = [],
   lastReceivableIssueDate = null,
   latestRisk = null,
+  contracts = [],
+  at = now,
 }: {
   customers?: CustomerRecord[];
   total?: number;
@@ -83,8 +85,11 @@ function createService({
   invoicedOrderNumbers?: string[];
   lastReceivableIssueDate?: Date | null;
   latestRisk?: CustomerRiskRecord | null;
+  at?: Date;
+  contracts?: { inicio: string; fim: string }[];
 } = {}) {
   const repository = {
+    findContractTerms: vi.fn(() => Promise.resolve(contracts)),
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
       Promise.resolve({ customers, total }),
     ),
@@ -131,17 +136,69 @@ function createService({
   };
 
   return {
-    service: new CustomersService(repository, () => now),
+    service: new CustomersService(repository, () => at),
     repository,
   };
 }
 
 describe("expired contract in the customer profile", () => {
+  const expired = { inicio: "2026-01-01", fim: "2026-11-26" };
+  const current = { inicio: "2026-11-01", fim: "2026-11-27" };
+  const renewal = { inicio: "2026-12-01", fim: "2027-11-30" };
+
+  it.each([
+    { label: "no contract", contracts: [], expected: null },
+    { label: "current contract", contracts: [current], expected: null },
+    {
+      label: "expired and current contracts",
+      contracts: [expired, current],
+      expected: null,
+    },
+    {
+      label: "latest of two expired contracts",
+      contracts: [expired, { inicio: "2025-01-01", fim: "2025-12-31" }],
+      expected: expired.fim,
+    },
+    { label: "future renewal", contracts: [expired, renewal], expected: null },
+    {
+      label: "expiry without renewal",
+      contracts: [expired],
+      expected: expired.fim,
+    },
+  ])(
+    "returns the expiry decision for $label",
+    async ({ contracts, expected }) => {
+      const { service } = createService({ contracts });
+      expect(await service.getProfile({}, exemplo.id)).toHaveProperty(
+        "contratoVencidoEm",
+        expected,
+      );
+    },
+  );
+
+  it("uses the Recife date when UTC has crossed midnight", async () => {
+    const contracts = [current];
+    const beforeMidnight = createService({
+      contracts,
+      at: new Date("2026-11-28T02:59:59Z"),
+    });
+    const afterMidnight = createService({
+      contracts,
+      at: new Date("2026-11-28T03:00:00Z"),
+    });
+    expect(
+      await beforeMidnight.service.getProfile({}, exemplo.id),
+    ).toHaveProperty("contratoVencidoEm", null);
+    expect(
+      await afterMidnight.service.getProfile({}, exemplo.id),
+    ).toHaveProperty("contratoVencidoEm", current.fim);
+  });
+
   it("requires a nullable calendar date in the profile schema", async () => {
     const { service } = createService();
     const profile = { ...(await service.getProfile({}, exemplo.id)) };
     Reflect.deleteProperty(profile, "contratoVencidoEm");
-    for (const value of [null, "2026-11-26"]) {
+    for (const value of [null, expired.fim]) {
       expect(
         customerProfileSchema.safeParse({
           ...profile,

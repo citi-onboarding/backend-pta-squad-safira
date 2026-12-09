@@ -1,3 +1,4 @@
+import { readContractTerms } from "../../shared/contracts/expired-contract.js";
 import {
   findInvoicedOrderNumbers,
   findUnbilledOrderCandidates,
@@ -48,6 +49,10 @@ function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
 
 export class PrismaCustomersRepository implements CustomersRepository {
   constructor(private readonly database: Database) {}
+
+  findContractTerms(customerId: string) {
+    return readContractTerms(this.database, customerId);
+  }
 
   async search(
     criteria: CustomerSearchCriteria,

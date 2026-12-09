@@ -128,6 +128,7 @@ function fakeRepository() {
     documentExists: vi.fn<TriageRepository["documentExists"]>((id) =>
       Promise.resolve(documents.has(id)),
     ),
+    findContractTerms: vi.fn().mockResolvedValue([]),
     findByCnpj: vi.fn<TriageRepository["findByCnpj"]>((cnpj) =>
       Promise.resolve(
         [...customers.values()].find((entry) => entry.cnpj === cnpj) ?? null,
