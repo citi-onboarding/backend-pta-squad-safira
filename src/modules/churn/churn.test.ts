@@ -29,6 +29,7 @@ function title(
     pagamento: emissao,
     valorCentavos: 10_000,
     origem,
+    status: "PAGO",
   };
 }
 
@@ -249,6 +250,11 @@ describe("scoring synchronization age", () => {
       expect(await recalculate(churnFixture({ coverage: runs }))).toMatchObject(
         expected,
       );
+      expect(checkChurnCoverage(runs, { now: runAt })).toMatchObject(
+        expected.status === "completed"
+          ? { ready: true }
+          : { ready: false, reason: expected.reason },
+      );
     },
   );
 
@@ -279,6 +285,11 @@ describe("scoring synchronization age", () => {
       });
       expect(await recalculate(churnFixture({ coverage: runs }))).toMatchObject(
         expected,
+      );
+      expect(checkChurnCoverage(runs, { now: runAt })).toMatchObject(
+        expected.status === "completed"
+          ? { ready: true }
+          : { ready: false, reason: expected.reason },
       );
     },
   );

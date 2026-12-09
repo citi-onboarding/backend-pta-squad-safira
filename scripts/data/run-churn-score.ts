@@ -5,6 +5,7 @@ import { recalcularRisco } from "../../src/modules/churn/churn.service.js";
 import { churnModel } from "../../src/shared/churn/score.js";
 import { env } from "../../src/shared/config/env.js";
 import { createDatabase } from "../../src/shared/database/create-database.js";
+import { loggableError } from "../../src/shared/logging/loggable-error.js";
 import { createLogger } from "../../src/shared/logging/logger.js";
 
 const logger = createLogger(env);
@@ -16,8 +17,8 @@ try {
     logger,
   });
   if (result.status === "incomplete-coverage") process.exitCode = 1;
-} catch {
-  logger.error("Churn calculation failed");
+} catch (error) {
+  logger.error({ err: loggableError(error) }, "Churn calculation failed");
   process.exitCode = 1;
 } finally {
   await database.$disconnect();

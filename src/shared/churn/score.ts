@@ -2,6 +2,7 @@ import { formatarReais } from "../money.js";
 import {
   type ChurnFeatures,
   escapeCsvFormula,
+  normalizeSegment,
   revenueChangeDecimal,
   UNKNOWN_CATEGORY,
 } from "./churn-features.js";
@@ -76,9 +77,17 @@ function isNumericColumn(column: EncodedColumn): column is NumericColumn {
 }
 
 function modelCategory(
+  column: CategoricalColumn,
   value: string | null,
   choices: readonly string[],
 ): string {
+  if (column === "segmento") {
+    const csvValue = escapeCsvFormula(normalizeSegment(value));
+    return (
+      choices.find((choice) => normalizeSegment(choice) === csvValue) ??
+      UNKNOWN_CATEGORY
+    );
+  }
   if (value === null || value.trim() === "") return UNKNOWN_CATEGORY;
   const csvValue = escapeCsvFormula(value);
   return choices.includes(csvValue) ? csvValue : UNKNOWN_CATEGORY;
@@ -136,8 +145,8 @@ export function scoreChurn(
   features: ChurnFeatures,
   model: ChurnModel,
 ): ChurnScore {
-  const segment = `segmento=${modelCategory(features.segmento, model.categories.segmento)}`;
-  const state = `uf=${modelCategory(features.uf, model.categories.uf)}`;
+  const segment = `segmento=${modelCategory("segmento", features.segmento, model.categories.segmento)}`;
+  const state = `uf=${modelCategory("uf", features.uf, model.categories.uf)}`;
   const contributions = model.encodedColumns.map((column, index) => {
     const coefficient = model.coefficients[index];
     if (coefficient === undefined)

@@ -19,6 +19,8 @@ POLICY = json.loads(
 TRAIN_START, TRAIN_END = POLICY["trainingStart"], POLICY["trainingEnd"]
 VALIDATION_START, VALIDATION_END = POLICY["validationStart"], POLICY["validationEnd"]
 UNKNOWN = "desconhecido"
+CONSTRUCTION_LOSS_DAYS = 180
+REGULAR_LOSS_DAYS = 90
 NUMERIC_COLUMNS = (
     "diasDesdeUltimaCompra",
     "compras90Dias",
@@ -122,20 +124,23 @@ def modelBand(probability, thresholds):
     return "BAIXO"
 
 
+def segmentLossDays(segment):
+    if str(segment).strip().lower().startswith("constru"):
+        return CONSTRUCTION_LOSS_DAYS
+    return REGULAR_LOSS_DAYS
+
+
 def constructionRows(dataset):
-    return (
-        dataset["segmento"].astype("string").fillna("").str.strip().str.lower()
-        == POLICY["constructionSegment"]
-    ).to_numpy(dtype=bool)
+    return (dataset["segmento"].map(segmentLossDays) == CONSTRUCTION_LOSS_DAYS).to_numpy(
+        dtype=bool
+    )
 
 
 def evaluateValidation(validation, probabilities, highThreshold):
     positive = validation["rotulo"].to_numpy(dtype=int) == 1
     customers = validation["clienteId"].to_numpy()
     recency = validation["diasDesdeUltimaCompra"].to_numpy(dtype=int)
-    lossDays = np.where(
-        constructionRows(validation), POLICY["constructionLossDays"], POLICY["defaultLossDays"]
-    )
+    lossDays = validation["segmento"].map(segmentLossDays).to_numpy(dtype=int)
     eligible = positive & (lossDays - recency >= 30)
     positiveRows = int(positive.sum())
 

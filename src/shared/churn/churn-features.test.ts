@@ -128,6 +128,7 @@ describe("churn overdue balance and spreadsheet payment coverage", () => {
         pagamento: null,
         valorCentavos: amountCentavos,
         origem,
+        status: "EM_ABERTO" as const,
       };
       const history = {
         titles: [title],

@@ -61,7 +61,7 @@ async function calculateBatch(
   }
 
   const coverageRuns = await transaction.readCoverageRuns();
-  const coverage = checkChurnCoverage(coverageRuns);
+  const coverage = checkChurnCoverage(coverageRuns, { now: calculadoEm });
   if (!coverage.ready) {
     return {
       status: "incomplete-coverage",

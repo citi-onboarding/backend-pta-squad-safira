@@ -1,6 +1,9 @@
 import { toDateOnly } from "../credit/business-date.js";
 import type { Database } from "../database/create-database.js";
+import { ABANDONED_AFTER_MS } from "../sync/sync-run-timeouts.js";
 import type { ChurnReceivable } from "./churn-features.js";
+
+const MAX_SYNC_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface ChurnCoverageRun {
   tipo: string;
@@ -25,9 +28,21 @@ export function readChurnCoverageRuns(
           'falhaTipo', relatorio#>>'{falha,tipo}'
         ) END AS relatorio
     FROM "RegistroSincronizacao"
-    WHERE tipo = 'SINCRONIZACAO_TITULOS'
-      OR (tipo = 'CARGA_HISTORICO' AND "terminouEm" IS NOT NULL
-        AND resultado IN ('SUCESSO', 'PARCIAL'))
+    WHERE (tipo = 'SINCRONIZACAO_TITULOS' AND "iniciouEm" >= (
+      SELECT "iniciouEm"
+      FROM "RegistroSincronizacao"
+      WHERE tipo = 'SINCRONIZACAO_TITULOS' AND resultado = 'SUCESSO'
+        AND "terminouEm" IS NOT NULL AND pendencias = 0 AND erros = 0
+        AND relatorio->>'modo' = 'COMPLETA'
+      ORDER BY "iniciouEm" DESC
+      LIMIT 1
+    )) OR id = (
+      SELECT id
+      FROM "RegistroSincronizacao"
+      WHERE tipo = 'CARGA_HISTORICO' AND "terminouEm" IS NOT NULL
+        AND resultado IN ('SUCESSO', 'PARCIAL')
+      LIMIT 1
+    )
   `;
 }
 
@@ -63,8 +78,15 @@ function mayHaveWrittenBeforeFailure(report: unknown): boolean {
   );
 }
 
-export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
-  const finished = runs.filter(({ terminouEm }) => terminouEm !== null);
+export function checkChurnCoverage(
+  runs: readonly ChurnCoverageRun[],
+  options?: { now: Date },
+) {
+  const now = options?.now.getTime();
+  const finished = runs.filter(
+    (run): run is ChurnCoverageRun & { terminouEm: Date } =>
+      run.terminouEm !== null,
+  );
   const history = finished.some(
     ({ tipo, resultado }) =>
       tipo === "CARGA_HISTORICO" &&
@@ -74,8 +96,10 @@ export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
 
   if (
     runs.some(
-      ({ tipo, resultado }) =>
-        tipo === "SINCRONIZACAO_TITULOS" && resultado === "EM_ANDAMENTO",
+      ({ tipo, resultado, iniciouEm }) =>
+        tipo === "SINCRONIZACAO_TITULOS" &&
+        resultado === "EM_ANDAMENTO" &&
+        (now === undefined || iniciouEm.getTime() >= now - ABANDONED_AFTER_MS),
     )
   ) {
     return { ready: false, reason: "receivable-sync-in-progress" } as const;
@@ -96,27 +120,34 @@ export function checkChurnCoverage(runs: readonly ChurnCoverageRun[]) {
   if (!full || !latest) {
     return { ready: false, reason: "missing-full-receivable-sync" } as const;
   }
-  const unresolved = sync.some(
-    ({ resultado, iniciouEm, pendencias, erros }) =>
-      resultado === "PARCIAL" &&
-      iniciouEm >= full.iniciouEm &&
-      (pendencias > 0 || erros > 0),
+  const unreconciled = sync.filter(
+    ({ iniciouEm, terminouEm }) =>
+      iniciouEm >= full.iniciouEm && terminouEm > latest.iniciouEm,
   );
-  if (unresolved) {
+  if (
+    unreconciled.some(
+      ({ resultado, pendencias, erros }) =>
+        resultado === "PARCIAL" && (pendencias > 0 || erros > 0),
+    )
+  ) {
     return {
       ready: false,
       reason: "unresolved-partial-receivable-sync",
     } as const;
   }
   if (
-    sync.some(
-      ({ resultado, iniciouEm, relatorio }) =>
-        resultado === "FALHA" &&
-        iniciouEm >= full.iniciouEm &&
-        mayHaveWrittenBeforeFailure(relatorio),
+    unreconciled.some(
+      ({ resultado, relatorio }) =>
+        resultado === "FALHA" && mayHaveWrittenBeforeFailure(relatorio),
     )
   ) {
     return { ready: false, reason: "interrupted-receivable-sync" } as const;
+  }
+  if (
+    now !== undefined &&
+    now - latest.terminouEm.getTime() > MAX_SYNC_AGE_MS
+  ) {
+    return { ready: false, reason: "stale-receivable-sync" } as const;
   }
   return { ready: true, latestSyncStartedAt: latest.iniciouEm } as const;
 }
@@ -129,6 +160,7 @@ export const churnReceivableSelect = {
   pagamento: true,
   valorCentavos: true,
   origem: true,
+  status: true,
 } as const;
 
 export async function readSpreadsheetPaymentCutoff(

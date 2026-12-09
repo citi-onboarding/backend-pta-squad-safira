@@ -127,8 +127,12 @@ describe("churn scoring with PostgreSQL", () => {
         valorCentavos: 20_000,
       })),
     });
+    const fullRun = receivableRun({
+      iniciouEm: new Date(runAt.getTime() - 60_000),
+      terminouEm: runAt,
+    });
     await database.registroSincronizacao.createMany({
-      data: [historyRun(), receivableRun()].map(({ relatorio, ...run }) => ({
+      data: [historyRun(), fullRun].map(({ relatorio, ...run }) => ({
         ...run,
         ...(relatorio === null ? {} : { relatorio }),
       })),

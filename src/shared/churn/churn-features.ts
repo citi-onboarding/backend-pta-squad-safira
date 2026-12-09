@@ -1,11 +1,21 @@
 import { daysBetween } from "../credit/business-date.js";
-import type { OrigemTitulo } from "../database/generated/enums.js";
+import type {
+  OrigemTitulo,
+  StatusTitulo,
+} from "../database/generated/enums.js";
 import { diasSemComprarParaAlerta } from "./churn-window.js";
 
 const YEAR_DAYS = 365;
 const SPREADSHEET_SETTLEMENT_DAYS = 7;
 export const UNKNOWN_CATEGORY = "desconhecido";
-const STATUS_SEGMENT = /^(?:cliente\s+)?(?:inativ[oa]|bloquead[oa])$/iu;
+const STATUS_SEGMENT = /^(?:cliente\s+)?(?:inativ[oa]|bloquead[oa])$/u;
+
+export function normalizeSegment(segment: string | null): string {
+  const normalized = segment?.trim().toLowerCase() ?? "";
+  return normalized === "" || STATUS_SEGMENT.test(normalized)
+    ? UNKNOWN_CATEGORY
+    : normalized;
+}
 
 export interface ChurnReceivable {
   clienteId: string;
@@ -15,6 +25,7 @@ export interface ChurnReceivable {
   pagamento: string | null;
   valorCentavos: number;
   origem: OrigemTitulo;
+  status: StatusTitulo;
 }
 
 export interface ChurnCustomer {
@@ -53,10 +64,6 @@ export function addCalendarDays(day: string, offset: number): string {
   const date = new Date(day + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
-}
-
-export function churnLossDays(segment: string | null): number {
-  return diasSemComprarParaAlerta(segment ?? "");
 }
 
 export function effectiveSpreadsheetPaymentCutoff(
@@ -169,6 +176,7 @@ function paymentFeatures(
 
   for (const title of visible) {
     const payment = title.pagamento;
+    if (payment === null && title.status === "PAGO") continue;
     if (payment === null || payment > cutoff) {
       if (
         title.vencimento < cutoff &&
@@ -208,11 +216,10 @@ export function churnSnapshot(
   if (!history || !last) return { kind: "no-purchase" } as const;
 
   const recency = daysBetween(last.issue, cutoff);
-  const lossDays = churnLossDays(customer.segmento);
+  const lossDays = diasSemComprarParaAlerta(customer.segmento);
   if (recency >= lossDays) return { kind: "inactive", recency } as const;
 
   const visible = history.titles.filter(({ emissao }) => emissao <= cutoff);
-  const segmento = customer.segmento.trim();
   const features = {
     diasDesdeUltimaCompra: recency,
     ...purchaseFeatures(visible, history.purchases.slice(0, index + 1), cutoff),
@@ -224,7 +231,7 @@ export function churnSnapshot(
         cutoff,
       ),
     ),
-    segmento: STATUS_SEGMENT.test(segmento) ? UNKNOWN_CATEGORY : segmento,
+    segmento: normalizeSegment(customer.segmento),
     uf: customer.uf,
   };
 

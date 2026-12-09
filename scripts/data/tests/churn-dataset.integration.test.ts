@@ -248,7 +248,7 @@ describe("churn dataset command with PostgreSQL", () => {
       diasDesdeUltimaCompra: "30",
       compras90Dias: "3",
       ticketMedioCentavos: "600",
-      segmento: "Retail",
+      segmento: "retail",
       uf: "PE",
     });
     expect(result.stdout).toMatch(/2026-10-31: \d+ rows, \d+ positive/u);

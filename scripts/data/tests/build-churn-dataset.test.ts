@@ -40,6 +40,7 @@ function title(
     pagamento: emissao,
     valorCentavos: 100,
     origem: "ERP",
+    status: changes.pagamento === null ? "EM_ABERTO" : "PAGO",
     ...changes,
   };
 }
@@ -166,9 +167,9 @@ describe("churn dataset features and labels", () => {
     const before = buildChurnDataset(input(titles));
     const after = buildChurnDataset(
       input([
-        ...titles.map((row) =>
+        ...titles.map<ChurnReceivable>((row) =>
           row.pedidoErp === "unpaid"
-            ? { ...row, pagamento: "2026-09-02" }
+            ? { ...row, pagamento: "2026-09-02", status: "PAGO" }
             : row,
         ),
         title("a", "old", "2026-09-05", { valorCentavos: 9_999 }),
@@ -221,10 +222,10 @@ describe("churn dataset features and labels", () => {
         percentualTitulosPagosComAtraso: 50,
         diasMediosAtraso: 10,
         valorVencidoCentavos: 0,
-        segmento: "Indústria",
+        segmento: "indústria",
         uf: "AL",
       },
-      { clienteId: "b", segmento: "Revenda", uf: "PE", diasMediosAtraso: null },
+      { clienteId: "b", segmento: "revenda", uf: "PE", diasMediosAtraso: null },
     ]);
   });
 
@@ -507,7 +508,7 @@ describe("churn dataset CSV command", () => {
       expect(await runChurnDataset(options)).toBe(0);
       expect(await readFile(file, "utf8")).toBe(first);
       expect(first.split(/\r?\n/u)[0]).toContain("clienteId,dataCorte,");
-      expect(first).toContain('"Retail, ""Trade"""');
+      expect(first).toContain('"retail, ""trade"""');
       expect(first).not.toMatch(
         /razaoSocial|cnpj|Private company|Private identifier/u,
       );
@@ -515,7 +516,7 @@ describe("churn dataset CSV command", () => {
         first.indexOf("b,2026-08-31,"),
       );
       expect(stdout).toContain("2026-08-31: 2 rows, 1 positive");
-      expect(stdout.join("\n")).not.toContain("Retail");
+      expect(stdout.join("\n")).not.toContain("retail");
       expect(stderr).toEqual([]);
     } finally {
       await rm(scratch, { recursive: true, force: true });

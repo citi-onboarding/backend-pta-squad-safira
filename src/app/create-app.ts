@@ -302,8 +302,19 @@ export function createApp({
           return recalcularRisco({ repository, model: churnModel, logger });
         },
         intervalMs: churnSchedule.intervalMs,
-        onError: () => {
-          logger.error("Churn calculation failed");
+        retry: {
+          delayMs: 5 * 60_000,
+          maxAttempts: 6,
+          shouldRetry: (result) =>
+            result.status === "incomplete-coverage" &&
+            (result.reason === "receivable-sync-in-progress" ||
+              result.reason === "receivable-sync-changed"),
+        },
+        onError: (error) => {
+          logger.error(
+            { err: loggableError(error) },
+            "Churn calculation failed",
+          );
         },
       }),
     );
