@@ -1,4 +1,7 @@
-import type { OverdueReceivable } from "../../shared/credit/available-credit.js";
+import type {
+  CreditPosition,
+  OverdueReceivable,
+} from "../../shared/credit/available-credit.js";
 import { formatarReais } from "../../shared/money.js";
 import { rollLengths } from "./roll-lengths.js";
 import type { PropostaPedido, TriageResult } from "./triage.schemas.js";
@@ -14,8 +17,10 @@ interface ReviewGroup {
   lines: [ProposedLine, ...ProposedLine[]];
 }
 
-interface ReviewCredit {
-  limiteDisponivelCentavos: number;
+export interface ReviewCredit extends Pick<
+  CreditPosition,
+  "limiteDisponivelCentavos"
+> {
   overdue: readonly OverdueReceivable[];
 }
 
@@ -67,21 +72,28 @@ function groupLines(
   return groups;
 }
 
-function reviewItem({ posicao, produto, lines }: ReviewGroup): ReviewedItem {
-  const [first] = lines;
+function selectPrintedPrice(
+  lines: readonly ProposedLine[],
+  product: ReviewProduct | null,
+): number | null {
   const printedPrices = lines.flatMap(
     ({ preco_unitario_no_documento_centavos: price }) =>
       price === null ? [] : [price],
   );
-  const priceDifference = produto
-    ? printedPrices.find((price) => price !== produto.precoTabelaCentavos)
+  const differingPrice = product
+    ? printedPrices.find((price) => price !== product.precoTabelaCentavos)
     : undefined;
+  return differingPrice ?? printedPrices[0] ?? null;
+}
+
+function reviewItem({ posicao, produto, lines }: ReviewGroup): ReviewedItem {
+  const [first] = lines;
   const common = {
     posicao,
     produto,
     trechos: lines.map(({ trecho_no_documento }) => trecho_no_documento),
     unidadeNoDocumento: first.unidade_no_documento,
-    precoNoDocumentoCentavos: priceDifference ?? printedPrices[0] ?? null,
+    precoNoDocumentoCentavos: selectPrintedPrice(lines, produto),
   };
 
   if (!produto?.ativo) {
@@ -98,35 +110,29 @@ function reviewItem({ posicao, produto, lines }: ReviewGroup): ReviewedItem {
     normalizeUnit(unidade_no_documento),
   );
   const quantity = lines.reduce((total, line) => total + line.quantidade, 0);
-  const metersPerRoll = rollLengths[produto.codigoErp];
-  if (
-    catalogUnit === "RL" &&
-    metersPerRoll !== undefined &&
-    documentUnits.every((unit) => unit === "M")
-  ) {
-    return {
-      ...common,
-      situacao: "REVISAR_UNIDADE",
-      quantidade: null,
-      conversaoRolos: {
-        metrosPedidos: quantity,
-        metrosPorRolo: metersPerRoll,
-        rolos: Math.ceil(quantity / metersPerRoll),
-      },
-    };
-  }
+  const unitsMatch =
+    catalogUnit !== null && documentUnits.every((unit) => unit === catalogUnit);
+  const quantitiesAreWhole =
+    Number.isInteger(quantity) &&
+    lines.every(({ quantidade }) => Number.isInteger(quantidade));
 
-  if (
-    catalogUnit === null ||
-    documentUnits.some((unit) => unit !== catalogUnit) ||
-    lines.some(({ quantidade }) => !Number.isInteger(quantidade)) ||
-    !Number.isInteger(quantity)
-  ) {
+  if (!unitsMatch || !quantitiesAreWhole) {
+    const metersPerRoll = rollLengths[produto.codigoErp];
+    const conversaoRolos =
+      catalogUnit === "RL" &&
+      metersPerRoll !== undefined &&
+      documentUnits.every((unit) => unit === "M")
+        ? {
+            metrosPedidos: quantity,
+            metrosPorRolo: metersPerRoll,
+            rolos: Math.ceil(quantity / metersPerRoll),
+          }
+        : null;
     return {
       ...common,
       situacao: "REVISAR_UNIDADE",
       quantidade: null,
-      conversaoRolos: null,
+      conversaoRolos,
     };
   }
 

@@ -136,18 +136,17 @@ export class PrismaOrdersRepository implements OrdersRepository {
     requireEligibleDocument,
   }: CreateDocumentDraftInput): Promise<string> {
     return this.database.$transaction(async (transaction) => {
-      const document = requireEligibleDocument(
-        await transaction.documento.findUnique({
-          where: { id: documentoId },
-          select: {
-            arquivo: true,
-            clienteId: true,
-            enviadoPorId: true,
-            tipo: true,
-            situacao: true,
-          },
-        }),
-      );
+      const source = await transaction.documento.findUnique({
+        where: { id: documentoId },
+        select: {
+          arquivo: true,
+          clienteId: true,
+          enviadoPorId: true,
+          tipo: true,
+          situacao: true,
+        },
+      });
+      const { arquivo } = requireEligibleDocument(source);
       const draft = await transaction.pedido.create({
         data: {
           clienteId,
@@ -160,7 +159,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
               de: null,
               para: "RASCUNHO",
               usuarioId,
-              motivo: `Criado pela triagem do documento ${document.arquivo}`,
+              motivo: `Criado pela triagem do documento ${arquivo}`,
             },
           },
         },

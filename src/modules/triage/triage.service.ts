@@ -10,6 +10,7 @@ import {
   somarPedidosNaoFaturados,
 } from "../../shared/credit/available-credit.js";
 import type {
+  CreditPosition,
   CreditReceivable,
   UnbilledOrderCandidate,
 } from "../../shared/credit/available-credit.js";
@@ -29,7 +30,7 @@ import type {
 } from "./customer-identification.js";
 import type { createDocumentStorage } from "./document-storage.js";
 import { calculateOrderReview } from "./order-review.js";
-import type { ReviewProduct } from "./order-review.js";
+import type { ReviewCredit, ReviewProduct } from "./order-review.js";
 import {
   buildAgentClassificationRequest,
   buildAgentTriageRequest,
@@ -76,16 +77,18 @@ interface CustomerLookups {
   findByName(name: string): Promise<readonly CustomerReference[]>;
 }
 
+interface OrderLookups {
+  repository: OrderReviewReader;
+  today: string;
+}
+
 interface AgentDependencies {
   client: TriageModelClient;
   customers: CustomerLookups;
-  orderLookups?: { repository: TriageRepository; today: string };
+  orderLookups?: OrderLookups;
 }
 
-interface AgentTrace {
-  passos: { acao: string; detalhe: string }[];
-  ferramentasChamadas: { nome: string; totalResultados: number }[];
-}
+type AgentTrace = Pick<TriageExecution, "passos" | "ferramentasChamadas">;
 
 type AgentFailure =
   | "INVALID_MODEL_RESPONSE"
@@ -148,8 +151,7 @@ async function lookupCustomers(
       const input = customerToolArguments.buscar_cliente_por_nome.safeParse(
         block.input,
       );
-      if (!input.success)
-        return toolError("Provide a customer name to search.");
+      if (!input.success) return null;
       matches = await customers.findByName(input.data.nome);
       break;
     }
@@ -164,10 +166,10 @@ async function lookupCustomers(
 }
 
 async function loadReviewCredit(
-  repository: TriageRepository,
+  repository: OrderReviewReader,
   customer: ReviewCustomer,
   today: string,
-) {
+): Promise<ReviewCredit> {
   const [titulos, pedidos] = await Promise.all([
     repository.findUnpaidReceivables(customer.id),
     repository.findUnbilledOrderCandidates(customer.id),
@@ -175,7 +177,7 @@ async function loadReviewCredit(
   const pedidosFaturados = await repository.findInvoicedOrderNumbers(
     listSentErpOrderNumbers(pedidos),
   );
-  const position = calcularLimiteDisponivel({
+  const { limiteDisponivelCentavos } = calcularLimiteDisponivel({
     limiteCreditoCentavos: customer.limiteCreditoCentavos,
     titulos,
     pedidosNaoFaturadosCentavos: somarPedidosNaoFaturados({
@@ -185,18 +187,24 @@ async function loadReviewCredit(
     hoje: today,
   });
   return {
-    limiteDisponivelCentavos: position.limiteDisponivelCentavos,
+    limiteDisponivelCentavos,
     overdue: listOverdueReceivables(titulos, today),
   };
 }
 
+type OrderToolName = keyof typeof orderToolArguments;
+
+function isOrderToolName(name: string): name is OrderToolName {
+  return Object.hasOwn(orderToolArguments, name);
+}
+
 async function lookupOrderTool(
-  { repository, today }: NonNullable<AgentDependencies["orderLookups"]>,
-  block: Anthropic.ToolUseBlockParam,
+  { repository, today }: OrderLookups,
+  name: OrderToolName,
+  rawInput: unknown,
 ): Promise<ToolLookup> {
-  const { name } = block;
   if (name === "buscar_produto") {
-    const input = orderToolArguments[name].safeParse(block.input);
+    const input = orderToolArguments[name].safeParse(rawInput);
     if (!input.success)
       return toolError("Provide a nonempty product code or description.");
     const products = await repository.searchReviewProducts(input.data.termo);
@@ -212,14 +220,7 @@ async function lookupOrderTool(
     return { content, totalResults: content.length };
   }
 
-  if (
-    name !== "situacao_do_cliente" &&
-    name !== "consultar_credito" &&
-    name !== "consultar_titulos_vencidos"
-  ) {
-    return toolError("This tool is unavailable for this request.");
-  }
-  const input = orderToolArguments[name].safeParse(block.input);
+  const input = orderToolArguments[name].safeParse(rawInput);
   if (!input.success)
     return toolError(
       "Provide a customer code in the form C followed by four digits.",
@@ -312,8 +313,8 @@ async function runStructuredTurn<T>(
       const customerLookup = await lookupCustomers(customers, block);
       const lookup =
         customerLookup ??
-        (orderLookups && Object.hasOwn(orderToolArguments, block.name)
-          ? await lookupOrderTool(orderLookups, block)
+        (orderLookups && isOrderToolName(block.name)
+          ? await lookupOrderTool(orderLookups, block.name, block.input)
           : null);
       if (!lookup) return invalid;
       toolResults.push({
@@ -470,13 +471,10 @@ export interface ReviewUpdate {
   passo?: TriageResult["passos"][number];
 }
 
-interface ReviewCustomer {
-  id: string;
-  status: CustomerRecord["status"];
-  limiteCreditoCentavos: number;
-}
+type ReviewCustomer = Pick<CustomerRecord, "id" | "status"> &
+  Pick<CreditPosition, "limiteCreditoCentavos">;
 
-export interface TriageRepository extends CustomerDirectory {
+interface OrderReviewReader {
   findReviewProducts(codes: string[]): Promise<ReviewProduct[]>;
   searchReviewProducts(term: string): Promise<ReviewProduct[]>;
   findReviewCustomer(
@@ -487,6 +485,9 @@ export interface TriageRepository extends CustomerDirectory {
     customerId: string,
   ): Promise<UnbilledOrderCandidate[]>;
   findInvoicedOrderNumbers(orderNumbers: string[]): Promise<string[]>;
+}
+
+export interface TriageRepository extends CustomerDirectory, OrderReviewReader {
   findCustomerById(id: string): Promise<CustomerRecord | null>;
   record(triage: NewTriage): Promise<StoredTriage>;
   documentExists(id: string): Promise<boolean>;
@@ -536,18 +537,18 @@ function internalTriageError(): HttpProblem {
 }
 
 async function loadOrderReview(
-  repository: TriageRepository,
+  repository: OrderReviewReader,
   lines: PropostaPedido["itens"],
   selectedCustomerId: string | null,
   today: string,
 ) {
-  const codes = [
+  const productCodes = [
     ...new Set(
       lines.flatMap(({ produto }) => (produto === null ? [] : [produto])),
     ),
   ];
   const [products, customer] = await Promise.all([
-    repository.findReviewProducts(codes),
+    repository.findReviewProducts(productCodes),
     selectedCustomerId === null
       ? null
       : repository.findReviewCustomer({ id: selectedCustomerId }),

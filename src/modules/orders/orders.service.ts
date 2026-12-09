@@ -226,7 +226,7 @@ export interface OrdersRepository extends ContractTermReader {
     clienteId: string,
     usuarioId: string,
   ): Promise<{ id: string; created: boolean }>;
-  createDocumentDraft?(input: CreateDocumentDraftInput): Promise<string>;
+  createDocumentDraft(input: CreateDocumentDraftInput): Promise<string>;
   findOrder(id: string): Promise<OrderRecord | null>;
   findProducts(ids: string[]): Promise<OrderProductRecord[]>;
   /** Replaces the items on the locked order row. */
@@ -728,9 +728,6 @@ export class OrdersService {
     }
 
     if (documentoId !== undefined) {
-      if (!this.repository.createDocumentDraft) {
-        throw new Error("Document draft persistence is unavailable.");
-      }
       const id = await this.repository.createDocumentDraft({
         clienteId: client.id,
         usuarioId: user.id,
