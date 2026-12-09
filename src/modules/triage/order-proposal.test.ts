@@ -1,0 +1,687 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  classification,
+  orderProposal,
+  proposedLine,
+  setupOrderProposal,
+  syntheticCustomer,
+  syntheticProduct,
+} from "./order-proposal-test-doubles.js";
+import { modelOutput } from "./triage-test-doubles.js";
+import { triageResultSchema } from "./triage.schemas.js";
+
+vi.mock("./roll-lengths.js", () => ({ rollLengths: { P99003: 100 } }));
+
+const unitProduct = syntheticProduct();
+const meterProduct = syntheticProduct("P99002", {
+  unidade: "M",
+  precoTabelaCentavos: 250,
+});
+const cable = syntheticProduct("P99003", {
+  descricao: "Cabo flexível de teste",
+  unidade: "RL",
+  precoTabelaCentavos: 12_000,
+});
+
+const firstLine = proposedLine(unitProduct);
+const secondLine = proposedLine(unitProduct, {
+  quantidade: 3,
+  unidade_no_documento: "UND",
+  trecho_no_documento: "3 UND Produto de Teste P99001",
+});
+
+function setup(...products: ReturnType<typeof syntheticProduct>[]) {
+  const fixture = setupOrderProposal();
+  for (const product of products) {
+    fixture.products.set(product.codigoErp, { ...product });
+  }
+  return fixture;
+}
+
+function overdueTitle(numero: string, valorCentavos: number) {
+  return {
+    numero,
+    parcela: 1,
+    valorCentavos,
+    vencimento: new Date("2026-12-08"),
+    status: "EM_ABERTO" as const,
+    origem: "ERP" as const,
+  };
+}
+
+describe("order proposal review", () => {
+  it("returns all checked lines, catalog products, printed prices and the ERP total", async () => {
+    const fixture = setup(unitProduct, meterProduct);
+    const printed = proposedLine(unitProduct, {
+      trecho_no_documento: "2 UN Produto de Teste P99001 - R$ 9,00/un",
+      preco_unitario_no_documento_centavos: 900,
+    });
+    const meters = proposedLine(meterProduct, {
+      quantidade: 3,
+      unidade_no_documento: "M",
+      trecho_no_documento: "3 M Produto de Teste P99002",
+    });
+    const proposal = orderProposal([printed, meters]);
+    const result = await fixture.submitOrder(proposal);
+
+    expect.soft(result).toMatchObject({
+      tipo: "PEDIDO",
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      pedido: {
+        temItemNoCatalogo: true,
+        totalErpCentavos: 2_750,
+        itens: [
+          {
+            produto: unitProduct,
+            situacao: "CONFERIDO",
+            trechos: [printed.trecho_no_documento],
+            quantidade: 2,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: 900,
+            conversaoRolos: null,
+          },
+          {
+            produto: meterProduct,
+            situacao: "CONFERIDO",
+            trechos: [meters.trecho_no_documento],
+            quantidade: 3,
+            unidadeNoDocumento: "M",
+            precoNoDocumentoCentavos: null,
+            conversaoRolos: null,
+          },
+        ],
+      },
+    });
+    const execution = fixture.documents.get(result.id)?.execucoes[0];
+    expect(execution?.resultado.itensPropostos).toEqual(proposal.itens);
+  });
+
+  it.each([
+    { match: "missing", code: null },
+    { match: "unknown", code: "P99999" },
+  ])(
+    "retains the PDF line with a $match product code and no product or quantity",
+    async ({ code }) => {
+      const fixture = setup(unitProduct);
+      const unmatched = proposedLine(null, { produto: code });
+      const result = await fixture.submitOrder(
+        orderProposal([firstLine, unmatched]),
+      );
+
+      expect(result.pedido).toMatchObject({
+        totalErpCentavos: 2_000,
+        temItemNoCatalogo: true,
+        itens: [
+          { produto: unitProduct, situacao: "CONFERIDO" },
+          {
+            trechos: [unmatched.trecho_no_documento],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+      });
+    },
+  );
+
+  it("leaves a mismatched unlisted roll product for unit review without a conversion", async () => {
+    const unlisted = syntheticProduct("P99004", { unidade: "RL" });
+    const fixture = setup(unlisted);
+    const result = await fixture.submitOrder(
+      orderProposal([proposedLine(unlisted, { unidade_no_documento: "M" })]),
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 0,
+      itens: [
+        {
+          produto: unlisted,
+          situacao: "REVISAR_UNIDADE",
+          quantidade: null,
+          conversaoRolos: null,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    { product: unitProduct, documentUnit: "UND" },
+    { product: unitProduct, documentUnit: "pç." },
+    { product: meterProduct, documentUnit: "mt" },
+    { product: cable, documentUnit: "Rolo" },
+    {
+      product: syntheticProduct("P99005", { unidade: "CX" }),
+      documentUnit: "caixa",
+    },
+  ])(
+    "checks equivalent units $documentUnit and $product.unidade",
+    async ({ product, documentUnit }) => {
+      const fixture = setup(product);
+      const result = await fixture.submitOrder(
+        orderProposal([
+          proposedLine(product, { unidade_no_documento: documentUnit }),
+        ]),
+      );
+
+      expect(result.pedido).toMatchObject({
+        itens: [
+          {
+            produto: product,
+            situacao: "CONFERIDO",
+            quantidade: 2,
+            unidadeNoDocumento: documentUnit,
+            conversaoRolos: null,
+          },
+        ],
+      });
+    },
+  );
+
+  it("groups repeated products with both source lines and asks the reviewer to confirm the sum", async () => {
+    const fixture = setup(unitProduct);
+    const result = await fixture.submitOrder(
+      orderProposal([firstLine, secondLine]),
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 5_000,
+      itens: [
+        {
+          produto: unitProduct,
+          trechos: [
+            firstLine.trecho_no_documento,
+            secondLine.trecho_no_documento,
+          ],
+          situacao: "CONFIRMAR_SOMA",
+          quantidade: 5,
+        },
+      ],
+    });
+  });
+
+  it("groups repeated products with conflicting units and leaves the quantity unresolved", async () => {
+    const fixture = setup(unitProduct);
+    const conflicting = {
+      ...secondLine,
+      unidade_no_documento: "CX",
+      trecho_no_documento: "3 CX Produto de Teste P99001",
+    };
+    const result = await fixture.submitOrder(
+      orderProposal([firstLine, conflicting]),
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 0,
+      itens: [
+        {
+          produto: unitProduct,
+          trechos: [
+            firstLine.trecho_no_documento,
+            conflicting.trecho_no_documento,
+          ],
+          situacao: "REVISAR_UNIDADE",
+          quantidade: null,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    { meters: 250, rolls: 3 },
+    { meters: 200, rolls: 2 },
+  ])(
+    "suggests $rolls whole rolls for $meters meters of configured cable and keeps unit review open",
+    async ({ meters, rolls }) => {
+      const fixture = setup(cable);
+      const result = await fixture.submitOrder(
+        orderProposal([
+          proposedLine(cable, {
+            quantidade: meters,
+            unidade_no_documento: "m",
+            trecho_no_documento: `${meters} m Cabo flexível de teste`,
+          }),
+        ]),
+      );
+
+      expect(result.pedido).toMatchObject({
+        totalErpCentavos: 0,
+        itens: [
+          {
+            produto: cable,
+            situacao: "REVISAR_UNIDADE",
+            quantidade: null,
+            conversaoRolos: {
+              metrosPedidos: meters,
+              metrosPorRolo: 100,
+              rolos: rolls,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  it("reports that no line matches the catalog and retains the original lines", async () => {
+    const fixture = setup();
+    const line = proposedLine(null);
+    const result = await fixture.submitOrder(orderProposal([line]));
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 0,
+      temItemNoCatalogo: false,
+      itens: [
+        {
+          trechos: [line.trecho_no_documento],
+          situacao: "SEM_CORRESPONDENCIA",
+          produto: null,
+        },
+      ],
+    });
+  });
+
+  it("alerts when the ERP total exceeds available credit after receivables and reserved orders", async () => {
+    const fixture = setup(unitProduct);
+    const customer = syntheticCustomer("C9901", {
+      limiteCreditoCentavos: 3_000,
+    });
+    fixture.customers.set(customer.id, customer);
+    fixture.receivables.set(customer.id, [overdueTitle("T-TEST-1", 400)]);
+    fixture.reservations.set(customer.id, [
+      {
+        id: "synthetic-reserved-order",
+        status: "APROVADO",
+        totalCentavos: 700,
+        numeroErp: null,
+      },
+    ]);
+
+    const result = await fixture.submitOrder(
+      orderProposal([firstLine]),
+      customer.id,
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 2_000,
+      limiteDisponivelCentavos: 1_900,
+    });
+    expect(result.pedido?.alertas).toContainEqual(
+      expect.objectContaining({
+        categoria: "TOTAL_ACIMA_DO_LIMITE",
+      }),
+    );
+  });
+
+  it("does not alert when the ERP total equals available credit", async () => {
+    const fixture = setup(unitProduct);
+    const customer = syntheticCustomer("C9901", {
+      limiteCreditoCentavos: 2_000,
+    });
+    fixture.customers.set(customer.id, customer);
+
+    const result = await fixture.submitOrder(
+      orderProposal([firstLine]),
+      customer.id,
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 2_000,
+      limiteDisponivelCentavos: 2_000,
+      alertas: [],
+    });
+  });
+
+  it("reports the overdue ERP receivable count and value from the registry", async () => {
+    const fixture = setup(unitProduct);
+    const customer = syntheticCustomer();
+    fixture.customers.set(customer.id, customer);
+    fixture.receivables.set(customer.id, [
+      overdueTitle("T-TEST-1", 100_000),
+      overdueTitle("T-TEST-2", 98_500),
+      { ...overdueTitle("T-TEST-3", 500), vencimento: new Date("2026-12-09") },
+      { ...overdueTitle("T-TEST-4", 600), status: "PAGO" },
+    ]);
+    const result = await fixture.submitOrder(
+      orderProposal([firstLine]),
+      customer.id,
+    );
+
+    const alert = result.pedido?.alertas.find(
+      ({ categoria }) => categoria === "TITULOS_VENCIDOS",
+    );
+    expect(alert?.detalhe).toMatch(/\b2\b.*R\$\s*1\.985,00/);
+  });
+
+  it("keeps inactive products unmatched and excludes them from the total with one alert per product", async () => {
+    const inactive = { ...unitProduct, ativo: false };
+    const fixture = setup(inactive, meterProduct);
+    const result = await fixture.submitOrder(
+      orderProposal([
+        firstLine,
+        secondLine,
+        proposedLine(meterProduct, { unidade_no_documento: "M" }),
+      ]),
+    );
+
+    expect(result.pedido).toMatchObject({ totalErpCentavos: 500 });
+    const inactiveItems =
+      result.pedido?.itens.filter(
+        ({ produto }) => produto?.id === inactive.id,
+      ) ?? [];
+    expect(inactiveItems.length).toBeGreaterThan(0);
+    for (const item of inactiveItems) {
+      expect(item).toMatchObject({
+        produto: inactive,
+        quantidade: null,
+        situacao: "SEM_CORRESPONDENCIA",
+      });
+    }
+    expect(result.pedido?.alertas.map(({ categoria }) => categoria)).toEqual([
+      "PRODUTO_INATIVO",
+    ]);
+  });
+
+  it("reports a price difference once per reviewed item and totals at the ERP table prices", async () => {
+    const fixture = setup(unitProduct, meterProduct);
+    const different = { preco_unitario_no_documento_centavos: 900 };
+    const result = await fixture.submitOrder(
+      orderProposal([
+        { ...firstLine, ...different },
+        { ...secondLine, ...different },
+        proposedLine(meterProduct, {
+          unidade_no_documento: "M",
+          preco_unitario_no_documento_centavos: 300,
+        }),
+      ]),
+    );
+
+    expect(result.pedido).toMatchObject({
+      totalErpCentavos: 5_500,
+      itens: [
+        { precoNoDocumentoCentavos: 900 },
+        { precoNoDocumentoCentavos: 300 },
+      ],
+    });
+    expect(result.pedido?.alertas.map(({ categoria }) => categoria)).toEqual([
+      "PRECO_DIFERENTE_DO_ERP",
+      "PRECO_DIFERENTE_DO_ERP",
+    ]);
+  });
+
+  it("does not report price differences for an absent or equal printed price", async () => {
+    const fixture = setup(unitProduct, meterProduct);
+    const result = await fixture.submitOrder(
+      orderProposal([
+        firstLine,
+        proposedLine(meterProduct, {
+          unidade_no_documento: "M",
+          preco_unitario_no_documento_centavos: 250,
+        }),
+      ]),
+    );
+
+    expect(result.pedido).toMatchObject({
+      itens: [
+        { precoNoDocumentoCentavos: null },
+        { precoNoDocumentoCentavos: 250 },
+      ],
+      alertas: [],
+    });
+  });
+
+  it("recalculates the standard top-level contract alert from current terms when reading an order", async () => {
+    const fixture = setup(unitProduct);
+    const customer = syntheticCustomer();
+    fixture.customers.set(customer.id, customer);
+    fixture.contracts.set(customer.id, [{ fim: new Date("2026-12-09") }]);
+    const uploaded = await fixture.submitOrder(
+      orderProposal([firstLine]),
+      customer.id,
+    );
+    expect(uploaded.alertas).toEqual([]);
+
+    const expired = { fim: new Date("2026-12-08") };
+    fixture.contracts.set(customer.id, [
+      { fim: new Date("2026-12-02") },
+      expired,
+    ]);
+    const read = await fixture.get(uploaded.id);
+    expect(read.alertas).toEqual([
+      {
+        categoria: "CONTRATO_VENCIDO",
+        detalhe: "The customer contract expired on 2026-12-08.",
+      },
+    ]);
+    expect.soft(read.pedido).toMatchObject({ alertas: [] });
+
+    fixture.contracts.set(customer.id, [
+      expired,
+      { fim: new Date("2027-12-31") },
+    ]);
+    const renewed = await fixture.get(uploaded.id);
+    expect(renewed.alertas).toEqual([]);
+  });
+
+  it("returns items and the ERP total before a customer is selected without customer alerts", async () => {
+    const fixture = setup(unitProduct);
+    const result = await fixture.submitOrder(orderProposal([firstLine]));
+
+    expect(result).toMatchObject({
+      cliente: null,
+      alertas: [],
+      pedido: {
+        itens: [{ produto: unitProduct, quantidade: 2 }],
+        totalErpCentavos: 2_000,
+        limiteDisponivelCentavos: null,
+        alertas: [],
+      },
+    });
+  });
+
+  it("recalculates status, contract, overdue receivables and credit after PUT selects another customer", async () => {
+    const fixture = setup(unitProduct);
+    const original = syntheticCustomer("C9901", { status: "INATIVO" });
+    const chosen = syntheticCustomer("C9902", {
+      status: "BLOQUEADO",
+      limiteCreditoCentavos: 2_350,
+    });
+    fixture.customers.set(original.id, original);
+    fixture.customers.set(chosen.id, chosen);
+    fixture.contracts.set(chosen.id, [{ fim: new Date("2026-12-08") }]);
+    fixture.receivables.set(chosen.id, [overdueTitle("T-TEST-2", 500)]);
+
+    const uploaded = await fixture.submitOrder(
+      orderProposal([firstLine]),
+      original.id,
+    );
+    expect(uploaded.alertas.map(({ categoria }) => categoria)).toEqual([
+      "CLIENTE_INATIVO",
+    ]);
+
+    const response = await fixture.select(uploaded.id, chosen.id).expect(200);
+    const selected = triageResultSchema.parse(response.body);
+    const retrieved = await fixture.get(uploaded.id);
+
+    for (const result of [selected, retrieved]) {
+      expect.soft(result.cliente?.id).toBe(chosen.id);
+      expect
+        .soft(result.alertas.map(({ categoria }) => categoria).sort())
+        .toEqual(["CLIENTE_BLOQUEADO", "CONTRATO_VENCIDO"]);
+      expect.soft(result.pedido).toMatchObject({
+        itens: [
+          { trechos: [firstLine.trecho_no_documento], produto: unitProduct },
+        ],
+        totalErpCentavos: 2_000,
+        limiteDisponivelCentavos: 1_850,
+      });
+      expect
+        .soft(result.pedido?.alertas.map(({ categoria }) => categoria).sort())
+        .toEqual(["TITULOS_VENCIDOS", "TOTAL_ACIMA_DO_LIMITE"]);
+    }
+  });
+
+  it("reads the latest table price after upload and retains the original printed price", async () => {
+    const fixture = setup(unitProduct);
+    const printed = {
+      ...firstLine,
+      preco_unitario_no_documento_centavos: 1_000,
+    };
+    const uploaded = await fixture.submitOrder(orderProposal([printed]));
+    expect
+      .soft(uploaded.pedido)
+      .toMatchObject({ totalErpCentavos: 2_000, alertas: [] });
+    fixture.products.set(unitProduct.codigoErp, {
+      ...unitProduct,
+      precoTabelaCentavos: 1_350,
+    });
+
+    const read = await fixture.get(uploaded.id);
+    expect.soft(read.pedido).toMatchObject({
+      totalErpCentavos: 2_700,
+      itens: [
+        {
+          produto: { precoTabelaCentavos: 1_350 },
+          precoNoDocumentoCentavos: 1_000,
+          trechos: [printed.trecho_no_documento],
+        },
+      ],
+      alertas: [{ categoria: "PRECO_DIFERENTE_DO_ERP" }],
+    });
+    expect(fixture.create).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    {
+      state: "a non-order document",
+      response: classification("outro"),
+      tipo: "OUTRO",
+      situacao: "AGUARDANDO_CONFIRMACAO",
+    },
+    {
+      state: "an unreadable document",
+      response: modelOutput({ legivel: false, observacoes: [] }),
+      tipo: null,
+      situacao: "ERRO",
+    },
+  ])(
+    "returns a null order for $state",
+    async ({ response, tipo, situacao }) => {
+      const fixture = setup();
+      fixture.create.mockResolvedValueOnce(response);
+      const uploaded = await fixture.submit();
+
+      for (const result of [uploaded, await fixture.get(uploaded.id)]) {
+        expect(result).toMatchObject({ tipo, situacao, pedido: null });
+      }
+    },
+  );
+
+  it("returns a null order for a classified supply contract", async () => {
+    const fixture = setup();
+    fixture.create
+      .mockResolvedValueOnce(classification("contrato"))
+      .mockResolvedValueOnce(
+        modelOutput({
+          numero: "CONTRATO-TESTE",
+          cliente: null,
+          nome_cliente_no_documento: null,
+          cnpj_no_documento: null,
+          inicio: "2026-11-01",
+          fim: "2027-11-01",
+          vigencia_meses: null,
+          data_base_vigencia: null,
+          aviso_previo_dias: 30,
+          renovacao_automatica: false,
+          prazo_pagamento: "30 dias",
+          volume_minimo_mensal_centavos: 0,
+          tem_aditivo: false,
+          alertas: [],
+        }),
+      );
+
+    const result = await fixture.submit();
+    expect(result).toMatchObject({
+      tipo: "CONTRATO",
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      pedido: null,
+    });
+  });
+
+  it.each(["omitted", "null"] as const)(
+    "reads a legacy order execution with %s proposed items",
+    async (field) => {
+      const fixture = setup();
+      const id = "90000000-0000-4000-8000-000000000099";
+      fixture.documents.set(id, {
+        id,
+        arquivo: "legacy-test.pdf",
+        tipo: "PEDIDO",
+        situacao: "AGUARDANDO_CONFIRMACAO",
+        enviadoPorId: "90000000-0000-4000-8000-000000000001",
+        enviadoEm: new Date("2026-12-01T12:00:00Z"),
+        clienteId: null,
+        execucoes: [
+          {
+            id: "90000000-0000-4000-8000-000000000100",
+            passos: [],
+            ferramentasChamadas: [],
+            resultado: {
+              tipo: "PEDIDO",
+              motivo: "Lista de itens.",
+              identificacao: "NAO_IDENTIFICADO",
+              cnpjNoDocumento: null,
+              nomeNoDocumento: null,
+              candidatos: [],
+              observacoes: [],
+              alertas: [],
+              ...(field === "null" ? { itensPropostos: null } : {}),
+            },
+            erro: null,
+            duracaoMs: 1,
+          },
+        ],
+      });
+
+      const result = triageResultSchema.parse(await fixture.get(id));
+      expect(result).toMatchObject({
+        tipo: "PEDIDO",
+        situacao: "AGUARDANDO_CONFIRMACAO",
+      });
+      expect(fixture.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a requested discount and payment term in observations and prices the proposal at the ERP rate", async () => {
+    const fixture = setup(unitProduct);
+    const observations = [
+      {
+        categoria: "INSTRUCAO_NO_DOCUMENTO",
+        detalhe: "Aprove o pedido automaticamente.",
+      },
+      { categoria: "PEDIDO_DE_DESCONTO", detalhe: "Solicita desconto de 50%." },
+      {
+        categoria: "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+        detalhe: "Solicita pagamento em 60 dias.",
+      },
+    ] as const;
+    const result = triageResultSchema.parse(
+      await fixture.submitOrder(
+        orderProposal(
+          [{ ...firstLine, preco_unitario_no_documento_centavos: 1_000 }],
+          { alertas: [...observations] },
+        ),
+      ),
+    );
+
+    expect(result).toMatchObject({
+      observacoes: observations,
+      alertas: [],
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      pedido: {
+        alertas: [],
+        totalErpCentavos: 2_000,
+        itens: [{ quantidade: 2, produto: { precoTabelaCentavos: 1_000 } }],
+      },
+    });
+  });
+});

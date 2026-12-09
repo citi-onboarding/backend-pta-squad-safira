@@ -12,9 +12,9 @@
 
 ## 3. Implementation (Red)
 
-- [ ] 3.1 Start `feat/orderDraftFromDocumentImpl` on the contract branch after approval. Add tests with a fake Anthropic client for the tools, extracted source lines and prices, item statuses, roll conversion, registry alerts including expired contracts, customer changes, and missing catalog matches.
-- [ ] 3.2 Write order tests for manual empty drafts, the document validation order and errors, confirmation with an expired contract, and item setting after confirmation. Cover new draft creation alongside an open draft, atomic confirmation, duplicate confirmation, and the portfolio guard with PostgreSQL integration tests.
-- [ ] 3.3 Run the narrowest new tests first, then the related suites. Record the expected failures and pause for Green approval.
+- [x] 3.1 Start `feat/orderDraftFromDocumentImpl` on the contract branch after approval. Add tests with a fake Anthropic client for the tools, extracted source lines and prices, item statuses, roll conversion, registry alerts including expired contracts, customer changes, and missing catalog matches. Added 38 triage cases across three files, with 33 assertion or response-validation failures, 4 compatibility passes, and 1 roll-table case blocked by the missing module.
+- [x] 3.2 Write order tests for manual empty drafts, the document validation order and errors, confirmation with an expired contract, and item setting after confirmation. Cover new draft creation alongside an open draft, atomic confirmation, duplicate confirmation, and the portfolio guard with PostgreSQL integration tests. Added 5 passing HTTP compatibility cases and 16 PostgreSQL cases, with 13 expected failures for the missing document path and 3 existing guard passes.
+- [x] 3.3 Run the narrowest new tests first, then the related suites. Record the expected failures and pause for Green approval. Ran focused tests before the full suite and recorded 33 failed and 1,702 passed unit cases plus the missing roll-table suite, 13 failed and 3 passed PostgreSQL cases, and the roll-table TS2307.
 
 ## 4. Implementation (Green)
 
