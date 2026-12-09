@@ -32,6 +32,7 @@ Describe the problem, the chosen behavior, and the solution.
 
 ## Checklist
 
+- [ ] `/citi-understanding-check` ran for this task before the pull request went up.
 - [ ] OpenSpec artifacts were reviewed before implementation.
 - [ ] Every applicable specification scenario has automated test coverage.
 - [ ] Dependencies follow `app → modules → shared` and modules remain isolated.
