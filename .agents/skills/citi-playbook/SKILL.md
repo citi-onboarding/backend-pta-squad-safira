@@ -36,20 +36,21 @@ Nothing is optional. What varies per change is how much each step demands.
 
 ## Which workflow applies
 
-| Situation                                                         | Workflow                   |
-| ----------------------------------------------------------------- | -------------------------- |
-| A demand arrived loose — chat message, issue, meeting note        | `/citi-task-spec`          |
-| The task is clear and has no pending decision                     | `/openspec-propose`        |
-| Thinking out loud before committing to a change                   | `/openspec-explore`        |
-| Planning artifacts exist and it is time to write code             | `/citi-tdd-cycle`          |
-| A planning artifact needs revision, without touching code         | `/openspec-update-change`  |
-| Unsure which tests and gates this change requires                 | `/citi-verify-scope`       |
-| The full suite is green and the change needs its documentation    | `/citi-close-change`       |
-| Reviewing a branch against this repository's rules                | `/citi-review-change`      |
-| Full code review of a pull request (number or URL) or local diff  | `/citi-code-review`        |
-| Writing the pull request body                                     | `/citi-prepare-pr`         |
-| The change doc is written and the change is ready to archive      | `/openspec-archive-change` |
-| Merging a delta spec into the consolidated spec without archiving | `/openspec-sync-specs`     |
+| Situation                                                         | Workflow                    |
+| ----------------------------------------------------------------- | --------------------------- |
+| A demand arrived loose — chat message, issue, meeting note        | `/citi-task-spec`           |
+| The task is clear and has no pending decision                     | `/openspec-propose`         |
+| Thinking out loud before committing to a change                   | `/openspec-explore`         |
+| Planning artifacts exist and it is time to write code             | `/citi-tdd-cycle`           |
+| A planning artifact needs revision, without touching code         | `/openspec-update-change`   |
+| Unsure which tests and gates this change requires                 | `/citi-verify-scope`        |
+| The full suite is green and the change needs its documentation    | `/citi-close-change`        |
+| Reviewing a branch against this repository's rules                | `/citi-review-change`       |
+| Full code review of a pull request (number or URL) or local diff  | `/citi-code-review`         |
+| The task is done, before the pull request                         | `/citi-understanding-check` |
+| Writing the pull request body                                     | `/citi-prepare-pr`          |
+| The change doc is written and the change is ready to archive      | `/openspec-archive-change`  |
+| Merging a delta spec into the consolidated spec without archiving | `/openspec-sync-specs`      |
 
 ## Where the rules live
 
