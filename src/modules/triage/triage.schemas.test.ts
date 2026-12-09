@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  categoriasDeAlertaDoModelo,
   categoriasDeAlertaDoCadastro,
+  categoriasDeAlertaDoModelo,
+  classificacaoComMotivoSchema,
   classificacaoSchema,
   propostaContratoSchema,
   propostaPedidoSchema,
+  triageResultSchema,
 } from "./triage.schemas.js";
 
 const pedidoValido = {
@@ -230,4 +232,238 @@ describe("classificacaoSchema", () => {
         .success,
     ).toBe(false);
   });
+});
+
+describe("production classification contract", () => {
+  it.each(["pedido", "contrato", "outro"])(
+    "accepts a reason for %s",
+    (tipo) => {
+      const classification = { tipo, motivo: "O cabeçalho identifica o tipo." };
+
+      expect(classificacaoComMotivoSchema.parse(classification)).toEqual(
+        classification,
+      );
+    },
+  );
+
+  it("accepts a reason of exactly 300 characters and rejects a longer one", () => {
+    expect(
+      classificacaoComMotivoSchema.safeParse({
+        tipo: "pedido",
+        motivo: "a".repeat(300),
+      }).success,
+    ).toBe(true);
+    expect(
+      classificacaoComMotivoSchema.safeParse({
+        tipo: "pedido",
+        motivo: "a".repeat(301),
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([undefined, null, "", "   "])(
+    "rejects an absent or blank reason (%s)",
+    (motivo) => {
+      expect(
+        classificacaoComMotivoSchema.safeParse({
+          tipo: "pedido",
+          motivo,
+        }).success,
+      ).toBe(false);
+    },
+  );
+});
+
+const candidate = {
+  id: "20000000-0000-4000-8000-000000000001",
+  codigoErp: "C0103",
+  razaoSocial: "Comercial Exemplo",
+  cnpj: "60941423000138",
+  cidade: "Recife",
+  uf: "PE",
+  codigoVendedor: "Patrícia Lins",
+};
+
+const classifiedResult = {
+  id: "10000000-0000-4000-8000-000000000001",
+  arquivo: "purchase-order.pdf",
+  enviadoEm: "2026-12-07T13:00:00.000Z",
+  situacao: "AGUARDANDO_CONFIRMACAO",
+  tipo: "PEDIDO",
+  motivo: "Há uma lista de produtos e quantidades.",
+  identificacao: "CNPJ",
+  cnpjNoDocumento: "60.941.423/0001-38",
+  nomeNoDocumento: "Comercial Exemplo",
+  cliente: { ...candidate, status: "INATIVO", naCarteira: false },
+  candidatos: [],
+  observacoes: [
+    { categoria: "INSTRUCAO_NO_DOCUMENTO", detalhe: "Solicita aprovação." },
+  ],
+  alertas: [{ categoria: "CLIENTE_INATIVO", detalhe: "Cadastro inativo." }],
+  passos: [{ acao: "classification", detalhe: "Classificado como pedido." }],
+  pedido: null,
+  contrato: null,
+};
+
+const unreadResult = {
+  ...classifiedResult,
+  situacao: "ERRO",
+  tipo: null,
+  motivo: null,
+  identificacao: "NAO_IDENTIFICADO",
+  cnpjNoDocumento: null,
+  nomeNoDocumento: null,
+  cliente: null,
+  observacoes: [],
+  alertas: [],
+};
+
+describe("triage review result contract", () => {
+  it("preserves the classified result, including the viewer's portfolio flag", () => {
+    expect(triageResultSchema.parse(classifiedResult)).toEqual(
+      classifiedResult,
+    );
+  });
+
+  it("accepts candidates without selecting a customer", () => {
+    const result = {
+      ...classifiedResult,
+      identificacao: "NOME",
+      cnpjNoDocumento: null,
+      cliente: null,
+      candidatos: [candidate],
+      alertas: [],
+    };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("accepts unread and subsequently discarded results with null classification", () => {
+    const schema = triageResultSchema;
+    expect(schema.parse(unreadResult)).toEqual(unreadResult);
+    expect(
+      schema.safeParse({ ...unreadResult, situacao: "DESCARTADO" }).success,
+    ).toBe(true);
+  });
+
+  it("keeps a valid OUTRO classification distinct from an unread result", () => {
+    const result = {
+      ...unreadResult,
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "OUTRO",
+      motivo: "O documento é uma nota fiscal.",
+    };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it.each([
+    { tipo: "OUTRO" },
+    { motivo: "Há uma lista de produtos." },
+    { erro: "Não foi possível ler este arquivo" },
+  ])("rejects unexpected classification data in ERRO (%j)", (fields) => {
+    expect(
+      triageResultSchema.safeParse({
+        ...unreadResult,
+        ...fields,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects mixing model observations with registry alerts", () => {
+    const schema = triageResultSchema;
+
+    expect(
+      schema.safeParse({
+        ...classifiedResult,
+        observacoes: classifiedResult.alertas,
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        ...classifiedResult,
+        alertas: classifiedResult.observacoes,
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each(["AGUARDANDO_CONFIRMACAO", "CONFIRMADO"])(
+    "requires a type and a reason in %s",
+    (situacao) => {
+      const result = { ...classifiedResult, situacao };
+
+      expect(triageResultSchema.parse(result)).toEqual(result);
+      for (const fields of [
+        { tipo: null },
+        { motivo: null },
+        { tipo: null, motivo: null },
+      ]) {
+        expect(
+          triageResultSchema.safeParse({ ...result, ...fields }).success,
+        ).toBe(false);
+      }
+    },
+  );
+
+  it("keeps the classification of a pending triage after discard", () => {
+    const result = { ...classifiedResult, situacao: "DESCARTADO" };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it.each([{ tipo: null }, { motivo: null }])(
+    "rejects a discarded result with only part of a classification (%j)",
+    (fields) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          situacao: "DESCARTADO",
+          ...fields,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("rejects a reason longer than 300 characters", () => {
+    expect(
+      triageResultSchema.safeParse({
+        ...classifiedResult,
+        motivo: "a".repeat(301),
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each(["CNPJ", "INDICADO"])(
+    "requires a customer when identification is %s",
+    (identificacao) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          identificacao,
+          cliente: null,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each(["NOME", "NAO_IDENTIFICADO"])(
+    "keeps %s identification after a person selects a customer",
+    (identificacao) => {
+      const result = { ...classifiedResult, identificacao, alertas: [] };
+
+      expect(triageResultSchema.parse(result)).toEqual(result);
+    },
+  );
+
+  it.each(["pedido", "contrato"])(
+    "keeps the %s draft null in IA-02",
+    (field) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          [field]: {},
+        }).success,
+      ).toBe(false);
+    },
+  );
 });

@@ -1,5 +1,5 @@
 ---
-title: ADR-0009
+title: ADR-0010
 status: proposed
 date: 2026-12-08
 owners: [Beatriz Holanda]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0009: Allow the churn operator command to compose the churn module
+# 0010: Allow the churn operator command to compose the churn module
 
 ## Context
 

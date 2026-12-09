@@ -86,7 +86,7 @@ Skip when the latest committed non-seed calculation is less than six elapsed day
 
 ### Expose the operator command and record approvals
 
-`pnpm data:churn-score` calls the same calculation once through `scripts/data/run-churn-score.ts`. It observes the same readiness checks, freshness rule, and database lock as scheduled runs. Report aggregate counts and safe diagnostics. Importing `recalcularRisco` from `src/modules/churn/` into a script is a new architecture exception. Record the import and obtain the PM's approval in the PR.
+`pnpm data:churn-score` calls the same calculation once through `scripts/data/run-churn-score.ts`. It observes the same readiness checks, freshness rule, and database lock as scheduled runs. Report aggregate counts and safe diagnostics. Importing `recalcularRisco` from `src/modules/churn/` into a script is a new architecture exception. Obtain the PM's approval for the import in the PR. [ADR-0010](../../../docs/adr/0010-churn-operator-command-boundary.md)
 
 Use F26 from the DocuData functionality field. The card header says F26 and the body says F10. Record that discrepancy in the PR. Submit one PR against `develop` from `feat/churnRiskScore`. The change touches the sync schedule under CODEOWNERS and requires critical review by the peer first, then the PM after peer approval.
 

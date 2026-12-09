@@ -1,5 +1,6 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type { Papel } from "../../shared/database/generated/enums.js";
+import type { ErpSalesperson } from "./users.schemas.js";
 import { LastAdministratorError, UserConflictError } from "./users.service.js";
 import type {
   NewUserData,
@@ -100,6 +101,37 @@ export class PrismaUsersRepository implements UsersRepository {
       select: { id: true },
     });
     return client !== null;
+  }
+
+  async listErpSalespeople(): Promise<ErpSalesperson[]> {
+    const salespersonGroups = await this.database.cliente.groupBy({
+      by: ["codigoVendedor"],
+    });
+    const salespersonCodes = salespersonGroups
+      .map(({ codigoVendedor }) => codigoVendedor)
+      .filter((code) => code.trim().length > 0);
+    if (salespersonCodes.length === 0) return [];
+
+    const users = await this.database.usuario.findMany({
+      where: {
+        codigoVendedor: { in: salespersonCodes },
+      },
+      select: {
+        codigoVendedor: true,
+        id: true,
+        nome: true,
+        ativo: true,
+        papel: true,
+      },
+    });
+    const occupants = new Map(
+      users.map(({ codigoVendedor, ...usuario }) => [codigoVendedor, usuario]),
+    );
+
+    return salespersonCodes.map((codigoVendedor) => ({
+      codigoVendedor,
+      usuario: occupants.get(codigoVendedor) ?? null,
+    }));
   }
 
   async create(data: NewUserData): Promise<UserRecord> {

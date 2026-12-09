@@ -4,7 +4,7 @@ date: 2026-12-08
 status: in-progress
 owners: [Beatriz Holanda]
 tags: [data-06, churn, scoring]
-related_adrs: [ADR-0003, ADR-0006, ADR-0009]
+related_adrs: [ADR-0003, ADR-0006, ADR-0010]
 openspec_change: openspec/changes/score-churn-risk/
 ---
 
@@ -86,7 +86,7 @@ The disposable run published **103 rows** at `2026-12-09T01:13:13.284Z` using a 
 
 - [OpenSpec proposal](../../openspec/changes/score-churn-risk/proposal.md), [design](../../openspec/changes/score-churn-risk/design.md), [specification](../../openspec/changes/score-churn-risk/specs/churn-risk-scoring/spec.md), and [tasks](../../openspec/changes/score-churn-risk/tasks.md)
 - [Model validation and limitations](../data/churn-modelo.md)
-- [ADR-0003](../adr/0003-in-process-erp-sync-schedule-with-database-lock.md), [ADR-0006](../adr/0006-churn-uses-current-customer-attributes.md), and [ADR-0009](../adr/0009-churn-operator-command-boundary.md)
+- [ADR-0003](../adr/0003-in-process-erp-sync-schedule-with-database-lock.md), [ADR-0006](../adr/0006-churn-uses-current-customer-attributes.md), and [ADR-0010](../adr/0010-churn-operator-command-boundary.md)
 
 ## Usage
 
@@ -95,11 +95,10 @@ Run `pnpm data:churn-score` from the backend checkout with the target environmen
 ## Implementation notes
 
 - In validation, the retrained model warned 4 of 8 customers at least 30 days early. The strict 60-day baseline warned 1 of 8 and the model without state warned 4 of 8. The published ALTO band had 50.0% precision and 57.9% coverage. Construction validation has three positive rows from one distinct customer, which limits interpretation of the segment results.
-- The shared scheduler implements the execution pattern already recorded in ADR-0003. Moving the helper and adding a separately locked daily calculation use the existing infrastructure and introduce no new scheduling boundary, so the scheduler needs no separate ADR. The operator script introduces a durable dependency from a script to the churn module. ADR-0009 records that narrow exception as proposed pending the PM's approval.
+- The shared scheduler implements the execution pattern already recorded in ADR-0003. Moving the helper and adding a separately locked daily calculation use the existing infrastructure and introduce no new scheduling boundary, so the scheduler needs no separate ADR. The operator script introduces a durable dependency from a script to the churn module. ADR-0010 records that narrow exception as proposed pending the PM's approval.
 
 ## Follow-ups
 
-- **S3T05 dashboard counts.** `latestRiskCounts()` needs to count only rows with the greatest `calculadoEm` and include only customers whose status is `ATIVO`, as required by the [S3T05 dashboard specification](../../openspec/changes/add-churn-risk-list/specs/sales-dashboard/spec.md#requirement-churn-risk-counts).
 - **Full receivable sync on demand.** After a `PARCIAL` receivable sync with unresolved rows or a `FALHA` that wrote rows, churn keeps the preceding batch and logs the skip reason until another full sync succeeds. The current sync has no operator action to request a full run on an existing database. Adding that action is a separate task for the PM to consider.
 - **Legacy settlements.** Can the PM obtain an updated spreadsheet with settlements for the legacy receivables? Reloading a complete, up-to-date settlement history would make the payment limit unnecessary.
 - **Recent purchase drift.** How does the PM want to assess the remaining drift in recent purchase features once newer outcomes are available? The overdue balance rule leaves the purchases inferred from receivables unchanged.

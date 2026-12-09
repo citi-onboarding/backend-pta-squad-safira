@@ -67,8 +67,9 @@ choose the Claude model. Task: IA-01 (spike), feeding IA-02.
     - `--rpm` spaces attempts to stay within a per-minute limit.
     - One injection check per approach, and one classification per document
       and approach, scored against the answer key's lists.
-- **Dev dependencies:** `@anthropic-ai/sdk@1.12.0`, `@google/genai@3.6.1`,
-  `unpdf@1.9.1` (exact versions).
+- **Dependencies at the start of IA-02:** `@anthropic-ai/sdk@1.12.0` was a
+  runtime dependency. `@google/genai@3.6.1` and `unpdf@1.9.1` were development
+  dependencies (exact versions).
 - **Documentation:** `docs/agent/spike-resultados.md` (results, provisional)
   and ADR 0004 (proposed).
 
@@ -216,8 +217,8 @@ progress file.
   - tune the alerts;
   - extend the injection check to scans and images;
   - implement the read-only tools listed in ADR 0004;
-  - move `@anthropic-ai/sdk` from `devDependencies` to `dependencies` when
-    triage is wired to a route;
+  - reuse `@anthropic-ai/sdk` from `dependencies` when triage is wired to a
+    route;
   - call `messages.create` and validate the answer with the Zod schema, as
     the spike provider does: `messages.parse` (through `zodOutputFormat` in
     `triage-request.ts`) throws on an answer that breaks a refinement, which
