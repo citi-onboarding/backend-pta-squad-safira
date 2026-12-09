@@ -106,14 +106,17 @@ export function customerForViewer(
   };
 }
 
+// `today` is the business date in Recife of the caller's clock, so triage
+// agrees with the customer profile and the order on the same day.
 export async function customerAlerts(
   customer: CustomerRecord,
   reader: ContractTermReader,
+  today: string,
 ): Promise<CustomerAlerts> {
   const alerts = customerStatusAlerts(customer);
   const expiry = expiredContractDate(
     await reader.findContractTerms(customer.id),
-    businessDate(new Date()),
+    today,
   );
   if (expiry !== null)
     alerts.push({
@@ -158,13 +161,14 @@ function isCompatibleIndication(
 export async function identifyCustomer(
   evidence: CustomerEvidence,
   directory: CustomerDirectory,
+  today: string = businessDate(new Date()),
 ): Promise<CustomerIdentity> {
   const { cnpjNoDocumento, nomeNoDocumento, clienteIndicado } = evidence;
   const documentCnpj = completeCnpj(cnpjNoDocumento);
   const match = documentCnpj ? await directory.findByCnpj(documentCnpj) : null;
 
   if (match) {
-    const alertas = await customerAlerts(match, directory);
+    const alertas = await customerAlerts(match, directory, today);
     if (clienteIndicado && clienteIndicado.id !== match.id) {
       alertas.push({
         categoria: "NOME_DIFERENTE_DO_CADASTRO",
@@ -189,7 +193,7 @@ export async function identifyCustomer(
       identificacao: "INDICADO",
       cliente: clienteIndicado,
       candidatos: [],
-      alertas: await customerAlerts(clienteIndicado, directory),
+      alertas: await customerAlerts(clienteIndicado, directory, today),
       cnpjNoDocumento,
     };
   }

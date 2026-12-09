@@ -68,6 +68,29 @@ describe("triage customer identification", () => {
     expect((await identifyCustomer(input, directory)).alertas).toEqual([]);
   });
 
+  it("decides contract expiry on the business date it is given", async () => {
+    const registered = customer(43, "Ends today");
+    const directory = {
+      ...directoryFor(registered),
+      findContractTerms: vi
+        .fn()
+        .mockResolvedValue([{ inicio: "2026-01-01", fim: "2026-12-09" }]),
+    };
+    const input = evidence({ cnpjNoDocumento: registered.cnpj });
+
+    expect(
+      (await identifyCustomer(input, directory, "2026-12-09")).alertas,
+    ).toEqual([]);
+    expect(
+      (await identifyCustomer(input, directory, "2026-12-10")).alertas,
+    ).toEqual([
+      expect.objectContaining({
+        categoria: "CONTRATO_VENCIDO",
+        detalhe: "The customer contract expired on 2026-12-09.",
+      }),
+    ]);
+  });
+
   it("matches the complete CNPJ ignoring document punctuation", async () => {
     const registered = customer(2, "Elétrica Cabo");
     const directory = directoryFor(registered);

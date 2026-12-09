@@ -20,3 +20,7 @@ Publish the customer-level result and submission failure first. The stacked impl
 ## Risks / Trade-offs
 
 The contract PR publishes the 422 before the server returns it. PR #65 (implementation) is merged into PR #64 before PR #64 reaches `develop`, so `develop` never documents a refusal the server does not make. Required fields can break strict consumers or producers during rollout. Publish the schema and generated examples first and coordinate runtime rollout with consumers. The contract-only PR must not deploy a response validator that rejects the existing producer before the stacked implementation is ready.
+
+## Business date in triage
+
+Triage receives the business date in America/Recife from the clock injected into the triage service (`now`, the current time by default), the same way the customer and order services do, so the expiry alert agrees with the profile and the order on the same day.

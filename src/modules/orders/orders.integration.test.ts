@@ -136,10 +136,14 @@ describe("order assembly with PostgreSQL", () => {
     const after = await agent.get(orderPath).expect(200);
     const history = after.body.historico as { de: string; para: string }[];
     expect(after.body.status).toBe("RASCUNHO");
-    expect(history.slice(-2)).toMatchObject([
-      { de: "RASCUNHO", para: "ENVIANDO" },
-      { de: "ENVIANDO", para: "RASCUNHO" },
-    ]);
+    // The draft's creation and both transitions can share a millisecond, so
+    // the history order among them is not asserted.
+    expect(history.map(({ de, para }) => [de, para])).toEqual(
+      expect.arrayContaining([
+        ["RASCUNHO", "ENVIANDO"],
+        ["ENVIANDO", "RASCUNHO"],
+      ]),
+    );
     expect(history.some(({ para }) => para === "BLOQUEADO_POR_CREDITO")).toBe(
       false,
     );
