@@ -20,6 +20,10 @@ import {
 } from "vitest";
 
 import {
+  checkChurnCoverage,
+  readChurnCoverageRuns,
+} from "../../../src/shared/churn/churn-source.js";
+import {
   type Database,
   createDatabase,
 } from "../../../src/shared/database/create-database.js";
@@ -271,13 +275,13 @@ describe("churn dataset command with PostgreSQL", () => {
     expect(cutoffs).not.toContain("2026-10-31");
   });
 
-  it("rejects an incremental success after a partial run with unresolved receivables", async () => {
+  it("rejects export when unresolved receivables remain after the latest successful run", async () => {
     assert(database);
     await database.registroSincronizacao.createMany({
       data: [
         syncRun("2026-10-01T12:00:00Z", "COMPLETA"),
-        syncRun("2026-12-12T12:00:00Z", "INCREMENTAL", 1),
-        syncRun("2027-01-31T01:00:00Z", "INCREMENTAL"),
+        syncRun("2026-12-12T12:00:00Z", "INCREMENTAL"),
+        syncRun("2027-01-31T01:00:00Z", "INCREMENTAL", 1),
       ],
     });
     assert(output);
@@ -298,5 +302,51 @@ describe("churn dataset command with PostgreSQL", () => {
     const result = exportDataset(output);
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/coverage is incomplete/u);
+  });
+
+  describe("receivable coverage read", () => {
+    it("returns completed history and only receivable runs from the latest clean full baseline", async () => {
+      assert(database);
+      const earlierFull = syncRun("2026-10-02T12:00:00Z", "COMPLETA");
+      const earlierPartial = syncRun("2026-11-01T12:00:00Z", "INCREMENTAL", 1);
+      const latestFull = syncRun("2026-12-01T12:00:00Z", "COMPLETA");
+      const latestIncremental = syncRun("2026-12-02T12:00:00Z", "INCREMENTAL");
+      await database.registroSincronizacao.createMany({
+        data: [earlierFull, earlierPartial, latestFull, latestIncremental],
+      });
+
+      const runs = await readChurnCoverageRuns(database);
+
+      expect(runs).toContainEqual(
+        expect.objectContaining({
+          tipo: "CARGA_HISTORICO",
+          resultado: "SUCESSO",
+          terminouEm: new Date("2026-10-01T12:01:00Z"),
+        }),
+      );
+      expect(
+        runs
+          .filter(({ tipo }) => tipo === "SINCRONIZACAO_TITULOS")
+          .map(({ iniciouEm }) => iniciouEm.toISOString())
+          .sort(),
+      ).toEqual([
+        latestFull.iniciouEm.toISOString(),
+        latestIncremental.iniciouEm.toISOString(),
+      ]);
+    });
+
+    it("reports missing full coverage when history and incremental success exist", async () => {
+      assert(database);
+      await database.registroSincronizacao.create({
+        data: syncRun("2026-12-02T12:00:00Z", "INCREMENTAL"),
+      });
+
+      const runs = await readChurnCoverageRuns(database);
+
+      expect(checkChurnCoverage(runs)).toEqual({
+        ready: false,
+        reason: "missing-full-receivable-sync",
+      });
+    });
   });
 });

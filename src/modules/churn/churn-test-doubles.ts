@@ -46,7 +46,13 @@ export function receivableRun(changes: Partial<CoverageRun> = {}): CoverageRun {
 }
 
 export function churnFixture({
-  coverage = [historyRun(), receivableRun()],
+  coverage = [
+    historyRun(),
+    receivableRun({
+      iniciouEm: new Date(runAt.getTime() - 60_000),
+      terminouEm: runAt,
+    }),
+  ],
   previous = [],
   source = {
     clientes: [

@@ -14,6 +14,16 @@ def loadTrainer():
     return import_module("ml.churn.train")
 
 
+def test_segment_loss_days_match_shared_examples():
+    examples = json.loads(
+        Path(__file__).with_name("segment-loss-days.json").read_text(encoding="utf-8")
+    )
+    segmentLossDays = getattr(loadTrainer(), "segmentLossDays", None)
+
+    assert callable(segmentLossDays), "train.py must expose segmentLossDays"
+    assert {segment: segmentLossDays(segment) for segment in examples} == examples
+
+
 def datasetRow(cutoff, customer="synthetic-training-customer", **changes):
     return {
         "clienteId": customer,

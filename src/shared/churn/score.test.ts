@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
-import type { ChurnFeatures } from "./churn-features.js";
+import {
+  type ChurnFeatures,
+  churnSnapshot,
+  customerHistories,
+} from "./churn-features.js";
 import { syntheticModel } from "./churn-test-doubles.js";
+import { diasSemComprarParaAlerta } from "./churn-window.js";
 import { type ChurnScore, churnModel, scoreChurn } from "./score.js";
 
 const pythonExamples: {
@@ -89,6 +94,44 @@ const observedFeatures: ChurnFeatures = {
   segmento: "Synthetic retail",
   uf: "PE",
 };
+
+it.each(["CONSTRUTORA", " construtora ", "Construtora"])(
+  "uses the construction category and loss window for %j",
+  (segmento) => {
+    const customer = {
+      id: "synthetic-construction",
+      segmento: "Construtora",
+      uf: "PE",
+    };
+    const title = {
+      clienteId: customer.id,
+      pedidoErp: "synthetic-order",
+      emissao: "2026-08-01",
+      vencimento: "2026-08-01",
+      pagamento: "2026-08-01",
+      valorCentavos: 1_000,
+      origem: "ERP" as const,
+      status: "PAGO" as const,
+    };
+    const history = customerHistories([title], null).get(customer.id);
+    const snapshot = churnSnapshot(customer, history, "2026-08-31");
+    assert(snapshot.kind === "modeled");
+    const category = snapshot.features.segmento;
+    assert(category !== null);
+
+    const model = syntheticModel();
+    model.categories.segmento = [category, "desconhecido"];
+    model.encodedColumns = [`segmento=${category}`, "segmento=desconhecido"];
+    model.coefficients = [2, -2];
+
+    expect(diasSemComprarParaAlerta(segmento)).toBe(
+      diasSemComprarParaAlerta("construtora"),
+    );
+    expect(
+      scoreChurn({ ...observedFeatures, segmento }, model).probabilidade,
+    ).toBeCloseTo(1 / (1 + Math.exp(-2)), 9);
+  },
+);
 
 describe("modeled churn reasons", () => {
   it.each([

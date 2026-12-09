@@ -4,6 +4,7 @@ import {
   addCalendarDays,
   type ChurnReceivable,
 } from "../../shared/churn/churn-features.js";
+import { checkChurnCoverage } from "../../shared/churn/churn-source.js";
 import { syntheticModel } from "../../shared/churn/churn-test-doubles.js";
 import { recalcularRisco } from "./churn.service.js";
 import {
@@ -105,45 +106,14 @@ describe("churn calculation readiness", () => {
     expect(logs).not.toContain("synthetic-active-a");
   });
 
-  it("waits for a new successful full sync after an unresolved partial run", async () => {
+  it("discards source reads interrupted by a receivable sync", async () => {
     const coverage = [
       historyRun(),
-      receivableRun(),
       receivableRun({
-        iniciouEm: new Date("2026-12-02T10:00:00Z"),
-        terminouEm: new Date("2026-12-02T10:01:00Z"),
-        resultado: "PARCIAL",
-        pendencias: 1,
-        relatorio: { modo: "INCREMENTAL" },
-      }),
-      receivableRun({
-        iniciouEm: new Date("2026-12-03T10:00:00Z"),
-        terminouEm: new Date("2026-12-03T10:01:00Z"),
-        relatorio: { modo: "INCREMENTAL" },
+        iniciouEm: new Date(runAt.getTime() - 60_000),
+        terminouEm: runAt,
       }),
     ];
-    const previous = {
-      calculadoEm: new Date(runAt.getTime() - 7 * dayMs),
-      versaoModelo: "previous-model",
-    };
-    const fixture = churnFixture({ coverage, previous: [previous] });
-
-    await recalculate(fixture);
-    expect(fixture.transaction.saveScores).not.toHaveBeenCalled();
-    expect(fixture.committed).toEqual([previous]);
-
-    coverage.push(
-      receivableRun({
-        iniciouEm: new Date("2026-12-04T10:00:00Z"),
-        terminouEm: new Date("2026-12-04T10:01:00Z"),
-      }),
-    );
-    await recalculate(fixture);
-    expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
-  });
-
-  it("discards source reads interrupted by a receivable sync", async () => {
-    const coverage = [historyRun(), receivableRun()];
     const fixture = churnFixture({ coverage });
     const source = await fixture.transaction.readScoringSource("2026-12-08");
     fixture.transaction.readScoringSource.mockImplementationOnce(() => {
@@ -165,40 +135,151 @@ describe("churn calculation readiness", () => {
       "Churn calculation skipped",
     );
   });
+});
 
-  it.each([
-    { modo: "INCREMENTAL", itensAlterados: 1 },
-    { falhaTipo: "EXECUCAO_INTERROMPIDA" },
-  ] as const)(
-    "requires a new full baseline after a failed sync with %j",
-    async (relatorio) => {
-      const coverage = [
+describe("receivable coverage recovery", () => {
+  const incidentTimes = {
+    iniciouEm: new Date("2026-12-08T10:00:00Z"),
+    terminouEm: new Date("2026-12-08T10:01:00Z"),
+  };
+  const completedAfterIncident = receivableRun({
+    iniciouEm: incidentTimes.terminouEm,
+    terminouEm: new Date("2026-12-08T10:02:00Z"),
+    relatorio: { modo: "INCREMENTAL" },
+  });
+  const completedBeforeIncident = receivableRun({
+    iniciouEm: new Date("2026-12-08T09:58:00Z"),
+    terminouEm: new Date("2026-12-08T09:59:00Z"),
+    relatorio: { modo: "INCREMENTAL" },
+  });
+
+  describe.each([
+    {
+      name: "an interrupted failure",
+      run: receivableRun({
+        ...incidentTimes,
+        resultado: "FALHA",
+        relatorio: { falhaTipo: "EXECUCAO_INTERROMPIDA" },
+      }),
+      reason: "interrupted-receivable-sync",
+    },
+    {
+      name: "a failure that changed receivables",
+      run: receivableRun({
+        ...incidentTimes,
+        resultado: "FALHA",
+        relatorio: { modo: "INCREMENTAL", itensAlterados: 1 },
+      }),
+      reason: "interrupted-receivable-sync",
+    },
+    {
+      name: "a partial run with pending rows",
+      run: receivableRun({
+        ...incidentTimes,
+        resultado: "PARCIAL",
+        pendencias: 1,
+        relatorio: { modo: "INCREMENTAL" },
+      }),
+      reason: "unresolved-partial-receivable-sync",
+    },
+  ])("$name", ({ run, reason }) => {
+    it("allows coverage after a clean incremental success", () => {
+      const runs = [historyRun(), receivableRun(), run, completedAfterIncident];
+
+      expect(checkChurnCoverage(runs)).toEqual({
+        ready: true,
+        latestSyncStartedAt: completedAfterIncident.iniciouEm,
+      });
+    });
+
+    it("blocks coverage when the latest clean success came first", () => {
+      const runs = [
         historyRun(),
         receivableRun(),
+        completedBeforeIncident,
+        run,
+      ];
+
+      expect(checkChurnCoverage(runs)).toEqual({ ready: false, reason });
+    });
+  });
+});
+
+describe("scoring synchronization age", () => {
+  const minuteMs = 60_000;
+  const recentFullRun = receivableRun({
+    iniciouEm: new Date(runAt.getTime() - 61 * minuteMs),
+    terminouEm: new Date(runAt.getTime() - 60 * minuteMs),
+  });
+
+  it.each([
+    {
+      ageMinutes: 29,
+      expected: {
+        status: "incomplete-coverage",
+        reason: "receivable-sync-in-progress",
+      },
+    },
+    {
+      ageMinutes: 30,
+      expected: {
+        status: "incomplete-coverage",
+        reason: "receivable-sync-in-progress",
+      },
+    },
+    { ageMinutes: 31, expected: { status: "completed" } },
+  ])(
+    "checks an in-progress run aged $ageMinutes minutes",
+    async ({ ageMinutes, expected }) => {
+      const runs = [
+        historyRun(),
+        recentFullRun,
         receivableRun({
-          iniciouEm: new Date("2026-12-02T10:00:00Z"),
-          terminouEm: new Date("2026-12-02T10:01:00Z"),
-          resultado: "FALHA",
-          relatorio,
+          iniciouEm: new Date(runAt.getTime() - ageMinutes * minuteMs),
+          terminouEm: null,
+          resultado: "EM_ANDAMENTO",
+          relatorio: { modo: "INCREMENTAL" },
         }),
       ];
-      const fixture = churnFixture({ coverage });
 
-      await recalculate(fixture);
+      expect(checkChurnCoverage(runs)).toEqual({
+        ready: false,
+        reason: "receivable-sync-in-progress",
+      });
+      expect(await recalculate(churnFixture({ coverage: runs }))).toMatchObject(
+        expected,
+      );
+    },
+  );
 
-      expect(fixture.transaction.saveScores).not.toHaveBeenCalled();
-      expect(fixture.logger.warn).toHaveBeenCalledWith(
-        { reason: "interrupted-receivable-sync" },
-        "Churn calculation skipped",
+  it.each([
+    { ageMinutes: 1439, expected: { status: "completed" } },
+    { ageMinutes: 1440, expected: { status: "completed" } },
+    {
+      ageMinutes: 1441,
+      expected: {
+        status: "incomplete-coverage",
+        reason: "stale-receivable-sync",
+      },
+    },
+  ])(
+    "checks a clean success that ended $ageMinutes minutes ago",
+    async ({ ageMinutes, expected }) => {
+      const endedAt = new Date(runAt.getTime() - ageMinutes * minuteMs);
+      const latestCleanSync = receivableRun({
+        iniciouEm: new Date(endedAt.getTime() - minuteMs),
+        terminouEm: endedAt,
+        relatorio: { modo: "INCREMENTAL" },
+      });
+      const runs = [historyRun(), receivableRun(), latestCleanSync];
+
+      expect(checkChurnCoverage(runs)).toEqual({
+        ready: true,
+        latestSyncStartedAt: latestCleanSync.iniciouEm,
+      });
+      expect(await recalculate(churnFixture({ coverage: runs }))).toMatchObject(
+        expected,
       );
-      coverage.push(
-        receivableRun({
-          iniciouEm: new Date("2026-12-03T10:00:00Z"),
-          terminouEm: new Date("2026-12-03T10:01:00Z"),
-        }),
-      );
-      await recalculate(fixture);
-      expect(fixture.transaction.saveScores).toHaveBeenCalledOnce();
     },
   );
 });
