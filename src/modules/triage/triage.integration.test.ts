@@ -627,7 +627,7 @@ describe("document triage with PostgreSQL", () => {
     ]);
   });
 
-  it("reads and discards a triage whose execution was recorded before IA-05", async () => {
+  it("reads, selects a customer for, and discards a triage whose execution was recorded before IA-05", async () => {
     const uploader = await db().usuario.findUniqueOrThrow({
       where: { email: "patricia@distrilux.test" },
     });
@@ -668,6 +668,19 @@ describe("document triage with PostgreSQL", () => {
     const path = "/triagem/" + document.id;
 
     await patricia.get(path).expect(200);
+    const updated = await patricia
+      .put(path + "/cliente")
+      .send({ clienteId: ownCustomer.id })
+      .expect(200);
+    const selection = triageResultSchema.parse(updated.body);
+    expect(selection).toMatchObject({
+      cliente: { id: ownCustomer.id },
+      passos: [{ acao: "SELECT_CUSTOMER" }],
+    });
+    const record = await stored(selection);
+    expect(record.clienteId).toBe(ownCustomer.id);
+    expect(record.execucoes[0]?.passos).toEqual(selection.passos);
+
     const discarded = await patricia.post(path + "/descartar").expect(200);
     expect(triageResultSchema.parse(discarded.body).situacao).toBe(
       "DESCARTADO",
