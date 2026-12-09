@@ -208,7 +208,7 @@ describe("churn dataset features and labels", () => {
         ],
         {
           clientes: [
-            customer("a", { segmento: "Construction", uf: "AL" }),
+            customer("a", { segmento: "Indústria", uf: "AL" }),
             customer("b", { segmento: " Revenda " }),
           ],
         },
@@ -221,7 +221,7 @@ describe("churn dataset features and labels", () => {
         percentualTitulosPagosComAtraso: 50,
         diasMediosAtraso: 10,
         valorVencidoCentavos: 0,
-        segmento: "Construction",
+        segmento: "Indústria",
         uf: "AL",
       },
       { clienteId: "b", segmento: "Revenda", uf: "PE", diasMediosAtraso: null },
@@ -292,6 +292,7 @@ describe("churn dataset features and labels", () => {
             title("at-limit", "order", addCalendarDays(cutoff, -limit)),
           ],
           {
+            coberturaFim: addCalendarDays(cutoff, limit),
             clientes: [
               customer("before-limit", { segmento }),
               customer("at-limit", { segmento }),
@@ -308,14 +309,13 @@ describe("churn dataset features and labels", () => {
 
   it("labels a complete construction window at the inclusive 180-day deadline", () => {
     const cutoff = "2026-08-31";
-    const last = "2026-07-31";
-    const deadline = addCalendarDays(last, 180);
+    const deadline = addCalendarDays(cutoff, 180);
     const dataset = buildChurnDataset(
       input(
         [
-          title("after-deadline", "last", last),
+          title("after-deadline", "last", cutoff),
           title("after-deadline", "return", addCalendarDays(deadline, 1)),
-          title("on-deadline", "last", last),
+          title("on-deadline", "last", cutoff),
           title("on-deadline", "return", deadline),
         ],
         {
@@ -334,7 +334,7 @@ describe("churn dataset features and labels", () => {
     ]);
   });
 
-  it("keeps an observed construction repurchase and drops an unresolved validation row", () => {
+  it("drops construction rows without complete source coverage even if a repurchase is observed", () => {
     const cutoff = "2026-08-31";
     const coverageEnd = "2026-12-07";
     const dataset = buildChurnDataset(
@@ -355,13 +355,11 @@ describe("churn dataset features and labels", () => {
       ),
     );
 
-    expect(rowsAt(dataset, cutoff)).toMatchObject([
-      { clienteId: "observed", rotulo: 0 },
-    ]);
+    expect(rowsAt(dataset, cutoff)).toEqual([]);
     expect(dataset.incompleteOutcomes).toEqual({
       training: 0,
       excluded: 0,
-      validation: 1,
+      validation: 2,
     });
   });
 
@@ -376,6 +374,7 @@ describe("churn dataset features and labels", () => {
           title("during-validation", "return", "2026-06-30"),
         ],
         {
+          coberturaFim: "2027-06-30",
           clientes: [
             customer("before-validation", { segmento: "Construtora" }),
             customer("during-validation", { segmento: "Construtora" }),
@@ -392,6 +391,32 @@ describe("churn dataset features and labels", () => {
       excluded: 0,
       validation: 0,
     });
+  });
+
+  it("gives construction companies 180 days and keeps them out of cutoffs without 180 observed days", () => {
+    const titulos = [
+      title("c", "last", "2026-04-01"),
+      title("c", "returns-on-day-172", "2026-09-20"),
+      title("d", "last", "2026-03-01"),
+      title("e", "last", "2026-01-01"),
+      title("r", "last", "2026-04-01"),
+    ];
+    const dataset = buildChurnDataset(
+      input(titulos, {
+        clientes: [
+          customer("c", { segmento: "Construtora" }),
+          customer("d", { segmento: "Construtora Civil" }),
+          customer("e", { segmento: "Construtora" }),
+          customer("r", { segmento: "Revenda" }),
+        ],
+      }),
+    );
+
+    expect(rowsAt(dataset, "2026-07-31")).toMatchObject([
+      { clienteId: "c", diasDesdeUltimaCompra: 121, rotulo: 0 },
+      { clienteId: "d", diasDesdeUltimaCompra: 152, rotulo: 1 },
+    ]);
+    expect(rowsAt(dataset, "2026-08-31")).toEqual([]);
   });
 
   it("uses earlier known purchases to reconcile the benchmark period", () => {

@@ -30,6 +30,7 @@ function contract(overrides: Partial<ContractRecord> = {}): ContractRecord {
     inicio: "2026-10-01",
     fim: "2027-01-14",
     avisoPrevioDias: 30,
+    antecedenciaAvisoDias: 30,
     renovacaoAutomatica: false,
     temAditivo: false,
     dataLimiteAviso: "2026-12-15",
@@ -94,10 +95,36 @@ describe("getNoticeStatus", () => {
   ])(
     "calculates status and signed days for %s",
     (_name, fim, dataLimiteAviso, situacao, diasAteDataLimite) => {
-      expect(getNoticeStatus({ fim, dataLimiteAviso }, today)).toEqual({
+      expect(
+        getNoticeStatus(
+          { fim, dataLimiteAviso, antecedenciaAvisoDias: 30 },
+          today,
+        ),
+      ).toEqual({
         situacao,
         diasAteDataLimite,
       });
+    },
+  );
+
+  // Question 19: the sales team may give a contract a longer lead time.
+  it.each([
+    [30, "EM_DIA"],
+    [45, "AVISAR"],
+    [60, "AVISAR"],
+  ])(
+    "uses the contract's lead time of %i days for a deadline in 45 days",
+    (antecedenciaAvisoDias, situacao) => {
+      expect(
+        getNoticeStatus(
+          {
+            fim: "2027-02-18",
+            dataLimiteAviso: "2027-01-19",
+            antecedenciaAvisoDias,
+          },
+          today,
+        ),
+      ).toEqual({ situacao, diasAteDataLimite: 45 });
     },
   );
 });
@@ -225,6 +252,7 @@ describe("ContractsService list", () => {
       inicio: "2026-10-01",
       fim: "2027-01-14",
       avisoPrevioDias: 30,
+      antecedenciaAvisoDias: 30,
       renovacaoAutomatica: false,
       temAditivo: false,
       dataLimiteAviso: "2026-12-15",

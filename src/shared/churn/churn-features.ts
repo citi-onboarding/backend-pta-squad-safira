@@ -1,6 +1,6 @@
 import { daysBetween } from "../credit/business-date.js";
 import type { OrigemTitulo } from "../database/generated/enums.js";
-import policy from "./churn-policy.json" with { type: "json" };
+import { diasSemComprarParaAlerta } from "./churn-window.js";
 
 const YEAR_DAYS = 365;
 const SPREADSHEET_SETTLEMENT_DAYS = 7;
@@ -56,9 +56,7 @@ export function addCalendarDays(day: string, offset: number): string {
 }
 
 export function churnLossDays(segment: string | null): number {
-  return segment?.trim().toLowerCase() === policy.constructionSegment
-    ? policy.constructionLossDays
-    : policy.defaultLossDays;
+  return diasSemComprarParaAlerta(segment ?? "");
 }
 
 export function effectiveSpreadsheetPaymentCutoff(

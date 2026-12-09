@@ -7,7 +7,7 @@ DATA-06 will write a churn risk for every active client each week, but a risk on
 - Add `GET /clientes-em-risco?vendedor=&segmento=` (US-027): the `ATIVO` clients of the **latest calculation** (the rows with the largest `calculadoEm`), only the `ALTO` and `MEDIO` bands, highest risk first. A client that became blocked or inactive, or that is missing from the latest calculation, does not appear through an older row.
   - Response `ChurnRiskList { calculadoEm, segmentos, vendedores, itens }`. Each `ChurnRiskListItem` carries `riscoId`, `cliente { id, codigoErp, razaoSocial, segmento }`, `codigoVendedor`, `vendedorNome`, `faixa`, `motivoPrincipal`, `calculadoEm`, `ultimaCompraEm`, `faturamento12MesesCentavos`, `contato`, `prazoContato`, and `contatoAtrasado`.
   - "Last purchase" and "Revenue (12 months)" come from the receivables (`Titulo`), never from the dashboard's orders placed (RN-17, RN-18).
-  - Contact deadline (question 20, provisional PM decision of 2026-12-06): a high-risk client must be contacted within 5 business days (Monday to Friday, no holidays) counted from the first calculation of its current run in `ALTO`. Medium risk has no deadline.
+  - Contact deadline (question 20, answered by DistriLux on 2026-12-08): a high-risk client must be contacted within 2 business days (Monday to Friday, no holidays) counted from the first calculation of its current run in `ALTO`. Medium risk has no deadline.
   - Roles: `GERENTE` and `FINANCEIRO` see every portfolio; `VENDEDOR` sees only their own portfolio (RN-08) and cannot send `vendedor`; `ADMINISTRADOR` gets 403.
 - Add `POST /clientes-em-risco/{riscoId}/contato` (US-027 criterion 3, `GERENTE` only): records the contact time and user on the current calculation and returns the updated item. 409 `CONTATO_JA_REGISTRADO` when the risk already has a contact, 409 `RISCO_DESATUALIZADO` when the risk is not an item of the current list (not the client's newest calculation, outside the latest calculation, `BAIXO`, or a client no longer `ATIVO`), and 404.
 - `CustomerProfile` (`GET /clientes/{id}`) gains `risco { faixa, motivoPrincipal, calculadoEm } | null`: the client's most recent calculation, `BAIXO` included (RN-20, US-004).
@@ -28,10 +28,10 @@ DATA-06 will write a churn risk for every active client each week, but a risk on
 
 ## Impact
 
-- Business: the manager sees whom to chase and whether the salesperson already called; the deadline makes a late contact visible (question 20, provisional).
+- Business: the manager sees whom to chase and whether the salesperson already called; the deadline makes a late contact visible (question 20).
 - API: two new operations (`GET /clientes-em-risco`, `POST /clientes-em-risco/{riscoId}/contato`), the new `ChurnRiskList`, `ChurnRiskListItem`, `ChurnRiskContact`, `ChurnRiskContactProblem`, and `CustomerChurnRisk` components, a new required nullable `risco` field in `CustomerProfile` (additive for readers), and a new description of `WeeklySummary.clientesEmRisco` (same shape).
 - Database: no migration. `RiscoChurn` already has `contatoRegistradoEm` and `contatoRegistradoPorId`. The implementation reads `RiscoChurn`, `Cliente`, `Titulo`, and `Usuario`, and writes only the two contact columns.
-- Security: both routes require a session. The portfolio of a salesperson is decided by the server from the session, never by the query. Only the sales manager writes a contact.
+- Security: both routes require a session. The portfolio of a salesperson is decided by the server from the session, never by the query. The sales manager writes a contact for any client, and a salesperson only for a client of their portfolio.
 - Observability: no new log lines; no client data in logs.
 - Documentation: change summary in `docs/changes/add-churn-risk-list.md` at consolidation. The holiday question stays open with DistriLux (`Levar para o cliente.md`) and is recorded there. No ADR expected: the rules are local to this capability and kept in one constant and one function.
 

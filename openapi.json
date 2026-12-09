@@ -2546,8 +2546,8 @@
               "null"
             ],
             "format": "date",
-            "description": "High band only: 5 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20, provisional). Null in the medium band.",
-            "example": "2026-12-14"
+            "description": "High band only: 2 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20). Null in the medium band.",
+            "example": "2026-12-09"
           },
           "contatoAtrasado": {
             "type": "boolean",
@@ -2582,13 +2582,47 @@
             "type": "string",
             "description": "Name of the user who recorded the contact.",
             "example": "Fernanda Cavalcanti"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChurnContactOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null only on contacts recorded before question 20 was answered."
+          },
+          "proximaAcao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Null only on contacts recorded before question 20 was answered.",
+            "example": "Ligar de novo na segunda para fechar o pedido da obra."
           }
         },
         "required": [
           "em",
-          "porNome"
+          "porNome",
+          "resultado",
+          "proximaAcao"
         ],
         "additionalProperties": false
+      },
+      "ChurnContactOutcome": {
+        "type": "string",
+        "enum": [
+          "VAI_VOLTAR_A_COMPRAR",
+          "SEM_INTERESSE",
+          "PROBLEMA_COM_A_DISTRILUX",
+          "SEM_RESPOSTA",
+          "CLIENTE_PERDIDO"
+        ],
+        "description": "Outcome of the contact attempt (question 20). CLIENTE_PERDIDO marks the client as lost after the salesperson checked the situation (question 18)."
       },
       "ChurnRiskContactProblem": {
         "type": "object",
@@ -2635,6 +2669,26 @@
           "instance",
           "requestId",
           "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "RecordChurnRiskContact": {
+        "type": "object",
+        "properties": {
+          "resultado": {
+            "$ref": "#/components/schemas/ChurnContactOutcome"
+          },
+          "proximaAcao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What happens next with the client, in the user's words.",
+            "example": "Ligar de novo na segunda para fechar o pedido da obra."
+          }
+        },
+        "required": [
+          "resultado",
+          "proximaAcao"
         ],
         "additionalProperties": false
       },
@@ -2702,6 +2756,12 @@
             "type": "integer",
             "minimum": 0
           },
+          "antecedenciaAvisoDias": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3650,
+            "description": "Calendar days before dataLimiteAviso when the contract enters AVISAR. 30 by default; the sales team may set a longer lead time per contract, never a shorter one."
+          },
           "renovacaoAutomatica": {
             "type": "boolean"
           },
@@ -2731,6 +2791,7 @@
           "inicio",
           "fim",
           "avisoPrevioDias",
+          "antecedenciaAvisoDias",
           "renovacaoAutomatica",
           "temAditivo",
           "dataLimiteAviso",
@@ -2877,6 +2938,12 @@
             "type": "integer",
             "minimum": 0
           },
+          "antecedenciaAvisoDias": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3650,
+            "description": "Calendar days before dataLimiteAviso when the contract enters AVISAR. 30 by default; the sales team may set a longer lead time per contract, never a shorter one."
+          },
           "renovacaoAutomatica": {
             "type": "boolean"
           },
@@ -2936,6 +3003,7 @@
           "inicio",
           "fim",
           "avisoPrevioDias",
+          "antecedenciaAvisoDias",
           "renovacaoAutomatica",
           "temAditivo",
           "dataLimiteAviso",
@@ -3032,6 +3100,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 3650
+          },
+          "antecedenciaAvisoDias": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3650,
+            "default": 30,
+            "description": "Calendar days before dataLimiteAviso when the contract enters AVISAR. 30 by default; the sales team may set a longer lead time per contract, never a shorter one."
           },
           "renovacaoAutomatica": {
             "type": "boolean"
@@ -6066,7 +6141,7 @@
           "Churn risk"
         ],
         "summary": "Clients at high and medium churn risk",
-        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20, provisional). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
         "parameters": [
           {
             "schema": {
@@ -6121,8 +6196,8 @@
         "tags": [
           "Churn risk"
         ],
-        "summary": "Record that the salesperson contacted the client",
-        "description": "Sales manager only (US-027, criterion 3). Records the current time and the signed-in user on the client's current risk and returns the updated item. No body.",
+        "summary": "Record the contact attempt with a client at risk",
+        "description": "The salesperson records the attempt for a client of their own portfolio, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
         "parameters": [
           {
             "schema": {
@@ -6134,6 +6209,16 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordChurnRiskContact"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The updated item",
@@ -6146,16 +6231,16 @@
             }
           },
           "400": {
-            "description": "Malformed risk id"
+            "description": "Malformed risk id or invalid body"
           },
           "401": {
             "description": "No valid session"
           },
           "403": {
-            "description": "Only the sales manager records a contact"
+            "description": "Finance, administrator, or a salesperson without a salesperson code"
           },
           "404": {
-            "description": "Risk not found"
+            "description": "Risk not found, or a client of another portfolio for a salesperson"
           },
           "409": {
             "description": "CONTATO_JA_REGISTRADO: the risk already has a contact. RISCO_DESATUALIZADO: the risk is not an item of the current list (a risk that is not the client's most recent calculation, a risk outside the latest calculation, a BAIXO risk, or a risk of a client that is no longer ATIVO); read the list again. Nothing is recorded.",
@@ -6226,6 +6311,7 @@
                       "inicio": "2026-01-15",
                       "fim": "2027-01-14",
                       "avisoPrevioDias": 30,
+                      "antecedenciaAvisoDias": 30,
                       "renovacaoAutomatica": false,
                       "temAditivo": false,
                       "dataLimiteAviso": "2026-12-15",
@@ -6295,6 +6381,7 @@
                 "inicio": "2026-01-15",
                 "fim": "2027-01-14",
                 "avisoPrevioDias": 30,
+                "antecedenciaAvisoDias": 30,
                 "renovacaoAutomatica": false,
                 "temAditivo": false,
                 "arquivo": "CT-EX-01.pdf"
@@ -6321,6 +6408,7 @@
                   "inicio": "2026-01-15",
                   "fim": "2027-01-14",
                   "avisoPrevioDias": 30,
+                  "antecedenciaAvisoDias": 30,
                   "renovacaoAutomatica": false,
                   "temAditivo": false,
                   "dataLimiteAviso": "2026-12-15",
@@ -6444,6 +6532,7 @@
                   "inicio": "2026-01-15",
                   "fim": "2027-01-14",
                   "avisoPrevioDias": 30,
+                  "antecedenciaAvisoDias": 30,
                   "renovacaoAutomatica": false,
                   "temAditivo": false,
                   "dataLimiteAviso": "2026-12-15",

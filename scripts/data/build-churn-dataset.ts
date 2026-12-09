@@ -1,4 +1,3 @@
-import { daysBetween } from "../../src/shared/credit/business-date.js";
 import {
   addCalendarDays,
   churnSnapshot,
@@ -10,8 +9,11 @@ import {
   type CustomerHistory,
 } from "../../src/shared/churn/churn-features.js";
 import policy from "../../src/shared/churn/churn-policy.json" with { type: "json" };
+import { diasSemComprarParaAlerta } from "../../src/shared/churn/churn-window.js";
+import { daysBetween } from "../../src/shared/credit/business-date.js";
 
 const BASELINE_DAYS = 60;
+const REGULAR_LOSS_DAYS = diasSemComprarParaAlerta("");
 export const PRD_REFERENCE_START = "2025-01-01";
 const PRD_END = "2026-09-30";
 
@@ -37,7 +39,7 @@ function monthlyCutoffs(start: string, end: string): string[] {
   const cutoffs: string[] = [];
   for (let month = monthStart(firstMonth, 5); ; month = monthStart(month, 1)) {
     const cutoff = addCalendarDays(monthStart(month, 1), -1);
-    if (addCalendarDays(cutoff, policy.defaultLossDays) > end) break;
+    if (addCalendarDays(cutoff, REGULAR_LOSS_DAYS) > end) break;
     cutoffs.push(cutoff);
   }
   return cutoffs;
@@ -73,7 +75,7 @@ function reconcilePrd(
     const observed = purchases.filter(({ issue }) => issue <= PRD_END);
     if (
       observed.some(({ issue }, index) => {
-        const threshold = addCalendarDays(issue, policy.defaultLossDays);
+        const threshold = addCalendarDays(issue, REGULAR_LOSS_DAYS);
         const next = observed[index + 1];
         return (
           threshold >= PRD_REFERENCE_START &&
@@ -85,7 +87,7 @@ function reconcilePrd(
       clientesNoPeriodo += 1;
     }
     const last = observed.at(-1);
-    if (last && daysBetween(last.issue, PRD_END) >= policy.defaultLossDays) {
+    if (last && daysBetween(last.issue, PRD_END) >= REGULAR_LOSS_DAYS) {
       clientesEm30Setembro += 1;
     }
   }
@@ -125,6 +127,10 @@ export function buildChurnDataset(input: ChurnDatasetInput) {
       );
       if (snapshot.kind !== "modeled") continue;
       const { features, lastPurchase, nextPurchase, lossDays } = snapshot;
+      if (addCalendarDays(dataCorte, lossDays) > input.coberturaFim) {
+        incompleteOutcomes[partition] += 1;
+        continue;
+      }
       const deadline = addCalendarDays(lastPurchase, lossDays);
       const observedDeadline =
         deadline < observationEnd ? deadline : observationEnd;
