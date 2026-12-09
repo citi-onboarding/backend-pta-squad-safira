@@ -12,13 +12,16 @@ import type {
   ChurnRiskList,
   ChurnRiskListItem,
   ChurnRiskListQuery,
+  RecordContactBody,
 } from "./risk.schemas.js";
 
 /**
- * Question 20 (provisional, to be confirmed by DistriLux): a high-risk client
- * must be contacted within 5 business days of entering the high band.
+ * Question 20 (Sérgio, 2026-12-08): try to contact a high-risk client within
+ * two business days of the alert, the client's entry in the high band.
  */
-export const PRAZO_CONTATO_DIAS_UTEIS = 5;
+export const PRAZO_CONTATO_DIAS_UTEIS = 2;
+
+export type ContactInput = RecordContactBody;
 
 /** Days of the revenue window, both edges included (RN-17, RN-18). */
 const FATURAMENTO_JANELA_DIAS = 365;
@@ -48,7 +51,12 @@ export interface ChurnRiskRecord {
   /** Receivables issued within the window of the criteria. */
   faturamento12MesesCentavos: number;
   /** The client's most recent contact, from any calculation. */
-  contato: { em: Date; porNome: string } | null;
+  contato: {
+    em: Date;
+    porNome: string;
+    resultado: ContactInput["resultado"] | null;
+    proximaAcao: string | null;
+  } | null;
   /** Oldest calculation of the client's current run in ALTO; null in MEDIO. */
   inicioSequenciaAltoEm: Date | null;
 }
@@ -73,6 +81,7 @@ export interface RiskForContact {
   clienteId: string;
   calculadoEm: Date;
   faixa: FaixaRisco;
+  codigoVendedor: string;
   clienteAtivo: boolean;
   contatoRegistrado: boolean;
 }
@@ -95,6 +104,7 @@ export interface ChurnRiskRepository {
     userId: string,
     at: Date,
     calculadoEm: Date,
+    contato: ContactInput,
   ): Promise<boolean>;
 }
 
@@ -213,8 +223,9 @@ export class ChurnRiskService {
   async recordContact(
     user: SessionUser,
     riscoId: string,
+    contato: ContactInput,
   ): Promise<ChurnRiskListItem> {
-    const calculadoEm = await this.ensureContactAllowed(riscoId);
+    const calculadoEm = await this.ensureContactAllowed(user, riscoId);
 
     const at = this.now();
     const written = await this.repository.recordContact(
@@ -222,11 +233,12 @@ export class ChurnRiskService {
       user.id,
       at,
       calculadoEm,
+      contato,
     );
     if (!written) {
       // Another click, a recalculation, or a status change came first: read
       // the risk again to answer the right code.
-      await this.ensureContactAllowed(riscoId);
+      await this.ensureContactAllowed(user, riscoId);
       throw contactAlreadyRecorded();
     }
 
@@ -244,13 +256,29 @@ export class ChurnRiskService {
     return this.toItem(record, names, today);
   }
 
-  /** The latest calculation time, when the risk is a list item without contact. */
-  private async ensureContactAllowed(riscoId: string): Promise<Date> {
+  /**
+   * The latest calculation time, when the risk is a list item without contact
+   * in the user's portfolio (question 20: the salesperson records it too).
+   */
+  private async ensureContactAllowed(
+    user: SessionUser,
+    riscoId: string,
+  ): Promise<Date> {
+    const portfolio = clientPortfolioFilter(user);
+    if (portfolio === null) {
+      throw forbidden("Your role does not record contacts.");
+    }
     const [risk, calculadoEm] = await Promise.all([
       this.repository.findRiskForContact(riscoId),
       this.repository.latestCalculationAt(),
     ]);
-    if (risk === null || calculadoEm === null) {
+    // RN-08: a client of another portfolio does not exist for the salesperson.
+    if (
+      risk === null ||
+      calculadoEm === null ||
+      (portfolio.codigoVendedor !== undefined &&
+        risk.codigoVendedor !== portfolio.codigoVendedor)
+    ) {
       throw riskNotFound();
     }
     // In the latest calculation, so no row of the client is newer.
@@ -303,7 +331,7 @@ export class ChurnRiskService {
       contato:
         row.contato === null
           ? null
-          : { em: row.contato.em.toISOString(), porNome: row.contato.porNome },
+          : { ...row.contato, em: row.contato.em.toISOString() },
       prazoContato,
       contatoAtrasado:
         prazoContato !== null && today > prazoContato && !contactedInRun,

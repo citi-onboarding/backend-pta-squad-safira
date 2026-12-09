@@ -39,10 +39,27 @@ Each returned contract SHALL carry its current `situacao` and the signed calenda
 
 1. `VENCIDO` when `fim` is before today.
 2. `PRAZO_DE_AVISO_VENCIDO` when `dataLimiteAviso` is before today and `fim` is today or later.
-3. `AVISAR` when `fim` is today or later and the deadline is today or within the next 30 calendar days.
+3. `AVISAR` when `fim` is today or later and the deadline is today or within the contract's `antecedenciaAvisoDias` calendar days.
 4. `EM_DIA` otherwise.
 
 The value of `renovacaoAutomatica` MUST have no effect on status or the day count.
+
+`antecedenciaAvisoDias` SHALL be 30 by default; the sales team MAY set a longer lead time per contract when creating it, never a shorter one, so a value below 30 or above 3650 MUST be rejected with 400 (question 19, answered by DistriLux on 2026-12-08). Each returned contract SHALL carry its `antecedenciaAvisoDias`.
+
+#### Scenario: Contract with a longer lead time
+
+- **WHEN** an in-force contract with `antecedenciaAvisoDias` 60 is returned 45 calendar days before its notice deadline
+- **THEN** `situacao` is `AVISAR` and `diasAteDataLimite` is 45
+
+#### Scenario: Contract created without a lead time
+
+- **WHEN** a contract is created without `antecedenciaAvisoDias`
+- **THEN** it is stored and returned with `antecedenciaAvisoDias` 30
+
+#### Scenario: Lead time shorter than the default
+
+- **WHEN** a contract is created with `antecedenciaAvisoDias` 29
+- **THEN** the response is 400 and nothing is stored
 
 #### Scenario: Deadline more than 30 days away
 

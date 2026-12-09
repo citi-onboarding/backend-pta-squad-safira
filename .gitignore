@@ -16,5 +16,10 @@ test-results/
 # Generated churn training dataset
 /data/churn-dataset/
 
+# Local churn training environment and Python caches
+/ml/churn/.venv/
+__pycache__/
+.pytest_cache/
+
 # Uploaded triage documents
 /data/uploads/

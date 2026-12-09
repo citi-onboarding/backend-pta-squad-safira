@@ -475,6 +475,13 @@ export type EnumFaixaRiscoFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel> | $Enums.FaixaRisco
 }
 
+export type EnumResultadoContatoNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.ResultadoContato | Prisma.EnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel> | $Enums.ResultadoContato | null
+}
+
 export type FloatWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   in?: number[] | Prisma.ListFloatFieldRefInput<$PrismaModel>
@@ -499,6 +506,16 @@ export type EnumFaixaRiscoWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel>
   _max?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel>
+}
+
+export type EnumResultadoContatoNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ResultadoContato | Prisma.EnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumResultadoContatoNullableWithAggregatesFilter<$PrismaModel> | $Enums.ResultadoContato | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel>
 }
 
 export type EnumTipoRegistroFilter<$PrismaModel = never> = {
@@ -944,6 +961,13 @@ export type NestedEnumFaixaRiscoFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel> | $Enums.FaixaRisco
 }
 
+export type NestedEnumResultadoContatoNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.ResultadoContato | Prisma.EnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel> | $Enums.ResultadoContato | null
+}
+
 export type NestedFloatWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   in?: number[] | Prisma.ListFloatFieldRefInput<$PrismaModel>
@@ -968,6 +992,16 @@ export type NestedEnumFaixaRiscoWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel>
   _max?: Prisma.NestedEnumFaixaRiscoFilter<$PrismaModel>
+}
+
+export type NestedEnumResultadoContatoNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ResultadoContato | Prisma.EnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ResultadoContato[] | Prisma.ListEnumResultadoContatoFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumResultadoContatoNullableWithAggregatesFilter<$PrismaModel> | $Enums.ResultadoContato | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumResultadoContatoNullableFilter<$PrismaModel>
 }
 
 export type NestedEnumTipoRegistroFilter<$PrismaModel = never> = {

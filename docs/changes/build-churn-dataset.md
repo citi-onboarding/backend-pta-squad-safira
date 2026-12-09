@@ -21,7 +21,7 @@ Added a TypeScript CLI, deterministic dataset builder, and tests for source boun
 ## Resulting behavior
 
 - The observed issue dates determine which titles are included across both origins. The database keeps one title per `(numero, parcela)` and the customer-order pair identifies one purchase.
-- Month-end snapshots contain as-of purchase and payment features, the 60-day rule, and the 90-day target for eligible purchasing customers.
+- Month-end snapshots contain as-of purchase and payment features, the 60-day rule, and the churn target for eligible purchasing customers: 90 days, or 180 for construction companies (question 18, answered on 2026-12-08). A construction company is left out of a cutoff without 180 observed days after it; the PRD reconciliation keeps 90 days for every segment.
 - Every cutoff uses the segment and state available when the dataset is generated. Segment values are trimmed before export. Explicit inactive or blocked segment labels become `desconhecido`. The CSV contains an internal customer identifier, and the terminal shows aggregate counts.
 - The export requires a completed legacy load and a successful full ERP receivable synchronization. It refuses export after a later partial ERP run that reported skipped titles, even if a subsequent incremental sync succeeded.
 - The command revalidates the output path after reading the database and before creating directories.
@@ -84,7 +84,7 @@ The local CITi review and a read-only `codex review` examined the diff against `
 
 ### DATA-06 handoff
 
-Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` after verifying DATA-04 and BACK-04 coverage. The CLI produces the private `churn-dataset.csv` on exit code 0. On exit code 1, follow the coverage or configuration diagnostic and preserve any previously completed CSV. Train with `rotulo`, compare `regraMaisDe60Dias`, exclude `clienteId` from predictors, and use the documented temporal split. Evaluate the 90-day rule by current `segmento`, retain `uf` for management reporting, and preserve the `desconhecido` mapping during scoring. Fernanda's decision about segment-specific thresholds is pending. DATA-06 owns training, scoring, and storing `RiscoChurn`.
+Run `pnpm data:churn-dataset -- --output "data/churn-dataset"` after verifying DATA-04 and BACK-04 coverage. The CLI produces the private `churn-dataset.csv` on exit code 0. On exit code 1, follow the coverage or configuration diagnostic and preserve any previously completed CSV. Train with `rotulo`, compare `regraMaisDe60Dias`, exclude `clienteId` from predictors, and use the documented temporal split. Evaluate the 90-day rule by current `segmento`, retain `uf` for management reporting, and preserve the `desconhecido` mapping during scoring. Fernanda answered on 2026-12-08: 180 days for construction companies and 90 for the rest, in `src/shared/churn/churn-window.ts`. DATA-06 owns training, scoring, and storing `RiscoChurn`.
 
 ### FRONT-10 handoff
 

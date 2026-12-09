@@ -103,3 +103,7 @@
 - [x] 10.2 Specify segment whitespace handling and run the focused Red test. `pnpm test scripts/data/tests/build-churn-dataset.test.ts -t 'uses current customer attributes'` reported `1 failed | 16 skipped (17)` because the exported segment retained spaces.
 - [x] 10.3 Trim segments before status matching and export. `pnpm test scripts/data/tests/build-churn-dataset.test.ts` reported `17 passed (17)`. The disposable validation export remained byte-identical at 1,548 rows across 14 cutoffs, with reference counts of 34 and 11.
 - [x] 10.4 Verify the update. Formatting, `pnpm verify` (980 unit tests, 3 architecture tests, 17 OpenSpec items), `pnpm build`, `pnpm test:coverage` (99.65% line coverage), and the four focused PostgreSQL integration tests passed.
+
+## DistriLux answers of 2026-12-08 (PM)
+
+- [x] Question 18: the churn window is 180 days for construction companies and 90 for the other segments, from `src/shared/churn/churn-window.ts`, which the weekly calculation (S3T06) also uses; the PRD reconciliation keeps 90 days.
