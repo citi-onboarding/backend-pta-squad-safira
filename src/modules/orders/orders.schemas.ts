@@ -1,3 +1,7 @@
+import {
+  contractExpiryDateSchema,
+  customerContractExpirySchema,
+} from "../../shared/contracts/contract-expiry.schemas.js";
 import { creditPositionSchema } from "../../shared/credit/credit-position.schemas.js";
 import {
   StatusCliente,
@@ -95,6 +99,7 @@ export const orderSchema = z
       codigoErp: z.string().openapi({ example: "C9001" }),
       razaoSocial: z.string(),
       status: z.enum(StatusCliente),
+      contratoVencidoEm: customerContractExpirySchema,
     }),
     vendedor: orderSalespersonSchema.openapi({
       description: ORDER_SALESPERSON_DESCRIPTION,
@@ -387,6 +392,17 @@ export const orderInsufficientCreditProblemSchema = submissionProblemSchema
     excedenteCentavos: z.int().positive(),
   })
   .openapi("OrderInsufficientCreditProblem");
+
+export const orderExpiredContractProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CONTRATO_VENCIDO"),
+    contratoVencidoEm: contractExpiryDateSchema.openapi({
+      description:
+        "End date (YYYY-MM-DD) of the customer's latest contract, which ended before today in America/Recife. Submission is allowed again once a renewal is registered, including one starting in the future.",
+    }),
+  })
+  .openapi("OrderExpiredContractProblem");
 
 export const orderInactiveCustomerProblemSchema = submissionProblemSchema
   .extend({

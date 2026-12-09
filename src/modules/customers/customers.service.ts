@@ -1,4 +1,8 @@
 import {
+  expiredContractDate,
+  type ContractTermReader,
+} from "../../shared/contracts/expired-contract.js";
+import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
   listSentErpOrderNumbers,
@@ -67,7 +71,7 @@ export interface LastCompleteSyncs {
   titulosEm: Date | null;
 }
 
-export interface CustomersRepository {
+export interface CustomersRepository extends ContractTermReader {
   search(
     criteria: CustomerSearchCriteria,
   ): Promise<{ customers: CustomerRecord[]; total: number }>;
@@ -186,17 +190,20 @@ export class CustomersService {
       salespersonNames,
       lastIssueDate,
       latestRisk,
+      contracts,
     ] = await Promise.all([
       this.loadCreditData([customer.id]),
       this.repository.findSalespersonNames([customer.codigoVendedor]),
       this.repository.findLastReceivableIssueDate(customer.id),
       this.repository.findLatestRisk(customer.id),
+      this.repository.findContractTerms(customer.id),
     ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;
 
     return {
       ...registration,
+      contratoVencidoEm: expiredContractDate(contracts, hoje),
       vendedorNome: salespersonNames.get(customer.codigoVendedor) ?? null,
       credito: calcularLimiteDisponivel({
         limiteCreditoCentavos,

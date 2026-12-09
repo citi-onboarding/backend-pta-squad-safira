@@ -299,7 +299,7 @@ describe("contracts with PostgreSQL", () => {
       expect(contratos.map(({ numero }) => numero).sort()).toEqual(seedNumbers);
       expect(
         contratos
-          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .filter(({ cliente }) => cliente.codigoErp === "C9006")
           .map(({ situacao }) => situacao),
       ).toEqual(["VENCIDO"]);
       expect(
@@ -313,16 +313,36 @@ describe("contracts with PostgreSQL", () => {
       expect(resumo).toEqual(seedSummary);
     });
 
-    it("lists only the expired contract when filtering by C9001", async () => {
+    it("lists only the expired contract when filtering by C9006", async () => {
+      const expiredCustomer =
+        await integrationDatabase().cliente.findUniqueOrThrow({
+          where: { codigoErp: "C9006" },
+        });
+      expect(expiredCustomer).toMatchObject({
+        razaoSocial: "Materiais Belo Jardim S.A.",
+        cidade: "Recife",
+        uf: "PE",
+        segmento: "Revenda",
+        status: "ATIVO",
+        codigoVendedor: "Patrícia Lins",
+      });
+      expect(
+        await integrationDatabase().contrato.count({
+          where: { clienteId: clientId },
+        }),
+      ).toBe(0);
       const manager = await signInAsManager();
       const response = await manager
         .get(path)
-        .query({ clienteId: clientId })
+        .query({ clienteId: expiredCustomer.id })
         .expect(200);
       const { contratos } = contractListSchema.parse(response.body);
 
       expect(contratos).toMatchObject([
-        { cliente: { id: clientId, codigoErp: "C9001" }, situacao: "VENCIDO" },
+        {
+          cliente: { id: expiredCustomer.id, codigoErp: "C9006" },
+          situacao: "VENCIDO",
+        },
       ]);
     });
 
@@ -391,7 +411,7 @@ describe("contracts with PostgreSQL", () => {
       expect(resumo).toEqual(seedSummary);
       expect(
         contratos
-          .filter(({ cliente }) => cliente.codigoErp === "C9001")
+          .filter(({ cliente }) => cliente.codigoErp === "C9006")
           .map(({ numero, situacao }) => ({ numero, situacao })),
       ).toEqual([{ numero: "CT-SEED-04", situacao: "VENCIDO" }]);
       expect(

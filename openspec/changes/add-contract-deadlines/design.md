@@ -89,16 +89,16 @@ The 400 validation response continues to use `ContractProblem` with no `codigo`.
 
 ### Relative seed dates
 
-Use fictional contract numbers `CT-SEED-01` through `CT-SEED-04` for the seeded clients `C9001` and `C9002`. Count offsets from the seed run's Recife business date so the frontends have all four statuses regardless of the day the environment is set up.
+Use fictional contract numbers `CT-SEED-01` through `CT-SEED-04` for the seeded clients `C9006` and `C9002`. Count offsets from the seed run's Recife business date so the frontends have all four statuses regardless of the day the environment is set up.
 
 | Status                   | Seeded client | Example dates relative to the seed run       |
 | ------------------------ | ------------- | -------------------------------------------- |
 | `EM_DIA`                 | `C9002`       | Deadline in 60 days                          |
 | `AVISAR`                 | `C9002`       | Deadline in 10 days                          |
 | `PRAZO_DE_AVISO_VENCIDO` | `C9002`       | Deadline 5 days ago and term ends in 25 days |
-| `VENCIDO`                | `C9001`       | Term ended 10 days ago                       |
+| `VENCIDO`                | `C9006`       | Term ended 10 days ago                       |
 
-The expired fixture is the only contract for `C9001` so S3T15 can show the expired-contract notice for that active client.
+The expired fixture is the only contract for `C9006` so S3T15 can show the expired-contract notice for that active client.
 
 Keep each stored deadline consistent with its end date and notice period. Upsert by `numero` to refresh the dates on later runs while keeping one row per fixture.
 

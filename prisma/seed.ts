@@ -102,6 +102,17 @@ const clientes = [
     limiteCreditoCentavos: 1_200_000,
     status: "ATIVO",
   },
+  {
+    codigoErp: "C9006",
+    razaoSocial: "Materiais Belo Jardim S.A.",
+    cnpj: "11234567000149",
+    cidade: "Recife",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Patrícia Lins",
+    limiteCreditoCentavos: 1_000_000,
+    status: "ATIVO",
+  },
 ] as const;
 
 // Fixed, so a second run writes the same rows.
@@ -130,7 +141,7 @@ const contracts = [
   { numero: "CT-SEED-01", clientCode: "C9002", endOffset: 90 },
   { numero: "CT-SEED-02", clientCode: "C9002", endOffset: 40 },
   { numero: "CT-SEED-03", clientCode: "C9002", endOffset: 25 },
-  { numero: "CT-SEED-04", clientCode: "C9001", endOffset: -10 },
+  { numero: "CT-SEED-04", clientCode: "C9006", endOffset: -10 },
 ];
 const avisoPrevioDias = 30;
 

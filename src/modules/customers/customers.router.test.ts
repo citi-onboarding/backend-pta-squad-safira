@@ -40,6 +40,7 @@ const page: CustomerPage = {
 };
 
 const profile: CustomerProfile = {
+  contratoVencidoEm: null,
   id: exemploId,
   codigoErp: "C9001",
   razaoSocial: "Construtora Exemplo Ltda",
