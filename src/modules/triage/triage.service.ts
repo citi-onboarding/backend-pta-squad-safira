@@ -330,7 +330,7 @@ async function runStructuredTurn<T>(
       trace.passos.push({
         acao: customerLookup ? "LOOK_UP_CUSTOMER" : "LOOK_UP_ORDER_DATA",
         detalhe: customerLookup
-          ? `${block.name} returned ${String(lookup.totalResults)} customer matches.`
+          ? `${customerLookups[block.name as keyof typeof customerLookups]} encontrou ${customerCount(customerLookup.totalResults)}.`
           : `${block.name} returned ${String(lookup.totalResults)} results.`,
       });
     }
@@ -349,18 +349,35 @@ async function runStructuredTurn<T>(
   }
 }
 
+// How a step names the document type and the customer lookups; the person
+// reviewing the triage reads every step (US-018), so they are in Portuguese.
 const documentTypes = {
   pedido: "PEDIDO",
   contrato: "CONTRATO",
   outro: "OUTRO",
 } as const;
 
+const documentTypeNames = {
+  pedido: "pedido",
+  contrato: "contrato",
+  outro: "outro documento",
+} as const;
+
+const customerLookups = {
+  buscar_cliente_por_cnpj: "A busca do cliente pelo CNPJ",
+  buscar_cliente_por_nome: "A busca do cliente pelo nome",
+} as const;
+
+function customerCount(count: number): string {
+  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
+}
+
 export async function runDocumentTriageAgent(
   dependencies: AgentDependencies,
   { pdf, model }: { pdf: Buffer; model: string },
 ): Promise<AgentResult> {
   const trace: AgentTrace = {
-    passos: [{ acao: "READ_DOCUMENT", detalhe: "Read the submitted PDF." }],
+    passos: [{ acao: "READ_DOCUMENT", detalhe: "O agente leu o PDF enviado." }],
     ferramentasChamadas: [],
   };
   const observacoes: ModelObservation[] = [];
@@ -401,7 +418,7 @@ export async function runDocumentTriageAgent(
   const documentType = documentTypes[tipo];
   trace.passos.push({
     acao: "CLASSIFY_DOCUMENT",
-    detalhe: `Classified the document as ${documentType}.`,
+    detalhe: `O documento foi classificado como ${documentTypeNames[tipo]}.`,
   });
 
   let cnpjNoDocumento: string | null = null;
@@ -430,7 +447,7 @@ export async function runDocumentTriageAgent(
     }
     trace.passos.push({
       acao: "EXTRACT_DOCUMENT",
-      detalhe: "Extracted customer details from the document.",
+      detalhe: "Os dados do cliente foram lidos do documento.",
     });
   }
 
@@ -873,7 +890,7 @@ export function createTriageService({
         clienteId: customer.id,
         passo: {
           acao: "SELECT_CUSTOMER",
-          detalhe: "A person selected the customer.",
+          detalhe: "Uma pessoa escolheu o cliente.",
         },
       });
     },

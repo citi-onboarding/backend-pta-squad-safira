@@ -31,4 +31,13 @@
 - [x] 6.1 Run `pnpm format:check`, `pnpm verify` (including typecheck and strict OpenSpec validation), `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`. Record the actual results in the implementation PR. Passed format, verify (1,740 unit tests in 96 files), coverage (98.47% statements and 94.97% branches), build, integration (248 tests in 18 files), and the container smoke test with five existing migrations applied.
 - [ ] 6.2 Verify the workflow with a synthetic order from the spike and a flexible cable order in meters. Confirm the linked draft and its history, and check the proposal, ERP total, alerts, and roll review. Prepared the manual walkthrough and generator for two synthetic PDF fixtures, with live execution pending with the requester.
 - [x] 6.3 Write `docs/changes/add-order-draft-from-document.md`. Run `citi-code-review` and `/review` and report the findings. Created the change summary and index entry and recorded both reviews against origin/develop, with four blocking findings, five suggestions, and two follow-ups.
-- [ ] 6.4 Prepare the stacked implementation PR text. Record that S3T03 was merged before implementation started, list the ERP roll products (unit RL) for the PM in the PR, and include the FRONT-08 and E08 handoff with the roll message mapping. Request PM review.
+- [ ] 6.4 Prepare the stacked implementation PR text. Record that S3T03 was merged before implementation started, list the provisional ERP roll products (unit RL) for the PM in the PR, and include the FRONT-08 and E08 handoff with the roll message mapping. Obtain peer review before PM review.
+
+## PM review (09/12)
+
+- [x] Order alert categories only in `pedido.alertas`; `posicao` on the alerts, set for item alerts and null for order alerts.
+- [x] Item rules in the response contract: whole quantity from 1 to 9999, product and quantity for resolved items, null quantity for items to review, two or more lines for `CONFIRMAR_SOMA`; non-blank `trecho_no_documento`.
+- [x] Extraction prompt: one item per printed line, `trecho_no_documento` and `preco_unitario_no_documento_centavos`.
+- [x] Seller-facing `detalhe` of customer alerts and steps in Brazilian Portuguese (PM decision); `CONTRATO_VENCIDO` with the S3T10 text.
+- [x] `OPEN_DRAFT_PROBLEM_TYPES` for the document problem types.
+- [ ] Runtime (stacked PR): `documentoId` in the router, `pedido` filled for `PEDIDO`, the alerts with `posicao`, and the repeated lines joined in `CONFIRMAR_SOMA`.

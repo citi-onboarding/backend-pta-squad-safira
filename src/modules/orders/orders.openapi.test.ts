@@ -10,6 +10,7 @@ import "./orders.openapi.js";
 import {
   ORDER_PAGE_SIZE,
   ORDER_PROBLEM_TYPES,
+  OPEN_DRAFT_PROBLEM_TYPES,
   openDraftBodySchema,
   orderPageSchema,
   orderSchema,
@@ -1172,5 +1173,37 @@ describe("order submission review corrections", () => {
     expect(JSON.stringify(submit?.responses?.["409"])).toContain(
       '"codigo":"ENVIO_NAO_PERMITIDO"',
     );
+  });
+});
+
+describe("problem types of opening a draft from a document", () => {
+  const document = createOpenApiDocument();
+
+  it("publishes one type URI per document code, from the shared table", () => {
+    const responses = document.paths?.["/pedidos"]?.post?.responses ?? {};
+    const examples = [409, 422].flatMap((status) =>
+      Object.values(
+        (
+          responses[String(status)] as {
+            content: {
+              "application/problem+json": {
+                examples: Record<
+                  string,
+                  { value: { type: string; codigo: string } }
+                >;
+              };
+            };
+          }
+        ).content["application/problem+json"].examples,
+      ).map(({ value }) => value),
+    );
+
+    for (const { type, codigo } of examples) {
+      expect(type).toBe(
+        OPEN_DRAFT_PROBLEM_TYPES[
+          codigo as keyof typeof OPEN_DRAFT_PROBLEM_TYPES
+        ],
+      );
+    }
   });
 });

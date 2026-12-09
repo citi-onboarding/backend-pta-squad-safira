@@ -86,7 +86,8 @@ describe("triage customer identification", () => {
     ).toEqual([
       expect.objectContaining({
         categoria: "CONTRATO_VENCIDO",
-        detalhe: "The customer contract expired on 2026-12-09.",
+        detalhe:
+          "O contrato do cliente venceu em 09/12/2026. O pedido não pode ser enviado até a renovação do contrato.",
       }),
     ]);
   });
@@ -162,8 +163,11 @@ describe("triage customer identification", () => {
 
     expect(found.identificacao).toBe("CNPJ");
     expect(found.cliente?.id).toBe(registered.id);
-    expect(found.alertas.map(({ categoria }) => categoria)).toEqual([
-      "NOME_DIFERENTE_DO_CADASTRO",
+    expect(found.alertas).toEqual([
+      {
+        categoria: "NOME_DIFERENTE_DO_CADASTRO",
+        detalhe: "O CNPJ do documento é de um cliente diferente do indicado.",
+      },
     ]);
   });
 
@@ -342,11 +346,11 @@ describe("triage customer identification", () => {
   });
 
   it.each([
-    ["BLOQUEADO", "CLIENTE_BLOQUEADO"],
-    ["INATIVO", "CLIENTE_INATIVO"],
+    ["BLOQUEADO", "CLIENTE_BLOQUEADO", "O cliente está bloqueado no ERP."],
+    ["INATIVO", "CLIENTE_INATIVO", "O cliente está inativo no ERP."],
   ] as const)(
     "flags an indicated customer with status %s",
-    async (status, category) => {
+    async (status, category, detail) => {
       const indicated = customer(1, "Elétrica Cabo", status);
 
       const found = await identifyCustomer(
@@ -355,9 +359,7 @@ describe("triage customer identification", () => {
       );
 
       expect(found.cliente?.id).toBe(indicated.id);
-      expect(found.alertas.map(({ categoria }) => categoria)).toEqual([
-        category,
-      ]);
+      expect(found.alertas).toEqual([{ categoria: category, detalhe: detail }]);
     },
   );
 
