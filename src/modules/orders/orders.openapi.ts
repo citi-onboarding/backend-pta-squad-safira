@@ -2,7 +2,7 @@ import { z } from "../../shared/http/openapi-zod.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   ORDER_PAGE_SIZE,
-  ORDER_PROBLEM_TYPES,
+  OPEN_DRAFT_PROBLEM_TYPES,
   openDraftBodySchema,
   openDraftConflictProblemSchema,
   openDraftUnprocessableProblemSchema,
@@ -108,7 +108,7 @@ openApiRegistry.registerPath({
             alreadyConfirmed: {
               value: openDraftConflictProblemSchema.parse({
                 ...draftProblemExample,
-                type: "https://distrilux.dev/problems/document-already-confirmed",
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_JA_CONFIRMADO,
                 title: "Conflict",
                 status: 409,
                 detail: "The document is already confirmed.",
@@ -129,7 +129,7 @@ openApiRegistry.registerPath({
             blockedClient: {
               value: openDraftUnprocessableProblemSchema.parse({
                 ...draftUnprocessableExample,
-                type: ORDER_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
+                type: OPEN_DRAFT_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
                 detail: "The client is blocked and cannot receive a new order.",
                 codigo: "CLIENTE_BLOQUEADO",
               }),
@@ -137,7 +137,7 @@ openApiRegistry.registerPath({
             inactiveClient: {
               value: openDraftUnprocessableProblemSchema.parse({
                 ...draftUnprocessableExample,
-                type: ORDER_PROBLEM_TYPES.CLIENTE_INATIVO,
+                type: OPEN_DRAFT_PROBLEM_TYPES.CLIENTE_INATIVO,
                 detail:
                   "The client is inactive and cannot receive a new order.",
                 codigo: "CLIENTE_INATIVO",
@@ -146,7 +146,7 @@ openApiRegistry.registerPath({
             documentNotFound: {
               value: openDraftUnprocessableProblemSchema.parse({
                 ...draftUnprocessableExample,
-                type: "https://distrilux.dev/problems/document-not-found",
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_NAO_ENCONTRADO,
                 detail: "The document does not exist or is not visible.",
                 codigo: "DOCUMENTO_NAO_ENCONTRADO",
               }),
@@ -154,7 +154,7 @@ openApiRegistry.registerPath({
             invalidDocument: {
               value: openDraftUnprocessableProblemSchema.parse({
                 ...draftUnprocessableExample,
-                type: "https://distrilux.dev/problems/invalid-document",
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_INVALIDO,
                 detail:
                   "The document must be a purchase order awaiting confirmation.",
                 codigo: "DOCUMENTO_INVALIDO",
@@ -163,7 +163,7 @@ openApiRegistry.registerPath({
             wrongClient: {
               value: openDraftUnprocessableProblemSchema.parse({
                 ...draftUnprocessableExample,
-                type: "https://distrilux.dev/problems/document-for-another-client",
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_DE_OUTRO_CLIENTE,
                 detail: "The document belongs to a different client.",
                 codigo: "DOCUMENTO_DE_OUTRO_CLIENTE",
               }),

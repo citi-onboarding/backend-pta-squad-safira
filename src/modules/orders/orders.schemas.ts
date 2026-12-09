@@ -322,6 +322,19 @@ export const orderProblemSchema = z
   })
   .openapi("OrderProblem");
 
+// Problem type URI of each code of POST /pedidos with a document (IA-03),
+// in the pattern of ORDER_PROBLEM_TYPES.
+export const OPEN_DRAFT_PROBLEM_TYPES = {
+  CLIENTE_BLOQUEADO: ORDER_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
+  CLIENTE_INATIVO: ORDER_PROBLEM_TYPES.CLIENTE_INATIVO,
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
+  DOCUMENTO_DE_OUTRO_CLIENTE:
+    "https://distrilux.dev/problems/document-for-another-client",
+} as const;
+
 const openDraftProblemSchema = orderProblemSchema.omit({ produtoId: true });
 
 export const openDraftConflictProblemSchema = openDraftProblemSchema

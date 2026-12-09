@@ -3508,11 +3508,7 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO",
-                        "TOTAL_ACIMA_DO_LIMITE",
-                        "TITULOS_VENCIDOS",
-                        "PRODUTO_INATIVO",
-                        "PRECO_DIFERENTE_DO_ERP"
+                        "NOME_DIFERENTE_DO_CADASTRO"
                       ]
                     },
                     "detalhe": {
@@ -3774,11 +3770,7 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO",
-                        "TOTAL_ACIMA_DO_LIMITE",
-                        "TITULOS_VENCIDOS",
-                        "PRODUTO_INATIVO",
-                        "PRECO_DIFERENTE_DO_ERP"
+                        "NOME_DIFERENTE_DO_CADASTRO"
                       ]
                     },
                     "detalhe": {
@@ -4048,11 +4040,7 @@
                         "CLIENTE_INATIVO",
                         "CONTRATO_VENCIDO",
                         "NOME_PARECIDO",
-                        "NOME_DIFERENTE_DO_CADASTRO",
-                        "TOTAL_ACIMA_DO_LIMITE",
-                        "TITULOS_VENCIDOS",
-                        "PRODUTO_INATIVO",
-                        "PRECO_DIFERENTE_DO_ERP"
+                        "NOME_DIFERENTE_DO_CADASTRO"
                       ]
                     },
                     "detalhe": {
@@ -4148,7 +4136,8 @@
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "minItems": 1
                 },
                 "produto": {
                   "type": [
@@ -4189,9 +4178,11 @@
                 },
                 "quantidade": {
                   "type": [
-                    "number",
+                    "integer",
                     "null"
-                  ]
+                  ],
+                  "minimum": 1,
+                  "maximum": 9999
                 },
                 "unidadeNoDocumento": {
                   "type": [
@@ -4270,12 +4261,21 @@
                     "PRECO_DIFERENTE_DO_ERP"
                   ]
                 },
+                "posicao": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "The item the alert is about: set for PRODUTO_INATIVO and PRECO_DIFERENTE_DO_ERP, null for TOTAL_ACIMA_DO_LIMITE and TITULOS_VENCIDOS."
+                },
                 "detalhe": {
                   "type": "string"
                 }
               },
               "required": [
                 "categoria",
+                "posicao",
                 "detalhe"
               ],
               "additionalProperties": false
@@ -7218,13 +7218,13 @@
                   "alertas": [
                     {
                       "categoria": "CONTRATO_VENCIDO",
-                      "detalhe": "The customer contract expired on 2026-11-30."
+                      "detalhe": "O contrato do cliente venceu em 30/11/2026. O pedido não pode ser enviado até a renovação do contrato."
                     }
                   ],
                   "passos": [
                     {
                       "acao": "EXTRACT_DOCUMENT",
-                      "detalhe": "Proposta do pedido extraída."
+                      "detalhe": "Os dados do cliente foram lidos do documento."
                     }
                   ],
                   "pedido": {
@@ -7326,18 +7326,22 @@
                     "alertas": [
                       {
                         "categoria": "TOTAL_ACIMA_DO_LIMITE",
+                        "posicao": null,
                         "detalhe": "O total de R$ 195,00 supera o limite disponível de R$ 150,00."
                       },
                       {
                         "categoria": "TITULOS_VENCIDOS",
+                        "posicao": null,
                         "detalhe": "O cliente tem 2 títulos vencidos, no total de R$ 1.985,00."
                       },
                       {
                         "categoria": "PRODUTO_INATIVO",
+                        "posicao": 6,
                         "detalhe": "O produto P9099 está inativo no catálogo."
                       },
                       {
                         "categoria": "PRECO_DIFERENTE_DO_ERP",
+                        "posicao": 1,
                         "detalhe": "O preço unitário do P9002 no documento é R$ 45,00. O preço de tabela é R$ 47,50."
                       }
                     ],

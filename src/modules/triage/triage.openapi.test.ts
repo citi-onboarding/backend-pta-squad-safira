@@ -171,7 +171,8 @@ describe("triage OpenAPI contract", () => {
       alertas: expect.arrayContaining([
         {
           categoria: "CONTRATO_VENCIDO",
-          detalhe: "The customer contract expired on 2026-11-30.",
+          detalhe:
+            "O contrato do cliente venceu em 30/11/2026. O pedido não pode ser enviado até a renovação do contrato.",
         },
       ]),
       pedido: {

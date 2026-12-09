@@ -17,12 +17,25 @@ export const categoriasDeAlertaDoModelo = [
   "INSTRUCAO_NO_DOCUMENTO",
 ] as const;
 
-const orderAlertCategories = [
+// Alerts of the order proposal (US-019), produced by code and only inside
+// `pedido.alertas`. The first two are about the whole order; the last two
+// about one item, which `posicao` points to.
+const orderWideAlertCategories = [
   "TOTAL_ACIMA_DO_LIMITE",
   "TITULOS_VENCIDOS",
+] as const;
+const itemAlertCategories = [
   "PRODUTO_INATIVO",
   "PRECO_DIFERENTE_DO_ERP",
 ] as const;
+const orderAlertCategories = [
+  ...orderWideAlertCategories,
+  ...itemAlertCategories,
+] as const;
+
+// RN-06: a line of an order has a whole quantity from 1 to 9999
+// (ORDER_MAX_QUANTITY of the orders module, which this module cannot import).
+const ORDER_LINE_MAX_QUANTITY = 9999;
 
 /** Alerts that depend on registry data; produced by code, never by the model. */
 export const categoriasDeAlertaDoCadastro = [
@@ -31,7 +44,6 @@ export const categoriasDeAlertaDoCadastro = [
   "CONTRATO_VENCIDO",
   "NOME_PARECIDO",
   "NOME_DIFERENTE_DO_CADASTRO",
-  ...orderAlertCategories,
 ] as const;
 
 export type CategoriaDeAlertaDoModelo =
@@ -60,7 +72,7 @@ export const propostaPedidoSchema = z.strictObject({
         descricao_no_documento: textoDoDocumento,
         quantidade: z.number().positive(),
         unidade_no_documento: textoDoDocumento,
-        trecho_no_documento: z.string(),
+        trecho_no_documento: z.string().trim().min(1),
         preco_unitario_no_documento_centavos: z.int().nonnegative().nullable(),
       }),
     )
@@ -174,7 +186,7 @@ const pedidoSchema = z
     itens: z.array(
       z.strictObject({
         posicao: z.int().nonnegative(),
-        trechos: z.array(z.string()),
+        trechos: z.array(z.string()).min(1),
         produto: z
           .strictObject({
             id: z.uuid(),
@@ -185,7 +197,7 @@ const pedidoSchema = z
             precoTabelaCentavos: z.int().nonnegative(),
           })
           .nullable(),
-        quantidade: z.number().nullable(),
+        quantidade: z.int().min(1).max(ORDER_LINE_MAX_QUANTITY).nullable(),
         unidadeNoDocumento: textoDoDocumento,
         precoNoDocumentoCentavos: z.int().nonnegative().nullable(),
         situacao: z.enum([
@@ -210,12 +222,61 @@ const pedidoSchema = z
     alertas: z.array(
       z.strictObject({
         categoria: z.enum(orderAlertCategories),
+        posicao: z.int().nonnegative().nullable().openapi({
+          description:
+            "The item the alert is about: set for PRODUTO_INATIVO and PRECO_DIFERENTE_DO_ERP, null for TOTAL_ACIMA_DO_LIMITE and TITULOS_VENCIDOS.",
+        }),
         detalhe: z.string(),
       }),
     ),
     totalErpCentavos: z.int().nonnegative(),
     limiteDisponivelCentavos: z.int().nullable(),
     temItemNoCatalogo: z.boolean(),
+  })
+  .superRefine((pedido, context) => {
+    pedido.itens.forEach((item, index) => {
+      const issue = (message: string) => {
+        context.addIssue({ code: "custom", path: ["itens", index], message });
+      };
+      const resolved =
+        item.situacao === "CONFERIDO" || item.situacao === "CONFIRMAR_SOMA";
+      if (resolved && (item.produto === null || item.quantidade === null)) {
+        issue(
+          "A checked item or a sum to confirm has a product and a quantity.",
+        );
+      }
+      if (resolved && item.produto?.ativo === false) {
+        issue("Only an active product can be checked (RN-04).");
+      }
+      if (!resolved && item.quantidade !== null) {
+        issue("An item to review has no presumed quantity (US-019).");
+      }
+      if (item.situacao === "REVISAR_UNIDADE" && item.produto === null) {
+        issue("A unit to review belongs to a matched product.");
+      }
+      if (item.situacao === "CONFIRMAR_SOMA" && item.trechos.length < 2) {
+        issue("A sum to confirm joins two or more printed lines.");
+      }
+    });
+    const positions = new Set(pedido.itens.map(({ posicao }) => posicao));
+    pedido.alertas.forEach((alert, index) => {
+      const aboutItem = (itemAlertCategories as readonly string[]).includes(
+        alert.categoria,
+      );
+      if (
+        aboutItem
+          ? alert.posicao === null || !positions.has(alert.posicao)
+          : alert.posicao !== null
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["alertas", index, "posicao"],
+          message: aboutItem
+            ? "An item alert points to an item of the order."
+            : "An order alert points to no item.",
+        });
+      }
+    });
   })
   .openapi("TriageOrder");
 

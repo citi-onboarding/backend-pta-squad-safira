@@ -77,11 +77,15 @@ const orderReviewExample = triageResultSchema.parse({
   alertas: [
     {
       categoria: "CONTRATO_VENCIDO",
-      detalhe: "The customer contract expired on 2026-11-30.",
+      detalhe:
+        "O contrato do cliente venceu em 30/11/2026. O pedido não pode ser enviado até a renovação do contrato.",
     },
   ],
   passos: [
-    { acao: "EXTRACT_DOCUMENT", detalhe: "Proposta do pedido extraída." },
+    {
+      acao: "EXTRACT_DOCUMENT",
+      detalhe: "Os dados do cliente foram lidos do documento.",
+    },
   ],
   pedido: {
     itens: [
@@ -167,19 +171,23 @@ const orderReviewExample = triageResultSchema.parse({
     alertas: [
       {
         categoria: "TOTAL_ACIMA_DO_LIMITE",
+        posicao: null,
         detalhe:
           "O total de R$ 195,00 supera o limite disponível de R$ 150,00.",
       },
       {
         categoria: "TITULOS_VENCIDOS",
+        posicao: null,
         detalhe: "O cliente tem 2 títulos vencidos, no total de R$ 1.985,00.",
       },
       {
         categoria: "PRODUTO_INATIVO",
+        posicao: 6,
         detalhe: "O produto P9099 está inativo no catálogo.",
       },
       {
         categoria: "PRECO_DIFERENTE_DO_ERP",
+        posicao: 1,
         detalhe:
           "O preço unitário do P9002 no documento é R$ 45,00. O preço de tabela é R$ 47,50.",
       },

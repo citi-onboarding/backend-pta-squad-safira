@@ -79,7 +79,8 @@ export function triageInstructions(
   const specific =
     tipo === "pedido"
       ? [
-          "- Consolidate a product that appears on several lines into one line with the summed quantity, and raise ITEM_CONSOLIDADO.",
+          "- Report one item for each printed line, even when a product repeats; code joins the repeated lines and a person confirms the sum. When a product repeats, raise ITEM_CONSOLIDADO.",
+          "- In trecho_no_documento, copy the printed line as it appears. In preco_unitario_no_documento_centavos, give the printed unit price in integer cents, or null when the line shows none.",
           "- Quantities are numbers in the unit the document uses; keep that unit in unidade_no_documento.",
         ]
       : [

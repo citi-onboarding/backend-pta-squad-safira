@@ -82,12 +82,16 @@ describe("order proposal contract", () => {
     },
   );
 
-  it.each([null, undefined])("requires a source line (%s)", (excerpt) => {
-    expect(
-      propostaPedidoSchema.safeParse(withItem({ trecho_no_documento: excerpt }))
-        .success,
-    ).toBe(false);
-  });
+  it.each([null, undefined, "", "   "])(
+    "requires a source line (%j)",
+    (excerpt) => {
+      expect(
+        propostaPedidoSchema.safeParse(
+          withItem({ trecho_no_documento: excerpt }),
+        ).success,
+      ).toBe(false);
+    },
+  );
 
   it("accepts nulls for fields the document does not show", () => {
     const proposta = {
@@ -569,6 +573,10 @@ describe("triage review result contract", () => {
               conversaoRolos: null,
               produto: hasMatch ? reviewItem.produto : null,
               quantidade: hasMatch ? 3 : null,
+              trechos:
+                situacao === "CONFIRMAR_SOMA"
+                  ? ["1 RL Cabo flexível", "2 RL Cabo flexível"]
+                  : reviewItem.trechos,
             },
           ],
           totalErpCentavos: hasMatch ? 86_970 : 0,
@@ -582,16 +590,16 @@ describe("triage review result contract", () => {
   );
 
   it.each([
-    "TOTAL_ACIMA_DO_LIMITE",
-    "TITULOS_VENCIDOS",
-    "PRODUTO_INATIVO",
-    "PRECO_DIFERENTE_DO_ERP",
+    ["TOTAL_ACIMA_DO_LIMITE", null],
+    ["TITULOS_VENCIDOS", null],
+    ["PRODUTO_INATIVO", 1],
+    ["PRECO_DIFERENTE_DO_ERP", 1],
   ])(
-    "accepts %s as an order alert and rejects it from the model",
-    (categoria) => {
-      const alertas = [{ categoria, detalhe: "Alerta do cadastro." }];
+    "accepts %s only as an order alert, with posicao %s",
+    (categoria, posicao) => {
+      const alertas = [{ categoria, posicao, detalhe: "Alerta do cadastro." }];
 
-      expect(categoriasDeAlertaDoCadastro).toContain(categoria);
+      expect(categoriasDeAlertaDoCadastro).not.toContain(categoria);
       expect(
         triageResultSchema.safeParse({
           ...classifiedResult,
@@ -599,10 +607,114 @@ describe("triage review result contract", () => {
         }).success,
       ).toBe(true);
       expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          alertas: [{ categoria, detalhe: "Alerta do cadastro." }],
+        }).success,
+      ).toBe(false);
+      expect(
         propostaPedidoSchema.safeParse({ ...pedidoValido, alertas }).success,
       ).toBe(false);
     },
   );
+
+  it.each([
+    ["TOTAL_ACIMA_DO_LIMITE", 1],
+    ["TITULOS_VENCIDOS", 1],
+    ["PRODUTO_INATIVO", null],
+    ["PRECO_DIFERENTE_DO_ERP", null],
+    ["PRODUTO_INATIVO", 9],
+  ])(
+    "rejects %s with posicao %s: item alerts point to an item of the order, order alerts to none",
+    (categoria, posicao) => {
+      expect(
+        triageResultSchema.safeParse({
+          ...classifiedResult,
+          pedido: {
+            ...reviewOrder,
+            alertas: [{ categoria, posicao, detalhe: "Alerta do cadastro." }],
+          },
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  const resolvedItem = {
+    ...reviewItem,
+    situacao: "CONFERIDO",
+    quantidade: 3,
+    conversaoRolos: null,
+  };
+
+  it.each([
+    ["a zero quantity", { ...resolvedItem, quantidade: 0 }],
+    ["a negative quantity", { ...resolvedItem, quantidade: -3 }],
+    ["a fractional quantity", { ...resolvedItem, quantidade: 2.5 }],
+    ["a quantity above 9999", { ...resolvedItem, quantidade: 10_000 }],
+    ["a checked item without a product", { ...resolvedItem, produto: null }],
+    [
+      "a checked item without a quantity",
+      { ...resolvedItem, quantidade: null },
+    ],
+    [
+      "a checked item with an inactive product",
+      {
+        ...resolvedItem,
+        produto: { ...resolvedItem.produto, ativo: false },
+      },
+    ],
+    ["an item without source lines", { ...resolvedItem, trechos: [] }],
+    [
+      "a sum to confirm with one line",
+      { ...resolvedItem, situacao: "CONFIRMAR_SOMA" },
+    ],
+    [
+      "an item without a match that keeps a quantity",
+      {
+        ...resolvedItem,
+        situacao: "SEM_CORRESPONDENCIA",
+        produto: null,
+      },
+    ],
+    [
+      "a unit to review that keeps a quantity",
+      { ...reviewItem, quantidade: 250 },
+    ],
+    ["a unit to review without a product", { ...reviewItem, produto: null }],
+  ])("rejects %s (RN-06, US-019)", (_case, item) => {
+    expect(
+      triageResultSchema.safeParse({
+        ...classifiedResult,
+        pedido: { ...reviewOrder, itens: [item] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an inactive product without a match and a sum of two lines", () => {
+    const pedido = {
+      ...reviewOrder,
+      itens: [
+        {
+          ...resolvedItem,
+          posicao: 1,
+          situacao: "SEM_CORRESPONDENCIA",
+          produto: { ...resolvedItem.produto, ativo: false },
+          quantidade: null,
+        },
+        {
+          ...resolvedItem,
+          posicao: 2,
+          situacao: "CONFIRMAR_SOMA",
+          trechos: ["4 UN P9100", "6 UN P9100"],
+          quantidade: 10,
+        },
+      ],
+    };
+
+    expect(
+      triageResultSchema.safeParse({ ...classifiedResult, pedido }).success,
+    ).toBe(true);
+  });
 
   it.each([
     { ...classifiedResult, tipo: "CONTRATO" },
