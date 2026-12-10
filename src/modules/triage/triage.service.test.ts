@@ -1102,9 +1102,9 @@ describe("triage execution record", () => {
 
   const viewer = {
     id: "20000000-0000-4000-8000-000000000001",
-    papel: "VENDEDOR",
-    codigoVendedor: "V0001",
-  } as const;
+    papel: "VENDEDOR" as const,
+    codigosVendedor: ["V0001"],
+  };
 
   it("records the model, calls, summed tokens with cache, and the summed cost", async () => {
     const { create, submit, written } = service("claude-haiku-5-5");

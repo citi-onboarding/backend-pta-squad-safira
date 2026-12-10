@@ -47,6 +47,11 @@ export { Prisma }
  */
 export type Usuario = Prisma.UsuarioModel
 /**
+ * Model Substituicao
+ * 
+ */
+export type Substituicao = Prisma.SubstituicaoModel
+/**
  * Model Cliente
  * 
  */

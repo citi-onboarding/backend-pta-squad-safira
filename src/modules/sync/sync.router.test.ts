@@ -72,6 +72,7 @@ function createTestApp(role: Papel = "ADMINISTRADOR") {
             papel: role,
             ativo: true,
             codigoVendedor: role === "VENDEDOR" ? "V01" : null,
+            codigosVendedor: role === "VENDEDOR" ? ["V01"] : [],
           }),
       }),
     }),

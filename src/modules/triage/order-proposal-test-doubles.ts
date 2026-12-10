@@ -28,6 +28,7 @@ const salesperson: SessionUser = {
   papel: "VENDEDOR",
   ativo: true,
   codigoVendedor: "V9001",
+  codigosVendedor: ["V9001"],
 };
 
 export function syntheticCustomer(

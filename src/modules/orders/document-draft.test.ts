@@ -30,7 +30,12 @@ function setup() {
         { getCliente: vi.fn(), listTitulos: vi.fn() },
       ),
       authenticate(req, _res, next) {
-        req.user = { ...patricia, nome: "Synthetic Salesperson", ativo: true };
+        req.user = {
+          ...patricia,
+          nome: "Synthetic Salesperson",
+          ativo: true,
+          codigoVendedor: "Patrícia Lins",
+        };
         next();
       },
     }),
