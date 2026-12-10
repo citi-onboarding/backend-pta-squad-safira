@@ -260,6 +260,10 @@ export const ExecucaoAgenteScalarFieldEnum = {
   erro: 'erro',
   duracaoMs: 'duracaoMs',
   custoEstimadoMicrodolares: 'custoEstimadoMicrodolares',
+  modelo: 'modelo',
+  tentativas: 'tentativas',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
   criadoEm: 'criadoEm'
 } as const
 

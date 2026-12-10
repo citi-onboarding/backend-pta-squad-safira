@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type Anthropic from "@anthropic-ai/sdk";
-import type { ZodType } from "zod";
-
 import { HttpProblem } from "../../shared/http/problem.js";
 import { businessDate } from "../../shared/credit/business-date.js";
 import type { SessionUser } from "../../shared/http/require-role.js";
@@ -19,387 +16,24 @@ import type {
 } from "./customer-identification.js";
 import { buildContractProposal } from "./contract-proposal.js";
 import type { createDocumentStorage } from "./document-storage.js";
-import {
-  buildAgentClassificationRequest,
-  buildAgentTriageRequest,
-  toCustomerReference,
-} from "./triage-request.js";
 import type { CustomerReference } from "./triage-request.js";
 import {
-  agentClassificationSchema,
-  contractToolArguments,
-  customerToolArguments,
-  propostaContratoSchema,
-  propostaPedidoSchema,
-  triageExecutionSchema,
-} from "./triage.schemas.js";
+  runDocumentTriageAgent,
+  summarizeModelCalls,
+  systemClock,
+} from "./triage-agent.js";
 import type {
-  ModelObservation,
+  AgentClock,
+  AgentResult,
+  FileFailure,
+  TriageModelClient,
+} from "./triage-agent.js";
+import { triageExecutionSchema } from "./triage.schemas.js";
+import type {
   PropostaContrato,
-  PropostaPedido,
   TriageExecution,
   TriageResult,
 } from "./triage.schemas.js";
-
-type AgentRequest = Anthropic.MessageCreateParamsNonStreaming;
-type AgentBlock =
-  | Anthropic.ContentBlock
-  | Anthropic.TextBlockParam
-  | Anthropic.ToolUseBlockParam;
-type CustomerTool = keyof typeof customerToolArguments;
-type AgentTool = CustomerTool | keyof typeof contractToolArguments;
-
-interface AgentMessage {
-  stop_reason: Anthropic.StopReason | null;
-  content: readonly AgentBlock[];
-}
-
-export interface TriageModelClient {
-  messages: {
-    create(
-      request: AgentRequest,
-      options: { maxRetries: number },
-    ): Promise<AgentMessage>;
-  };
-}
-
-interface CustomerLookups {
-  findByCnpj(cnpj: string): Promise<readonly CustomerReference[]>;
-  findByName(name: string): Promise<readonly CustomerReference[]>;
-}
-
-interface ContractLookups {
-  numberExists(numero: string): Promise<boolean>;
-}
-
-interface AgentDependencies {
-  client: TriageModelClient;
-  customers: CustomerLookups;
-  contracts: ContractLookups;
-}
-
-interface AgentTrace {
-  passos: { acao: string; detalhe: string }[];
-  ferramentasChamadas: { nome: AgentTool; totalResultados: number }[];
-}
-
-type AgentFailure =
-  | "INVALID_MODEL_RESPONSE"
-  | "PROVIDER_UNAVAILABLE"
-  | "PROVIDER_REJECTED_DOCUMENT"
-  | "UNREADABLE_DOCUMENT";
-
-type FileFailure =
-  "FILE_TOO_LARGE" | "INVALID_PDF" | "TOO_MANY_PAGES" | "STORAGE_UNAVAILABLE";
-
-type AgentResult = AgentTrace & {
-  contratoProposto: PropostaContrato | null;
-  cnpjNoDocumento: string | null;
-  nomeNoDocumento: string | null;
-  observacoes: ModelObservation[];
-} & (
-    | {
-        situacao: "AGUARDANDO_CONFIRMACAO";
-        tipo: "PEDIDO" | "CONTRATO" | "OUTRO";
-        motivo: string;
-        erro: null;
-      }
-    | {
-        situacao: "ERRO";
-        tipo: null;
-        motivo: null;
-        erro: AgentFailure | FileFailure;
-      }
-  );
-
-type TurnResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: Exclude<AgentFailure, "UNREADABLE_DOCUMENT"> };
-
-interface ToolOutcome {
-  nome: AgentTool;
-  totalResultados: number;
-  /** The tool result sent back to the model. */
-  content: string;
-  passo: { acao: string; detalhe: string };
-}
-
-function customerOutcome(
-  nome: CustomerTool,
-  matches: readonly CustomerReference[],
-): ToolOutcome {
-  return {
-    nome,
-    totalResultados: matches.length,
-    content: JSON.stringify(matches.map(toCustomerReference)),
-    passo: {
-      acao: "LOOK_UP_CUSTOMER",
-      detalhe: `${customerLookups[nome]} encontrou ${customerCount(matches.length)}.`,
-    },
-  };
-}
-
-/** Runs one read-only lookup the model asked for, or null when it is invalid. */
-async function runLookup(
-  { customers, contracts }: Omit<AgentDependencies, "client">,
-  block: Anthropic.ToolUseBlockParam,
-): Promise<ToolOutcome | null> {
-  switch (block.name) {
-    case "buscar_cliente_por_cnpj": {
-      const input = customerToolArguments.buscar_cliente_por_cnpj.safeParse(
-        block.input,
-      );
-      return input.success
-        ? customerOutcome(
-            block.name,
-            await customers.findByCnpj(input.data.cnpj),
-          )
-        : null;
-    }
-    case "buscar_cliente_por_nome": {
-      const input = customerToolArguments.buscar_cliente_por_nome.safeParse(
-        block.input,
-      );
-      return input.success
-        ? customerOutcome(
-            block.name,
-            await customers.findByName(input.data.nome),
-          )
-        : null;
-    }
-    case "consultar_contratos": {
-      const input = contractToolArguments.consultar_contratos.safeParse(
-        block.input,
-      );
-      if (!input.success) return null;
-      const { numero } = input.data;
-      // Only whether the number is registered, nothing else about the contract.
-      const cadastrado = await contracts.numberExists(numero);
-      const total = cadastrado ? 1 : 0;
-      return {
-        nome: block.name,
-        totalResultados: total,
-        content: JSON.stringify({ numero, cadastrado }),
-        passo: {
-          acao: "LOOK_UP_CONTRACT",
-          detalhe: `A consulta do contrato pelo número encontrou ${contractCount(total)}.`,
-        },
-      };
-    }
-    default:
-      return null;
-  }
-}
-
-function readJson(content: readonly AgentBlock[]): unknown {
-  const text = content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text)
-    .join("");
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Requester decision, PM notified: lookup rounds allowed in one model request (RN-10 bound). */
-const MAX_LOOKUP_ROUNDS = 5;
-
-async function runStructuredTurn<T>(
-  { client, ...lookups }: AgentDependencies,
-  request: AgentRequest,
-  schema: ZodType<T>,
-  trace: AgentTrace,
-): Promise<TurnResult<T>> {
-  const messages = [...request.messages];
-  const invalid = { ok: false, error: "INVALID_MODEL_RESPONSE" } as const;
-
-  for (let round = 0; ; round += 1) {
-    let response: AgentMessage;
-    try {
-      response = await client.messages.create(
-        { ...request, messages: [...messages] },
-        { maxRetries: 0 },
-      );
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        "status" in error &&
-        (error.status === 400 || error.status === 413)
-      ) {
-        return { ok: false, error: "PROVIDER_REJECTED_DOCUMENT" };
-      }
-      return { ok: false, error: "PROVIDER_UNAVAILABLE" };
-    }
-
-    if (response.stop_reason === "end_turn") {
-      const result = schema.safeParse(readJson(response.content));
-      return result.success ? { ok: true, data: result.data } : invalid;
-    }
-    if (response.stop_reason !== "tool_use") return invalid;
-    if (round === MAX_LOOKUP_ROUNDS) return invalid;
-
-    const toolCalls = response.content.filter(
-      (block) => block.type === "tool_use",
-    );
-    if (toolCalls.length === 0) return invalid;
-
-    const toolResults: Anthropic.ToolResultBlockParam[] = [];
-    for (const block of toolCalls) {
-      const lookup = await runLookup(lookups, block);
-      if (lookup === null) return invalid;
-      const { nome, totalResultados, content, passo } = lookup;
-      toolResults.push({ type: "tool_result", tool_use_id: block.id, content });
-      trace.ferramentasChamadas.push({ nome, totalResultados });
-      trace.passos.push(passo);
-    }
-
-    const assistantContent = response.content.filter(
-      (block) =>
-        block.type === "text" ||
-        block.type === "tool_use" ||
-        block.type === "thinking" ||
-        block.type === "redacted_thinking",
-    );
-    messages.push(
-      { role: "assistant", content: assistantContent },
-      { role: "user", content: toolResults },
-    );
-  }
-}
-
-// How a step names the document type and the customer lookups; the person
-// reviewing the triage reads every step (US-018), so they are in Portuguese.
-const documentTypes = {
-  pedido: "PEDIDO",
-  contrato: "CONTRATO",
-  outro: "OUTRO",
-} as const;
-
-const documentTypeNames = {
-  pedido: "pedido",
-  contrato: "contrato",
-  outro: "outro documento",
-} as const;
-
-const customerLookups = {
-  buscar_cliente_por_cnpj: "A busca do cliente pelo CNPJ",
-  buscar_cliente_por_nome: "A busca do cliente pelo nome",
-} as const;
-
-function customerCount(count: number): string {
-  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
-}
-
-function contractCount(count: number): string {
-  return count === 1 ? "1 contrato" : `${String(count)} contratos`;
-}
-
-export async function runDocumentTriageAgent(
-  dependencies: AgentDependencies,
-  { pdf, model }: { pdf: Buffer; model: string },
-): Promise<AgentResult> {
-  const trace: AgentTrace = {
-    passos: [{ acao: "READ_DOCUMENT", detalhe: "O agente leu o PDF enviado." }],
-    ferramentasChamadas: [],
-  };
-  const observacoes: ModelObservation[] = [];
-
-  function unread(erro: AgentFailure): AgentResult {
-    trace.passos.push({ acao: "DOCUMENT_READ_FAILED", detalhe: erro });
-    return {
-      ...trace,
-      situacao: "ERRO",
-      tipo: null,
-      motivo: null,
-      contratoProposto: null,
-      cnpjNoDocumento: null,
-      nomeNoDocumento: null,
-      observacoes,
-      erro,
-    };
-  }
-
-  const input = {
-    modelo: model,
-    documento: { formato: "pdf", base64: pdf.toString("base64") } as const,
-  };
-  const classification = await runStructuredTurn(
-    dependencies,
-    buildAgentClassificationRequest(input),
-    agentClassificationSchema,
-    trace,
-  );
-  if (!classification.ok) return unread(classification.error);
-  observacoes.push(...classification.data.observacoes);
-
-  const { legivel, tipo, motivo } = classification.data;
-  if (!legivel) return unread("UNREADABLE_DOCUMENT");
-  if (tipo === undefined || motivo === undefined) {
-    return unread("INVALID_MODEL_RESPONSE");
-  }
-  const documentType = documentTypes[tipo];
-  trace.passos.push({
-    acao: "CLASSIFY_DOCUMENT",
-    detalhe: `O documento foi classificado como ${documentTypeNames[tipo]}.`,
-  });
-
-  let cnpjNoDocumento: string | null = null;
-  let nomeNoDocumento: string | null = null;
-  let contratoProposto: PropostaContrato | null = null;
-  if (tipo !== "outro") {
-    const request = buildAgentTriageRequest({ ...input, tipo });
-    // One turn per type, so a contract keeps its proposal type without a cast.
-    let proposta: PropostaPedido | PropostaContrato;
-    if (tipo === "contrato") {
-      const turn = await runStructuredTurn(
-        dependencies,
-        request,
-        propostaContratoSchema,
-        trace,
-      );
-      if (!turn.ok) return unread(turn.error);
-      proposta = contratoProposto = turn.data;
-    } else {
-      const turn = await runStructuredTurn(
-        dependencies,
-        request,
-        propostaPedidoSchema,
-        trace,
-      );
-      if (!turn.ok) return unread(turn.error);
-      proposta = turn.data;
-    }
-    cnpjNoDocumento = proposta.cnpj_no_documento;
-    nomeNoDocumento = proposta.nome_cliente_no_documento;
-    for (const observation of proposta.alertas) {
-      const alreadyReported = observacoes.some(
-        ({ categoria, detalhe }) =>
-          categoria === observation.categoria &&
-          detalhe === observation.detalhe,
-      );
-      if (!alreadyReported) observacoes.push(observation);
-    }
-    trace.passos.push({
-      acao: "EXTRACT_DOCUMENT",
-      detalhe: "Os dados do cliente foram lidos do documento.",
-    });
-  }
-
-  return {
-    ...trace,
-    situacao: "AGUARDANDO_CONFIRMACAO",
-    tipo: documentType,
-    motivo,
-    contratoProposto,
-    cnpjNoDocumento,
-    nomeNoDocumento,
-    observacoes,
-    erro: null,
-  };
-}
 
 type ReviewState = TriageResult["situacao"];
 type Viewer = Pick<SessionUser, "id" | "papel" | "codigoVendedor">;
@@ -457,8 +91,10 @@ interface TriageServiceOptions {
   storage: ReturnType<typeof createDocumentStorage>;
   client: TriageModelClient | null;
   model: string;
+  fallbackModel: string;
   logger: { warn(fields: { documentoId: string }, message: string): void };
   now?: () => Date;
+  agentClock?: AgentClock;
 }
 
 type Upload =
@@ -568,6 +204,7 @@ function unreadUpload(error: FileFailure): AgentResult {
     observacoes: [],
     passos: [{ acao: "DOCUMENT_READ_FAILED", detalhe: error }],
     ferramentasChamadas: [],
+    modelCalls: [],
     erro: error,
   };
 }
@@ -577,8 +214,10 @@ export function createTriageService({
   storage,
   client,
   model,
+  fallbackModel,
   logger,
   now = () => new Date(),
+  agentClock = systemClock,
 }: TriageServiceOptions) {
   function requireModel(): TriageModelClient {
     if (client) return client;
@@ -722,14 +361,17 @@ export function createTriageService({
                     );
                   },
                 },
+                clock: agentClock,
               },
-              { pdf: file.bytes, model },
+              { pdf: file.bytes, model, fallbackModel },
             )
           : unreadUpload(file.status);
 
       if (
         agent.erro === "PROVIDER_UNAVAILABLE" ||
-        agent.erro === "PROVIDER_REJECTED_DOCUMENT"
+        agent.erro === "PROVIDER_REJECTED_DOCUMENT" ||
+        agent.erro === "MODEL_TIMEOUT" ||
+        agent.erro === "TIME_BUDGET_EXCEEDED"
       ) {
         // A revoked key or a malformed request shows only as ERRO otherwise.
         logger.warn(
@@ -752,6 +394,13 @@ export function createTriageService({
               alertas: [],
               cnpjNoDocumento: agent.cnpjNoDocumento,
             };
+      const usage = summarizeModelCalls(agent.modelCalls, businessDate(now()));
+      if (usage.unpriced) {
+        logger.warn(
+          { documentoId: id },
+          "No checked price for the triage model; cost recorded as null.",
+        );
+      }
       const execucao: TriageExecution = {
         passos: agent.passos,
         ferramentasChamadas: agent.ferramentasChamadas,
@@ -770,6 +419,7 @@ export function createTriageService({
         },
         erro: agent.erro,
         duracaoMs: Math.round(performance.now() - started),
+        ...usage.record,
       };
       // Fail before writing, so a bad record is never mistaken for a failed write.
       if (!triageExecutionSchema.safeParse(execucao).success) {

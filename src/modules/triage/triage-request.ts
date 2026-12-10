@@ -1,12 +1,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
+import { MAX_TOKENS } from "./agent-policy.js";
+import { allowedTools, offeredToolNames } from "./allowed-tools.js";
 import {
   agentClassificationSchema,
   categoriasDeAlertaDoModelo,
   classificacaoSchema,
-  contractToolArguments,
-  customerToolArguments,
   propostaContratoSchema,
   propostaPedidoSchema,
 } from "./triage.schemas.js";
@@ -57,7 +57,6 @@ interface AgentRequestInput {
   documento: DocumentoDeEntrada;
 }
 
-export const MAX_TOKENS = 16_000;
 const OPEN = "<documento>";
 const CLOSE = "</documento>";
 
@@ -66,26 +65,15 @@ const NOMES: Record<TipoDeDocumento, string> = {
   contrato: "supply contract",
 };
 
-const customerToolNames = [
-  "buscar_cliente_por_cnpj",
-  "buscar_cliente_por_nome",
-] as const satisfies readonly (keyof typeof customerToolArguments)[];
-
 const CONTRACT_LOOKUP =
-  "consultar_contratos" satisfies keyof typeof contractToolArguments;
-
-function agentToolNames(tipo?: TipoDeDocumento): readonly string[] {
-  return tipo === "contrato"
-    ? [...customerToolNames, CONTRACT_LOOKUP]
-    : customerToolNames;
-}
+  "consultar_contratos" satisfies keyof typeof allowedTools;
 
 function allowedAgentActions(tipo?: TipoDeDocumento): string {
   const registry =
     tipo === "contrato"
       ? "the customer and contract registries"
       : "the customer registry";
-  return `You can read the document and consult ${registry} using only ${agentToolNames(tipo).join(" and ")}. You never write, send, confirm, or change anything.`;
+  return `You can read the document and consult ${registry} using only ${offeredToolNames(tipo).join(" and ")}. You never write, send, confirm, or change anything.`;
 }
 
 export function triageInstructions(
@@ -293,27 +281,17 @@ export function buildClassificationRequest(input: ClassificationRequestInput) {
   };
 }
 
-const customerTools = customerToolNames.map((name): Anthropic.Tool => ({
-  name,
-  description:
-    name === "buscar_cliente_por_cnpj"
-      ? "Read matching customer records using a CNPJ printed in the document."
-      : "Read matching customer records using a name printed in the document.",
-  input_schema: {
-    ...zodOutputFormat(customerToolArguments[name]).schema,
-    type: "object",
-  },
-}));
-
-const contractLookupTool: Anthropic.Tool = {
-  name: CONTRACT_LOOKUP,
-  description:
-    "Read whether a contract with the number printed in the document is already registered. Returns only the number and whether it is registered.",
-  input_schema: {
-    ...zodOutputFormat(contractToolArguments[CONTRACT_LOOKUP]).schema,
-    type: "object",
-  },
-};
+/** The tools one request offers, from the allowed list (IA-05). */
+function agentTools(tipo?: TipoDeDocumento): Anthropic.Tool[] {
+  return offeredToolNames(tipo).map((name) => ({
+    name,
+    description: allowedTools[name].description,
+    input_schema: {
+      ...zodOutputFormat(allowedTools[name].arguments).schema,
+      type: "object",
+    },
+  }));
+}
 
 export function buildAgentClassificationRequest(
   input: AgentRequestInput,
@@ -332,7 +310,7 @@ export function buildAgentClassificationRequest(
       },
     ],
     output_config: { format: zodOutputFormat(agentClassificationSchema) },
-    tools: customerTools,
+    tools: agentTools(),
   };
 }
 
@@ -353,9 +331,6 @@ export function buildAgentTriageRequest(
       },
     ],
     output_config: { format: zodOutputFormat(proposalSchema(input.tipo)) },
-    tools:
-      input.tipo === "contrato"
-        ? [...customerTools, contractLookupTool]
-        : customerTools,
+    tools: agentTools(input.tipo),
   };
 }
