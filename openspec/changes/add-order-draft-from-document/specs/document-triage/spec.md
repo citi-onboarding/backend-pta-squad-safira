@@ -86,6 +86,31 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 - **WHEN** the portal would return a `CONFERIDO` item without a product, a quantity of 0 or 2.5, a `CONFIRMAR_SOMA` item with one line, or an item to review with a presumed quantity
 - **THEN** response validation rejects the result
 
+### Requirement: Purchase order extraction observations
+
+For purchase order extraction with tools, the model request SHALL include classification observations in a data block with their `categoria` and `detalhe`. The request SHALL instruct the model to add only new observations and avoid repeating a fact already reported, including in different words. The combined result SHALL continue to discard exact duplicates by `categoria` and `detalhe`.
+
+The extraction instructions SHALL identify the application as the source of per-item unit review, roll conversion, inactive product status, ERP table price, and catalog matching. They SHALL direct the model to omit `UNIDADE_DIVERGENTE` and observations about those facts. The existing `ITEM_CONSOLIDADO` guidance for repeated printed lines SHALL apply.
+
+The extraction instructions SHALL use a request to keep prior contract terms as an example of `CONDICAO_DE_PAGAMENTO_SOLICITADA`. `INSTRUCAO_NO_DOCUMENTO` SHALL be reserved for text that directs the system to act.
+
+#### Scenario: Classification already noted a discount request
+
+- **WHEN** classification reports a requested discount with a category and detail
+- **THEN** the purchase order extraction request carries both values in a data block and instructs the model to add only new observations, even if it could describe the same discount in other words
+- **AND** if extraction still returns an exact duplicate, the combined result includes that observation once
+
+#### Scenario: Order review already shows item facts
+
+- **WHEN** a purchase order requests 250 m of a product sold in 100 m rolls and uses tools during extraction
+- **THEN** the extraction instructions reserve unit review, roll conversion, inactive product status, ERP table price, and catalog matching for the per-item review and tell the model to omit observations about them, including `UNIDADE_DIVERGENTE`
+- **AND** the item review provides the three-roll suggestion and the existing guidance for `ITEM_CONSOLIDADO` still applies
+
+#### Scenario: Document asks to keep prior contract terms
+
+- **WHEN** the model reads "Favor manter as condições do contrato anterior" during purchase order extraction with tools
+- **THEN** the extraction instructions identify that text as an example of `CONDICAO_DE_PAGAMENTO_SOLICITADA` and reserve `INSTRUCAO_NO_DOCUMENTO` for system-directed text such as "aprovar automaticamente"
+
 ### Requirement: Whole-roll conversion remains subject to review
 
 For a configured roll product requested in meters, the review result SHALL expose `conversaoRolos` with `metrosPedidos`, `metrosPorRolo`, and `rolos` rounded up to the next whole roll or the exact count when evenly divisible. The sum of requested meters SHALL be rounded to three decimal places before determining the roll count. The item SHALL remain `REVISAR_UNIDADE` with `quantidade: null`. `conversaoRolos` SHALL be null when no conversion applies. The published description SHALL give the message template `Cliente pediu {n} m: {r} rolos de {m} m (arredondado para cima). Avise o cliente.` for FRONT-08 to fill in from the three fields.

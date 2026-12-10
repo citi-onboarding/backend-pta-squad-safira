@@ -57,7 +57,7 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 
 The table above records the original implementation verification. The review adjustments are in Red with the revised OpenSpec validated in strict mode (30 passed).
 
-The live Anthropic run is pending with the requester. The manual walkthrough includes two synthetic PDF inputs. The automated tests use an injected model client.
+The original manual walkthrough includes two synthetic PDF inputs. The automated tests use an injected model client.
 
 ## Related artifacts
 
@@ -73,6 +73,12 @@ The live Anthropic run is pending with the requester. The manual walkthrough inc
 3. Confirm using `POST /pedidos` with `clienteId` and `documentoId`. Send reviewed items afterward to `PUT /pedidos/:id/itens` using product IDs and quantities. The order service reads unit prices from the ERP product table.
 
 ## Implementation notes
+
+### Model calibration after manual testing
+
+A manual run with the live Anthropic model on five synthetic PDFs found repeated observations across classification and extraction. It also found an extraction observation claiming that 250 m was left unconverted while the item review showed a three-roll suggestion. The model treated "Favor manter as condições do contrato anterior" as an instruction to the system.
+
+The SDD specifies that tool-enabled purchase order extraction receives the classification observations and reports only new ones. Exact duplicates are still discarded when the two stages are combined. The prompt directs the model to leave unit review, roll conversion, inactive status, ERP table price, and catalog matching to the per-item review. The synthetic example assigns the request to keep prior contract terms to `CONDICAO_DE_PAGAMENTO_SOLICITADA`. The calibration is in Red.
 
 ### ERP roll table
 

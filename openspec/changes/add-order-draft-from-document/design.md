@@ -26,6 +26,12 @@ The tool loop accepts calls only for tools offered in the current classification
 
 Record each IA-03 lookup step with a Brazilian Portuguese `detalhe` using the style of the customer lookup steps. Name the lookup in Portuguese and use singular or plural for the result count. Record a Portuguese failure message when a lookup returns an error. Tool error messages sent to the model can use English.
 
+Calibrate observations for purchase order extraction with tools based on the manual run with five synthetic PDFs.
+
+- **A. Carry classification observations forward.** Include their `categoria` and `detalhe` in a data block in the extraction request. Instruct the model to report only new observations and to avoid repeating an observation even when it would use different wording. Keep the exact `categoria` and `detalhe` deduplication when combining the two stages.
+- **B. Use the per-item review for catalog facts.** Explain that application code calculates and shows unit review, roll conversion, inactive product status, ERP table price, and catalog matching per item. Instruct the model to omit `UNIDADE_DIVERGENTE` and any observations about those facts. Keep the existing `ITEM_CONSOLIDADO` guidance for repeated printed lines.
+- **C. Calibrate commercial requests.** Add the synthetic example "Favor manter as condições do contrato anterior" as `CONDICAO_DE_PAGAMENTO_SOLICITADA`. Reserve `INSTRUCAO_NO_DOCUMENTO` for text that directs the system to act, such as "aprovar automaticamente".
+
 ### 4. Determine item status in code
 
 - A missing proposed code or a code absent from the catalog gives `SEM_CORRESPONDENCIA`, `produto: null`, and `quantidade: null`.
