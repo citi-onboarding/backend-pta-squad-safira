@@ -591,10 +591,6 @@ export type TituloUncheckedUpdateManyWithoutClienteNestedInput = {
   deleteMany?: Prisma.TituloScalarWhereInput | Prisma.TituloScalarWhereInput[]
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type EnumStatusTituloFieldUpdateOperationsInput = {
   set?: $Enums.StatusTitulo
 }

@@ -11,6 +11,7 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
+import { portfolioWhere } from "../../shared/http/require-role.js";
 import type {
   OrderClientRecord,
   OrderListCriteria,
@@ -24,10 +25,12 @@ import type {
 } from "./orders.service.js";
 
 import {
+  documentDraftProblem,
   isSubmissionStartStatus,
   SUBMISSION_START_STATUSES,
 } from "./orders.service.js";
 import type {
+  CreateDocumentDraftInput,
   FinishSubmissionInput,
   LockSubmissionInput,
 } from "./orders.service.js";
@@ -52,7 +55,7 @@ function orderListWhere({
     ...(clienteId === undefined ? {} : { clienteId }),
     ...(status === undefined ? {} : { status }),
     cliente: {
-      ...filter,
+      ...portfolioWhere(filter),
       ...(texto === undefined
         ? {}
         : {
@@ -82,7 +85,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     // The portfolio filter is part of the lookup, so a client of another
     // portfolio is never loaded and answers like a missing one.
     return this.database.cliente.findFirst({
-      where: { id, ...filter },
+      where: { id, ...portfolioWhere(filter) },
       select: clientFields,
     });
   }
@@ -123,6 +126,62 @@ export class PrismaOrdersRepository implements OrdersRepository {
         select: { id: true },
       });
       return { id: created.id, created: true };
+    });
+  }
+
+  createDocumentDraft({
+    clienteId,
+    usuarioId,
+    documentoId,
+    confirmadoEm,
+    requireEligibleDocument,
+  }: CreateDocumentDraftInput): Promise<string> {
+    return this.database.$transaction(async (transaction) => {
+      const source = await transaction.documento.findUnique({
+        where: { id: documentoId },
+        select: {
+          arquivo: true,
+          clienteId: true,
+          enviadoPorId: true,
+          tipo: true,
+          situacao: true,
+        },
+      });
+      const { arquivo } = requireEligibleDocument(source);
+      const draft = await transaction.pedido.create({
+        data: {
+          clienteId,
+          documentoId,
+          vendedorId: usuarioId,
+          status: "RASCUNHO",
+          totalCentavos: 0,
+          historico: {
+            create: {
+              de: null,
+              para: "RASCUNHO",
+              usuarioId,
+              motivo: `Criado pela triagem do documento ${arquivo}`,
+            },
+          },
+        },
+        select: { id: true },
+      });
+
+      const { count } = await transaction.documento.updateMany({
+        where: {
+          id: documentoId,
+          situacao: "AGUARDANDO_CONFIRMACAO",
+          tipo: "PEDIDO",
+          clienteId,
+        },
+        data: {
+          situacao: "CONFIRMADO",
+          confirmadoPorId: usuarioId,
+          confirmadoEm,
+        },
+      });
+      if (count === 0) throw documentDraftProblem("DOCUMENTO_JA_CONFIRMADO");
+      return draft.id;
     });
   }
 

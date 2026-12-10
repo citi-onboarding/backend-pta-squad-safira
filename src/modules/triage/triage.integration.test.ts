@@ -24,7 +24,7 @@ import type { CustomerRecord } from "./customer-identification.js";
 import { generatedPdf, modelOutput } from "./triage-test-doubles.js";
 import { triageResultSchema } from "./triage.schemas.js";
 import type { TriageResult } from "./triage.schemas.js";
-import type { TriageModelClient } from "./triage.service.js";
+import type { TriageModelClient } from "./triage-agent.js";
 
 const password = "synthetic-triage-integration-password";
 const erpClient = {} as ErpClient;
@@ -115,6 +115,15 @@ function orderProposal(
     ],
     alertas,
   });
+}
+
+function usage(input_tokens: number, output_tokens: number) {
+  return {
+    input_tokens,
+    output_tokens,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+  };
 }
 
 async function stored(result: TriageResult) {
@@ -210,6 +219,69 @@ describe("document triage with PostgreSQL", () => {
     }
   });
 
+  it("matches the extracted lines with the portal catalog through the product search", async () => {
+    const product = await db().produto.create({
+      data: {
+        codigoErp: "P99801",
+        descricao: "Conector sintético de integração",
+        categoria: "Teste",
+        unidade: "UN",
+        precoTabelaCentavos: 450,
+        ativo: true,
+        atualizadoNoErpEm: new Date(),
+      },
+    });
+    createMessage
+      .mockResolvedValueOnce(classifier("pedido"))
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_product",
+            name: "buscar_produto",
+            input: { termo: product.codigoErp },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        modelOutput({
+          numero_documento: null,
+          cliente: null,
+          nome_cliente_no_documento: null,
+          cnpj_no_documento: null,
+          itens: [
+            {
+              produto: product.codigoErp,
+              descricao_no_documento: product.descricao,
+              quantidade: 2,
+              unidade_no_documento: "UN",
+              trecho_no_documento: "2 UN Conector",
+              preco_unitario_no_documento_centavos: null,
+            },
+          ],
+          alertas: [],
+        }),
+      );
+
+    const response = await upload(patricia).expect(201);
+    const result = triageResultSchema.parse(response.body);
+
+    expect(result.pedido).toMatchObject({
+      itens: [{ produto: { id: product.id }, situacao: "CONFERIDO" }],
+      totalErpCentavos: 900,
+    });
+    expect((await stored(result)).execucoes[0]?.ferramentasChamadas).toEqual([
+      {
+        nome: "buscar_produto",
+        entrada: { termo: product.codigoErp },
+        totalResultados: 1,
+        codigos: [product.codigoErp],
+        recusada: false,
+      },
+    ]);
+  });
+
   it("lets Patrícia triage a purchase order and records its customer, steps, and tool call", async () => {
     const cnpj = "77.888.999/0001-81";
     createMessage
@@ -223,11 +295,16 @@ describe("document triage with PostgreSQL", () => {
             input: { cnpj },
           },
         ],
+        usage: usage(1_000, 100),
       })
-      .mockResolvedValueOnce(classifier("pedido"))
-      .mockResolvedValueOnce(
-        orderProposal(cnpj, otherCustomer.razaoSocial, [observation]),
-      );
+      .mockResolvedValueOnce({
+        ...classifier("pedido"),
+        usage: usage(2_000, 200),
+      })
+      .mockResolvedValueOnce({
+        ...orderProposal(cnpj, otherCustomer.razaoSocial, [observation]),
+        usage: usage(3_000, 300),
+      });
     const pdf = generatedPdf(1);
     const response = await upload(patricia, pdf).expect(201);
     const result = triageResultSchema.parse(response.body);
@@ -238,7 +315,18 @@ describe("document triage with PostgreSQL", () => {
       cnpjNoDocumento: cnpj,
       cliente: { id: otherCustomer.id, naCarteira: false },
       observacoes: [observation],
-      pedido: null,
+      pedido: {
+        itens: [
+          {
+            trechos: ["3 m Cabo"],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+        temItemNoCatalogo: false,
+        totalErpCentavos: 0,
+      },
       contrato: null,
     });
     expect(result.passos.length).toBeGreaterThanOrEqual(3);
@@ -249,9 +337,20 @@ describe("document triage with PostgreSQL", () => {
         erro: null,
         passos: result.passos,
         ferramentasChamadas: [
-          { nome: "buscar_cliente_por_cnpj", totalResultados: 1 },
+          {
+            nome: "buscar_cliente_por_cnpj",
+            entrada: { cnpj },
+            totalResultados: 1,
+            codigos: [otherCustomer.codigoErp],
+            recusada: false,
+          },
         ],
-        custoEstimadoMicrodolares: null,
+        // claude-haiku-5-5: 150 + 300 + 450 microdollars.
+        modelo: "claude-haiku-5-5",
+        tentativas: 3,
+        tokensEntrada: 6_000,
+        tokensSaida: 600,
+        custoEstimadoMicrodolares: 900,
         duracaoMs: expect.any(Number),
       }),
     ]);
@@ -482,6 +581,7 @@ describe("document triage with PostgreSQL", () => {
   it("records an invalid model proposal with steps from the completed classification", async () => {
     createMessage
       .mockResolvedValueOnce(classifier("pedido"))
+      .mockResolvedValueOnce(modelOutput({ numero_documento: "incomplete" }))
       .mockResolvedValueOnce(modelOutput({ numero_documento: "incomplete" }));
     const result = triageResultSchema.parse(
       (await upload(patricia).expect(201)).body,
@@ -566,5 +666,98 @@ describe("document triage with PostgreSQL", () => {
     const conflict = responses.find(({ status }) => status === 409);
     expect(conflict?.body).toMatchObject({ codigo: "DOCUMENTO_JA_DESCARTADO" });
     expect((await stored(result)).situacao).toBe("DESCARTADO");
+  });
+
+  it("answers with the configured fallback model after the primary fails twice", async () => {
+    const overloaded = Object.assign(new Error("synthetic overload"), {
+      status: 529,
+      headers: new Headers(),
+    });
+    createMessage
+      .mockRejectedValueOnce(overloaded)
+      .mockRejectedValueOnce(overloaded)
+      .mockResolvedValueOnce({
+        ...classifier("outro"),
+        usage: usage(1_000, 100),
+      });
+
+    const result = triageResultSchema.parse(
+      (await upload(patricia).expect(201)).body,
+    );
+
+    expect(result).toMatchObject({ situacao: "AGUARDANDO_CONFIRMACAO" });
+    expect(createMessage.mock.calls.map(([request]) => request.model)).toEqual([
+      environment.TRIAGE_MODEL,
+      environment.TRIAGE_MODEL,
+      environment.TRIAGE_FALLBACK_MODEL,
+    ]);
+    expect((await stored(result)).execucoes).toEqual([
+      expect.objectContaining({
+        modelo: environment.TRIAGE_FALLBACK_MODEL,
+        tentativas: 3,
+        // claude-sonnet-5-5: 1k × 2 + 100 × 10.
+        custoEstimadoMicrodolares: 3_000,
+      }),
+    ]);
+  });
+
+  it("reads, selects a customer for, and discards a triage whose execution was recorded before IA-05", async () => {
+    const uploader = await db().usuario.findUniqueOrThrow({
+      where: { email: "patricia@distrilux.test" },
+    });
+    const document = await db().documento.create({
+      data: {
+        arquivo: "synthetic-legacy.pdf",
+        tipo: "OUTRO",
+        situacao: "AGUARDANDO_CONFIRMACAO",
+        enviadoPorId: uploader.id,
+        execucoes: {
+          create: {
+            passos: [],
+            ferramentasChamadas: [
+              { nome: "buscar_cliente_por_nome", totalResultados: 0 },
+            ],
+            resultado: {
+              tipo: "OUTRO",
+              motivo: reason,
+              identificacao: "NAO_IDENTIFICADO",
+              cnpjNoDocumento: null,
+              nomeNoDocumento: null,
+              candidatos: [],
+              observacoes: [],
+              alertas: [],
+            },
+            duracaoMs: 5,
+          },
+        },
+      },
+      include: { execucoes: true },
+    });
+    expect(document.execucoes[0]).toMatchObject({
+      modelo: null,
+      tentativas: null,
+      tokensEntrada: null,
+      tokensSaida: null,
+    });
+    const path = "/triagem/" + document.id;
+
+    await patricia.get(path).expect(200);
+    const updated = await patricia
+      .put(path + "/cliente")
+      .send({ clienteId: ownCustomer.id })
+      .expect(200);
+    const selection = triageResultSchema.parse(updated.body);
+    expect(selection).toMatchObject({
+      cliente: { id: ownCustomer.id },
+      passos: [{ acao: "SELECT_CUSTOMER" }],
+    });
+    const record = await stored(selection);
+    expect(record.clienteId).toBe(ownCustomer.id);
+    expect(record.execucoes[0]?.passos).toEqual(selection.passos);
+
+    const discarded = await patricia.post(path + "/descartar").expect(200);
+    expect(triageResultSchema.parse(discarded.body).situacao).toBe(
+      "DESCARTADO",
+    );
   });
 });

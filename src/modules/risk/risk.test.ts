@@ -25,6 +25,7 @@ const gerente: SessionUser = {
   papel: "GERENTE",
   ativo: true,
   codigoVendedor: null,
+  codigosVendedor: [],
 };
 const financeiro: SessionUser = {
   ...gerente,
@@ -36,6 +37,7 @@ const patricia: SessionUser = {
   nome: "Patrícia",
   papel: "VENDEDOR",
   codigoVendedor: "Patrícia Lins",
+  codigosVendedor: ["Patrícia Lins"],
 };
 
 function uuid(n: number): string {
@@ -118,8 +120,8 @@ function createService({
         records.filter(
           (row) =>
             row.calculadoEm.getTime() === criteria.calculadoEm.getTime() &&
-            (criteria.codigoVendedor === undefined ||
-              row.codigoVendedor === criteria.codigoVendedor),
+            (criteria.codigosVendedor === undefined ||
+              criteria.codigosVendedor.includes(row.codigoVendedor)),
         ),
       ),
     ),
@@ -202,7 +204,7 @@ describe("ChurnRiskService.list", () => {
 
       expect(list.itens).toHaveLength(2);
       expect(repository.listLatest.mock.calls[0]?.[0]).not.toHaveProperty(
-        "codigoVendedor",
+        "codigosVendedor",
       );
     }
   });
@@ -215,7 +217,7 @@ describe("ChurnRiskService.list", () => {
     const list = await service.list(patricia, {});
 
     expect(repository.listLatest).toHaveBeenCalledWith(
-      expect.objectContaining({ codigoVendedor: "Patrícia Lins" }),
+      expect.objectContaining({ codigosVendedor: ["Patrícia Lins"] }),
     );
     expect(list.itens.map((item) => item.cliente.id)).toEqual([uuid(1)]);
   });
@@ -244,7 +246,10 @@ describe("ChurnRiskService.list", () => {
       service.list({ ...gerente, papel: "ADMINISTRADOR" }, {}),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      service.list({ ...patricia, codigoVendedor: null }, {}),
+      service.list(
+        { ...patricia, codigoVendedor: null, codigosVendedor: [] },
+        {},
+      ),
     ).rejects.toMatchObject({ status: 403 });
   });
 
@@ -576,7 +581,7 @@ describe("ChurnRiskService.recordContact", () => {
 
     await expect(
       service.recordContact(
-        { ...patricia, codigoVendedor: null },
+        { ...patricia, codigoVendedor: null, codigosVendedor: [] },
         uuid(101),
         contactBody,
       ),
@@ -688,5 +693,51 @@ describe("ChurnRiskService.recordContact", () => {
       status: 409,
       extensions: { codigo: "CONTATO_JA_REGISTRADO" },
     });
+  });
+});
+
+describe("churn risks of a covered portfolio", () => {
+  const substitute: SessionUser = {
+    ...patricia,
+    codigoVendedor: "Juliana Freitas",
+    codigosVendedor: ["Juliana Freitas", "Patrícia Lins"],
+  };
+
+  it("lists the own and the covered clients only", async () => {
+    const { service } = createService({
+      records: [
+        record(1),
+        record(2, { codigoVendedor: "Juliana Freitas" }),
+        record(3, { codigoVendedor: "Ricardo Souza" }),
+      ],
+    });
+
+    const list = await service.list(substitute, {});
+
+    expect(list.itens.map((item) => item.cliente.id).sort()).toEqual([
+      uuid(1),
+      uuid(2),
+    ]);
+  });
+
+  it("records the contact of a covered client", async () => {
+    const { service, repository } = createService({
+      contactRisk: riskForContact(),
+      records: [record(1, { faixa: "ALTO", inicioSequenciaAltoEm: latest })],
+    });
+
+    await service.recordContact(substitute, uuid(101), contactBody);
+
+    expect(repository.recordContact).toHaveBeenCalled();
+  });
+
+  it("answers 404 for a client outside both portfolios", async () => {
+    const { service } = createService({
+      contactRisk: riskForContact({ codigoVendedor: "Ricardo Souza" }),
+    });
+
+    await expect(
+      service.recordContact(substitute, uuid(101), contactBody),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

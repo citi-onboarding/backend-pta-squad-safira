@@ -118,6 +118,30 @@ model Usuario {
   documentosConfirmados Documento[]       @relation("DocumentoConfirmadoPor")
   avisosTratados        Contrato[]
   contatosRegistrados   RiscoChurn[]
+
+  substituicoesComoVendedor   Substituicao[] @relation("SubstituicaoVendedor")
+  substituicoesComoSubstituto Substituicao[] @relation("SubstituicaoSubstituto")
+  substituicoesCriadas        Substituicao[] @relation("SubstituicaoCriadaPor")
+}
+
+// Vacation substitute (question 7): from inicio to fim, both included, the
+// substitute covers the whole portfolio of the salesperson. Never deleted.
+model Substituicao {
+  id           String    @id @default(uuid())
+  vendedorId   String
+  substitutoId String
+  inicio       DateTime  @db.Date
+  fim          DateTime  @db.Date
+  criadoPorId  String
+  criadoEm     DateTime  @default(now())
+  encerradaEm  DateTime?
+
+  vendedor   Usuario @relation("SubstituicaoVendedor", fields: [vendedorId], references: [id], onDelete: Restrict)
+  substituto Usuario @relation("SubstituicaoSubstituto", fields: [substitutoId], references: [id], onDelete: Restrict)
+  criadoPor  Usuario @relation("SubstituicaoCriadaPor", fields: [criadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([vendedorId, inicio, fim])
+  @@index([substitutoId, inicio, fim])
 }
 
 model Cliente {
@@ -344,6 +368,11 @@ model ExecucaoAgente {
   // AI cost in millionths of a US dollar: one call costs fractions of a cent,
   // so cents would round it to 0. Still an Int, never a Float.
   custoEstimadoMicrodolares Int?
+  // Model of the last completed call, calls made, and tokens summed over them.
+  modelo                    String?
+  tentativas                Int?
+  tokensEntrada             Int?
+  tokensSaida               Int?
   criadoEm                  DateTime @default(now())
 
   documento Documento @relation(fields: [documentoId], references: [id], onDelete: Restrict)

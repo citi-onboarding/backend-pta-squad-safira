@@ -29,22 +29,22 @@ import type {
 export const patricia: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b01",
   papel: "VENDEDOR",
-  codigoVendedor: "Patrícia Lins",
+  codigosVendedor: ["Patrícia Lins"],
 };
 export const juliana: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b02",
   papel: "VENDEDOR",
-  codigoVendedor: "Juliana Freitas",
+  codigosVendedor: ["Juliana Freitas"],
 };
 export const gerente: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b03",
   papel: "GERENTE",
-  codigoVendedor: null,
+  codigosVendedor: [],
 };
 export const financeiro: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b04",
   papel: "FINANCEIRO",
-  codigoVendedor: null,
+  codigosVendedor: [],
 };
 
 export const userNames = new Map([
@@ -151,8 +151,8 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     const row = this.clients.get(id);
     const inPortfolio =
       row !== undefined &&
-      (filter.codigoVendedor === undefined ||
-        filter.codigoVendedor === row.codigoVendedor);
+      (filter.codigosVendedor === undefined ||
+        filter.codigosVendedor.includes(row.codigoVendedor));
     return Promise.resolve(inPortfolio ? { ...row } : null);
   }
 
@@ -172,6 +172,12 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     }
     const id = this.addOrder(clienteId, usuarioId, "RASCUNHO");
     return Promise.resolve({ id, created: true });
+  }
+
+  createDocumentDraft(): Promise<string> {
+    return Promise.reject(
+      new Error("Document drafts require the PostgreSQL test repository."),
+    );
   }
 
   /** Stores an order as if it had been opened and then reached `status`. */
@@ -409,8 +415,8 @@ export class InMemoryOrdersRepository implements OrdersRepository {
       .filter(({ order, cliente }) => {
         const { filter, clienteId, status, texto, digitosCnpj } = criteria;
         if (
-          filter.codigoVendedor !== undefined &&
-          filter.codigoVendedor !== cliente.codigoVendedor
+          filter.codigosVendedor !== undefined &&
+          !filter.codigosVendedor.includes(cliente.codigoVendedor)
         ) {
           return false;
         }

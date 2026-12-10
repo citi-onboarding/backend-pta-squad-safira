@@ -3593,7 +3593,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
@@ -3855,7 +3855,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
@@ -4125,7 +4125,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
@@ -4353,7 +4353,8 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Available credit in cents. Null when no customer is selected or when the selected customer is outside the salesperson's portfolio."
           },
           "temItemNoCatalogo": {
             "type": "boolean"
@@ -5043,7 +5044,7 @@
           "Customers"
         ],
         "summary": "Search clients of the signed-in user's portfolio",
-        "description": "A salesperson only finds clients of their own portfolio (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
+        "description": "A salesperson only finds clients of their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
         "parameters": [
           {
             "schema": {
@@ -6228,7 +6229,7 @@
           "Orders"
         ],
         "summary": "List the orders the signed-in user can see",
-        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
+        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
         "parameters": [
           {
             "schema": {
@@ -6279,11 +6280,11 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
               "example": "Patrícia Lins"
             },
             "required": false,
-            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
             "name": "vendedor",
             "in": "query"
           },
@@ -6474,7 +6475,7 @@
           "Orders"
         ],
         "summary": "Submit an order to the ERP",
-        "description": "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+        "description": "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio, plus the portfolios they cover as a vacation substitute. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
         "parameters": [
           {
             "schema": {
@@ -6869,7 +6870,7 @@
           "Churn risk"
         ],
         "summary": "Clients at high and medium churn risk",
-        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own, plus the portfolios they cover as a vacation substitute (RN-08).",
         "parameters": [
           {
             "schema": {
@@ -6925,7 +6926,7 @@
           "Churn risk"
         ],
         "summary": "Record the contact attempt with a client at risk",
-        "description": "The salesperson records the attempt for a client of their own portfolio, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
+        "description": "The salesperson records the attempt for a client of their own portfolio, plus the portfolios they cover as a vacation substitute, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
         "parameters": [
           {
             "schema": {

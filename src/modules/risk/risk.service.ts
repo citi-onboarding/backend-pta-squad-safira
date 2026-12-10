@@ -69,7 +69,7 @@ export interface RevenueWindow {
 
 export interface ChurnRiskListCriteria extends RevenueWindow {
   calculadoEm: Date;
-  codigoVendedor?: string;
+  codigosVendedor?: string[];
 }
 
 export interface ChurnRiskItemCriteria extends RevenueWindow {
@@ -276,8 +276,8 @@ export class ChurnRiskService {
     if (
       risk === null ||
       calculadoEm === null ||
-      (portfolio.codigoVendedor !== undefined &&
-        risk.codigoVendedor !== portfolio.codigoVendedor)
+      (portfolio.codigosVendedor !== undefined &&
+        !portfolio.codigosVendedor.includes(risk.codigoVendedor))
     ) {
       throw riskNotFound();
     }

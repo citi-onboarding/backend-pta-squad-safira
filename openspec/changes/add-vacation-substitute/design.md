@@ -55,7 +55,7 @@ Existing properties do not change. `GET /auth/me` gains a property, so the contr
 
 ### Architecture decision record
 
-No ADR: the change extends the existing portfolio rule inside one table, and removing it is a local change. The trade-off is recorded here.
+The portfolio rule changes in every module that shows clients, so the decision is recorded in `docs/adr/0012-portfolio-as-salesperson-codes-resolved-with-the-session.md`.
 
 ## Risks / Trade-offs
 
