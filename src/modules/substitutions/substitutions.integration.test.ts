@@ -13,6 +13,7 @@ import type { Papel } from "../../shared/database/generated/enums.js";
 import type { ErpClient } from "../../shared/erp/erp-client.service.js";
 import { hashPassword } from "../../shared/security/password.js";
 import type { PrismaAuthRepository } from "../auth/auth.repository.js";
+import { PrismaTriageRepository } from "../triage/triage.repository.js";
 
 let container: StartedTestContainer;
 let database: Database;
@@ -288,6 +289,25 @@ describe("vacation substitutions with PostgreSQL", () => {
         });
       }
     });
+  });
+
+  it("lets the order review of the triage read a covered client", async () => {
+    const triage = new PrismaTriageRepository(database);
+    const where = { id: clients.patricia };
+    const viewer = (codigosVendedor: string[]) => ({
+      papel: "VENDEDOR" as const,
+      codigosVendedor,
+    });
+
+    await expect(
+      triage.findReviewCustomer(where, viewer(["Juliana Freitas"])),
+    ).resolves.toBeNull();
+    await expect(
+      triage.findReviewCustomer(
+        where,
+        viewer(["Juliana Freitas", "Patrícia Lins"]),
+      ),
+    ).resolves.toMatchObject({ id: clients.patricia });
   });
 
   it("opens and closes the access of the substitute", async () => {
