@@ -31,7 +31,7 @@ Computing on read keeps `CONTRATO_JA_CADASTRADO` current: a number saved after t
 ### 2. Model output: nullable payment term and volume, and source excerpts
 
 - `prazo_pagamento` becomes `string | null` and `volume_minimo_mensal_centavos` becomes `int | null`. A contract without them no longer forces the model to invent `0`, which the manager would then save.
-- New `trechos`: a strict object with `fim`, `aviso_previo`, `renovacao`, `prazo_pagamento`, and `volume_minimo`. Each one is a short excerpt of at most 300 characters, or null.
+- New `trechos`: a strict object with `fim`, `aviso_previo`, `renovacao`, `prazo_pagamento`, and `volume_minimo`. Each one is a short excerpt of at most 300 characters, or null. Structured outputs do not enforce `maxLength`, so the model can still send a longer excerpt. The model output schema cuts it to its first 300 characters instead of rejecting it: an excerpt only supports the review and must not turn a readable contract into `ERRO`. The response schema keeps the 300-character limit.
 - The result exposes the excerpts as `trechos.fim`, `avisoPrevio`, `renovacao`, `prazoPagamento`, and `volumeMinimo`. The form shows each one as "Do contrato: …".
 
 ### 3. Dates in code, never by the model

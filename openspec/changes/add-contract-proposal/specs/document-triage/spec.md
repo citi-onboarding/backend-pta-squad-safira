@@ -12,15 +12,20 @@ For a document classified as `CONTRATO`, the portal SHALL extract a contract pro
 - `volumeMinimoCentavos` (nullable) and `temAditivo`;
 - `antecedenciaAvisoDias`, always 30, since the document is never the source of the lead time (question 19 of 08/12);
 - `dataLimiteAviso`;
-- `trechos` with `fim`, `avisoPrevio`, `renovacao`, `prazoPagamento`, and `volumeMinimo`, each a short source excerpt or null;
+- `trechos` with `fim`, `avisoPrevio`, `renovacao`, `prazoPagamento`, and `volumeMinimo`, each a source excerpt of at most 300 characters or null;
 - `alertas`.
 
-The model MAY leave the payment term, the minimum volume, and any excerpt null, and MUST NOT invent them. With an addendum in the same document, the proposal SHALL report the term and conditions of the latest addendum and `temAditivo: true` (US-020, criterion 4). Nothing SHALL be saved by the triage (RN-10).
+The model MAY leave the payment term, the minimum volume, and any excerpt null, and MUST NOT invent them. An excerpt only supports the review, so a longer excerpt from the model MUST NOT turn the triage into `ERRO`: the portal SHALL keep its first 300 characters. With an addendum in the same document, the proposal SHALL report the term and conditions of the latest addendum and `temAditivo: true` (US-020, criterion 4). Nothing SHALL be saved by the triage (RN-10).
 
 #### Scenario: Contract with a printed end date
 
 - **WHEN** a manager uploads a contract that states its start, its end, a 60-day notice period, and automatic renewal
 - **THEN** `contrato` returns those dates as `YYYY-MM-DD`, `fimCalculadoPelaVigencia: false`, `avisoPrevioDias: 60`, `renovacaoAutomatica: true`, `antecedenciaAvisoDias: 30`, and the excerpts the model read
+
+#### Scenario: Excerpt longer than 300 characters
+
+- **WHEN** the model reports a renewal excerpt of 301 characters
+- **THEN** the triage is not `ERRO`, and `contrato.trechos.renovacao` holds the first 300 characters of that excerpt
 
 #### Scenario: Contract without minimum volume
 
@@ -120,7 +125,7 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 #### Scenario: Frontend reads the published contract
 
 - **WHEN** a consumer reads the generated OpenAPI document after the contract release
-- **THEN** it specifies multipart upload, result, PDF download, customer selection, and discard, the result shape with nullable `pedido`, the standard 403 Problem Details, and the coded variants for missing or hidden 404, file-not-stored 404, 409, 422, and 503
+- **THEN** it specifies multipart upload, result, PDF download, customer selection, and discard, the result shape with nullable `pedido` and `contrato`, the standard 403 Problem Details, and the coded variants for missing or hidden 404, file-not-stored 404, 409, 422, and 503
 
 #### Scenario: Result consistency is enforced
 
