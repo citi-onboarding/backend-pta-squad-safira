@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type Anthropic from "@anthropic-ai/sdk";
-import type { ZodType } from "zod";
-
 import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
@@ -35,98 +32,30 @@ import type {
 import type { createDocumentStorage } from "./document-storage.js";
 import { calculateOrderReview } from "./order-review.js";
 import type { ReviewCredit, ReviewProduct } from "./order-review.js";
-import {
-  buildAgentClassificationRequest,
-  buildAgentTriageRequest,
-  proposalSchema,
-  toCustomerReference,
-} from "./triage-request.js";
 import type { CustomerReference } from "./triage-request.js";
 import {
-  agentClassificationSchema,
-  customerToolArguments,
-  orderToolArguments,
-  triageExecutionSchema,
-} from "./triage.schemas.js";
+  runDocumentTriageAgent,
+  summarizeModelCalls,
+  systemClock,
+} from "./triage-agent.js";
 import type {
-  ModelObservation,
-  PropostaContrato,
+  AgentClock,
+  AgentResult,
+  FileFailure,
+  TriageModelClient,
+} from "./triage-agent.js";
+import { orderToolArguments, triageExecutionSchema } from "./triage.schemas.js";
+import type {
   PropostaPedido,
   TriageExecution,
   TriageResult,
 } from "./triage.schemas.js";
-
-type AgentRequest = Anthropic.MessageCreateParamsNonStreaming;
-type AgentBlock =
-  | Anthropic.ContentBlock
-  | Anthropic.TextBlockParam
-  | Anthropic.ToolUseBlockParam;
-
-interface AgentMessage {
-  stop_reason: Anthropic.StopReason | null;
-  content: readonly AgentBlock[];
-}
-
-export interface TriageModelClient {
-  messages: {
-    create(
-      request: AgentRequest,
-      options: { maxRetries: number },
-    ): Promise<AgentMessage>;
-  };
-}
-
-interface CustomerLookups {
-  findByCnpj(cnpj: string): Promise<readonly CustomerReference[]>;
-  findByName(name: string): Promise<readonly CustomerReference[]>;
-}
 
 interface OrderLookups {
   repository: OrderReviewReader;
   today: string;
   uploader: PortfolioUser;
 }
-
-interface AgentDependencies {
-  client: TriageModelClient;
-  customers: CustomerLookups;
-  orderLookups?: OrderLookups;
-}
-
-type AgentTrace = Pick<TriageExecution, "passos" | "ferramentasChamadas">;
-
-type AgentFailure =
-  | "INVALID_MODEL_RESPONSE"
-  | "PROVIDER_UNAVAILABLE"
-  | "PROVIDER_REJECTED_DOCUMENT"
-  | "UNREADABLE_DOCUMENT";
-
-type FileFailure =
-  "FILE_TOO_LARGE" | "INVALID_PDF" | "TOO_MANY_PAGES" | "STORAGE_UNAVAILABLE";
-
-type AgentResult = AgentTrace & {
-  cnpjNoDocumento: string | null;
-  nomeNoDocumento: string | null;
-  observacoes: ModelObservation[];
-  itensPropostos: PropostaPedido["itens"] | null;
-} & (
-    | {
-        situacao: "AGUARDANDO_CONFIRMACAO";
-        tipo: "PEDIDO" | "CONTRATO" | "OUTRO";
-        motivo: string;
-        erro: null;
-      }
-    | {
-        situacao: "ERRO";
-        tipo: null;
-        motivo: null;
-        erro: AgentFailure | FileFailure;
-      }
-  );
-
-type TurnResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: Exclude<AgentFailure, "UNREADABLE_DOCUMENT"> };
 
 interface ToolLookup {
   content: unknown;
@@ -136,38 +65,6 @@ interface ToolLookup {
 
 function toolError(message: string): ToolLookup {
   return { content: { error: message }, totalResults: 0, isError: true };
-}
-
-async function lookupCustomers(
-  customers: CustomerLookups,
-  block: Anthropic.ToolUseBlockParam,
-): Promise<ToolLookup | null> {
-  let matches: readonly CustomerReference[];
-  switch (block.name) {
-    case "buscar_cliente_por_cnpj": {
-      const input = customerToolArguments.buscar_cliente_por_cnpj.safeParse(
-        block.input,
-      );
-      if (!input.success) return null;
-      matches = await customers.findByCnpj(input.data.cnpj);
-      break;
-    }
-    case "buscar_cliente_por_nome": {
-      const input = customerToolArguments.buscar_cliente_por_nome.safeParse(
-        block.input,
-      );
-      if (!input.success) return null;
-      matches = await customers.findByName(input.data.nome);
-      break;
-    }
-    default:
-      return null;
-  }
-
-  return {
-    content: matches.map(toCustomerReference),
-    totalResults: matches.length,
-  };
 }
 
 async function loadReviewCredit(
@@ -198,10 +95,6 @@ async function loadReviewCredit(
 }
 
 type OrderToolName = keyof typeof orderToolArguments;
-
-function isOrderToolName(name: string): name is OrderToolName {
-  return Object.hasOwn(orderToolArguments, name);
-}
 
 async function lookupOrderTool(
   { repository, today, uploader }: OrderLookups,
@@ -257,132 +150,6 @@ async function lookupOrderTool(
   return { content: overdue, totalResults: overdue.length };
 }
 
-function readJson(content: readonly AgentBlock[]): unknown {
-  const text = content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text)
-    .join("");
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Requester decision, PM notified: lookup rounds allowed in one model request (RN-10 bound). */
-const MAX_LOOKUP_ROUNDS = 5;
-
-async function runStructuredTurn<T>(
-  { client, customers, orderLookups }: AgentDependencies,
-  request: AgentRequest,
-  schema: ZodType<T>,
-  trace: AgentTrace,
-): Promise<TurnResult<T>> {
-  const messages = [...request.messages];
-  const invalid = { ok: false, error: "INVALID_MODEL_RESPONSE" } as const;
-
-  for (let round = 0; ; round += 1) {
-    let response: AgentMessage;
-    try {
-      response = await client.messages.create(
-        { ...request, messages: [...messages] },
-        { maxRetries: 0 },
-      );
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        "status" in error &&
-        (error.status === 400 || error.status === 413)
-      ) {
-        return { ok: false, error: "PROVIDER_REJECTED_DOCUMENT" };
-      }
-      return { ok: false, error: "PROVIDER_UNAVAILABLE" };
-    }
-
-    if (response.stop_reason === "end_turn") {
-      const result = schema.safeParse(readJson(response.content));
-      return result.success ? { ok: true, data: result.data } : invalid;
-    }
-    if (response.stop_reason !== "tool_use") return invalid;
-    if (round === MAX_LOOKUP_ROUNDS) return invalid;
-
-    const toolCalls = response.content.filter(
-      (block) => block.type === "tool_use",
-    );
-    if (toolCalls.length === 0) return invalid;
-
-    const toolResults: Anthropic.ToolResultBlockParam[] = [];
-    for (const block of toolCalls) {
-      if (
-        !request.tools?.some(
-          (tool) => "name" in tool && tool.name === block.name,
-        )
-      )
-        return invalid;
-      const customerLookup = await lookupCustomers(customers, block);
-      const orderTool = isOrderToolName(block.name) ? block.name : null;
-      const lookup =
-        customerLookup ??
-        (orderLookups && orderTool
-          ? await lookupOrderTool(orderLookups, orderTool, block.input)
-          : null);
-      if (!lookup) return invalid;
-      toolResults.push({
-        type: "tool_result",
-        tool_use_id: block.id,
-        content: JSON.stringify(lookup.content),
-        ...(lookup.isError && { is_error: true }),
-      });
-      trace.ferramentasChamadas.push({
-        nome: block.name,
-        totalResultados: lookup.totalResults,
-      });
-      trace.passos.push({
-        acao: customerLookup ? "LOOK_UP_CUSTOMER" : "LOOK_UP_ORDER_DATA",
-        detalhe: orderTool
-          ? orderLookupDetail(orderTool, lookup)
-          : `${customerLookups[block.name as keyof typeof customerLookups]} encontrou ${customerCount(lookup.totalResults)}.`,
-      });
-    }
-
-    const assistantContent = response.content.filter(
-      (block) =>
-        block.type === "text" ||
-        block.type === "tool_use" ||
-        block.type === "thinking" ||
-        block.type === "redacted_thinking",
-    );
-    messages.push(
-      { role: "assistant", content: assistantContent },
-      { role: "user", content: toolResults },
-    );
-  }
-}
-
-// How a step names the document type and the customer lookups; the person
-// reviewing the triage reads every step (US-018), so they are in Portuguese.
-const documentTypes = {
-  pedido: "PEDIDO",
-  contrato: "CONTRATO",
-  outro: "OUTRO",
-} as const;
-
-const documentTypeNames = {
-  pedido: "pedido",
-  contrato: "contrato",
-  outro: "outro documento",
-} as const;
-
-const customerLookups = {
-  buscar_cliente_por_cnpj: "A busca do cliente pelo CNPJ",
-  buscar_cliente_por_nome: "A busca do cliente pelo nome",
-} as const;
-
-function customerCount(count: number): string {
-  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
-}
-
 const orderLookupNames = {
   buscar_produto: "A busca de produtos",
   situacao_do_cliente: "A consulta da situação do cliente",
@@ -404,102 +171,6 @@ function orderLookupDetail(
         ? ["título vencido", "títulos vencidos"]
         : ["resultado", "resultados"];
   return `${lookupName} encontrou ${String(totalResults)} ${totalResults === 1 ? singular : plural}.`;
-}
-
-export async function runDocumentTriageAgent(
-  dependencies: AgentDependencies,
-  { pdf, model }: { pdf: Buffer; model: string },
-): Promise<AgentResult> {
-  const trace: AgentTrace = {
-    passos: [{ acao: "READ_DOCUMENT", detalhe: "O agente leu o PDF enviado." }],
-    ferramentasChamadas: [],
-  };
-  const observacoes: ModelObservation[] = [];
-
-  function unread(erro: AgentFailure): AgentResult {
-    trace.passos.push({ acao: "DOCUMENT_READ_FAILED", detalhe: erro });
-    return {
-      ...trace,
-      situacao: "ERRO",
-      tipo: null,
-      motivo: null,
-      cnpjNoDocumento: null,
-      nomeNoDocumento: null,
-      observacoes,
-      itensPropostos: null,
-      erro,
-    };
-  }
-
-  const input = {
-    modelo: model,
-    documento: { formato: "pdf", base64: pdf.toString("base64") } as const,
-  };
-  const classification = await runStructuredTurn(
-    dependencies,
-    buildAgentClassificationRequest(input),
-    agentClassificationSchema,
-    trace,
-  );
-  if (!classification.ok) return unread(classification.error);
-  observacoes.push(...classification.data.observacoes);
-
-  const { legivel, tipo, motivo } = classification.data;
-  if (!legivel) return unread("UNREADABLE_DOCUMENT");
-  if (tipo === undefined || motivo === undefined) {
-    return unread("INVALID_MODEL_RESPONSE");
-  }
-  const documentType = documentTypes[tipo];
-  trace.passos.push({
-    acao: "CLASSIFY_DOCUMENT",
-    detalhe: `O documento foi classificado como ${documentTypeNames[tipo]}.`,
-  });
-
-  let cnpjNoDocumento: string | null = null;
-  let nomeNoDocumento: string | null = null;
-  let itensPropostos: PropostaPedido["itens"] | null = null;
-  if (tipo !== "outro") {
-    const extraction = await runStructuredTurn<
-      PropostaPedido | PropostaContrato
-    >(
-      dependencies,
-      buildAgentTriageRequest({
-        ...input,
-        tipo,
-        observacoesDaClassificacao: classification.data.observacoes,
-      }),
-      proposalSchema(tipo),
-      trace,
-    );
-    if (!extraction.ok) return unread(extraction.error);
-    cnpjNoDocumento = extraction.data.cnpj_no_documento;
-    nomeNoDocumento = extraction.data.nome_cliente_no_documento;
-    if ("itens" in extraction.data) itensPropostos = extraction.data.itens;
-    for (const observation of extraction.data.alertas) {
-      const alreadyReported = observacoes.some(
-        ({ categoria, detalhe }) =>
-          categoria === observation.categoria &&
-          detalhe === observation.detalhe,
-      );
-      if (!alreadyReported) observacoes.push(observation);
-    }
-    trace.passos.push({
-      acao: "EXTRACT_DOCUMENT",
-      detalhe: "Os dados do cliente foram lidos do documento.",
-    });
-  }
-
-  return {
-    ...trace,
-    situacao: "AGUARDANDO_CONFIRMACAO",
-    tipo: documentType,
-    motivo,
-    cnpjNoDocumento,
-    nomeNoDocumento,
-    observacoes,
-    itensPropostos,
-    erro: null,
-  };
 }
 
 type ReviewState = TriageResult["situacao"];
@@ -567,8 +238,10 @@ interface TriageServiceOptions {
   storage: ReturnType<typeof createDocumentStorage>;
   client: TriageModelClient | null;
   model: string;
+  fallbackModel: string;
   logger: { warn(fields: { documentoId: string }, message: string): void };
   now?: () => Date;
+  agentClock?: AgentClock;
 }
 
 type Upload =
@@ -674,6 +347,7 @@ function unreadUpload(error: FileFailure): AgentResult {
     itensPropostos: null,
     passos: [{ acao: "DOCUMENT_READ_FAILED", detalhe: error }],
     ferramentasChamadas: [],
+    modelCalls: [],
     erro: error,
   };
 }
@@ -683,8 +357,10 @@ export function createTriageService({
   storage,
   client,
   model,
+  fallbackModel,
   logger,
   now = () => new Date(),
+  agentClock = systemClock,
 }: TriageServiceOptions) {
   function requireModel(): TriageModelClient {
     if (client) return client;
@@ -829,14 +505,17 @@ export function createTriageService({
                     );
                   },
                 },
+                clock: agentClock,
               },
-              { pdf: file.bytes, model },
+              { pdf: file.bytes, model, fallbackModel },
             )
           : unreadUpload(file.status);
 
       if (
         agent.erro === "PROVIDER_UNAVAILABLE" ||
-        agent.erro === "PROVIDER_REJECTED_DOCUMENT"
+        agent.erro === "PROVIDER_REJECTED_DOCUMENT" ||
+        agent.erro === "MODEL_TIMEOUT" ||
+        agent.erro === "TIME_BUDGET_EXCEEDED"
       ) {
         // A revoked key or a malformed request shows only as ERRO otherwise.
         logger.warn(
@@ -859,6 +538,13 @@ export function createTriageService({
               alertas: [],
               cnpjNoDocumento: agent.cnpjNoDocumento,
             };
+      const usage = summarizeModelCalls(agent.modelCalls, businessDate(now()));
+      if (usage.unpriced) {
+        logger.warn(
+          { documentoId: id },
+          "No checked price for the triage model; cost recorded as null.",
+        );
+      }
       const execucao: TriageExecution = {
         passos: agent.passos,
         ferramentasChamadas: agent.ferramentasChamadas,
@@ -877,6 +563,7 @@ export function createTriageService({
         },
         erro: agent.erro,
         duracaoMs: Math.round(performance.now() - started),
+        ...usage.record,
       };
       // Fail before writing, so a bad record is never mistaken for a failed write.
       if (!triageExecutionSchema.safeParse(execucao).success) {

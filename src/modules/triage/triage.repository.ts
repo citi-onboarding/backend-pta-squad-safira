@@ -61,6 +61,11 @@ const triageSelection = {
       resultado: true,
       erro: true,
       duracaoMs: true,
+      modelo: true,
+      tentativas: true,
+      tokensEntrada: true,
+      tokensSaida: true,
+      custoEstimadoMicrodolares: true,
     },
   },
 } satisfies Prisma.DocumentoSelect;
@@ -78,6 +83,11 @@ function storedTriage(row: TriageRow | null): StoredTriage | null {
     resultado: execution.resultado,
     erro: execution.erro,
     duracaoMs: execution.duracaoMs,
+    modelo: execution.modelo,
+    tentativas: execution.tentativas,
+    tokensEntrada: execution.tokensEntrada,
+    tokensSaida: execution.tokensSaida,
+    custoEstimadoMicrodolares: execution.custoEstimadoMicrodolares,
   });
   if (!execucao.success) throw new Error("Invalid persisted triage execution.");
   return {

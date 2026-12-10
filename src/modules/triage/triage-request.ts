@@ -2,11 +2,12 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { toJSONSchema } from "zod";
 
+import { MAX_TOKENS } from "./agent-policy.js";
+import { allowedTools } from "./allowed-tools.js";
 import {
   agentClassificationSchema,
   categoriasDeAlertaDoModelo,
   classificacaoSchema,
-  customerToolArguments,
   type ModelObservation,
   orderToolArguments,
   propostaContratoSchema,
@@ -59,7 +60,6 @@ interface AgentRequestInput {
   documento: DocumentoDeEntrada;
 }
 
-export const MAX_TOKENS = 16_000;
 const OPEN = "<documento>";
 const CLOSE = "</documento>";
 
@@ -68,10 +68,7 @@ const NOMES: Record<TipoDeDocumento, string> = {
   contrato: "supply contract",
 };
 
-const customerToolNames = [
-  "buscar_cliente_por_cnpj",
-  "buscar_cliente_por_nome",
-] as const satisfies readonly (keyof typeof customerToolArguments)[];
+const customerToolNames = Object.keys(allowedTools);
 
 const orderToolDescriptions = {
   buscar_produto:
@@ -87,7 +84,7 @@ const orderToolNames = Object.keys(
   orderToolDescriptions,
 ) as (keyof typeof orderToolArguments)[];
 
-const allowedAgentActions = `You can read the document and consult the customer registry using only ${customerToolNames.join(" and ")}. You never write, send, confirm, or change anything.`;
+const allowedAgentActions = `You can read the document and consult the customer registry using only ${Object.keys(allowedTools).join(" and ")}. You never write, send, confirm, or change anything.`;
 
 export function triageInstructions(
   tipo: TipoDeDocumento,
@@ -301,17 +298,16 @@ export function buildClassificationRequest(input: ClassificationRequestInput) {
   };
 }
 
-const customerTools = customerToolNames.map((name): Anthropic.Tool => ({
-  name,
-  description:
-    name === "buscar_cliente_por_cnpj"
-      ? "Read matching customer records using a CNPJ printed in the document."
-      : "Read matching customer records using a name printed in the document.",
-  input_schema: {
-    ...zodOutputFormat(customerToolArguments[name]).schema,
-    type: "object",
-  },
-}));
+const customerTools = Object.entries(allowedTools).map(
+  ([name, tool]): Anthropic.Tool => ({
+    name,
+    description: tool.description,
+    input_schema: {
+      ...zodOutputFormat(tool.arguments).schema,
+      type: "object",
+    },
+  }),
+);
 
 const orderTools = orderToolNames.map((name): Anthropic.Tool => ({
   name,
