@@ -219,6 +219,69 @@ describe("document triage with PostgreSQL", () => {
     }
   });
 
+  it("matches the extracted lines with the portal catalog through the product search", async () => {
+    const product = await db().produto.create({
+      data: {
+        codigoErp: "P99801",
+        descricao: "Conector sintético de integração",
+        categoria: "Teste",
+        unidade: "UN",
+        precoTabelaCentavos: 450,
+        ativo: true,
+        atualizadoNoErpEm: new Date(),
+      },
+    });
+    createMessage
+      .mockResolvedValueOnce(classifier("pedido"))
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_product",
+            name: "buscar_produto",
+            input: { termo: product.codigoErp },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        modelOutput({
+          numero_documento: null,
+          cliente: null,
+          nome_cliente_no_documento: null,
+          cnpj_no_documento: null,
+          itens: [
+            {
+              produto: product.codigoErp,
+              descricao_no_documento: product.descricao,
+              quantidade: 2,
+              unidade_no_documento: "UN",
+              trecho_no_documento: "2 UN Conector",
+              preco_unitario_no_documento_centavos: null,
+            },
+          ],
+          alertas: [],
+        }),
+      );
+
+    const response = await upload(patricia).expect(201);
+    const result = triageResultSchema.parse(response.body);
+
+    expect(result.pedido).toMatchObject({
+      itens: [{ produto: { id: product.id }, situacao: "CONFERIDO" }],
+      totalErpCentavos: 900,
+    });
+    expect((await stored(result)).execucoes[0]?.ferramentasChamadas).toEqual([
+      {
+        nome: "buscar_produto",
+        entrada: { termo: product.codigoErp },
+        totalResultados: 1,
+        codigos: [product.codigoErp],
+        recusada: false,
+      },
+    ]);
+  });
+
   it("lets Patrícia triage a purchase order and records its customer, steps, and tool call", async () => {
     const cnpj = "77.888.999/0001-81";
     createMessage

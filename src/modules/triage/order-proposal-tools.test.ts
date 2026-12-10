@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
+import { allowedTools } from "./allowed-tools.js";
 import {
   classification,
   orderProposal,
@@ -16,7 +17,6 @@ import {
   buildAgentTriageRequest,
 } from "./triage-request.js";
 import { modelOutput } from "./triage-test-doubles.js";
-import { orderToolArguments } from "./triage.schemas.js";
 
 const modelInput = {
   modelo: "synthetic-model",
@@ -27,7 +27,12 @@ const customerToolNames = [
   "buscar_cliente_por_cnpj",
   "buscar_cliente_por_nome",
 ];
-const orderToolNames = Object.keys(orderToolArguments);
+const orderToolNames = [
+  "buscar_produto",
+  "situacao_do_cliente",
+  "consultar_credito",
+  "consultar_titulos_vencidos",
+];
 const customerOrderTools = [
   "situacao_do_cliente",
   "consultar_credito",
@@ -74,6 +79,45 @@ function resultFor(
   return JSON.parse(json ?? "") as unknown;
 }
 
+function toolNamesOf(params: Anthropic.MessageCreateParamsNonStreaming) {
+  return requestTools(params)
+    .map(({ name }) => name)
+    .sort();
+}
+
+function executionOf(
+  fixture: ReturnType<typeof setupOrderProposal>,
+  id: string,
+) {
+  const execution = fixture.documents.get(id)?.execucoes[0];
+  if (!execution) throw new Error("Expected a recorded execution.");
+  return execution;
+}
+
+const contractProposal = {
+  numero: "CONTRATO-TESTE",
+  cliente: null,
+  nome_cliente_no_documento: null,
+  cnpj_no_documento: null,
+  inicio: "2026-11-01",
+  fim: "2027-11-01",
+  vigencia_meses: null,
+  data_base_vigencia: null,
+  aviso_previo_dias: 30,
+  renovacao_automatica: false,
+  prazo_pagamento: "30 dias",
+  volume_minimo_mensal_centavos: 0,
+  tem_aditivo: false,
+  alertas: [],
+};
+
+const invalidArguments = [
+  ["buscar_produto", { termo: "   " }],
+  ["situacao_do_cliente", { cliente: "C99" }],
+  ["consultar_credito", {}],
+  ["consultar_titulos_vencidos", { cliente: "C9901", extra: "x" }],
+] as const;
+
 function lookupShape({
   codigoErp,
   descricao,
@@ -85,25 +129,226 @@ function lookupShape({
 }
 
 describe("read-only order extraction tools", () => {
-  it("offers exactly the read-only order lookups during order extraction only", () => {
-    const classificationTools = requestTools(
-      buildAgentClassificationRequest(modelInput),
-    );
-    const contractTools = requestTools(
-      buildAgentTriageRequest({ ...modelInput, tipo: "contrato" }),
-    );
-    const orderTools = requestTools(
-      buildAgentTriageRequest({ ...modelInput, tipo: "pedido" }),
-    );
+  it("lists the four order lookups with the customer searches and offers them to order extraction only", () => {
+    const all = [...customerToolNames, ...orderToolNames].sort();
 
-    expect(classificationTools.map(({ name }) => name).sort()).toEqual(
+    expect(Object.keys(allowedTools).sort()).toEqual(all);
+    expect(toolNamesOf(buildAgentClassificationRequest(modelInput))).toEqual(
       [...customerToolNames].sort(),
     );
-    expect(contractTools.map(({ name }) => name).sort()).toEqual(
-      [...customerToolNames].sort(),
+    expect(
+      toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "contrato" })),
+    ).toEqual([...customerToolNames].sort());
+    expect(
+      toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "pedido" })),
+    ).toEqual(all);
+  });
+
+  it.each(["classification", "contract extraction"] as const)(
+    "refuses and records an order tool requested during %s",
+    async (stage) => {
+      const fixture = setupOrderProposal();
+      const product = syntheticProduct();
+      fixture.products.set(product.codigoErp, product);
+      const refused = toolUse({
+        id: "refused",
+        name: "buscar_produto",
+        input: { termo: product.codigoErp },
+      });
+      // The refusal keeps the new attempt: the invalid answer is retried.
+      const invalidAnswer = modelOutput({});
+      const replies =
+        stage === "classification"
+          ? [refused, invalidAnswer, classification("outro")]
+          : [
+              classification("contrato"),
+              refused,
+              invalidAnswer,
+              modelOutput(contractProposal),
+            ];
+      for (const reply of replies) fixture.create.mockResolvedValueOnce(reply);
+
+      const result = await fixture.submit();
+
+      expect(result.situacao).toBe("AGUARDANDO_CONFIRMACAO");
+      const refusedAt = stage === "classification" ? 1 : 2;
+      expect(
+        toolResults(fixture.create.mock.calls[refusedAt]?.[0]),
+      ).toMatchObject([{ tool_use_id: "refused", is_error: true }]);
+      expect(executionOf(fixture, result.id).ferramentasChamadas).toEqual([
+        {
+          nome: "buscar_produto",
+          entrada: null,
+          totalResultados: 0,
+          codigos: [],
+          recusada: true,
+        },
+      ]);
+      expect(result.passos.map(({ acao }) => acao)).toContain("REFUSE_TOOL");
+    },
+  );
+
+  it.each(invalidArguments)(
+    "spends the new attempt on invalid arguments for %s and completes with a valid reply",
+    async (name, input) => {
+      const fixture = setupOrderProposal();
+      const product = syntheticProduct();
+      fixture.products.set(product.codigoErp, product);
+      fixture.create
+        .mockResolvedValueOnce(classification("pedido"))
+        .mockResolvedValueOnce(toolUse({ id: "invalid", name, input }))
+        .mockResolvedValueOnce(
+          modelOutput(orderProposal([proposedLine(product)])),
+        );
+
+      const result = await fixture.submit();
+
+      expect(result.situacao).toBe("AGUARDANDO_CONFIRMACAO");
+      expect(toolResults(fixture.create.mock.calls[2]?.[0])).toMatchObject([
+        { tool_use_id: "invalid", is_error: true },
+      ]);
+      expect(executionOf(fixture, result.id).ferramentasChamadas).toEqual([]);
+      const actions = result.passos.map(({ acao }) => acao);
+      expect(actions).toContain("RETRY_INVALID_RESPONSE");
+      expect(actions).not.toContain("LOOK_UP_ORDER_DATA");
+    },
+  );
+
+  it.each([
+    [
+      "invalid arguments",
+      toolUse({
+        id: "again",
+        name: "consultar_credito",
+        input: { cliente: "C99" },
+      }),
+    ],
+    ["an answer outside the schema", modelOutput({})],
+  ])(
+    "records ERRO when invalid order arguments are followed by %s",
+    async (_case, second) => {
+      const fixture = setupOrderProposal();
+      fixture.create
+        .mockResolvedValueOnce(classification("pedido"))
+        .mockResolvedValueOnce(
+          toolUse({
+            id: "first",
+            name: "buscar_produto",
+            input: { termo: "" },
+          }),
+        )
+        .mockResolvedValueOnce(second);
+
+      const result = await fixture.submit();
+
+      expect(result).toMatchObject({
+        situacao: "ERRO",
+        tipo: null,
+        motivo: null,
+        pedido: null,
+      });
+      expect(fixture.create).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it("keeps the new attempt for a missing customer and one outside the portfolio", async () => {
+    const fixture = setupOrderProposal();
+    const product = syntheticProduct();
+    const outside = syntheticCustomer("C9902", { codigoVendedor: "V9002" });
+    fixture.products.set(product.codigoErp, product);
+    fixture.customers.set(outside.id, outside);
+    fixture.create
+      .mockResolvedValueOnce(classification("pedido"))
+      .mockResolvedValueOnce(
+        toolUse(
+          {
+            id: "missing",
+            name: "situacao_do_cliente",
+            input: { cliente: "C9999" },
+          },
+          {
+            id: "outside",
+            name: "consultar_credito",
+            input: { cliente: outside.codigoErp },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(modelOutput({}))
+      .mockResolvedValueOnce(
+        modelOutput(orderProposal([proposedLine(product)])),
+      );
+
+    const result = await fixture.submit();
+
+    expect(result.situacao).toBe("AGUARDANDO_CONFIRMACAO");
+    const unavailable = {
+      totalResultados: 0,
+      codigos: [],
+      recusada: false,
+    };
+    expect(executionOf(fixture, result.id).ferramentasChamadas).toEqual([
+      {
+        ...unavailable,
+        nome: "situacao_do_cliente",
+        entrada: { cliente: "C9999" },
+      },
+      {
+        ...unavailable,
+        nome: "consultar_credito",
+        entrada: { cliente: outside.codigoErp },
+      },
+    ]);
+    expect(
+      result.passos
+        .filter(({ acao }) => acao === "LOOK_UP_ORDER_DATA")
+        .map(({ detalhe }) => detalhe),
+    ).toEqual([
+      "A consulta da situação do cliente não pôde ser concluída.",
+      "A consulta de crédito não pôde ser concluída.",
+    ]);
+  });
+
+  it("finishes a nine-line order within five rounds when the searches come together", async () => {
+    const fixture = setupOrderProposal();
+    const products = Array.from({ length: 9 }, (_, index) =>
+      syntheticProduct(`P${99050 + index}`),
     );
-    expect(orderTools.map(({ name }) => name).sort()).toEqual(
-      [...customerToolNames, ...orderToolNames].sort(),
+    for (const product of products) {
+      fixture.products.set(product.codigoErp, product);
+    }
+    fixture.create
+      .mockResolvedValueOnce(classification("pedido"))
+      .mockResolvedValueOnce(
+        toolUse(
+          ...products.map(({ codigoErp }) => ({
+            id: codigoErp,
+            name: "buscar_produto",
+            input: { termo: codigoErp },
+          })),
+        ),
+      )
+      .mockResolvedValueOnce(
+        modelOutput(
+          orderProposal(products.map((product) => proposedLine(product))),
+        ),
+      );
+
+    const result = await fixture.submit();
+
+    expect(result.situacao).toBe("AGUARDANDO_CONFIRMACAO");
+    expect(result.pedido?.itens).toHaveLength(9);
+    expect(fixture.create).toHaveBeenCalledTimes(3);
+    expect(executionOf(fixture, result.id).ferramentasChamadas).toEqual(
+      products.map(({ codigoErp }) => ({
+        nome: "buscar_produto",
+        entrada: { termo: codigoErp },
+        totalResultados: 1,
+        codigos: [codigoErp],
+        recusada: false,
+      })),
+    );
+    expect(fixture.create.mock.calls[1]?.[0].system).toMatch(
+      /buscar_produto[^\n]*\ball\b[^\n]*\bsame reply\b/i,
     );
   });
 
@@ -275,7 +520,7 @@ describe("read-only order extraction tools", () => {
           {
             id: "invalid",
             name: "consultar_credito",
-            input: { cliente: "C99" },
+            input: { cliente: "C9999" },
           },
         ),
       )
@@ -445,6 +690,20 @@ describe("read-only order extraction tools", () => {
     expect(JSON.stringify(resultFor(results, "status"))).toContain("BLOQUEADO");
     expect(JSON.stringify(resultFor(results, "credit"))).toContain("864");
     expect(JSON.stringify(resultFor(results, "overdue"))).toContain("123");
+    expect(executionOf(fixture, result.id).ferramentasChamadas).toEqual(
+      [
+        ["buscar_produto", { termo: product.codigoErp }, product.codigoErp],
+        ["situacao_do_cliente", input, customer.codigoErp],
+        ["consultar_credito", input, customer.codigoErp],
+        ["consultar_titulos_vencidos", input, customer.codigoErp],
+      ].map(([nome, entrada, codigo]) => ({
+        nome,
+        entrada,
+        totalResultados: 1,
+        codigos: [codigo],
+        recusada: false,
+      })),
+    );
     expect(result).toMatchObject({
       observacoes: [observation],
       alertas: [],
@@ -457,7 +716,7 @@ describe("read-only order extraction tools", () => {
       },
     });
   });
-  it("returns tool errors for invalid lookup arguments and a missing customer and completes extraction", async () => {
+  it("spends one new attempt for invalid arguments next to a missing customer and completes extraction", async () => {
     const fixture = setupOrderProposal();
     const product = syntheticProduct();
     fixture.products.set(product.codigoErp, product);
@@ -498,5 +757,13 @@ describe("read-only order extraction tools", () => {
       situacao: "AGUARDANDO_CONFIRMACAO",
       pedido: { itens: [{ produto: product, situacao: "CONFERIDO" }] },
     });
+    expect(
+      result.passos.filter(({ acao }) => acao === "RETRY_INVALID_RESPONSE"),
+    ).toHaveLength(1);
+    expect(
+      executionOf(fixture, result.id).ferramentasChamadas.map(
+        ({ nome }) => nome,
+      ),
+    ).toEqual(["consultar_credito", "consultar_titulos_vencidos"]);
   });
 });

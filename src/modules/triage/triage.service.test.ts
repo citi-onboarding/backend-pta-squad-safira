@@ -624,15 +624,22 @@ describe("allowed tools", () => {
     await runDocumentTriageAgent(dependencies, input);
 
     const allowed = Object.keys(allowedTools);
-    expect(allowed).toEqual([
+    const customerTools = [
       "buscar_cliente_por_cnpj",
       "buscar_cliente_por_nome",
+    ];
+    expect(allowed).toEqual([
+      ...customerTools,
+      "buscar_produto",
+      "situacao_do_cliente",
+      "consultar_credito",
+      "consultar_titulos_vencidos",
     ]);
-    for (const [request] of create.mock.calls) {
-      expect(
+    expect(
+      create.mock.calls.map(([request]) =>
         request.tools?.map((tool) => ("name" in tool ? tool.name : null)),
-      ).toEqual(allowed);
-    }
+      ),
+    ).toEqual([customerTools, allowed]);
   });
 
   it.each([

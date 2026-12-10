@@ -912,6 +912,11 @@ describe("order proposal review", () => {
             },
             erro: null,
             duracaoMs: 1,
+            modelo: null,
+            tentativas: null,
+            tokensEntrada: null,
+            tokensSaida: null,
+            custoEstimadoMicrodolares: null,
           },
         ],
       });

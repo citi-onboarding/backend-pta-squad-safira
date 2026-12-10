@@ -25,6 +25,7 @@ import { createTriageService, TriageWriteRejected } from "./triage.service.js";
 import type {
   NewTriage,
   StoredTriage,
+  OrderReviewReader,
   TriageRepository,
 } from "./triage.service.js";
 import type { TriageModelClient } from "./triage-agent.js";
@@ -137,12 +138,12 @@ function fakeRepository() {
     ),
     findContractTerms: vi.fn().mockResolvedValue([]),
     findReviewProducts: vi
-      .fn<TriageRepository["findReviewProducts"]>()
+      .fn<OrderReviewReader["findReviewProducts"]>()
       .mockResolvedValue([]),
     searchReviewProducts: vi
-      .fn<TriageRepository["searchReviewProducts"]>()
+      .fn<OrderReviewReader["searchReviewProducts"]>()
       .mockResolvedValue([]),
-    findReviewCustomer: vi.fn<TriageRepository["findReviewCustomer"]>(
+    findReviewCustomer: vi.fn<OrderReviewReader["findReviewCustomer"]>(
       (where) => {
         const entry =
           "id" in where
@@ -156,13 +157,13 @@ function fakeRepository() {
       },
     ),
     findUnpaidReceivables: vi
-      .fn<TriageRepository["findUnpaidReceivables"]>()
+      .fn<OrderReviewReader["findUnpaidReceivables"]>()
       .mockResolvedValue([]),
     findUnbilledOrderCandidates: vi
-      .fn<TriageRepository["findUnbilledOrderCandidates"]>()
+      .fn<OrderReviewReader["findUnbilledOrderCandidates"]>()
       .mockResolvedValue([]),
     findInvoicedOrderNumbers: vi
-      .fn<TriageRepository["findInvoicedOrderNumbers"]>()
+      .fn<OrderReviewReader["findInvoicedOrderNumbers"]>()
       .mockResolvedValue([]),
     findByCnpj: vi.fn<TriageRepository["findByCnpj"]>((cnpj) =>
       Promise.resolve(
@@ -234,6 +235,7 @@ function testApp({ modelAvailable = true } = {}) {
   vi.spyOn(storage, "store");
   const triageService = createTriageService({
     repository,
+    orderData: repository,
     storage,
     client: modelAvailable ? { messages: { create } } : null,
     model: "fake-primary-model",

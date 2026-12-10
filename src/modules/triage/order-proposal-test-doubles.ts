@@ -9,6 +9,7 @@ import type { Prisma } from "../../shared/database/generated/client.js";
 import { problemHandler } from "../../shared/http/problem.js";
 import type { SessionUser } from "../../shared/http/require-role.js";
 import type { CustomerRecord } from "./customer-identification.js";
+import type { TriageModelClient } from "./triage-agent.js";
 import { generatedPdf, modelOutput } from "./triage-test-doubles.js";
 import type { FakeModelReply } from "./triage-test-doubles.js";
 import { PrismaTriageRepository } from "./triage.repository.js";
@@ -19,7 +20,7 @@ import type {
   TriageExecution,
 } from "./triage.schemas.js";
 import { createTriageService } from "./triage.service.js";
-import type { NewTriage, TriageModelClient } from "./triage.service.js";
+import type { NewTriage } from "./triage.service.js";
 
 const salesperson: SessionUser = {
   id: "90000000-0000-4000-8000-000000000001",
@@ -322,6 +323,7 @@ export function setupOrderProposal(role: "VENDEDOR" | "GERENTE" = "VENDEDOR") {
   const create = vi.fn<TriageModelClient["messages"]["create"]>();
   const triageService = createTriageService({
     repository,
+    orderData: repository,
     storage: {
       store: vi.fn().mockResolvedValue("READABLE"),
       read: vi.fn(),
@@ -329,6 +331,7 @@ export function setupOrderProposal(role: "VENDEDOR" | "GERENTE" = "VENDEDOR") {
     },
     client: { messages: { create } },
     model: "synthetic-model",
+    fallbackModel: "synthetic-fallback-model",
     logger: { warn: vi.fn() },
     now: () => new Date("2026-12-09T12:00:00Z"),
   });
