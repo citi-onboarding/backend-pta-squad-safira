@@ -37,10 +37,11 @@ export type ContractRecord = Omit<
   criadoEm: Date;
 };
 
-/** A contract to store, with its computed deadline and who confirms its document. */
+/** A contract to store, with its computed deadline and who confirms its document, and when. */
 export type NewContract = CreateContract & {
   dataLimiteAviso: string;
   confirmadoPorId: string;
+  confirmadoEm: Date;
 };
 
 export interface ContractsRepository {
@@ -181,7 +182,8 @@ export class ContractsService {
     input: CreateContract,
     gerenteId: string,
   ): Promise<ContractDetail> {
-    const today = businessDate(this.now());
+    const now = this.now();
+    const today = businessDate(now);
     const dataLimiteAviso = calcularDataLimiteAviso(
       input.fim,
       input.avisoPrevioDias,
@@ -191,6 +193,7 @@ export class ContractsService {
         ...input,
         dataLimiteAviso,
         confirmadoPorId: gerenteId,
+        confirmadoEm: now,
       });
       return toDetail(record, today);
     } catch (error) {

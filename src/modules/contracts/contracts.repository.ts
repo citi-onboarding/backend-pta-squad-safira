@@ -39,6 +39,15 @@ function toRecord(row: ContractRow): ContractRecord {
   };
 }
 
+// The conditional document update touched no row: another request changed
+// the document between the check and the transaction.
+class DocumentChangedDuringSave extends Error {
+  constructor() {
+    super("The document changed during the contract save.");
+    this.name = "DocumentChangedDuringSave";
+  }
+}
+
 export class PrismaContractsRepository implements ContractsRepository {
   constructor(private readonly database: Database) {}
 
@@ -59,6 +68,7 @@ export class PrismaContractsRepository implements ContractsRepository {
 
   async create({
     confirmadoPorId,
+    confirmadoEm,
     ...input
   }: NewContract): Promise<ContractRecord> {
     const { documentoId } = input;
@@ -90,16 +100,20 @@ export class PrismaContractsRepository implements ContractsRepository {
             data: {
               situacao: "CONFIRMADO",
               confirmadoPorId,
-              confirmadoEm: new Date(),
+              confirmadoEm,
             },
           });
-          if (count === 0) {
-            throw new ContractCreateError("DOCUMENTO_JA_CONFIRMADO");
-          }
+          if (count === 0) throw new DocumentChangedDuringSave();
         }
         return toRecord(row);
       });
     } catch (error) {
+      if (error instanceof DocumentChangedDuringSave && documentoId) {
+        // Rolled back. Read the document again to answer why it changed:
+        // confirmed by another save, or discarded meanwhile.
+        await this.checkDocument(documentoId);
+        throw new ContractCreateError("DOCUMENTO_JA_CONFIRMADO");
+      }
       if (error instanceof ContractCreateError) throw error;
       if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
         throw error;

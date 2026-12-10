@@ -361,7 +361,7 @@ describe("ContractsService create", () => {
     return { repository, service: new ContractsService(repository, () => now) };
   }
 
-  it("passes the computed deadline and the confirming manager to the repository", async () => {
+  it("passes the deadline, the confirming manager, and the service clock's time to the repository", async () => {
     const { repository, service } = createWith(() =>
       Promise.resolve(contract({ documentoId })),
     );
@@ -372,6 +372,7 @@ describe("ContractsService create", () => {
       ...input,
       dataLimiteAviso: "2026-12-15",
       confirmadoPorId: managerId,
+      confirmadoEm: now,
     });
   });
 
