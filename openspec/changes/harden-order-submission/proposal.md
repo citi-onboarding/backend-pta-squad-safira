@@ -36,6 +36,6 @@ None.
 - **Business:** a short ERP outage has a better chance of ending in a sent order instead of `ERRO_DE_ENVIO`. A double click that loses the race to a finished send shows the sent order. RN-07 and the submission key rules do not change.
 - **API:** no new status code, code or field. The 500 uses the existing Problem Details answer and replaces a 409 that reported a status the order did not have. A submission with retries takes up to 1.5 s longer without `Retry-After`.
 - **Database:** no migration.
-- **Security:** no change in authorization; RN-08 is still checked on every read of the order.
+- **Security:** no change in authorization; portfolio access (RN-08) is checked at the start of the request, and the read after the lock uses that same order.
 - **Observability:** the 500 is logged by the existing error handler with a cause that names the saved status, without personal data.
 - **Documentation:** `docs/changes/harden-order-submission.md`.

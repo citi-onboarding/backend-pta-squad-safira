@@ -1350,6 +1350,38 @@ function changeAfterLock(
     });
 }
 
+describe("order submission: lock lease boundary", () => {
+  async function sendingFor(ageMs: number) {
+    const context = setup();
+    const order = await staleSendFrom(context.draft, "RASCUNHO");
+    order.stored.atualizadoEm = new Date(started.getTime() - ageMs);
+    context.erp.criarPedido.mockResolvedValueOnce(erpOrderFor(order.stored));
+    const lock = vi.spyOn(context.repository, "lockSubmission");
+    return { ...context, order, lock };
+  }
+
+  it("answers JA_EM_ENVIO without locking at exactly 180000 ms", async () => {
+    const { order, lock, erp } = await sendingFor(180_000);
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+    });
+    expect(lock).not.toHaveBeenCalled();
+    expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("takes the lock over and sends at 180001 ms", async () => {
+    const { order, lock, erp } = await sendingFor(180_001);
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("order submission: exhausted deadline", () => {
   it("answers 503 CREDITO_NAO_CONFERIDO and restores the status before the create call", async () => {
     // The deadline passes after the price read, before the create call.

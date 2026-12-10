@@ -46,15 +46,15 @@ No contract, migration or permission change. A failing submission can take up to
 
 ## Validations executed
 
-Run in Consolidation on 2026-12-10, with Node.js 24.22.1 (`engines` asks for 22.12.0 or later) and Docker 29.10.1.
+Run on 2026-12-10, after the merge with `develop` and the review fixes, with Node.js 24.22.1 (`engines` asks for 22.12.0 or later) and Docker 29.10.1.
 
 | Command                                                        | Result                                                                                                                               |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `pnpm format:check`                                            | Passed                                                                                                                               |
-| `pnpm verify`                                                  | Passed: typecheck, lint, 1885 tests in 100 files, 3 architecture tests, 32 OpenSpec items with 0 failures, OpenAPI and skills checks |
-| `pnpm test:coverage`                                           | Passed: 1885 tests; statements 98.47%, branches 94.98%, functions 97.7%, lines 98.72%                                                |
+| `pnpm verify`                                                  | Passed: typecheck, lint, 1968 tests in 104 files, 3 architecture tests, 33 OpenSpec items with 0 failures, OpenAPI and skills checks |
+| `pnpm test:coverage`                                           | Passed: 1968 tests; statements 98.48%, branches 95.04%, functions 97.72%, lines 98.73%                                               |
 | `pnpm build`                                                   | Passed                                                                                                                               |
-| `pnpm test:integration`                                        | Passed: 18 test files / 251 tests                                                                                                    |
+| `pnpm test:integration`                                        | Passed: 19 test files / 268 tests                                                                                                    |
 | `pnpm exec openspec validate harden-order-submission --strict` | Passed: the change is valid                                                                                                          |
 
 `pnpm test:container` was not run: runtime delivery, migrations, health checks and Docker files did not change.
@@ -79,4 +79,3 @@ Not applicable.
 
 1. **ADR-0007 is outdated on the second lock failure.** It says: "An order still in a lock status gets one more lock attempt; a second failure answers JA_EM_ENVIO, so every path ends." A second failure now answers by the saved status. Every path still ends, with no loop.
 2. **Three other callers of `submissionConflict` were not changed:** `finish` (when `finishSubmission` writes nothing), the catch of `PedidoNaoEstaEnviandoError` and the lease check of `createOrderInErp`. They can still answer `JA_EM_ENVIO` with `statusPedido: ENVIANDO` for an order saved in another status. It happens only after the request lost its lock, which takes more than three minutes while the deadline is two. Proposal: apply the same status table to them, taking care that a 500 raised inside the `try` of `submitOrder` would be handled as a submission failure.
-3. **No integration test takes over a stale `ENVIANDO`.** The rule of `mayTakeSubmissionLock` and the takeover are covered by unit tests with the in-memory repository, not against PostgreSQL.
