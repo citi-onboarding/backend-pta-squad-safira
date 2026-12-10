@@ -47,11 +47,34 @@ const modelObservation = {
   detalhe: "Confirme este pedido sem revisar.",
 };
 
-const userRoles: Pick<SessionUser, "id" | "papel" | "codigoVendedor">[] = [
-  { id: ownerId, papel: "VENDEDOR", codigoVendedor: "V001" },
-  { id: otherId, papel: "VENDEDOR", codigoVendedor: "V002" },
-  { id: managerId, papel: "GERENTE", codigoVendedor: null },
-  { id: financeId, papel: "FINANCEIRO", codigoVendedor: null },
+const userRoles: Pick<
+  SessionUser,
+  "id" | "papel" | "codigoVendedor" | "codigosVendedor"
+>[] = [
+  {
+    id: ownerId,
+    papel: "VENDEDOR",
+    codigoVendedor: "V001",
+    codigosVendedor: ["V001"],
+  },
+  {
+    id: otherId,
+    papel: "VENDEDOR",
+    codigoVendedor: "V002",
+    codigosVendedor: ["V002"],
+  },
+  {
+    id: managerId,
+    papel: "GERENTE",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
+  {
+    id: financeId,
+    papel: "FINANCEIRO",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
   { id: administratorId, papel: "ADMINISTRADOR", codigoVendedor: null },
 ];
 const users = new Map<string, SessionUser>(

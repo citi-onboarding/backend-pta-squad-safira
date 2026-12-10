@@ -931,3 +931,72 @@ describe("listing the salespeople of the order list filter", () => {
     expect(await service.listSalespeople()).toEqual([]);
   });
 });
+
+describe("orders of a covered portfolio", () => {
+  // Juliana covers Patrícia.
+  const substitute = {
+    ...juliana,
+    codigosVendedor: ["Juliana Freitas", "Patrícia Lins"],
+  };
+
+  it("opens a draft of the substitute for the covered client", async () => {
+    const { service } = setup();
+
+    const { order } = await service.openDraft(substitute, c9001.id);
+
+    expect(order.criadoPor.id).toBe(juliana.id);
+    expect(order.vendedor.codigoVendedor).toBe("Patrícia Lins");
+  });
+
+  it("lets the substitute read and change the covered order", async () => {
+    const { service } = setup();
+    const { order } = await service.openDraft(patricia, c9001.id);
+
+    await expect(service.getOrder(substitute, order.id)).resolves.toMatchObject(
+      { id: order.id },
+    );
+    await expect(
+      service.setItems(substitute, order.id, items([p9001.id, 1])),
+    ).resolves.toMatchObject({ totalCentavos: 28_990 });
+  });
+
+  it("refuses the covered client and order after the substitution", async () => {
+    const { service } = setup();
+    const { order } = await service.openDraft(substitute, c9001.id);
+
+    await expect(service.openDraft(juliana, c9001.id)).rejects.toBeInstanceOf(
+      OrderNotFoundError,
+    );
+    await expect(service.getOrder(juliana, order.id)).rejects.toBeInstanceOf(
+      OrderNotFoundError,
+    );
+    await expect(service.getOrder(patricia, order.id)).resolves.toMatchObject({
+      id: order.id,
+    });
+  });
+
+  it("lists both portfolios, without the others", async () => {
+    const { service } = setup();
+    await service.openDraft(patricia, c9001.id);
+    await service.openDraft(juliana, c9101.id);
+    await service.openDraft(gerente, semVendedor.id);
+
+    const page = await service.listOrders(substitute, { pagina: 1 });
+
+    expect(page.itens.map((item) => item.cliente.codigoErp).sort()).toEqual([
+      "C9001",
+      "C9101",
+    ]);
+  });
+
+  it("still refuses the salesperson filter to the substitute", async () => {
+    const { service } = setup();
+
+    await expect(
+      service.listOrders(substitute, {
+        pagina: 1,
+        vendedor: "Patrícia Lins",
+      }),
+    ).rejects.toBeInstanceOf(OrderListForbiddenError);
+  });
+});

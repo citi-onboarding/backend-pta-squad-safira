@@ -129,6 +129,7 @@ function createTestApp(
             papel: signedInRole,
             ativo: true,
             codigoVendedor,
+            codigosVendedor: codigoVendedor === null ? [] : [codigoVendedor],
           }),
       }),
     }),
@@ -240,7 +241,7 @@ describe("POST /pedidos", () => {
       expect.objectContaining({
         id: signedInUserId,
         papel: "VENDEDOR",
-        codigoVendedor: "Patrícia Lins",
+        codigosVendedor: ["Patrícia Lins"],
       }),
       clienteId,
     );
@@ -460,7 +461,7 @@ describe("GET /pedidos", () => {
       expect.objectContaining({
         id: signedInUserId,
         papel: "VENDEDOR",
-        codigoVendedor: "Patrícia Lins",
+        codigosVendedor: ["Patrícia Lins"],
       }),
       { cliente: "C9001", clienteId, status: "RASCUNHO", pagina: 2 },
     );

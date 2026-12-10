@@ -92,6 +92,7 @@ function createTestApp(
             papel: signedInRole,
             ativo: true,
             codigoVendedor,
+            codigosVendedor: codigoVendedor === null ? [] : [codigoVendedor],
           }),
       }),
     }),

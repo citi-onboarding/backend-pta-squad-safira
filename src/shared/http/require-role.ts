@@ -10,12 +10,22 @@ import { HttpProblem } from "./problem.js";
 
 export const SESSION_COOKIE_NAME = "distrilux_session";
 
+/** A portfolio the signed-in user covers today (vacation substitute). */
+export interface ActiveSubstitution {
+  id: string;
+  vendedorNome: string;
+  codigoVendedor: string;
+  fim: string;
+}
+
 export interface SessionUser {
   id: string;
   nome: string;
   papel: Papel;
   ativo: boolean;
   codigoVendedor: string | null;
+  codigosVendedor: string[];
+  substituicoesEmVigor?: ActiveSubstitution[];
 }
 
 export interface AuthenticateOptions {
@@ -32,7 +42,23 @@ export interface PortfolioUser {
 
 // Client filter for lists and searches: {} for every portfolio, a salesperson
 // code for one portfolio, or null when the user sees no client at all.
-export type ClientPortfolioFilter = { codigoVendedor?: string } | null;
+export type ClientPortfolioFilter = {
+  codigoVendedor?: string;
+  codigosVendedor?: string[];
+} | null;
+
+export function portfolioCodes(
+  _own: string | null,
+  _covered: readonly string[],
+): string[] {
+  throw new Error("Not implemented");
+}
+
+export function portfolioWhere(_filter: { codigosVendedor?: string[] }): {
+  codigoVendedor?: { in: string[] };
+} {
+  throw new Error("Not implemented");
+}
 
 const rolesWithEveryPortfolio: readonly Papel[] = ["GERENTE", "FINANCEIRO"];
 

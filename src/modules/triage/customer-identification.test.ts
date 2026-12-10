@@ -367,19 +367,25 @@ describe("triage customer identification", () => {
     const registered = customer(1, "Elétrica Cabo");
 
     expect(
-      customerForViewer(registered, { papel: "GERENTE", codigoVendedor: null }),
+      customerForViewer(registered, { papel: "GERENTE", codigosVendedor: [] }),
     ).toMatchObject({ id: registered.id, naCarteira: true });
     expect(
       customerForViewer(registered, {
         papel: "VENDEDOR",
-        codigoVendedor: "V001",
+        codigosVendedor: ["V001"],
       }),
     ).toMatchObject({ id: registered.id, naCarteira: true });
     expect(
       customerForViewer(registered, {
         papel: "VENDEDOR",
-        codigoVendedor: "V002",
+        codigosVendedor: ["V002"],
       }),
     ).toMatchObject({ id: registered.id, naCarteira: false });
+    expect(
+      customerForViewer(registered, {
+        papel: "VENDEDOR",
+        codigosVendedor: ["V002", "V001"],
+      }),
+    ).toMatchObject({ id: registered.id, naCarteira: true });
   });
 });
