@@ -9,7 +9,7 @@
 
 - [x] 2.1 Red: developer writes contract tests for the four substitution operations, their schemas and problem codes, and `GET /auth/me`; run them and see them fail.
 - [x] 2.2 Green: write the Zod schemas and the OpenAPI registration, and regenerate `openapi.json`. No migration and no route.
-- [ ] 2.3 Refactor and run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
+- [x] 2.3 Refactor and run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`. 2026-12-10: all passed; `pnpm verify` and `pnpm test:coverage` 1739 unit tests, `pnpm test:integration` 17 files and 232 tests.
 
 ## 3. Red (second pull request)
 
