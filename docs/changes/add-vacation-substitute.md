@@ -48,9 +48,8 @@ On `feat/vacationSubstitute` at `03f9096`, on 2026-12-10:
 - `pnpm test:coverage`: passed, 1805 tests; `src/shared` at 97.8% statements, 94.75% branches, 96.57% functions, 98.36% lines.
 - `pnpm build`: passed.
 - `openspec validate add-vacation-substitute --strict`: valid.
-- `pnpm test:integration`: **not completed**. The run was stopped from outside because the machine was low on memory, before any result. It must be run before the pull request.
-- `pnpm exec vitest run --config vitest.integration.config.ts src/modules/substitutions src/modules/auth/auth.integration`: 2 files, 18 tests passed, at `7be7e25` (the later commit changes only API descriptions).
-- `pnpm test:container`: not run. The change adds a migration; CI or a local run should cover it.
+- `pnpm test:integration`: passed at `c43481b`, 18 files and 247 tests.
+- `pnpm test:container`: passed ("Production container smoke test passed."), applying the 6 migrations, including `20261210052907_add_vacation_substitute`.
 
 ## Related artifacts
 

@@ -33,4 +33,4 @@
 ## 6. Consolidation
 
 - [x] 6.1 Write `docs/changes/add-vacation-substitute.md` and evaluate whether an ADR is needed.
-- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate --all --strict`. 2026-12-10: `format:check`, `verify` (1805 unit tests), `test:coverage`, `build`, and the strict validation passed; `test:integration` was stopped for lack of memory and is still to be run.
+- [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate --all --strict`. 2026-12-10: all passed; `pnpm verify` and `pnpm test:coverage` 1805 unit tests, `pnpm test:integration` 18 files and 247 tests at `c43481b`. `pnpm test:container` also passed.
