@@ -180,6 +180,11 @@ export const customerToolArguments = {
   buscar_cliente_por_nome: z.strictObject({ nome: z.string().trim().min(1) }),
 };
 
+// IA-04: read-only lookup offered only during contract extraction.
+export const contractToolArguments = {
+  consultar_contratos: z.strictObject({ numero: z.string().trim().min(1) }),
+};
+
 const orderCustomerToolArguments = z.strictObject({ cliente: codigoCliente });
 
 export const orderToolArguments = {

@@ -6,6 +6,7 @@ import type {
   ContractRecord,
   ContractsRepository,
   CreateContract,
+  NewContract,
 } from "./contracts.service.js";
 
 const contractFields = {
@@ -56,24 +57,50 @@ export class PrismaContractsRepository implements ContractsRepository {
     return row ? toRecord(row) : null;
   }
 
-  async create(
-    input: CreateContract & { dataLimiteAviso: string },
-  ): Promise<ContractRecord> {
+  async create({
+    confirmadoPorId,
+    ...input
+  }: NewContract): Promise<ContractRecord> {
+    const { documentoId } = input;
+    if (documentoId !== undefined) await this.checkDocument(documentoId);
     try {
-      const row = await this.database.contrato.create({
-        select: contractFields,
-        data: {
-          ...input,
-          inicio: toUtcDate(input.inicio),
-          fim: toUtcDate(input.fim),
-          dataLimiteAviso: toUtcDate(input.dataLimiteAviso),
-          prazoPagamentoDias: input.prazoPagamentoDias ?? null,
-          volumeMinimoCentavos: input.volumeMinimoCentavos ?? null,
-          documentoId: input.documentoId ?? null,
-        },
+      // The contract and the document confirmation are stored together or not
+      // at all (IA-04).
+      return await this.database.$transaction(async (transaction) => {
+        const row = await transaction.contrato.create({
+          select: contractFields,
+          data: {
+            ...input,
+            inicio: toUtcDate(input.inicio),
+            fim: toUtcDate(input.fim),
+            dataLimiteAviso: toUtcDate(input.dataLimiteAviso),
+            prazoPagamentoDias: input.prazoPagamentoDias ?? null,
+            volumeMinimoCentavos: input.volumeMinimoCentavos ?? null,
+            documentoId: documentoId ?? null,
+          },
+        });
+        if (documentoId !== undefined) {
+          // Conditional, so a save that lost a race confirms nothing.
+          const { count } = await transaction.documento.updateMany({
+            where: {
+              id: documentoId,
+              tipo: "CONTRATO",
+              situacao: "AGUARDANDO_CONFIRMACAO",
+            },
+            data: {
+              situacao: "CONFIRMADO",
+              confirmadoPorId,
+              confirmadoEm: new Date(),
+            },
+          });
+          if (count === 0) {
+            throw new ContractCreateError("DOCUMENTO_JA_CONFIRMADO");
+          }
+        }
+        return toRecord(row);
       });
-      return toRecord(row);
     } catch (error) {
+      if (error instanceof ContractCreateError) throw error;
       if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
         throw error;
       }
@@ -84,6 +111,26 @@ export class PrismaContractsRepository implements ContractsRepository {
         await this.checkReferences(input);
       }
       throw error;
+    }
+  }
+
+  // The design's order: missing, already confirmed, then another type or state.
+  private async checkDocument(id: string) {
+    const document = await this.database.documento.findUnique({
+      where: { id },
+      select: { tipo: true, situacao: true },
+    });
+    if (!document) {
+      throw new ContractCreateError("DOCUMENTO_NAO_ENCONTRADO");
+    }
+    if (document.situacao === "CONFIRMADO") {
+      throw new ContractCreateError("DOCUMENTO_JA_CONFIRMADO");
+    }
+    if (
+      document.tipo !== "CONTRATO" ||
+      document.situacao !== "AGUARDANDO_CONFIRMACAO"
+    ) {
+      throw new ContractCreateError("DOCUMENTO_INVALIDO");
     }
   }
 

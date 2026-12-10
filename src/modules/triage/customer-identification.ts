@@ -110,7 +110,7 @@ export function customerForViewer(
 // agrees with the customer profile and the order on the same day.
 // The person reviewing the triage reads the alerts, so they are in
 // Portuguese, with dates as DD/MM/AAAA.
-function brazilianDate(isoDate: string): string {
+export function brazilianDate(isoDate: string): string {
   const [year, month, day] = isoDate.split("-");
   return `${day ?? ""}/${month ?? ""}/${year ?? ""}`;
 }

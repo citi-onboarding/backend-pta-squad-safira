@@ -54,6 +54,7 @@ function setup() {
     dependencies: {
       client: { messages: { create } },
       customers: { findByCnpj, findByName },
+      contracts: { numberExists: vi.fn().mockResolvedValue(false) },
     },
     input: { pdf: onePagePdf(), model: "fake-primary-model" },
   };

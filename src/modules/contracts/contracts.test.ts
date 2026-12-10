@@ -345,6 +345,7 @@ describe("ContractsService create", () => {
     inicio: "2026-10-01",
     fim: "2027-01-14",
     avisoPrevioDias: 30,
+    antecedenciaAvisoDias: 30,
     renovacaoAutomatica: false,
     temAditivo: false,
     arquivo: "CT-EX-01.pdf",

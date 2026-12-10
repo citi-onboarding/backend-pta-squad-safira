@@ -30,6 +30,8 @@ describe("normalizarPrazoPagamento", () => {
     "30/60/90 dias",
     "30 e 60 dias",
     "conforme negociação",
+    "à vista ou 30 dias",
+    "2147483648 dias",
     "",
   ])("leaves %j for the manager to check", (texto) => {
     expect(normalizarPrazoPagamento(texto)).toEqual({

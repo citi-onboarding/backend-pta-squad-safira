@@ -1,6 +1,7 @@
 import { Router } from "express";
-import type { RequestHandler, Router as ExpressRouter } from "express";
+import type { Request, RequestHandler, Router as ExpressRouter } from "express";
 
+import { HttpProblem } from "../../shared/http/problem.js";
 import { requireRole } from "../../shared/http/require-role.js";
 import {
   contractDetailSchema,
@@ -11,6 +12,14 @@ import {
 } from "./contracts.schemas.js";
 import type { ContractsService } from "./contracts.service.js";
 import "./contracts.openapi.js";
+
+// The manager who saves the contract confirms its document (IA-04).
+function signedInManagerId(request: Request): string {
+  if (request.user === undefined) {
+    throw new HttpProblem(401, "Unauthorized", "A valid session is required.");
+  }
+  return request.user.id;
+}
 
 interface ContractsRouterOptions {
   contractsService: Pick<ContractsService, "list" | "getById" | "create">;
@@ -38,7 +47,10 @@ export function createContractsRouter({
 
   router.post("/", async (request, response) => {
     const input = createContractBodySchema.parse(request.body);
-    const detail = await contractsService.create(input);
+    const detail = await contractsService.create(
+      input,
+      signedInManagerId(request),
+    );
     response.status(201).json(contractDetailSchema.parse(detail));
   });
 

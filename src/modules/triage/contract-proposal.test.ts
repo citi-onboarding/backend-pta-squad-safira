@@ -163,4 +163,10 @@ describe("buildContractProposal", () => {
   it("always proposes a 30-day lead time (question 19)", () => {
     expect(build({ aviso_previo_dias: 90 }).antecedenciaAvisoDias).toBe(30);
   });
+
+  it("refuses a proposal without an end or a duration", () => {
+    expect(() =>
+      build({ fim: null, vigencia_meses: null, data_base_vigencia: null }),
+    ).toThrow(RangeError);
+  });
 });

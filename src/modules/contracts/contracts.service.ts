@@ -37,12 +37,16 @@ export type ContractRecord = Omit<
   criadoEm: Date;
 };
 
+/** A contract to store, with its computed deadline and who confirms its document. */
+export type NewContract = CreateContract & {
+  dataLimiteAviso: string;
+  confirmadoPorId: string;
+};
+
 export interface ContractsRepository {
   list(): Promise<ContractRecord[]>;
   findById(id: string): Promise<ContractRecord | null>;
-  create(
-    input: CreateContract & { dataLimiteAviso: string },
-  ): Promise<ContractRecord>;
+  create(input: NewContract): Promise<ContractRecord>;
 }
 
 const createProblems = {
@@ -172,7 +176,11 @@ export class ContractsService {
     return toDetail(record, today);
   }
 
-  async create(input: CreateContract): Promise<ContractDetail> {
+  /** `gerenteId` is the signed-in manager, who confirms the document (IA-04). */
+  async create(
+    input: CreateContract,
+    gerenteId: string,
+  ): Promise<ContractDetail> {
     const today = businessDate(this.now());
     const dataLimiteAviso = calcularDataLimiteAviso(
       input.fim,
@@ -182,6 +190,7 @@ export class ContractsService {
       const record = await this.repository.create({
         ...input,
         dataLimiteAviso,
+        confirmadoPorId: gerenteId,
       });
       return toDetail(record, today);
     } catch (error) {

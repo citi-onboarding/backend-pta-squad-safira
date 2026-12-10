@@ -26,9 +26,13 @@
 
 ## 4. Implementation (Green)
 
-- [ ] 4.1 Add `payment-term.ts`, the `consultar_contratos` tool and the addendum instruction in `triage-request.ts`, the stored proposal, and the computed `contrato` in `triage.service.ts`. Reuse `calcularFimDaVigencia` and `calcularDataLimiteAviso`.
-- [ ] 4.2 Extend contract creation with the ordered document checks and the transaction with the conditional document update.
-- [ ] 4.3 Run the focused tests from Red and record the results.
+- [x] 4.1 Add `payment-term.ts`, the `consultar_contratos` tool and the addendum instruction in `triage-request.ts`, the stored proposal, and the computed `contrato` in `triage.service.ts`. Reuse `calcularFimDaVigencia` and `calcularDataLimiteAviso`. Done, plus `contract-proposal.ts` (`buildContractProposal`). The agent rule 1 names the contract lookup only for contracts. The alert date reuses `brazilianDate`. Payment terms with cash and a number, or over the PostgreSQL integer, are left to check (tests added).
+- [x] 4.2 Extend contract creation with the ordered document checks and the transaction with the conditional document update. Done: the router passes the signed-in manager, the service passes `confirmadoPorId`, and the repository checks missing, confirmed, then type or state before one transaction with a conditional `updateMany`.
+- [x] 4.3 Run the focused tests from Red and record the results. Result, 10/12, Node 22.23.5, after merging the reviewed contract branch:
+  - Unit, triage and contracts: 15 files, 418 of 418. Typecheck and lint pass.
+  - `contracts.integration.test.ts`: 16 of 16, including two concurrent saves of one document.
+  - `triage.integration.test.ts`: 17 of 17. The contract case no longer expects `contrato: null`; it now checks the computed proposal and covers `contractNumberExists` with a new and a seeded number.
+  - A Red fixture lacked `antecedenciaAvisoDias`, which the body requires; fixed in the test.
 
 ## 5. Implementation (Refactor)
 

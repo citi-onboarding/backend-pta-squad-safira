@@ -92,6 +92,14 @@ export class PrismaTriageRepository implements TriageRepository {
     return readContractTerms(this.database, customerId);
   }
 
+  async contractNumberExists(numero: string): Promise<boolean> {
+    const contract = await this.database.contrato.findUnique({
+      where: { numero },
+      select: { id: true },
+    });
+    return contract !== null;
+  }
+
   findByCnpj(cnpj: string): Promise<CustomerRecord | null> {
     return this.database.cliente.findUnique({
       where: { cnpj },

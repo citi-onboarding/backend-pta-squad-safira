@@ -17,6 +17,7 @@ import type {
   CustomerDirectory,
   CustomerRecord,
 } from "./customer-identification.js";
+import { buildContractProposal } from "./contract-proposal.js";
 import type { createDocumentStorage } from "./document-storage.js";
 import {
   buildAgentClassificationRequest,
@@ -27,6 +28,7 @@ import {
 import type { CustomerReference } from "./triage-request.js";
 import {
   agentClassificationSchema,
+  contractToolArguments,
   customerToolArguments,
   triageExecutionSchema,
 } from "./triage.schemas.js";
@@ -44,6 +46,7 @@ type AgentBlock =
   | Anthropic.TextBlockParam
   | Anthropic.ToolUseBlockParam;
 type CustomerTool = keyof typeof customerToolArguments;
+type AgentTool = CustomerTool | keyof typeof contractToolArguments;
 
 interface AgentMessage {
   stop_reason: Anthropic.StopReason | null;
@@ -64,14 +67,19 @@ interface CustomerLookups {
   findByName(name: string): Promise<readonly CustomerReference[]>;
 }
 
+interface ContractLookups {
+  numberExists(numero: string): Promise<boolean>;
+}
+
 interface AgentDependencies {
   client: TriageModelClient;
   customers: CustomerLookups;
+  contracts: ContractLookups;
 }
 
 interface AgentTrace {
   passos: { acao: string; detalhe: string }[];
-  ferramentasChamadas: { nome: CustomerTool; totalResultados: number }[];
+  ferramentasChamadas: { nome: AgentTool; totalResultados: number }[];
 }
 
 type AgentFailure =
@@ -84,6 +92,7 @@ type FileFailure =
   "FILE_TOO_LARGE" | "INVALID_PDF" | "TOO_MANY_PAGES" | "STORAGE_UNAVAILABLE";
 
 type AgentResult = AgentTrace & {
+  contratoProposto: PropostaContrato | null;
   cnpjNoDocumento: string | null;
   nomeNoDocumento: string | null;
   observacoes: ModelObservation[];
@@ -106,23 +115,44 @@ type TurnResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: Exclude<AgentFailure, "UNREADABLE_DOCUMENT"> };
 
-async function lookupCustomers(
-  customers: CustomerLookups,
+interface ToolOutcome {
+  nome: AgentTool;
+  totalResultados: number;
+  /** The tool result sent back to the model. */
+  content: string;
+  passo: { acao: string; detalhe: string };
+}
+
+function customerOutcome(
+  nome: CustomerTool,
+  matches: readonly CustomerReference[],
+): ToolOutcome {
+  return {
+    nome,
+    totalResultados: matches.length,
+    content: JSON.stringify(matches.map(toCustomerReference)),
+    passo: {
+      acao: "LOOK_UP_CUSTOMER",
+      detalhe: `${customerLookups[nome]} encontrou ${customerCount(matches.length)}.`,
+    },
+  };
+}
+
+/** Runs one read-only lookup the model asked for, or null when it is invalid. */
+async function runLookup(
+  { customers, contracts }: Omit<AgentDependencies, "client">,
   block: Anthropic.ToolUseBlockParam,
-): Promise<{
-  nome: CustomerTool;
-  matches: readonly CustomerReference[];
-} | null> {
+): Promise<ToolOutcome | null> {
   switch (block.name) {
     case "buscar_cliente_por_cnpj": {
       const input = customerToolArguments.buscar_cliente_por_cnpj.safeParse(
         block.input,
       );
       return input.success
-        ? {
-            nome: block.name,
-            matches: await customers.findByCnpj(input.data.cnpj),
-          }
+        ? customerOutcome(
+            block.name,
+            await customers.findByCnpj(input.data.cnpj),
+          )
         : null;
     }
     case "buscar_cliente_por_nome": {
@@ -130,11 +160,30 @@ async function lookupCustomers(
         block.input,
       );
       return input.success
-        ? {
-            nome: block.name,
-            matches: await customers.findByName(input.data.nome),
-          }
+        ? customerOutcome(
+            block.name,
+            await customers.findByName(input.data.nome),
+          )
         : null;
+    }
+    case "consultar_contratos": {
+      const input = contractToolArguments.consultar_contratos.safeParse(
+        block.input,
+      );
+      if (!input.success) return null;
+      const { numero } = input.data;
+      // Only whether the number is registered, nothing else about the contract.
+      const cadastrado = await contracts.numberExists(numero);
+      const total = cadastrado ? 1 : 0;
+      return {
+        nome: block.name,
+        totalResultados: total,
+        content: JSON.stringify({ numero, cadastrado }),
+        passo: {
+          acao: "LOOK_UP_CONTRACT",
+          detalhe: `A consulta do contrato pelo número encontrou ${contractCount(total)}.`,
+        },
+      };
     }
     default:
       return null;
@@ -158,7 +207,7 @@ function readJson(content: readonly AgentBlock[]): unknown {
 const MAX_LOOKUP_ROUNDS = 5;
 
 async function runStructuredTurn<T>(
-  { client, customers }: AgentDependencies,
+  { client, ...lookups }: AgentDependencies,
   request: AgentRequest,
   schema: ZodType<T>,
   trace: AgentTrace,
@@ -198,19 +247,12 @@ async function runStructuredTurn<T>(
 
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     for (const block of toolCalls) {
-      const lookup = await lookupCustomers(customers, block);
+      const lookup = await runLookup(lookups, block);
       if (lookup === null) return invalid;
-      const { nome, matches } = lookup;
-      toolResults.push({
-        type: "tool_result",
-        tool_use_id: block.id,
-        content: JSON.stringify(matches.map(toCustomerReference)),
-      });
-      trace.ferramentasChamadas.push({ nome, totalResultados: matches.length });
-      trace.passos.push({
-        acao: "LOOK_UP_CUSTOMER",
-        detalhe: `${customerLookups[nome]} encontrou ${customerCount(matches.length)}.`,
-      });
+      const { nome, totalResultados, content, passo } = lookup;
+      toolResults.push({ type: "tool_result", tool_use_id: block.id, content });
+      trace.ferramentasChamadas.push({ nome, totalResultados });
+      trace.passos.push(passo);
     }
 
     const assistantContent = response.content.filter(
@@ -250,6 +292,10 @@ function customerCount(count: number): string {
   return count === 1 ? "1 cliente" : `${String(count)} clientes`;
 }
 
+function contractCount(count: number): string {
+  return count === 1 ? "1 contrato" : `${String(count)} contratos`;
+}
+
 export async function runDocumentTriageAgent(
   dependencies: AgentDependencies,
   { pdf, model }: { pdf: Buffer; model: string },
@@ -267,6 +313,7 @@ export async function runDocumentTriageAgent(
       situacao: "ERRO",
       tipo: null,
       motivo: null,
+      contratoProposto: null,
       cnpjNoDocumento: null,
       nomeNoDocumento: null,
       observacoes,
@@ -300,6 +347,7 @@ export async function runDocumentTriageAgent(
 
   let cnpjNoDocumento: string | null = null;
   let nomeNoDocumento: string | null = null;
+  let contratoProposto: PropostaContrato | null = null;
   if (tipo !== "outro") {
     const extraction = await runStructuredTurn<
       PropostaPedido | PropostaContrato
@@ -310,6 +358,11 @@ export async function runDocumentTriageAgent(
       trace,
     );
     if (!extraction.ok) return unread(extraction.error);
+    // The schema for each type is chosen by `tipo`, so a contract read here is
+    // always a contract proposal.
+    if (tipo === "contrato") {
+      contratoProposto = extraction.data as PropostaContrato;
+    }
     cnpjNoDocumento = extraction.data.cnpj_no_documento;
     nomeNoDocumento = extraction.data.nome_cliente_no_documento;
     for (const observation of extraction.data.alertas) {
@@ -331,6 +384,7 @@ export async function runDocumentTriageAgent(
     situacao: "AGUARDANDO_CONFIRMACAO",
     tipo: documentType,
     motivo,
+    contratoProposto,
     cnpjNoDocumento,
     nomeNoDocumento,
     observacoes,
@@ -364,6 +418,8 @@ export interface ReviewUpdate {
 
 export interface TriageRepository extends CustomerDirectory {
   findCustomerById(id: string): Promise<CustomerRecord | null>;
+  /** Whether a contract with this number is registered (IA-04). */
+  contractNumberExists(numero: string): Promise<boolean>;
   record(triage: NewTriage): Promise<StoredTriage>;
   documentExists(id: string): Promise<boolean>;
   findById(id: string): Promise<StoredTriage | null>;
@@ -411,14 +467,40 @@ function internalTriageError(): HttpProblem {
   );
 }
 
+// Computed on every read, so the registry alerts follow current data (IA-04).
+async function contractForReview(
+  { cliente, execucao }: StoredTriage,
+  contratoProposto: PropostaContrato | null | undefined,
+  repository: Pick<TriageRepository, "contractNumberExists">,
+  today: string,
+): Promise<TriageResult["contrato"]> {
+  if (execucao.resultado.tipo !== "CONTRATO" || !contratoProposto) return null;
+  return buildContractProposal({
+    proposta: contratoProposto,
+    cliente: cliente
+      ? {
+          id: cliente.id,
+          codigoErp: cliente.codigoErp,
+          razaoSocial: cliente.razaoSocial,
+        }
+      : null,
+    numeroJaCadastrado: await repository.contractNumberExists(
+      contratoProposto.numero,
+    ),
+    today,
+  });
+}
+
 async function asReviewResult(
   record: StoredTriage,
   viewer: Viewer,
-  repository: CustomerDirectory,
+  repository: CustomerDirectory &
+    Pick<TriageRepository, "contractNumberExists">,
   today: string,
 ): Promise<TriageResult> {
   const { cliente, execucao, situacao } = record;
-  const snapshot = execucao.resultado;
+  // The stored proposal is not part of the result; `contrato` is computed.
+  const { contratoProposto, ...snapshot } = execucao.resultado;
   const common = {
     ...snapshot,
     id: record.id,
@@ -436,7 +518,10 @@ async function asReviewResult(
     ],
     passos: execucao.passos,
     pedido: null,
-    contrato: null,
+    contrato:
+      situacao === "ERRO"
+        ? null
+        : await contractForReview(record, contratoProposto, repository, today),
   };
   if (situacao === "ERRO") {
     return { ...common, situacao, tipo: null, motivo: null };
@@ -453,6 +538,7 @@ function unreadUpload(error: FileFailure): AgentResult {
     situacao: "ERRO",
     tipo: null,
     motivo: null,
+    contratoProposto: null,
     cnpjNoDocumento: null,
     nomeNoDocumento: null,
     observacoes: [],
@@ -594,6 +680,10 @@ export function createTriageService({
           ? await runDocumentTriageAgent(
               {
                 client: availableClient,
+                contracts: {
+                  numberExists: (numero) =>
+                    repository.contractNumberExists(numero),
+                },
                 customers: {
                   async findByCnpj(cnpj) {
                     const digits = completeCnpj(cnpj);
@@ -650,6 +740,9 @@ export function createTriageService({
           candidatos: identity.candidatos,
           observacoes: agent.observacoes,
           alertas: identity.alertas,
+          ...(agent.contratoProposto
+            ? { contratoProposto: agent.contratoProposto }
+            : {}),
         },
         erro: agent.erro,
         duracaoMs: Math.round(performance.now() - started),
