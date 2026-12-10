@@ -12,6 +12,7 @@ import {
   ErpIndisponivelError,
   ErpLimiteDeUsoError,
   ErpRecusouError,
+  erpRetryDelayMs,
 } from "./erp-client.service.js";
 import type { ErpClientOptions } from "./erp-client.service.js";
 
@@ -1107,5 +1108,27 @@ describe("ERP request deadlines", () => {
       ErpIndisponivelError,
     );
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("erpRetryDelayMs", () => {
+  it.each([
+    [1, 500],
+    [2, 1000],
+    [3, 2000],
+  ])("waits, after failed attempt %i, %i ms", (attempt, delay) => {
+    expect(erpRetryDelayMs(attempt)).toBe(delay);
+  });
+
+  it("grows from the given base delay", () => {
+    expect(erpRetryDelayMs(3, undefined, 10)).toBe(40);
+  });
+
+  it.each([
+    [5, 5000],
+    [0, 0],
+    [300, 300_000],
+  ])("follows a Retry-After of %i s, without a limit", (seconds, delay) => {
+    expect(erpRetryDelayMs(2, seconds, 10)).toBe(delay);
   });
 });

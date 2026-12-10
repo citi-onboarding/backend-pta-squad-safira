@@ -2,13 +2,13 @@
 
 - [x] 1.1 Specify the growing wait, the contended submission answers and the lock refactor, and map the callers of `submissionConflict`.
 - [x] 1.2 Record the developer's decisions: the other callers of `submissionConflict` are a follow-up, and a 429 without `Retry-After` gets the growing wait.
-- [ ] 1.3 Obtain confirmation before starting Red.
+- [x] 1.3 Obtain confirmation before starting Red.
 
 ## 2. Red
 
-- [ ] 2.1 Write the submission tests for the wait: 503 without `Retry-After` twice and 429 without `Retry-After` twice (500 ms and 1000 ms), no wait after the third attempt, `Retry-After` precedence, and a wait past the deadline ending the send with the real number of attempts in the reason. Inject the wait double in the test setup.
-- [ ] 2.2 Write the tests for the contended submission: order saved as ENVIADO_AO_ERP between the lock and the second read (200), each saved status after the second lock failure and after the lock, no `statusPedido` different from the saved status, and the 500 with its cause. Replace "answers JA_EM_ENVIO after the second lock fails, without a loop".
-- [ ] 2.3 Write the tests of the shared wait calculation.
+- [x] 2.1 Write the submission tests for the wait: 503 without `Retry-After` twice and 429 without `Retry-After` twice (500 ms and 1000 ms), no wait after the third attempt, `Retry-After` precedence, and a wait past the deadline ending the send with the real number of attempts in the reason. Inject the wait double in the test setup.
+- [x] 2.2 Write the tests for the contended submission: order saved as ENVIADO_AO_ERP between the lock and the second read (200), each saved status after the second lock failure and after the lock, no `statusPedido` different from the saved status, and the 500 with its cause. Replace "answers JA_EM_ENVIO after the second lock fails, without a loop".
+- [x] 2.3 Write the tests of the shared wait calculation.
 - [ ] 2.4 Run the focused tests, report the real failures and obtain confirmation before Green.
 
 ## 3. Green
