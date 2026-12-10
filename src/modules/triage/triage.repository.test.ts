@@ -30,6 +30,11 @@ const triage: NewTriage = {
     },
     erro: "INVALID_PDF",
     duracaoMs: 7,
+    modelo: "claude-haiku-5-5",
+    tentativas: 2,
+    tokensEntrada: 82_000,
+    tokensSaida: 3_000,
+    custoEstimadoMicrodolares: 5_250,
   },
 };
 
@@ -62,6 +67,11 @@ describe("Prisma triage repository", () => {
               resultado: triage.execucao.resultado,
               erro: "INVALID_PDF",
               duracaoMs: 7,
+              modelo: "claude-haiku-5-5",
+              tentativas: 2,
+              tokensEntrada: 82_000,
+              tokensSaida: 3_000,
+              custoEstimadoMicrodolares: 5_250,
             }),
           },
         }),
@@ -70,6 +80,50 @@ describe("Prisma triage repository", () => {
     expect(result.execucao).toMatchObject({
       erro: "INVALID_PDF",
       resultado: { tipo: null, motivo: null },
+      modelo: "claude-haiku-5-5",
+      tentativas: 2,
+      custoEstimadoMicrodolares: 5_250,
+    });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      select: {
+        execucoes: {
+          select: {
+            modelo: true,
+            tentativas: true,
+            tokensEntrada: true,
+            tokensSaida: true,
+            custoEstimadoMicrodolares: true,
+          },
+        },
+      },
+    });
+  });
+
+  it("reads an execution recorded before IA-05", async () => {
+    const legacyExecution = {
+      ...triage.execucao,
+      ferramentasChamadas: [
+        { nome: "buscar_cliente_por_cnpj", totalResultados: 0 },
+      ],
+      modelo: null,
+      tentativas: null,
+      tokensEntrada: null,
+      tokensSaida: null,
+      custoEstimadoMicrodolares: null,
+    };
+    const findUnique = vi.fn().mockResolvedValue({
+      ...triage,
+      cliente: null,
+      execucoes: [
+        { id: "30000000-0000-4000-8000-000000000001", ...legacyExecution },
+      ],
+    });
+    const repository = new PrismaTriageRepository({
+      documento: { findUnique },
+    } as unknown as Database);
+
+    await expect(repository.findById(triage.id)).resolves.toMatchObject({
+      execucao: legacyExecution,
     });
   });
 

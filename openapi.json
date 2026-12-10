@@ -3531,7 +3531,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
@@ -3793,7 +3793,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
@@ -4063,7 +4063,7 @@
                   "properties": {
                     "acao": {
                       "type": "string",
-                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
+                      "description": "Step name: READ_DOCUMENT, LOOK_UP_CUSTOMER, REFUSE_TOOL (the model asked for a tool outside the allowed list; nothing ran), RETRY_INVALID_RESPONSE (new attempt after an answer outside the schema), RETRY_PROVIDER_ERROR (new attempt after HTTP 429 or 5xx), USE_FALLBACK_MODEL, CLASSIFY_DOCUMENT, EXTRACT_DOCUMENT, DOCUMENT_READ_FAILED, or SELECT_CUSTOMER (a person selected the customer).",
                       "example": "SELECT_CUSTOMER"
                     },
                     "detalhe": {
