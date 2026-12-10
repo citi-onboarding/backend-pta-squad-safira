@@ -25,9 +25,10 @@ import { createTriageService, TriageWriteRejected } from "./triage.service.js";
 import type {
   NewTriage,
   StoredTriage,
-  TriageModelClient,
+  OrderReviewReader,
   TriageRepository,
 } from "./triage.service.js";
+import type { TriageModelClient } from "./triage-agent.js";
 
 type ServiceDependencies = Parameters<typeof createTriageService>[0];
 
@@ -147,6 +148,11 @@ function recorded(situacao: StoredTriage["situacao"]): StoredTriage {
       ferramentasChamadas: [],
       erro: situacao === "ERRO" ? "INVALID_PDF" : null,
       duracaoMs: 10,
+      modelo: null,
+      tentativas: 0,
+      tokensEntrada: null,
+      tokensSaida: null,
+      custoEstimadoMicrodolares: null,
     },
   };
 }
@@ -159,6 +165,34 @@ function fakeRepository() {
       Promise.resolve(documents.has(id)),
     ),
     findContractTerms: vi.fn().mockResolvedValue([]),
+    findReviewProducts: vi
+      .fn<OrderReviewReader["findReviewProducts"]>()
+      .mockResolvedValue([]),
+    searchReviewProducts: vi
+      .fn<OrderReviewReader["searchReviewProducts"]>()
+      .mockResolvedValue([]),
+    findReviewCustomer: vi.fn<OrderReviewReader["findReviewCustomer"]>(
+      (where) => {
+        const entry =
+          "id" in where
+            ? customers.get(where.id)
+            : [...customers.values()].find(
+                (candidate) => candidate.codigoErp === where.codigoErp,
+              );
+        return Promise.resolve(
+          entry ? { ...entry, limiteCreditoCentavos: 100_000 } : null,
+        );
+      },
+    ),
+    findUnpaidReceivables: vi
+      .fn<OrderReviewReader["findUnpaidReceivables"]>()
+      .mockResolvedValue([]),
+    findUnbilledOrderCandidates: vi
+      .fn<OrderReviewReader["findUnbilledOrderCandidates"]>()
+      .mockResolvedValue([]),
+    findInvoicedOrderNumbers: vi
+      .fn<OrderReviewReader["findInvoicedOrderNumbers"]>()
+      .mockResolvedValue([]),
     findByCnpj: vi.fn<TriageRepository["findByCnpj"]>((cnpj) =>
       Promise.resolve(
         [...customers.values()].find((entry) => entry.cnpj === cnpj) ?? null,
@@ -229,10 +263,17 @@ function testApp({ modelAvailable = true } = {}) {
   vi.spyOn(storage, "store");
   const triageService = createTriageService({
     repository,
+    orderData: repository,
     storage,
     client: modelAvailable ? { messages: { create } } : null,
     model: "fake-primary-model",
+    fallbackModel: "fake-fallback-model",
     logger: { warn },
+    agentClock: {
+      now: () => 0,
+      wait: () => Promise.resolve(),
+      deadline: () => new AbortController().signal,
+    },
   });
   const app = express();
   app.use(pinoHttp({ logger: pino({ level: "silent" }) }));
@@ -312,7 +353,18 @@ describe("document triage routes", () => {
       cliente: { id: customer.id, naCarteira: false },
       observacoes: [modelObservation],
       alertas: [{ categoria: "CLIENTE_BLOQUEADO" }],
-      pedido: null,
+      pedido: {
+        itens: [
+          {
+            trechos: ["2 m Cabo"],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+        temItemNoCatalogo: false,
+        totalErpCentavos: 0,
+      },
       contrato: null,
     });
     expect(repository.record).toHaveBeenCalledOnce();
@@ -757,13 +809,17 @@ describe("document triage routes", () => {
     expect(triageResultSchema.parse(discard.body).situacao).toBe("DESCARTADO");
   });
 
-  it.each([400, 413, 503])(
-    "records model provider failure %i as ERRO with a safe audit reason",
-    async (status) => {
+  it.each([
+    { status: 400, calls: 1 },
+    { status: 413, calls: 1 },
+    { status: 503, calls: 3 },
+  ])(
+    "records model provider failure $status as ERRO with a safe audit reason",
+    async ({ status, calls }) => {
       const { app, repository, create, warn } = testApp();
       create
         .mockReset()
-        .mockRejectedValueOnce(
+        .mockRejectedValue(
           Object.assign(new Error("synthetic upstream message"), { status }),
         );
       const upload = await postFile(app, generatedPdf(1));
@@ -773,7 +829,7 @@ describe("document triage routes", () => {
         tipo: null,
         motivo: null,
       });
-      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledTimes(calls);
       const write = recordedInput(repository.record.mock.calls);
       expect(write.execucao.erro).toEqual(expect.any(String));
       expect(write.execucao.erro).not.toContain("synthetic upstream message");

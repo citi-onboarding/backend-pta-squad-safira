@@ -368,6 +368,11 @@ model ExecucaoAgente {
   // AI cost in millionths of a US dollar: one call costs fractions of a cent,
   // so cents would round it to 0. Still an Int, never a Float.
   custoEstimadoMicrodolares Int?
+  // Model of the last completed call, calls made, and tokens summed over them.
+  modelo                    String?
+  tentativas                Int?
+  tokensEntrada             Int?
+  tokensSaida               Int?
   criadoEm                  DateTime @default(now())
 
   documento Documento @relation(fields: [documentoId], references: [id], onDelete: Restrict)
