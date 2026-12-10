@@ -4289,7 +4289,8 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Available credit in cents. Null when no customer is selected or when the selected customer is outside the salesperson's portfolio."
           },
           "temItemNoCatalogo": {
             "type": "boolean"

@@ -35,7 +35,7 @@ const orderAlertCategories = [
 
 // RN-06: a line of an order has a whole quantity from 1 to 9999
 // (ORDER_MAX_QUANTITY of the orders module, which this module cannot import).
-const ORDER_LINE_MAX_QUANTITY = 9999;
+export const ORDER_LINE_MAX_QUANTITY = 9999;
 
 /** Alerts that depend on registry data; produced by code, never by the model. */
 export const categoriasDeAlertaDoCadastro = [
@@ -51,7 +51,7 @@ export type CategoriaDeAlertaDoModelo =
 export type CategoriaDeAlertaDoCadastro =
   (typeof categoriasDeAlertaDoCadastro)[number];
 
-const codigoCliente = z.string().regex(/^C\d{4}$/);
+export const codigoCliente = z.string().regex(/^C\d{4}$/);
 const codigoProduto = z.string().regex(/^P\d{5}$/);
 const textoDoDocumento = z.string().nullable();
 
@@ -142,15 +142,6 @@ export const agentClassificationSchema = classificacaoComMotivoSchema
     },
   );
 
-const orderCustomerToolArguments = z.strictObject({ cliente: codigoCliente });
-
-export const orderToolArguments = {
-  buscar_produto: z.strictObject({ termo: z.string().trim().min(1) }),
-  situacao_do_cliente: orderCustomerToolArguments,
-  consultar_credito: orderCustomerToolArguments,
-  consultar_titulos_vencidos: orderCustomerToolArguments,
-};
-
 export type ModelObservation = z.infer<typeof alertaSchema>;
 
 export type Classificacao = z.infer<typeof classificacaoSchema>;
@@ -225,7 +216,10 @@ const pedidoSchema = z
       }),
     ),
     totalErpCentavos: z.int().nonnegative(),
-    limiteDisponivelCentavos: z.int().nullable(),
+    limiteDisponivelCentavos: z.int().nullable().openapi({
+      description:
+        "Available credit in cents. Null when no customer is selected or when the selected customer is outside the salesperson's portfolio.",
+    }),
     temItemNoCatalogo: z.boolean(),
   })
   .superRefine((pedido, context) => {

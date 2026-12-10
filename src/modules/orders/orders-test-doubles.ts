@@ -174,6 +174,12 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     return Promise.resolve({ id, created: true });
   }
 
+  createDocumentDraft(): Promise<string> {
+    return Promise.reject(
+      new Error("Document drafts require the PostgreSQL test repository."),
+    );
+  }
+
   /** Stores an order as if it had been opened and then reached `status`. */
   addOrder(clienteId: string, usuarioId: string, status: StatusPedido): string {
     const number = this.nextNumber++;

@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs                 |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ---------------------------- |
+| add-order-draft-from-document        | Review a purchase order PDF and open a linked draft (IA-03)   | in-progress | ADR-0004, ADR-0005, ADR-0011 |
 | harden-triage-agent                  | Triage agent limits, retry, record, and cost (IA-05)          | in-progress | ADR-0004                     |
 | score-churn-risk                     | Score and publish churn risk (DATA-06)                        | in-progress | ADR-0003, ADR-0006, ADR-0010 |
 | add-first-administrator              | First administrator and user management (BACK-14)             | in-progress | —                            |

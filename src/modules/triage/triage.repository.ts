@@ -1,6 +1,14 @@
 import { readContractTerms } from "../../shared/contracts/expired-contract.js";
+import {
+  findInvoicedOrderNumbers,
+  findUnbilledOrderCandidates,
+  findUnpaidReceivables,
+} from "../../shared/credit/unpaid-receivables.js";
+import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
+import { clientPortfolioFilter } from "../../shared/http/require-role.js";
+import type { PortfolioUser } from "../../shared/http/require-role.js";
 import type { CustomerRecord } from "./customer-identification.js";
 import {
   triageExecutionSchema,
@@ -10,6 +18,7 @@ import type { TriageResult } from "./triage.schemas.js";
 import { TriageWriteRejected } from "./triage.service.js";
 import type {
   NewTriage,
+  OrderReviewReader,
   ReviewUpdate,
   StoredTriage,
   TriageRepository,
@@ -25,6 +34,15 @@ const customerSelection = {
   status: true,
   codigoVendedor: true,
 } satisfies Prisma.ClienteSelect;
+
+const reviewProductSelection = {
+  id: true,
+  codigoErp: true,
+  descricao: true,
+  unidade: true,
+  ativo: true,
+  precoTabelaCentavos: true,
+} satisfies Prisma.ProdutoSelect;
 
 const triageSelection = {
   id: true,
@@ -95,7 +113,9 @@ function definitelyRejected(error: unknown): boolean {
   );
 }
 
-export class PrismaTriageRepository implements TriageRepository {
+export class PrismaTriageRepository
+  implements TriageRepository, OrderReviewReader
+{
   constructor(private readonly database: Database) {}
 
   findContractTerms(customerId: string) {
@@ -118,6 +138,64 @@ export class PrismaTriageRepository implements TriageRepository {
 
   listForNameSearch(): Promise<CustomerRecord[]> {
     return this.database.cliente.findMany({ select: customerSelection });
+  }
+
+  findReviewProducts(codes: string[]) {
+    if (codes.length === 0) return Promise.resolve([]);
+    return this.database.produto.findMany({
+      where: { codigoErp: { in: codes } },
+      select: reviewProductSelection,
+    });
+  }
+
+  async searchReviewProducts(term: string) {
+    const limit = 10;
+    const [exact, matches] = await Promise.all([
+      this.database.produto.findUnique({
+        where: { codigoErp: term.toUpperCase() },
+        select: reviewProductSelection,
+      }),
+      this.database.produto.findMany({
+        where: { descricao: containsIgnoringCase(term) },
+        orderBy: { codigoErp: "asc" },
+        take: limit,
+        select: reviewProductSelection,
+      }),
+    ]);
+    if (!exact) return matches;
+    return [exact, ...matches.filter(({ id }) => id !== exact.id)].slice(
+      0,
+      limit,
+    );
+  }
+
+  async findReviewCustomer(
+    where: { id: string } | { codigoErp: string },
+    viewer?: PortfolioUser,
+  ) {
+    const portfolio = viewer ? clientPortfolioFilter(viewer) : {};
+    if (portfolio === null) return null;
+    return this.database.cliente.findUnique({
+      where: { ...where, ...portfolio },
+      select: {
+        id: true,
+        status: true,
+        codigoVendedor: true,
+        limiteCreditoCentavos: true,
+      },
+    });
+  }
+
+  findUnpaidReceivables(customerId: string) {
+    return findUnpaidReceivables(this.database, [customerId]);
+  }
+
+  findUnbilledOrderCandidates(customerId: string) {
+    return findUnbilledOrderCandidates(this.database, [customerId]);
+  }
+
+  findInvoicedOrderNumbers(orderNumbers: string[]) {
+    return findInvoicedOrderNumbers(this.database, orderNumbers);
   }
 
   async record({ execucao, ...document }: NewTriage): Promise<StoredTriage> {
