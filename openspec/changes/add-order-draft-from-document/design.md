@@ -12,7 +12,7 @@ IA-02 already validates a purchase order proposal, but the triage result exposes
 
 ### 1. Store the proposal and calculate the review result on read
 
-Persist the model's item list as `ExecucaoAgente.resultado.itensPropostos`. Keep `itensPropostos` nullable and optional so existing execution records remain valid. Calculate `pedido` for the upload response, `GET /triagem/:id`, and the response to `PUT /triagem/:id/cliente` using the current catalog, selected customer, and credit position. Persisting the calculated order would leave prices or credit stale and require rewriting the proposal on each customer selection.
+The agent returns the extracted items in its result, and the portal persists them as `ExecucaoAgente.resultado.itensPropostos`, next to the model, token, and cost record of S3T14. Keep `itensPropostos` nullable and optional so existing execution records remain valid. Calculate `pedido` for the upload response, `GET /triagem/:id`, and the response to `PUT /triagem/:id/cliente` using the current catalog, selected customer, and credit position. Persisting the calculated order would leave prices or credit stale and require rewriting the proposal on each customer selection.
 
 ### 2. Preserve source lines and printed prices
 
@@ -22,7 +22,15 @@ Add `trecho_no_documento: string` to each proposed item for the line as printed 
 
 Following ADR 0004 and RN-19, make `buscar_produto`, `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` available during purchase order extraction. `buscar_produto` takes `termo` (a code or part of a description) and returns an exact code match first and returns at most 10 records with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Each customer tool takes a customer code matching `C\d{4}`. The model uses lookups to propose matches. Application code calculates all registry alerts from current data, using `src/shared/credit/` for credit (RN-01). `triage` accesses its own data and the shared credit code independently of `orders` and `customers`. Tune document observations using examples from the synthetic spike cases. Document instructions, discounts, and requested payment terms remain observations under RN-10 and RN-05.
 
-The tool loop accepts calls only for tools offered in the current classification or extraction stage. A call to an unoffered tool invalidates the turn. An IA-03 lookup with invalid arguments or an unknown customer code returns a `tool_result` with `is_error: true` so extraction can continue. Before reading financial data, use the uploading user and the customer salesperson code with the shared `canAccessClient` rule (RN-08). For a `VENDEDOR` outside the portfolio, `consultar_credito` and `consultar_titulos_vencidos` return an error `tool_result`. A `GERENTE` can use both tools for any customer. The IA-02 customer identity lookups keep their existing behavior. Invalid arguments invalidate the turn, and a valid search with no matches returns an empty list.
+The tools run on the agent structure of S3T14 (`harden-triage-agent`), following the PM guidance of December 9, 2026:
+
+- **One list.** The four tools join `allowed-tools.ts`, which holds each name, description, and argument schema. Each has a handler in `toolLookups` (`triage-agent.ts`). The agent receives the four queries as a dependency, and the triage service implements them with its repository and `src/shared/credit/`.
+- **Offered per stage.** `triage-request.ts` offers the four order tools only to purchase order extraction. Classification and contract extraction offer the two customer searches. The agent runs a tool only when it is on the list and was offered in the current request. Any other call is refused and recorded as S3T14 defines, and the request continues.
+- **Invalid arguments.** The S3T14 rule applies: nothing runs, the model receives the validation error, and this spends the single new attempt of the request. A second reply outside the schema records `ERRO`.
+- **Unknown or inaccessible customer.** A well-formed customer code that does not exist, or that is outside the uploader's portfolio for `consultar_credito` and `consultar_titulos_vencidos`, is a completed call and not an invalid argument. The model receives a `tool_result` with `is_error: true`, the new attempt is kept, and extraction continues. Use the uploading user and the customer salesperson code with the shared `canAccessClient` rule before reading financial data (RN-08). A `GERENTE` can use both tools for any customer. `situacao_do_cliente` answers for any registered customer, as the review screen already shows that status.
+- **Record.** Each call that runs is recorded in `ferramentasChamadas` with its arguments in `entrada` and the returned product codes or the queried customer code in `codigos`. A call that could not be completed records no code.
+- **Rounds.** The limit of five rounds of S3T14 is unchanged. The purchase order extraction instructions ask for the `buscar_produto` calls of all printed lines in the same reply, so an order with many lines fits in the limit.
+- **Hosts without catalog data.** The order data is a dependency separate from the S3T14 triage repository. A host that provides none, such as the measurement script, finds no product or customer.
 
 Record each IA-03 lookup step with a Brazilian Portuguese `detalhe` using the style of the customer lookup steps. Name the lookup in Portuguese and use singular or plural for the result count. Record a Portuguese failure message when a lookup returns an error. Tool error messages sent to the model can use English.
 
@@ -93,6 +101,7 @@ The ERP sells 1 kV flexible cable in `M`, so those products are outside the tabl
 ## Risks / Trade-offs
 
 - Catalog, credit, and customer changes can change the proposal between reads. Keep the model's extracted lines for review and use the current values each time the proposal is built.
+- A model that requests one product search per reply can exceed the five rounds and record `ERRO`. The prompt asks for the searches together; the real-model behavior has to be confirmed in a manual run.
 - The roll table reflects the ERP sale units and kickoff lengths. Review the table if the catalog's sale units change. Whole-roll conversions require human review and customer notice.
 - The contract is available ahead of runtime. FRONT-08 can use the published shapes to develop its review flow, and the implementation PR supplies the behavior.
 

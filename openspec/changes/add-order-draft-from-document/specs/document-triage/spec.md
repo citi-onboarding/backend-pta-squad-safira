@@ -2,7 +2,7 @@
 
 ### Requirement: Purchase order extraction and review
 
-During `PEDIDO` extraction, the agent SHALL use read-only product, customer status, credit, and overdue receivables lookups. `buscar_produto` SHALL accept a code or part of a description in `termo` and return at most 10 matches with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` SHALL accept a customer code matching `C\d{4}`. An exact product code match SHALL come first within the 10-result limit. The two financial tools SHALL require portfolio access for the uploader under RN-08. A `GERENTE` SHALL have access to both tools for any customer. The agent SHALL report one item for each printed line, even when a product repeats. Each extracted item SHALL include the line as printed in `trecho_no_documento` (not blank) and `preco_unitario_no_documento_centavos` as a nonnegative integer or `null`.
+During `PEDIDO` extraction, the agent SHALL use read-only product, customer status, credit, and overdue receivables lookups. `buscar_produto` SHALL accept a code or part of a description in `termo` and return at most 10 matches with `codigo`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos` SHALL accept a customer code matching `C\d{4}`. An exact product code match SHALL come first within the 10-result limit. The two financial tools SHALL require portfolio access for the uploader under RN-08. A `GERENTE` SHALL have access to both tools for any customer. These four tools SHALL be part of the single list of allowed tools and SHALL be offered only to `PEDIDO` extraction; classification and `CONTRATO` extraction SHALL offer only the two customer searches, and an order tool requested there SHALL be refused and recorded without running. Arguments outside a tool's schema SHALL spend the single new attempt of the model request. A well-formed customer code that is unknown, or inaccessible to a financial tool, SHALL return an error result without spending that attempt. Each call that runs SHALL be recorded with its arguments and the returned codes. The extraction instructions SHALL ask for the product searches of all printed lines in the same reply, within the limit of five rounds. The agent SHALL report one item for each printed line, even when a product repeats. Each extracted item SHALL include the line as printed in `trecho_no_documento` (not blank) and `preco_unitario_no_documento_centavos` as a nonnegative integer or `null`.
 
 The portal SHALL calculate `pedido` from the extracted proposal and current catalog and customer data for the upload, triage read, and customer selection responses. `pedido` SHALL contain `itens`, `alertas`, `totalErpCentavos`, `limiteDisponivelCentavos`, and `temItemNoCatalogo`. Each item SHALL contain `posicao`, `trechos`, `produto`, `quantidade`, `unidadeNoDocumento`, `precoNoDocumentoCentavos`, `situacao`, and `conversaoRolos`. A matched `produto` SHALL expose `id`, `codigoErp`, `descricao`, `unidade`, `ativo`, and `precoTabelaCentavos`. Without a catalog match, `produto` SHALL be `null`.
 
@@ -22,6 +22,40 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 - **THEN** the lookup returns at most 10 products with the code, description, unit, active flag, and ERP table price for each
 - **AND** the four order lookup tools are available only during `PEDIDO` extraction
 
+#### Scenario: Order tools are offered only to purchase order extraction
+
+- **WHEN** the portal sends the classification, contract extraction, and purchase order extraction requests
+- **THEN** classification and contract extraction offer only `buscar_cliente_por_cnpj` and `buscar_cliente_por_nome`
+- **AND** purchase order extraction offers those two and `buscar_produto`, `situacao_do_cliente`, `consultar_credito`, and `consultar_titulos_vencidos`, and these six are the whole list of allowed tools
+
+#### Scenario: Order tool requested outside purchase order extraction
+
+- **WHEN** the model asks for one of the four order tools during classification or contract extraction
+- **THEN** nothing runs, the model receives an error result, the execution records the call as refused with a `REFUSE_TOOL` step, and the request continues without spending its new attempt
+
+#### Scenario: Invalid order tool arguments spend the new attempt
+
+- **WHEN** purchase order extraction calls an order tool with arguments outside its schema, such as a blank `termo` or the customer code `C99`
+- **THEN** nothing runs, the model receives a tool error with the validation error, and the execution records a `RETRY_INVALID_RESPONSE` step
+- **AND** a valid reply completes the extraction
+
+#### Scenario: Invalid order tool arguments twice
+
+- **WHEN** purchase order extraction calls an order tool with invalid arguments and then replies outside the schema again
+- **THEN** the upload records `ERRO` with null `tipo`, `motivo`, and `pedido`
+
+#### Scenario: Unknown or inaccessible customer keeps the new attempt
+
+- **WHEN** purchase order extraction calls a financial tool with a well-formed code of a customer that does not exist or is outside the uploading salesperson's portfolio
+- **THEN** the tool returns an error result, the step says in Portuguese that the lookup could not be completed, and the call is recorded with its arguments and no code
+- **AND** an answer outside the schema afterwards still gets its single new attempt
+
+#### Scenario: Product searches of all lines in one round
+
+- **WHEN** a purchase order has nine lines and the model asks for the nine `buscar_produto` calls in the same reply
+- **THEN** the extraction completes within the five rounds, and each call is recorded with its term and the returned product codes
+- **AND** the extraction instructions ask for the searches of all lines in the same reply
+
 #### Scenario: Exact product code takes priority
 
 - **WHEN** the agent searches for a product code that also occurs in the descriptions of at least 10 other products
@@ -31,6 +65,7 @@ Response validation SHALL enforce, per item (RN-06, US-019): at least one line i
 
 - **WHEN** extraction invokes `consultar_credito` or `consultar_titulos_vencidos` for a customer outside the uploading salesperson's portfolio
 - **THEN** each tool returns a `tool_result` with `is_error: true` and the result contains no customer financial data
+- **AND** neither call spends the new attempt of the request
 - **AND** for an upload by a `GERENTE`, both tools return the requested financial data for the same customer
 
 #### Scenario: Missing catalog match
@@ -228,7 +263,7 @@ When a customer is selected, the portal SHALL determine customer and contract al
 
 The portal SHALL provide `TriageResult` with `id`, `arquivo`, `enviadoEm`, `situacao`, `tipo`, `motivo`, `identificacao`, `cnpjNoDocumento`, `nomeNoDocumento`, `cliente`, `candidatos`, `observacoes`, `alertas`, `passos`, `pedido`, and `contrato`. `arquivo` SHALL contain the original filename. `situacao` SHALL be `AGUARDANDO_CONFIRMACAO`, `ERRO`, `CONFIRMADO`, or `DESCARTADO`, and `identificacao` SHALL be `CNPJ`, `NOME`, `INDICADO`, or `NAO_IDENTIFICADO`. The values read from the document are nullable. `tipo` and `motivo` SHALL be present in `AGUARDANDO_CONFIRMACAO` and `CONFIRMADO` and null in `ERRO`. `DESCARTADO` SHALL keep the `tipo` and `motivo` of the state it left, so both are present or both are null. `cliente` SHALL be present with `CNPJ` and `INDICADO`. With `NOME` and `NAO_IDENTIFICADO`, `cliente` SHALL be null until a person selects a customer. A selected customer includes `id`, `codigoErp`, `razaoSocial`, `cnpj`, `cidade`, `uf`, `status`, `codigoVendedor`, and `naCarteira`. A candidate includes those identity and location fields and `codigoVendedor`. `observacoes` contains only model observations. Top-level `alertas` contains only alerts computed from the customer registry and the customer's contract. Each item in those lists has `categoria` and `detalhe`. Each step has `acao` and `detalhe`. Every `detalhe` produced by the portal (customer alerts and steps) SHALL be in Brazilian Portuguese, because the person reviewing the triage reads it (US-018): for example "O agente leu o PDF enviado.", "A busca do cliente pelo CNPJ encontrou 1 cliente.", "O documento foi classificado como pedido.", "O cliente está bloqueado no ERP.". `acao`, `categoria` and the error codes stay stable codes. `pedido` SHALL be null when the document is not `PEDIDO` or triage is `ERRO`. `contrato` remains null in IA-03.
 
-The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, including file and provider failures, with steps, tools called, result or error, and duration. Estimated cost remains nullable. A successful purchase order extraction SHALL record the model-proposed items as `resultado.itensPropostos`. Execution records with that field absent or null SHALL remain valid. The contract SHALL document the five triage operations, the complete result, the standard 403, and the coded 404, 409, 422, and 503 responses before runtime delivery.
+The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, including file and provider failures, with steps, tools called, result or error, duration, the model that completed the last call, the number of model calls, the input and output tokens summed over every call, and the estimated cost in microdollars. Calls that answered outside the schema and fallback calls count toward calls, tokens, and cost. Input tokens include cache writes and cache reads. The cost SHALL be the sum of each call priced at the checked price of the model that answered it, cache tokens included. When any call used a model without a checked price, the cost SHALL be null and the portal SHALL log a warning with the document id only, without failing the triage. A rejected upload records zero calls, null model and tokens, and null cost. Execution records written before IA-05, with tool calls holding only a name and a result count and without model, calls, or tokens, SHALL remain readable, and their call count SHALL be null. A successful purchase order extraction SHALL record the model-proposed items as `resultado.itensPropostos`. Execution records with that field absent or null SHALL remain valid. The contract SHALL document the five triage operations, the complete result, the standard 403, and the coded 404, 409, 422, and 503 responses before runtime delivery.
 
 #### Scenario: Frontend reads the published contract
 
@@ -256,7 +291,8 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 
 - **WHEN** purchase order extraction looks up products, customer status, credit, and overdue receivables
 - **THEN** each `LOOK_UP_ORDER_DATA` step describes its lookup and result in Brazilian Portuguese, such as "A busca de produtos encontrou 1 produto." and "A consulta de títulos vencidos encontrou 2 títulos vencidos."
-- **AND** if an order lookup returns an error, the step describes the failure in Brazilian Portuguese. The tool error returned to the model can use English.
+- **AND** if an order lookup cannot be completed for a well-formed argument, the step describes the failure in Brazilian Portuguese. The tool error returned to the model can use English.
+- **AND** a call with invalid arguments runs no lookup and records no lookup step
 
 #### Scenario: Document is not a purchase order or triage is in error
 
@@ -268,10 +304,25 @@ The portal SHALL create an `ExecucaoAgente` linked to every recorded triage, inc
 - **WHEN** the portal validates an existing execution record without `resultado.itensPropostos`, or with that field set to null
 - **THEN** the record remains valid
 
+#### Scenario: Execution records model, calls, tokens, and cost
+
+- **WHEN** a triage completes after several model calls that report input, output, cache write, and cache read tokens
+- **THEN** the linked execution holds the model of the last completed call, the number of calls, the summed input and output tokens, and the summed cost in microdollars, written together with the document
+
+#### Scenario: Model without a checked price
+
+- **WHEN** a triage uses a model that has no checked price
+- **THEN** the triage result is unchanged, the execution records a null cost with its calls and tokens, and a warning identifies only the document id
+
+#### Scenario: Execution recorded before IA-05
+
+- **WHEN** a triage recorded before IA-05 has tool calls with only `nome` and `totalResultados` and no model, calls, or tokens
+- **THEN** reading, selecting a customer for, and discarding that triage work as before
+
 #### Scenario: Triage fails before model execution
 
 - **WHEN** the portal records a rejected upload
-- **THEN** the linked execution holds the failure and duration with no model tools called
+- **THEN** the linked execution holds the failure and duration with no model tools called, zero model calls, and a null model, tokens, and cost
 
 #### Scenario: Triage fails after a model call
 
