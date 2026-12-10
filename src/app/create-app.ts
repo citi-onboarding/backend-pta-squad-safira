@@ -249,11 +249,13 @@ export function createApp({
         ? new Anthropic({ apiKey: environment.ANTHROPIC_API_KEY })
         : null
       : triageModelClient;
+  const triageRepository = new PrismaTriageRepository(database);
   app.use(
     "/triagem",
     createTriageRouter({
       triageService: createTriageService({
-        repository: new PrismaTriageRepository(database),
+        repository: triageRepository,
+        orderData: triageRepository,
         storage: createDocumentStorage(environment.UPLOADS_DIR),
         client: triageClient,
         model: environment.TRIAGE_MODEL,

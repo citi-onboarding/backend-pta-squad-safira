@@ -142,15 +142,6 @@ export const agentClassificationSchema = classificacaoComMotivoSchema
     },
   );
 
-const orderCustomerToolArguments = z.strictObject({ cliente: codigoCliente });
-
-export const orderToolArguments = {
-  buscar_produto: z.strictObject({ termo: z.string().trim().min(1) }),
-  situacao_do_cliente: orderCustomerToolArguments,
-  consultar_credito: orderCustomerToolArguments,
-  consultar_titulos_vencidos: orderCustomerToolArguments,
-};
-
 export type ModelObservation = z.infer<typeof alertaSchema>;
 
 export type Classificacao = z.infer<typeof classificacaoSchema>;

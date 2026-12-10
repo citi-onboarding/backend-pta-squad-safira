@@ -18,6 +18,7 @@ import type { TriageResult } from "./triage.schemas.js";
 import { TriageWriteRejected } from "./triage.service.js";
 import type {
   NewTriage,
+  OrderReviewReader,
   ReviewUpdate,
   StoredTriage,
   TriageRepository,
@@ -112,7 +113,9 @@ function definitelyRejected(error: unknown): boolean {
   );
 }
 
-export class PrismaTriageRepository implements TriageRepository {
+export class PrismaTriageRepository
+  implements TriageRepository, OrderReviewReader
+{
   constructor(private readonly database: Database) {}
 
   findContractTerms(customerId: string) {

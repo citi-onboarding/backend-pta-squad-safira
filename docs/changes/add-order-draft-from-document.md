@@ -3,7 +3,7 @@ change_id: add-order-draft-from-document
 date: 2026-12-09
 status: in-progress
 owners: [Beatriz R. de Holanda Cavalcanti]
-tags: [triage, orders, credit, IA-03]
+tags: [triage, orders, credit, IA-03, S3T14]
 related_adrs: [ADR-0004, ADR-0005, ADR-0011]
 openspec_change: openspec/changes/add-order-draft-from-document/
 ---
@@ -19,6 +19,15 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 - Purchase order extraction offers read-only product, customer status, credit, and overdue-receivable lookups. The agent preserves each PDF line and any printed unit price in `ExecucaoAgente.resultado.itensPropostos`.
 - Upload, read, and customer selection responses calculate the order review from the saved lines and current catalog and credit data. The response includes the source lines, suggested product and quantity, any roll conversion, and the ERP-priced total. Older executions can still be read when the saved proposal is absent or null.
 - Document confirmation uses one database transaction for the new empty order, its initial history, and the confirmation timestamp and user. The status-conditional update lets one request confirm the document. A failed confirmation rolls back the draft and its history.
+
+### Adaptation to the S3T14 agent (PM guidance, December 9, 2026)
+
+S3T14 (`harden-triage-agent`, backend #69) moved the agent loop to `triage-agent.ts`, with one list of allowed tools, one new attempt per model request, bounded calls, and usage records. IA-03 now runs on that structure.
+
+- The four order tools are in `allowed-tools.ts` with a handler each. They are offered only to purchase order extraction; an order tool requested in another stage is refused and recorded.
+- Invalid arguments spend the single new attempt, and a second reply outside the schema records `ERRO`. Before, they returned a tool error without limit. An unknown or inaccessible customer returns a tool error and keeps the attempt.
+- The extraction prompt asks for the product searches of all lines in one reply, to stay within five rounds.
+- The agent returns `itensPropostos`, and the order data reaches the service as a dependency separate from the S3T14 triage repository.
 
 ## Resulting behavior
 
@@ -45,28 +54,26 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 
 ## Validations executed
 
-The focused Green run passed 37 tests in the two triage suites, including the four tests from Red.
+Run on December 10, 2026 after the adaptation to the S3T14 agent. Before the production code changed, the unit suite reported 67 failed and 1,790 passed, and the PostgreSQL triage suite 2 failed and 17 passed. The two refusal cases already passed then, because the order tools were not yet on the list; removing the per-stage check from the final code makes both fail.
 
-| Command                  | Result                                                                                                                                                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm format`            | Exit 0. Prettier completed across the repository.                                                                                                                                                                              |
-| `pnpm format:check`      | Exit 0. All matched files follow Prettier formatting.                                                                                                                                                                          |
-| `pnpm verify`            | Exit 1 after retrying with loopback access. Typecheck and lint passed. Vitest reported 1,799 passed and 1 failed in 98 files. The failed test reported the missing generated `.claude/skills/citi-understanding-check` mirror. |
-| `pnpm test:architecture` | Exit 0. All 3 architecture tests passed in 1 file.                                                                                                                                                                             |
-| `pnpm spec:validate`     | Exit 0. All 30 items passed in strict mode.                                                                                                                                                                                    |
-| `pnpm openapi:check`     | Exit 0. The generated API contract matches the checked-in document.                                                                                                                                                            |
-| `pnpm test:coverage`     | Exit 1. Vitest reported 1,799 passed and 1 failed in 98 files, with the same missing mirror. Vitest emitted no coverage percentages.                                                                                           |
-| `pnpm build`             | Exit 0. Typecheck and production compilation completed.                                                                                                                                                                        |
-| `pnpm test:integration`  | Exit 0. All 248 tests passed in 18 files using PostgreSQL via Testcontainers.                                                                                                                                                  |
-| `pnpm test:container`    | Exit 0. Built both images, applied 5 existing migrations, and checked `/health/live`, `/health/ready`, `/openapi.json`, and `/docs/`. The command reported `Production container smoke test passed.`                           |
+| Command                 | Result                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm format`           | Exit 0.                                                                                                                  |
+| `pnpm format:check`     | Exit 0. All matched files follow Prettier formatting.                                                                    |
+| `pnpm verify`           | Exit 0. 1,857 tests in 100 files, 3 architecture tests, strict OpenSpec validation (31 items), OpenAPI and skill checks. |
+| `pnpm test:coverage`    | Exit 0. 1,857 tests. Statements 98.47%, branches 94.97%, functions 97.68%, lines 98.72%.                                 |
+| `pnpm build`            | Exit 0.                                                                                                                  |
+| `pnpm test:integration` | Exit 0. 251 tests in 18 files using PostgreSQL via Testcontainers.                                                       |
+| `pnpm test:container`   | Exit 0. 6 migrations applied; `Production container smoke test passed.`                                                  |
 
-Host checks used Node.js 24.22.1 and pnpm 12.5.1. The container images used Node.js 22.23.2.
+Host checks used Node.js 24.22.1 and pnpm 12.5.1. The manual run with the live model predates this adaptation and has not been repeated.
 
 ## Related artifacts
 
 - [Proposal](../../openspec/changes/add-order-draft-from-document/proposal.md) and [design](../../openspec/changes/add-order-draft-from-document/design.md).
 - [Document triage delta](../../openspec/changes/add-order-draft-from-document/specs/document-triage/spec.md) and [order assembly delta](../../openspec/changes/add-order-draft-from-document/specs/order-assembly/spec.md).
 - [Tasks](../../openspec/changes/add-order-draft-from-document/tasks.md) and [OpenAPI](../../openapi.json).
+- [S3T14 change summary](harden-triage-agent.md).
 - [ADR 0004](../adr/0004-document-reading-approach-for-triage.md), [ADR 0005](../adr/0005-available-credit-deducts-unbilled-orders.md), and [ADR 0011](../adr/0011-shared-customer-contract-expiry-rule.md).
 
 ## Usage
@@ -110,7 +117,7 @@ The requester decided the fractional quantity and grouped printed price rules wi
 
 ### Follow-ups and ADR evaluation
 
-- IA-05 / S3T14 owns the structured trace for a call rejected because its tool was absent from the current stage. Coordinate a single tool list per stage and record refusal without arguments or document contents. IA-03 returns a tool error for its invalid arguments or unknown client codes. The IA-02 identity lookup rules retain their existing behavior.
+- The `passos` description in the published contract does not list the `LOOK_UP_ORDER_DATA` step name. Add it in a contract change.
 - IA-02 / document storage should reconcile PDFs retained when an external read fails before the execution is recorded. Preserve the existing safeguard for ambiguous database commits.
 - Decision 10 uses a single `409 DOCUMENTO_JA_CONFIRMADO` fallback when the conditional `updateMany` updates zero rows. A customer change or discard can also trigger it. Revisit how to distinguish those concurrent changes while preserving rollback.
 - Validate the actual document confirmation Problem Details envelopes against the published 409 and 422 schemas at the HTTP boundary.

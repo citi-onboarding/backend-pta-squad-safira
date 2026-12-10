@@ -41,3 +41,10 @@
 - [x] Seller-facing `detalhe` of customer alerts and steps in Brazilian Portuguese (PM decision); `CONTRATO_VENCIDO` with the S3T10 text.
 - [x] `OPEN_DRAFT_PROBLEM_TYPES` for the document problem types.
 - [ ] Runtime (stacked PR): `documentoId` in the router, `pedido` filled for `PEDIDO`, the alerts with `posicao`, and the repeated lines joined in `CONFIRMAR_SOMA`.
+
+## 7. Adapt to the S3T14 agent structure (PM guidance, 09/12)
+
+- [x] 7.1 Update design decision 3, the document triage delta, and the change summary. Run `pnpm spec:validate`.
+- [x] 7.2 Red: adjust the IA-03 test doubles and add the cases for the single tool list, the refusal outside order extraction, the new attempt rule, and nine searches in one round. Run the tests and record the failures.
+- [x] 7.3 Green: move the four tools to the allowed list, add their handlers, return `itensPropostos` from the agent, carry the classification observations, ask for the searches in one reply, and remove the replaced code.
+- [x] 7.4 Run the implementation gates and record the results.
