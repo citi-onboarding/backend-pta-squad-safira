@@ -89,7 +89,7 @@ The portal SHALL keep the payment term as printed in `prazoPagamentoNoDocumento`
 
 The portal SHALL compute `contrato.alertas` in code from current data on every read, with `categoria` and a `detalhe` in Brazilian Portuguese:
 
-- `CONTRATO_JA_CADASTRADO` ("Já existe um contrato com o número {numero}.") when a contract with that number is already registered;
+- `CONTRATO_JA_CADASTRADO` ("Já existe um contrato com o número {numero}.") when a contract with that number is already registered and was not saved from this triage's document;
 - `CONTRATO_LIDO_JA_TERMINOU` ("A vigência deste contrato terminou em {DD/MM/AAAA}.") when `fim` is before today in Recife;
 - `PRAZO_DE_PAGAMENTO_A_CONFERIR` when the payment term could not be normalized.
 
@@ -99,6 +99,11 @@ These categories SHALL appear only in `contrato.alertas`. `CONTRATO_VENCIDO` SHA
 
 - **WHEN** a contract with the proposed number was saved before the triage is read
 - **THEN** `contrato.alertas` includes `CONTRATO_JA_CADASTRADO` with "Já existe um contrato com o número {numero}."
+
+#### Scenario: Triage reopened after its contract was saved
+
+- **WHEN** a sales manager saves the reviewed contract with this triage's `documentoId`, then reads the triage again
+- **THEN** `contrato.alertas` does not include `CONTRATO_JA_CADASTRADO` for that contract
 
 #### Scenario: Term already over
 

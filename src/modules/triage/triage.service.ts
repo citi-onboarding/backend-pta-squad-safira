@@ -427,8 +427,14 @@ export interface ReviewUpdate {
 
 export interface TriageRepository extends CustomerDirectory {
   findCustomerById(id: string): Promise<CustomerRecord | null>;
-  /** Whether a contract with this number is registered (IA-04). */
-  contractNumberExists(numero: string): Promise<boolean>;
+  /**
+   * Whether a contract with this number is registered (IA-04), leaving out
+   * the one saved from `ignorarDocumentoId`, when given.
+   */
+  contractNumberExists(
+    numero: string,
+    ignorarDocumentoId?: string,
+  ): Promise<boolean>;
   record(triage: NewTriage): Promise<StoredTriage>;
   documentExists(id: string): Promise<boolean>;
   findById(id: string): Promise<StoredTriage | null>;
@@ -477,7 +483,10 @@ function internalTriageError(): HttpProblem {
 }
 
 // Computed on every read, so the registry alerts follow current data (IA-04).
+// The contract saved from this triage's own document is its outcome, not a
+// duplicate, so it does not raise CONTRATO_JA_CADASTRADO.
 async function contractForReview(
+  documentoId: string,
   proposta: PropostaContrato,
   cliente: CustomerRecord | null,
   repository: Pick<TriageRepository, "contractNumberExists">,
@@ -492,7 +501,10 @@ async function contractForReview(
           razaoSocial: cliente.razaoSocial,
         }
       : null,
-    numeroJaCadastrado: await repository.contractNumberExists(proposta.numero),
+    numeroJaCadastrado: await repository.contractNumberExists(
+      proposta.numero,
+      documentoId,
+    ),
     today,
   });
 }
@@ -526,7 +538,13 @@ async function asReviewResult(
     pedido: null,
     contrato:
       situacao !== "ERRO" && snapshot.tipo === "CONTRATO" && contratoProposto
-        ? await contractForReview(contratoProposto, cliente, repository, today)
+        ? await contractForReview(
+            record.id,
+            contratoProposto,
+            cliente,
+            repository,
+            today,
+          )
         : null,
   };
   if (situacao === "ERRO") {

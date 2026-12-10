@@ -477,6 +477,43 @@ describe("document triage with PostgreSQL", () => {
     },
   );
 
+  // IA-04: the contract saved from this triage is its outcome, not a duplicate.
+  it("drops the registered-number alert once the triage's own contract is saved", async () => {
+    const numero = "SYNTHETIC-SAVED-CONTRACT";
+    createMessage
+      .mockResolvedValueOnce(
+        classifier("contrato", "O documento define condições de fornecimento."),
+      )
+      .mockResolvedValueOnce(contractProposal(numero));
+    const result = triageResultSchema.parse(
+      (await upload(patricia).expect(201)).body,
+    );
+
+    await manager
+      .post("/contratos")
+      .send({
+        numero,
+        clienteId: ownCustomer.id,
+        inicio: "2026-01-01",
+        fim: "2026-12-31",
+        avisoPrevioDias: 30,
+        antecedenciaAvisoDias: 30,
+        renovacaoAutomatica: false,
+        temAditivo: false,
+        arquivo: "contrato-revisado.pdf",
+        documentoId: result.id,
+      })
+      .expect(201);
+    const reopened = triageResultSchema.parse(
+      (await manager.get("/triagem/" + result.id).expect(200)).body,
+    );
+
+    expect(reopened.situacao).toBe("CONFIRMADO");
+    expect(reopened.contrato?.alertas).not.toContainEqual(
+      expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+    );
+  });
+
   it("records a readable OUTRO after a single classification request", async () => {
     const motivo = "O documento é um comprovante de entrega.";
     createMessage.mockResolvedValueOnce(classifier("outro", motivo));

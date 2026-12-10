@@ -42,7 +42,7 @@
 
 - [ ] 6.1 Review with `/code-review` and `/citi-code-review` and fix the findings with tests. `/citi-code-review`, 10/12: request changes, with 1 critical and 3 improvements.
   - Critical 1, fixed: the OpenAPI kept the contract PR's "until the IA-04 implementation" wording. Red: `describes the document confirmation as live` failed on the 409 text. Green: the four texts describe the confirmation as live; `openapi.json` regenerated; 36 of 36 contract OpenAPI and schema tests; `openapi:check` passes. Refactor: skipped, text only.
-  - Improvement 2, open: a confirmed triage shows `CONTRATO_JA_CADASTRADO` about its own contract. The spec is updated first.
+  - Improvement 2, fixed: a confirmed triage showed `CONTRATO_JA_CADASTRADO` about its own contract. Spec first: the alert leaves out the contract saved from this triage's document, with the scenario "Triage reopened after its contract was saved", and the design explains it. Red: the router read passed only the number, and the integration case "drops the registered-number alert once the triage's own contract is saved" still showed the alert. Green: `contractNumberExists(numero, ignorarDocumentoId?)`, with the read passing its document; triage unit 294 of 294; triage and contracts integration 34 of 34. Refactor: the router test is renamed to what it checks; 36 of 36.
   - Improvement 3, open: a document discarded during the save answers `DOCUMENTO_JA_CONFIRMADO` instead of `DOCUMENTO_INVALIDO`.
   - Improvement 4, open: `confirmadoEm` uses `new Date()` in the repository instead of the service clock.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results in the implementation PR.

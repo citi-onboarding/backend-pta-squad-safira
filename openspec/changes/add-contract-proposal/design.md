@@ -26,7 +26,7 @@ IA-02 classifies a document and, for a contract, extracts a proposal validated b
 
 Persist the model's contract proposal as `ExecucaoAgente.resultado.contratoProposto`, nullable and optional, so existing execution records stay valid. Compute `contrato` for the upload response, `GET /triagem/:id`, and the response to `PUT /triagem/:id/cliente`.
 
-Computing on read keeps `CONTRATO_JA_CADASTRADO` current: a number saved after the upload shows the alert at the next read. It also keeps `CONTRATO_LIDO_JA_TERMINOU` current with today's Recife date. The same pattern is IA-03 decision 1.
+Computing on read keeps `CONTRATO_JA_CADASTRADO` current: a number saved after the upload shows the alert at the next read. The contract saved from this triage's own document does not count, since it is the outcome of this review, not a duplicate: the check ignores a contract whose `documentoId` is the triage's document. It also keeps `CONTRATO_LIDO_JA_TERMINOU` current with today's Recife date. The same pattern is IA-03 decision 1.
 
 ### 2. Model output: nullable payment term and volume, and source excerpts
 
@@ -64,11 +64,11 @@ With an addendum in the same file, the prompt tells the model to report the term
 
 These are computed by code. The model's observations stay in `observacoes`.
 
-| Category                        | When                                       | `detalhe`                                                 |
-| ------------------------------- | ------------------------------------------ | --------------------------------------------------------- |
-| `CONTRATO_JA_CADASTRADO`        | A contract with this number already exists | "Já existe um contrato com o número {numero}."            |
-| `CONTRATO_LIDO_JA_TERMINOU`     | `fim` is before today in Recife            | "A vigência deste contrato terminou em {dd/mm/aaaa}."     |
-| `PRAZO_DE_PAGAMENTO_A_CONFERIR` | The payment term could not be normalized   | "Confira o prazo de pagamento: o contrato diz "{texto}"." |
+| Category                        | When                                     | `detalhe`                                                 |
+| ------------------------------- | ---------------------------------------- | --------------------------------------------------------- |
+| `CONTRATO_JA_CADASTRADO`        | Another contract with this number exists | "Já existe um contrato com o número {numero}."            |
+| `CONTRATO_LIDO_JA_TERMINOU`     | `fim` is before today in Recife          | "A vigência deste contrato terminou em {dd/mm/aaaa}."     |
+| `PRAZO_DE_PAGAMENTO_A_CONFERIR` | The payment term could not be normalized | "Confira o prazo de pagamento: o contrato diz "{texto}"." |
 
 The three are added to `categoriasDeAlertaDoCadastro`, as the task asks. `contrato.alertas` only accepts these three, and the top-level `alertas` never carries them. `CONTRATO_VENCIDO`, which is about the client (S3T15), stays in the top-level `alertas`.
 

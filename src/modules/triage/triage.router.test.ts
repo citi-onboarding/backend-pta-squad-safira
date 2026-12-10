@@ -352,7 +352,7 @@ describe("document triage routes", () => {
     expect(repository.contractNumberExists).toHaveBeenCalledWith("CF-2025-014");
   });
 
-  it("drops the alert of a number no longer registered when the triage is read again", async () => {
+  it("shows the registered-number alert when a contract is saved after the upload", async () => {
     const { app, repository, create } = testApp();
     create.mockReset();
     create
@@ -383,6 +383,11 @@ describe("document triage routes", () => {
       triageResultSchema.parse(reopen.body).contrato?.alertas,
     ).toContainEqual(
       expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+    );
+    // The read ignores the contract saved from this triage's own document.
+    expect(repository.contractNumberExists).toHaveBeenLastCalledWith(
+      "CF-2025-014",
+      created.id,
     );
   });
 
