@@ -27,6 +27,7 @@
     "spec:validate": "openspec validate --all --strict --no-interactive",
     "skills:check": "node scripts/check-agent-skills.mjs",
     "skills:sync": "node scripts/check-agent-skills.mjs --sync",
+    "understanding:skip": "node scripts/understanding-check.mjs skip",
     "openapi:generate": "node --import tsx scripts/generate-openapi.ts",
     "openapi:check": "node --import tsx scripts/check-openapi.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:architecture && pnpm spec:validate && pnpm openapi:check && pnpm skills:check",
