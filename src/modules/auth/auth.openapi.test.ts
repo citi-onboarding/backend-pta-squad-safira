@@ -43,11 +43,9 @@ describe("auth OpenAPI contract", () => {
   });
 
   it("keeps the sign-in answer without them", () => {
-    expect(responseSchema("/auth/login", "post")).toContain(
-      "#/components/schemas/CurrentUser",
-    );
+    expect(responseSchema("/auth/login", "post")).toContain('"papel"');
     expect(responseSchema("/auth/login", "post")).not.toContain(
-      "CurrentUserProfile",
+      "substituicoesEmVigor",
     );
     expect(schema("CurrentUser").required?.sort()).toEqual([
       "id",

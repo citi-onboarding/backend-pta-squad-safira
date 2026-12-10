@@ -7,8 +7,8 @@
 
 ## 2. Contract (first pull request)
 
-- [ ] 2.1 Red: developer writes contract tests for the four substitution operations, their schemas and problem codes, and `GET /auth/me`; run them and see them fail.
-- [ ] 2.2 Green: write the Zod schemas and the OpenAPI registration, and regenerate `openapi.json`. No migration and no route.
+- [x] 2.1 Red: developer writes contract tests for the four substitution operations, their schemas and problem codes, and `GET /auth/me`; run them and see them fail.
+- [x] 2.2 Green: write the Zod schemas and the OpenAPI registration, and regenerate `openapi.json`. No migration and no route.
 - [ ] 2.3 Refactor and run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
 
 ## 3. Red (second pull request)
