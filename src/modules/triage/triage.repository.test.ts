@@ -106,7 +106,7 @@ describe("Prisma triage repository", () => {
         { nome: "buscar_cliente_por_cnpj", totalResultados: 0 },
       ],
       modelo: null,
-      tentativas: 1,
+      tentativas: null,
       tokensEntrada: null,
       tokensSaida: null,
       custoEstimadoMicrodolares: null,

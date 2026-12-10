@@ -26,7 +26,7 @@ export interface MeasuredRun {
   erro: string | null;
   modelo: string | null;
   duracaoMs: number;
-  tentativas: number;
+  tentativas: number | null;
   tokensEntrada: number | null;
   tokensSaida: number | null;
   custoEstimadoMicrodolares: number | null;

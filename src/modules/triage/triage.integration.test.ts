@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -627,6 +627,50 @@ describe("document triage with PostgreSQL", () => {
     ]);
   });
 
+  it("clears the call count that the first migration backfilled on older executions", async () => {
+    const uploader = await db().usuario.findUniqueOrThrow({
+      where: { email: "patricia@distrilux.test" },
+    });
+    const execution = { passos: [], ferramentasChamadas: [], duracaoMs: 5 };
+    const document = await db().documento.create({
+      data: {
+        arquivo: "synthetic-backfilled.pdf",
+        tipo: "OUTRO",
+        situacao: "ERRO",
+        enviadoPorId: uploader.id,
+        execucoes: {
+          create: [
+            // As 20261209120000 left a row that already existed.
+            { ...execution, tentativas: 1 },
+            // As IA-05 records a completed call and a rejected upload.
+            { ...execution, tentativas: 1, modelo: "claude-haiku-5-5" },
+            { ...execution, tentativas: 0 },
+          ],
+        },
+      },
+    });
+    const migration = await readFile(
+      "prisma/migrations/20261209130000_allow_unknown_agent_run_attempts/migration.sql",
+      "utf8",
+    );
+    for (const statement of migration.split(";")) {
+      if (statement.trim()) await db().$executeRawUnsafe(statement);
+    }
+
+    const rows = await db().execucaoAgente.findMany({
+      where: { documentoId: document.id },
+      select: { tentativas: true, modelo: true },
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { tentativas: null, modelo: null },
+        { tentativas: 1, modelo: "claude-haiku-5-5" },
+        { tentativas: 0, modelo: null },
+      ]),
+    );
+  });
+
   it("reads, selects a customer for, and discards a triage whose execution was recorded before IA-05", async () => {
     const uploader = await db().usuario.findUniqueOrThrow({
       where: { email: "patricia@distrilux.test" },
@@ -661,7 +705,7 @@ describe("document triage with PostgreSQL", () => {
     });
     expect(document.execucoes[0]).toMatchObject({
       modelo: null,
-      tentativas: 1,
+      tentativas: null,
       tokensEntrada: null,
       tokensSaida: null,
     });

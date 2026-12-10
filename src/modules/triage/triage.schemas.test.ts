@@ -770,7 +770,7 @@ describe("triage execution result contract", () => {
     duracaoMs: 50,
     // As the columns read for a row written before IA-05.
     modelo: null,
-    tentativas: 1,
+    tentativas: null,
     tokensEntrada: null,
     tokensSaida: null,
     custoEstimadoMicrodolares: null,
@@ -819,7 +819,7 @@ describe("triage execution record contract", () => {
         { nome: "buscar_cliente_por_cnpj", totalResultados: 1 },
       ],
       modelo: null,
-      tentativas: 1,
+      tentativas: null,
       tokensEntrada: null,
       tokensSaida: null,
       custoEstimadoMicrodolares: null,

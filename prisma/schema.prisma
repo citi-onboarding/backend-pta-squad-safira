@@ -346,7 +346,7 @@ model ExecucaoAgente {
   custoEstimadoMicrodolares Int?
   // Model of the last completed call, calls made, and tokens summed over them.
   modelo                    String?
-  tentativas                Int      @default(1)
+  tentativas                Int?
   tokensEntrada             Int?
   tokensSaida               Int?
   criadoEm                  DateTime @default(now())

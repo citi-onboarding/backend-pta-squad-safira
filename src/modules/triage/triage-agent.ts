@@ -10,6 +10,7 @@ import {
   providerFailure,
   recordedLookupInput,
   recordedModel,
+  recordedToolName,
   retryDelayMs,
   totalCost,
   usesFallbackModel,
@@ -330,7 +331,7 @@ async function runTool(
 ): Promise<Anthropic.ToolResultBlockParam | null> {
   if (!isAllowedTool(block.name)) {
     trace.ferramentasChamadas.push({
-      nome: block.name,
+      nome: recordedToolName(block.name),
       entrada: null,
       totalResultados: 0,
       codigos: [],

@@ -589,6 +589,30 @@ describe("allowed tools", () => {
     }
   });
 
+  it.each([
+    ["a long name", "x".repeat(250), "x".repeat(100)],
+    // Cutting inside a surrogate pair would store invalid text.
+    ["an emoji at the limit", "x".repeat(99) + "😀😀", "x".repeat(99) + "😀"],
+  ])(
+    "records at most 100 characters of a refused tool name: %s",
+    async (_case, name, recorded) => {
+      const { create, dependencies, input } = setup();
+      create
+        .mockResolvedValueOnce({
+          stop_reason: "tool_use",
+          content: [{ type: "tool_use", id: "toolu_long", name, input: {} }],
+        })
+        .mockResolvedValueOnce(classified)
+        .mockResolvedValueOnce(finalResponse(order));
+
+      const result = await runDocumentTriageAgent(dependencies, input);
+
+      expect(result.ferramentasChamadas.map(({ nome }) => nome)).toEqual([
+        recorded,
+      ]);
+    },
+  );
+
   it("refuses a tool outside the list, runs nothing, records it, and continues the turn", async () => {
     const { create, dependencies, findByCnpj, findByName, input } = setup();
     const forbidden = {

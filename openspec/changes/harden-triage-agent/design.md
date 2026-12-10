@@ -55,11 +55,11 @@ Each completed call contributes its requested model and its token usage (`input`
 
 ### Execution schema compatibility
 
-`ferramentasChamadas` items accept the IA-02 shape (`nome`, `totalResultados`) and add optional `entrada`, `codigos`, and `recusada`. The new execution fields are nullable in the schema, so rows written before the migration (`tentativas` defaults to 1, the rest null) parse.
+`ferramentasChamadas` items accept the IA-02 shape (`nome`, `totalResultados`) and add optional `entrada`, `codigos`, and `recusada`. The new execution fields are nullable in the schema, so rows written before the migrations, where all of them are null, parse.
 
 ### Migration
 
-`<timestamp>_add_agent_run_details` adds `modelo TEXT NULL`, `tentativas INTEGER NOT NULL DEFAULT 1`, `tokensEntrada INTEGER NULL`, `tokensSaida INTEGER NULL`. It is additive; rollback is a forward migration that drops the columns.
+`<timestamp>_add_agent_run_details` adds `modelo TEXT NULL`, `tentativas INTEGER NOT NULL DEFAULT 1`, `tokensEntrada INTEGER NULL`, `tokensSaida INTEGER NULL`. `20261209130000_allow_unknown_agent_run_attempts` then drops the default and the NOT NULL of `tentativas` and sets to null the 1 that the first migration wrote on existing rows (`tentativas` 1 with no model and no input tokens). Both are meant to be deployed together; a database where IA-05 already ran between them also loses the count of a run whose only call failed. Neither removes a column or a table; rollback is a forward migration that drops the columns.
 
 ### Image injection test
 

@@ -405,7 +405,7 @@ export const triageExecutionSchema = z.strictObject({
   erro: z.string().nullable(),
   duracaoMs: z.int().nonnegative(),
   modelo: z.string().nullable(),
-  tentativas: z.int().nonnegative(),
+  tentativas: z.int().nonnegative().nullable(),
   tokensEntrada: z.int().nonnegative().nullable(),
   tokensSaida: z.int().nonnegative().nullable(),
   custoEstimadoMicrodolares: z.int().nonnegative().nullable(),

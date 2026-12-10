@@ -28,6 +28,10 @@ calls, tokens, and estimated cost.
   imports it from there.
 - Migration `20261209120000_add_agent_run_details` adds `modelo`, `tentativas`,
   `tokensEntrada`, and `tokensSaida` to `ExecucaoAgente`.
+- Migration `20261209130000_allow_unknown_agent_run_attempts` makes `tentativas`
+  nullable without a default and clears the 1 written on older rows, so a record
+  from before IA-05 has no call count. A refused tool name is stored with at most
+  100 characters.
 - `scripts/agent-spike/measure-triage.ts` measures the production flow with the
   real model.
 
@@ -52,18 +56,18 @@ calls, tokens, and estimated cost.
 
 ## Validations executed
 
-Run on Node 22.23.2 on 2026-12-09, Windows 10, after rebasing onto `develop`
-with the IA-03 contract (#66).
+Run on Node 22.23.2 on 2026-12-09, Windows 10, with `develop` up to #68 merged.
 
 - `pnpm format:check`: passed.
-- `pnpm verify` (typecheck, lint, 1,754 unit tests, architecture, 31 strict
-  OpenSpec validations, OpenAPI, skills): passed.
-- `pnpm test:coverage`: passed on rerun, 98.36% lines. The first run had one
-  5-second timeout in the password hashing test under load.
-- `pnpm test:integration`: passed, 234 tests in 17 files.
+- `pnpm verify` (typecheck, lint, 1,768 unit tests, 3 architecture tests, 31
+  strict OpenSpec validations, OpenAPI, skills): passed.
+- `pnpm test:integration`: passed, 235 tests in 17 files.
 - `pnpm build`: passed.
-- `pnpm test:container`: passed on rerun, with the new migration applied. In the
-  first run a WSL listener on port 3001 answered instead of the container.
+- `pnpm test:container`: the script failed because a local API container held
+  port 3001. A copy outside the repository that publishes host port 3011 passed,
+  with both migrations applied.
+- `pnpm test:coverage`: last run before #67 and #68 and before the second
+  migration, 98.36% lines.
 - `openspec validate harden-triage-agent --strict`: passed (part of `verify`).
 
 ## Related artifacts
