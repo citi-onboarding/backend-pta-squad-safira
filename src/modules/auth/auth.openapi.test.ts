@@ -21,7 +21,7 @@ describe("auth OpenAPI contract", () => {
   const schema = (name: string) => schemas[name] as SchemaObject;
   const responseSchema = (path: string, method: "get" | "post") => {
     const operation = document.paths?.[path]?.[method];
-    return JSON.stringify(operation?.responses["200"]);
+    return JSON.stringify(operation?.responses?.["200"]);
   };
 
   it("publishes the substitutions in force in the current user", () => {
