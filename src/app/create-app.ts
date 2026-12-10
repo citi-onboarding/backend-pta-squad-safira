@@ -40,7 +40,7 @@ import { createDocumentStorage } from "../modules/triage/document-storage.js";
 import { PrismaTriageRepository } from "../modules/triage/triage.repository.js";
 import { createTriageRouter } from "../modules/triage/triage.router.js";
 import { createTriageService } from "../modules/triage/triage.service.js";
-import type { TriageModelClient } from "../modules/triage/triage.service.js";
+import type { TriageModelClient } from "../modules/triage/triage-agent.js";
 import { PrismaUsersRepository } from "../modules/users/users.repository.js";
 import { createUsersRouter } from "../modules/users/users.router.js";
 import { UsersService } from "../modules/users/users.service.js";
@@ -257,6 +257,7 @@ export function createApp({
         storage: createDocumentStorage(environment.UPLOADS_DIR),
         client: triageClient,
         model: environment.TRIAGE_MODEL,
+        fallbackModel: environment.TRIAGE_FALLBACK_MODEL,
         logger,
       }),
       authenticate,

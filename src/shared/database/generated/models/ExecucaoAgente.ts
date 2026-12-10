@@ -29,11 +29,17 @@ export type AggregateExecucaoAgente = {
 export type ExecucaoAgenteAvgAggregateOutputType = {
   duracaoMs: number | null
   custoEstimadoMicrodolares: number | null
+  tentativas: number | null
+  tokensEntrada: number | null
+  tokensSaida: number | null
 }
 
 export type ExecucaoAgenteSumAggregateOutputType = {
   duracaoMs: number | null
   custoEstimadoMicrodolares: number | null
+  tentativas: number | null
+  tokensEntrada: number | null
+  tokensSaida: number | null
 }
 
 export type ExecucaoAgenteMinAggregateOutputType = {
@@ -42,6 +48,10 @@ export type ExecucaoAgenteMinAggregateOutputType = {
   erro: string | null
   duracaoMs: number | null
   custoEstimadoMicrodolares: number | null
+  modelo: string | null
+  tentativas: number | null
+  tokensEntrada: number | null
+  tokensSaida: number | null
   criadoEm: Date | null
 }
 
@@ -51,6 +61,10 @@ export type ExecucaoAgenteMaxAggregateOutputType = {
   erro: string | null
   duracaoMs: number | null
   custoEstimadoMicrodolares: number | null
+  modelo: string | null
+  tentativas: number | null
+  tokensEntrada: number | null
+  tokensSaida: number | null
   criadoEm: Date | null
 }
 
@@ -63,6 +77,10 @@ export type ExecucaoAgenteCountAggregateOutputType = {
   erro: number
   duracaoMs: number
   custoEstimadoMicrodolares: number
+  modelo: number
+  tentativas: number
+  tokensEntrada: number
+  tokensSaida: number
   criadoEm: number
   _all: number
 }
@@ -71,11 +89,17 @@ export type ExecucaoAgenteCountAggregateOutputType = {
 export type ExecucaoAgenteAvgAggregateInputType = {
   duracaoMs?: true
   custoEstimadoMicrodolares?: true
+  tentativas?: true
+  tokensEntrada?: true
+  tokensSaida?: true
 }
 
 export type ExecucaoAgenteSumAggregateInputType = {
   duracaoMs?: true
   custoEstimadoMicrodolares?: true
+  tentativas?: true
+  tokensEntrada?: true
+  tokensSaida?: true
 }
 
 export type ExecucaoAgenteMinAggregateInputType = {
@@ -84,6 +108,10 @@ export type ExecucaoAgenteMinAggregateInputType = {
   erro?: true
   duracaoMs?: true
   custoEstimadoMicrodolares?: true
+  modelo?: true
+  tentativas?: true
+  tokensEntrada?: true
+  tokensSaida?: true
   criadoEm?: true
 }
 
@@ -93,6 +121,10 @@ export type ExecucaoAgenteMaxAggregateInputType = {
   erro?: true
   duracaoMs?: true
   custoEstimadoMicrodolares?: true
+  modelo?: true
+  tentativas?: true
+  tokensEntrada?: true
+  tokensSaida?: true
   criadoEm?: true
 }
 
@@ -105,6 +137,10 @@ export type ExecucaoAgenteCountAggregateInputType = {
   erro?: true
   duracaoMs?: true
   custoEstimadoMicrodolares?: true
+  modelo?: true
+  tentativas?: true
+  tokensEntrada?: true
+  tokensSaida?: true
   criadoEm?: true
   _all?: true
 }
@@ -204,6 +240,10 @@ export type ExecucaoAgenteGroupByOutputType = {
   erro: string | null
   duracaoMs: number
   custoEstimadoMicrodolares: number | null
+  modelo: string | null
+  tentativas: number | null
+  tokensEntrada: number | null
+  tokensSaida: number | null
   criadoEm: Date
   _count: ExecucaoAgenteCountAggregateOutputType | null
   _avg: ExecucaoAgenteAvgAggregateOutputType | null
@@ -239,6 +279,10 @@ export type ExecucaoAgenteWhereInput = {
   erro?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
   duracaoMs?: Prisma.IntFilter<"ExecucaoAgente"> | number
   custoEstimadoMicrodolares?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  modelo?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
+  tentativas?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensEntrada?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensSaida?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
   criadoEm?: Prisma.DateTimeFilter<"ExecucaoAgente"> | Date | string
   documento?: Prisma.XOR<Prisma.DocumentoScalarRelationFilter, Prisma.DocumentoWhereInput>
 }
@@ -252,6 +296,10 @@ export type ExecucaoAgenteOrderByWithRelationInput = {
   erro?: Prisma.SortOrderInput | Prisma.SortOrder
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrderInput | Prisma.SortOrder
+  modelo?: Prisma.SortOrderInput | Prisma.SortOrder
+  tentativas?: Prisma.SortOrderInput | Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrderInput | Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrderInput | Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   documento?: Prisma.DocumentoOrderByWithRelationInput
 }
@@ -268,6 +316,10 @@ export type ExecucaoAgenteWhereUniqueInput = Prisma.AtLeast<{
   erro?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
   duracaoMs?: Prisma.IntFilter<"ExecucaoAgente"> | number
   custoEstimadoMicrodolares?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  modelo?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
+  tentativas?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensEntrada?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensSaida?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
   criadoEm?: Prisma.DateTimeFilter<"ExecucaoAgente"> | Date | string
   documento?: Prisma.XOR<Prisma.DocumentoScalarRelationFilter, Prisma.DocumentoWhereInput>
 }, "id">
@@ -281,6 +333,10 @@ export type ExecucaoAgenteOrderByWithAggregationInput = {
   erro?: Prisma.SortOrderInput | Prisma.SortOrder
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrderInput | Prisma.SortOrder
+  modelo?: Prisma.SortOrderInput | Prisma.SortOrder
+  tentativas?: Prisma.SortOrderInput | Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrderInput | Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrderInput | Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   _count?: Prisma.ExecucaoAgenteCountOrderByAggregateInput
   _avg?: Prisma.ExecucaoAgenteAvgOrderByAggregateInput
@@ -301,6 +357,10 @@ export type ExecucaoAgenteScalarWhereWithAggregatesInput = {
   erro?: Prisma.StringNullableWithAggregatesFilter<"ExecucaoAgente"> | string | null
   duracaoMs?: Prisma.IntWithAggregatesFilter<"ExecucaoAgente"> | number
   custoEstimadoMicrodolares?: Prisma.IntNullableWithAggregatesFilter<"ExecucaoAgente"> | number | null
+  modelo?: Prisma.StringNullableWithAggregatesFilter<"ExecucaoAgente"> | string | null
+  tentativas?: Prisma.IntNullableWithAggregatesFilter<"ExecucaoAgente"> | number | null
+  tokensEntrada?: Prisma.IntNullableWithAggregatesFilter<"ExecucaoAgente"> | number | null
+  tokensSaida?: Prisma.IntNullableWithAggregatesFilter<"ExecucaoAgente"> | number | null
   criadoEm?: Prisma.DateTimeWithAggregatesFilter<"ExecucaoAgente"> | Date | string
 }
 
@@ -312,6 +372,10 @@ export type ExecucaoAgenteCreateInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
   documento: Prisma.DocumentoCreateNestedOneWithoutExecucoesInput
 }
@@ -325,6 +389,10 @@ export type ExecucaoAgenteUncheckedCreateInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
 }
 
@@ -336,6 +404,10 @@ export type ExecucaoAgenteUpdateInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   documento?: Prisma.DocumentoUpdateOneRequiredWithoutExecucoesNestedInput
 }
@@ -349,6 +421,10 @@ export type ExecucaoAgenteUncheckedUpdateInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -361,6 +437,10 @@ export type ExecucaoAgenteCreateManyInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
 }
 
@@ -372,6 +452,10 @@ export type ExecucaoAgenteUpdateManyMutationInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -384,6 +468,10 @@ export type ExecucaoAgenteUncheckedUpdateManyInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -406,12 +494,19 @@ export type ExecucaoAgenteCountOrderByAggregateInput = {
   erro?: Prisma.SortOrder
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrder
+  modelo?: Prisma.SortOrder
+  tentativas?: Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
 }
 
 export type ExecucaoAgenteAvgOrderByAggregateInput = {
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrder
+  tentativas?: Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrder
 }
 
 export type ExecucaoAgenteMaxOrderByAggregateInput = {
@@ -420,6 +515,10 @@ export type ExecucaoAgenteMaxOrderByAggregateInput = {
   erro?: Prisma.SortOrder
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrder
+  modelo?: Prisma.SortOrder
+  tentativas?: Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
 }
 
@@ -429,12 +528,19 @@ export type ExecucaoAgenteMinOrderByAggregateInput = {
   erro?: Prisma.SortOrder
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrder
+  modelo?: Prisma.SortOrder
+  tentativas?: Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
 }
 
 export type ExecucaoAgenteSumOrderByAggregateInput = {
   duracaoMs?: Prisma.SortOrder
   custoEstimadoMicrodolares?: Prisma.SortOrder
+  tentativas?: Prisma.SortOrder
+  tokensEntrada?: Prisma.SortOrder
+  tokensSaida?: Prisma.SortOrder
 }
 
 export type ExecucaoAgenteCreateNestedManyWithoutDocumentoInput = {
@@ -487,6 +593,10 @@ export type ExecucaoAgenteCreateWithoutDocumentoInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
 }
 
@@ -498,6 +608,10 @@ export type ExecucaoAgenteUncheckedCreateWithoutDocumentoInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
 }
 
@@ -539,6 +653,10 @@ export type ExecucaoAgenteScalarWhereInput = {
   erro?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
   duracaoMs?: Prisma.IntFilter<"ExecucaoAgente"> | number
   custoEstimadoMicrodolares?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  modelo?: Prisma.StringNullableFilter<"ExecucaoAgente"> | string | null
+  tentativas?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensEntrada?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
+  tokensSaida?: Prisma.IntNullableFilter<"ExecucaoAgente"> | number | null
   criadoEm?: Prisma.DateTimeFilter<"ExecucaoAgente"> | Date | string
 }
 
@@ -550,6 +668,10 @@ export type ExecucaoAgenteCreateManyDocumentoInput = {
   erro?: string | null
   duracaoMs: number
   custoEstimadoMicrodolares?: number | null
+  modelo?: string | null
+  tentativas?: number | null
+  tokensEntrada?: number | null
+  tokensSaida?: number | null
   criadoEm?: Date | string
 }
 
@@ -561,6 +683,10 @@ export type ExecucaoAgenteUpdateWithoutDocumentoInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -572,6 +698,10 @@ export type ExecucaoAgenteUncheckedUpdateWithoutDocumentoInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -583,6 +713,10 @@ export type ExecucaoAgenteUncheckedUpdateManyWithoutDocumentoInput = {
   erro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   duracaoMs?: Prisma.IntFieldUpdateOperationsInput | number
   custoEstimadoMicrodolares?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  modelo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tentativas?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensEntrada?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  tokensSaida?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -597,6 +731,10 @@ export type ExecucaoAgenteSelect<ExtArgs extends runtime.Types.Extensions.Intern
   erro?: boolean
   duracaoMs?: boolean
   custoEstimadoMicrodolares?: boolean
+  modelo?: boolean
+  tentativas?: boolean
+  tokensEntrada?: boolean
+  tokensSaida?: boolean
   criadoEm?: boolean
   documento?: boolean | Prisma.DocumentoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["execucaoAgente"]>
@@ -610,6 +748,10 @@ export type ExecucaoAgenteSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   erro?: boolean
   duracaoMs?: boolean
   custoEstimadoMicrodolares?: boolean
+  modelo?: boolean
+  tentativas?: boolean
+  tokensEntrada?: boolean
+  tokensSaida?: boolean
   criadoEm?: boolean
   documento?: boolean | Prisma.DocumentoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["execucaoAgente"]>
@@ -623,6 +765,10 @@ export type ExecucaoAgenteSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   erro?: boolean
   duracaoMs?: boolean
   custoEstimadoMicrodolares?: boolean
+  modelo?: boolean
+  tentativas?: boolean
+  tokensEntrada?: boolean
+  tokensSaida?: boolean
   criadoEm?: boolean
   documento?: boolean | Prisma.DocumentoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["execucaoAgente"]>
@@ -636,10 +782,14 @@ export type ExecucaoAgenteSelectScalar = {
   erro?: boolean
   duracaoMs?: boolean
   custoEstimadoMicrodolares?: boolean
+  modelo?: boolean
+  tentativas?: boolean
+  tokensEntrada?: boolean
+  tokensSaida?: boolean
   criadoEm?: boolean
 }
 
-export type ExecucaoAgenteOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "documentoId" | "passos" | "ferramentasChamadas" | "resultado" | "erro" | "duracaoMs" | "custoEstimadoMicrodolares" | "criadoEm", ExtArgs["result"]["execucaoAgente"]>
+export type ExecucaoAgenteOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "documentoId" | "passos" | "ferramentasChamadas" | "resultado" | "erro" | "duracaoMs" | "custoEstimadoMicrodolares" | "modelo" | "tentativas" | "tokensEntrada" | "tokensSaida" | "criadoEm", ExtArgs["result"]["execucaoAgente"]>
 export type ExecucaoAgenteInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   documento?: boolean | Prisma.DocumentoDefaultArgs<ExtArgs>
 }
@@ -664,6 +814,10 @@ export type $ExecucaoAgentePayload<ExtArgs extends runtime.Types.Extensions.Inte
     erro: string | null
     duracaoMs: number
     custoEstimadoMicrodolares: number | null
+    modelo: string | null
+    tentativas: number | null
+    tokensEntrada: number | null
+    tokensSaida: number | null
     criadoEm: Date
   }, ExtArgs["result"]["execucaoAgente"]>
   composites: {}
@@ -1097,6 +1251,10 @@ export interface ExecucaoAgenteFieldRefs {
   readonly erro: Prisma.FieldRef<"ExecucaoAgente", 'String'>
   readonly duracaoMs: Prisma.FieldRef<"ExecucaoAgente", 'Int'>
   readonly custoEstimadoMicrodolares: Prisma.FieldRef<"ExecucaoAgente", 'Int'>
+  readonly modelo: Prisma.FieldRef<"ExecucaoAgente", 'String'>
+  readonly tentativas: Prisma.FieldRef<"ExecucaoAgente", 'Int'>
+  readonly tokensEntrada: Prisma.FieldRef<"ExecucaoAgente", 'Int'>
+  readonly tokensSaida: Prisma.FieldRef<"ExecucaoAgente", 'Int'>
   readonly criadoEm: Prisma.FieldRef<"ExecucaoAgente", 'DateTime'>
 }
     

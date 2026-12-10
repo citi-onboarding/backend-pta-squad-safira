@@ -22,7 +22,8 @@ import {
   zeroOrderScore,
 } from "./grader.js";
 import type { ContractScore, OrderScore } from "./grader.js";
-import { costOf } from "./pricing.js";
+import { costOf } from "../../src/modules/triage/pricing.js";
+import type { TokenUsage } from "../../src/modules/triage/pricing.js";
 import {
   isRateLimited,
   isRejectedRequest,
@@ -33,7 +34,6 @@ import {
 import type {
   ProviderName,
   ProviderResponse,
-  TokenUsage,
   TriageProvider,
 } from "./providers/triage-provider.js";
 import { buildTextPdf } from "./synthetic-pdf.js";

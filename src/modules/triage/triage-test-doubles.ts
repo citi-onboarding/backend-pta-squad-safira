@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { TriageModelClient } from "./triage.service.js";
+import type { TriageModelClient } from "./triage-agent.js";
 
 export type FakeModelReply = Awaited<
   ReturnType<TriageModelClient["messages"]["create"]>
