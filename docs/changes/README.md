@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                            | Title                                                         | Status      | Related ADRs                 |
 | ------------------------------------ | ------------------------------------------------------------- | ----------- | ---------------------------- |
+| add-vacation-substitute              | Vacation substitute (S3T18)                                   | in-progress | ADR-0012                     |
 | score-churn-risk                     | Score and publish churn risk (DATA-06)                        | in-progress | ADR-0003, ADR-0006, ADR-0010 |
 | add-first-administrator              | First administrator and user management (BACK-14)             | in-progress | —                            |
 | add-document-triage                  | Document triage (IA-02)                                       | in-progress | ADR-0009                     |

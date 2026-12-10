@@ -13,24 +13,24 @@
 
 ## 3. Red (second pull request)
 
-- [ ] 3.1 Developer writes tests of the portfolio list in `require-role.test.ts`.
-- [ ] 3.2 Developer writes service and router tests of the substitutions module.
-- [ ] 3.3 Developer writes tests with a two-code portfolio for customers, orders, churn risk, and `GET /auth/me`.
-- [ ] 3.4 Developer writes PostgreSQL integration tests: first and last day, day before and after, ended, concurrent overlap, order of the substitute, migration.
-- [ ] 3.5 Run the tests and confirm that they fail for the expected reason.
+- [x] 3.1 Developer writes tests of the portfolio list in `require-role.test.ts`.
+- [x] 3.2 Developer writes service and router tests of the substitutions module.
+- [x] 3.3 Developer writes tests with a two-code portfolio for customers, orders, churn risk, and `GET /auth/me`.
+- [x] 3.4 Developer writes PostgreSQL integration tests: first and last day, day before and after, ended, concurrent overlap, order of the substitute, migration.
+- [x] 3.5 Run the tests and confirm that they fail for the expected reason.
 
 ## 4. Green
 
-- [ ] 4.1 Add the `Substituicao` model and its additive migration.
-- [ ] 4.2 Carry the list of codes in the session and apply it in every portfolio filter.
-- [ ] 4.3 Implement the substitutions module and register it.
-- [ ] 4.4 Return `substituicoesEmVigor` in `GET /auth/me`.
+- [x] 4.1 Add the `Substituicao` model and its additive migration.
+- [x] 4.2 Carry the list of codes in the session and apply it in every portfolio filter.
+- [x] 4.3 Implement the substitutions module and register it.
+- [x] 4.4 Return `substituicoesEmVigor` in `GET /auth/me`.
 
 ## 5. Refactor
 
-- [ ] 5.1 Review names, duplication, and logs, and run the tests again.
+- [x] 5.1 Review names, duplication, and logs, and run the tests again.
 
 ## 6. Consolidation
 
-- [ ] 6.1 Write `docs/changes/add-vacation-substitute.md` and evaluate whether an ADR is needed.
-- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate --all --strict`.
+- [x] 6.1 Write `docs/changes/add-vacation-substitute.md` and evaluate whether an ADR is needed.
+- [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate --all --strict`. 2026-12-10: `format:check`, `verify` (1805 unit tests), `test:coverage`, `build`, and the strict validation passed; `test:integration` was stopped for lack of memory and is still to be run.
