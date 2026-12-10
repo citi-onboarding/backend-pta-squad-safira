@@ -51,7 +51,7 @@ function orderUser(request: Request): OrderUser {
   return {
     id: user.id,
     papel: user.papel,
-    codigoVendedor: user.codigoVendedor,
+    codigosVendedor: user.codigosVendedor,
   };
 }
 

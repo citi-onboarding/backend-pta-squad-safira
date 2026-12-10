@@ -29,25 +29,21 @@ import type {
 export const patricia: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b01",
   papel: "VENDEDOR",
-  codigoVendedor: "Patrícia Lins",
   codigosVendedor: ["Patrícia Lins"],
 };
 export const juliana: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b02",
   papel: "VENDEDOR",
-  codigoVendedor: "Juliana Freitas",
   codigosVendedor: ["Juliana Freitas"],
 };
 export const gerente: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b03",
   papel: "GERENTE",
-  codigoVendedor: null,
   codigosVendedor: [],
 };
 export const financeiro: OrderUser = {
   id: "0b6f1c2a-3d4e-4f5a-8b9c-0d1e2f3a4b04",
   papel: "FINANCEIRO",
-  codigoVendedor: null,
   codigosVendedor: [],
 };
 

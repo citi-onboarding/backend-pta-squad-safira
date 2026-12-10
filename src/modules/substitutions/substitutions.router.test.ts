@@ -35,6 +35,10 @@ function createTestApp(papel: Papel = "GERENTE") {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
+  app.use((req, _res, next) => {
+    req.id = "request-1";
+    next();
+  });
   app.use(
     "/substituicoes",
     createSubstitutionsRouter({

@@ -404,7 +404,7 @@ describe("CustomersService.getProfile", () => {
 
     expect(profile).toBeNull();
     expect(repository.findById).toHaveBeenCalledWith(exemplo.id, {
-      codigoVendedor: "V02",
+      codigosVendedor: ["V02"],
     });
   });
 

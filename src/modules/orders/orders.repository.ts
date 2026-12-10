@@ -11,6 +11,7 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
+import { portfolioWhere } from "../../shared/http/require-role.js";
 import type {
   OrderClientRecord,
   OrderListCriteria,
@@ -52,7 +53,7 @@ function orderListWhere({
     ...(clienteId === undefined ? {} : { clienteId }),
     ...(status === undefined ? {} : { status }),
     cliente: {
-      ...filter,
+      ...portfolioWhere(filter),
       ...(texto === undefined
         ? {}
         : {
@@ -82,7 +83,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     // The portfolio filter is part of the lookup, so a client of another
     // portfolio is never loaded and answers like a missing one.
     return this.database.cliente.findFirst({
-      where: { id, ...filter },
+      where: { id, ...portfolioWhere(filter) },
       select: clientFields,
     });
   }

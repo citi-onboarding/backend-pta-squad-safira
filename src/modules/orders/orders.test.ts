@@ -678,8 +678,8 @@ describe("listing orders", () => {
   });
 
   it.each([
-    { id: gerente.id, papel: "ADMINISTRADOR" as const, codigoVendedor: null },
-    { ...patricia, codigoVendedor: null },
+    { id: gerente.id, papel: "ADMINISTRADOR" as const, codigosVendedor: [] },
+    { ...patricia, codigosVendedor: [] },
   ])("refuses a user without a portfolio ($papel)", async (user) => {
     const { repository, service } = setup();
     repository.addOrder(c9001.id, patricia.id, "RASCUNHO");

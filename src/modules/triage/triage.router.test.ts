@@ -75,7 +75,12 @@ const userRoles: Pick<
     codigoVendedor: null,
     codigosVendedor: [],
   },
-  { id: administratorId, papel: "ADMINISTRADOR", codigoVendedor: null },
+  {
+    id: administratorId,
+    papel: "ADMINISTRADOR",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
 ];
 const users = new Map<string, SessionUser>(
   userRoles.map((user) => [

@@ -153,7 +153,7 @@ describe("GET /clientes", () => {
 
     expect(response.body).toEqual(page);
     expect(customersService.search).toHaveBeenCalledWith(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       { busca: "exemplo", pagina: 2 },
     );
   });
@@ -202,7 +202,7 @@ describe("GET /clientes/:id", () => {
 
     expect(response.body).toEqual(profile);
     expect(customersService.getProfile).toHaveBeenCalledWith(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       exemploId,
     );
   });

@@ -1,3 +1,8 @@
+import {
+  businessDate,
+  toDateOnly,
+  toUtcDate,
+} from "../../shared/credit/business-date.js";
 import type { Papel } from "../../shared/database/generated/enums.js";
 import type {
   CreateSubstitutionBody,
@@ -86,28 +91,127 @@ export class SubstitutionNotFoundError extends Error {
   }
 }
 
+const collator = new Intl.Collator("pt-BR");
+
+function compareRecords(a: SubstitutionRecord, b: SubstitutionRecord): number {
+  return (
+    a.inicio.getTime() - b.inicio.getTime() ||
+    collator.compare(a.vendedor.nome, b.vendedor.nome) ||
+    collator.compare(a.id, b.id)
+  );
+}
+
+function isSalesperson(user: UserRecord): boolean {
+  return (
+    user.papel === "VENDEDOR" && user.ativo && user.codigoVendedor !== null
+  );
+}
+
+function toPerson({ id, nome, codigoVendedor }: PersonRecord): PersonRecord {
+  return { id, nome, codigoVendedor };
+}
+
+function toItem(record: SubstitutionRecord, today: string): Substitution {
+  const inicio = toDateOnly(record.inicio);
+  return {
+    id: record.id,
+    vendedor: toPerson(record.vendedor),
+    substituto: toPerson(record.substituto),
+    inicio,
+    fim: toDateOnly(record.fim),
+    situacao: inicio <= today ? "EM_VIGOR" : "AGENDADA",
+    criadoEm: record.criadoEm.toISOString(),
+  };
+}
+
+function alreadyEnded(): SubstitutionRuleError {
+  return new SubstitutionRuleError(
+    "SUBSTITUICAO_ENCERRADA",
+    "The substitution has already ended.",
+  );
+}
+
 export class SubstitutionsService {
   constructor(
     private readonly repository: SubstitutionsRepository,
     private readonly now: () => Date,
   ) {}
 
-  list(): Promise<SubstitutionList> {
-    throw new Error("Not implemented");
+  async list(): Promise<SubstitutionList> {
+    const today = businessDate(this.now());
+    const records = await this.repository.listOpen(toUtcDate(today));
+    return {
+      itens: records
+        .sort(compareRecords)
+        .map((record) => toItem(record, today)),
+    };
   }
 
-  listSalespeople(): Promise<SubstitutionSalespeople> {
-    throw new Error("Not implemented");
+  async listSalespeople(): Promise<SubstitutionSalespeople> {
+    const salespeople = await this.repository.listSalespeople();
+    return salespeople.sort((a, b) => collator.compare(a.nome, b.nome));
   }
 
-  create(
-    _userId: string,
-    _body: CreateSubstitutionBody,
-  ): Promise<Substitution> {
-    throw new Error("Not implemented");
+  /**
+   * Checks, in order: both users are active salespeople with a code, they are
+   * different, the period is valid, and it overlaps no other substitution of
+   * the covered salesperson. The checks and the write run under one lock.
+   */
+  create(userId: string, body: CreateSubstitutionBody): Promise<Substitution> {
+    const { vendedorId, substitutoId, inicio, fim } = body;
+    const today = businessDate(this.now());
+
+    return this.repository.withSalespersonLock(vendedorId, async (store) => {
+      const users = await store.findUsers([vendedorId, substitutoId]);
+      const valid = [vendedorId, substitutoId].every((id) =>
+        users.some((user) => user.id === id && isSalesperson(user)),
+      );
+      if (!valid) {
+        throw new SubstitutionRuleError(
+          "VENDEDOR_INVALIDO",
+          "Both users must be active salespeople with a salesperson code.",
+        );
+      }
+      if (vendedorId === substitutoId) {
+        throw new SubstitutionRuleError(
+          "MESMO_VENDEDOR",
+          "A salesperson cannot cover themselves.",
+        );
+      }
+      if (fim < inicio || inicio < today) {
+        throw new SubstitutionRuleError(
+          "PERIODO_INVALIDO",
+          "The period must start today or later and end on or after its start.",
+        );
+      }
+      const period = { inicio: toUtcDate(inicio), fim: toUtcDate(fim) };
+      if (await store.hasOverlap(vendedorId, period.inicio, period.fim)) {
+        throw new SubstitutionRuleError(
+          "SUBSTITUICAO_SOBREPOSTA",
+          "The salesperson already has a substitution in this period.",
+        );
+      }
+      const record = await store.create({
+        vendedorId,
+        substitutoId,
+        criadoPorId: userId,
+        ...period,
+      });
+      return toItem(record, today);
+    });
   }
 
-  end(_id: string): Promise<void> {
-    throw new Error("Not implemented");
+  /** The record is kept; the substitute loses the access on the next request. */
+  async end(id: string): Promise<void> {
+    const found = await this.repository.findById(id);
+    if (found === null) throw new SubstitutionNotFoundError();
+    const now = this.now();
+    if (
+      found.encerradaEm !== null ||
+      toDateOnly(found.fim) < businessDate(now) ||
+      !(await this.repository.end(id, now))
+    ) {
+      throw alreadyEnded();
+    }
   }
 }
