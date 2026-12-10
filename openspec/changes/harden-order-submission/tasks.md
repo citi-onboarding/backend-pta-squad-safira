@@ -25,6 +25,6 @@
 
 ## 5. Consolidation
 
-- [ ] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck and strict OpenSpec validation included), `pnpm test:coverage`, `pnpm build` and `pnpm test:integration`, and record the results in `docs/changes/harden-order-submission.md`.
-- [ ] 5.2 List the ADR-0007 sentence about the second lock failure as a follow-up in the pull request.
-- [ ] 5.3 Keep the change open until explicit archive confirmation.
+- [x] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck and strict OpenSpec validation included), `pnpm test:coverage`, `pnpm build` and `pnpm test:integration`, and record the results in `docs/changes/harden-order-submission.md`.
+- [x] 5.2 List the ADR-0007 sentence about the second lock failure as a follow-up in the pull request. Recorded in "Follow-ups for the PR" of the change document, with the other callers of `submissionConflict` and the missing integration test.
+- [x] 5.3 Keep the change open until explicit archive confirmation.
