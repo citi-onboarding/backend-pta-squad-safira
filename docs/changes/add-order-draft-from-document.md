@@ -66,7 +66,7 @@ Run on December 10, 2026 after the adaptation to the S3T14 agent. Before the pro
 | `pnpm test:integration` | Exit 0. 251 tests in 18 files using PostgreSQL via Testcontainers.                                                       |
 | `pnpm test:container`   | Exit 0. 6 migrations applied; `Production container smoke test passed.`                                                  |
 
-Host checks used Node.js 24.22.1 and pnpm 12.5.1. The manual run with the live model predates this adaptation and has not been repeated.
+Host checks used Node.js 24.22.1 and pnpm 12.5.1. The manual run with the live model on five synthetic PDFs predates this adaptation. After it, the most complete of those PDFs was run again manually and behaved as expected.
 
 ## Related artifacts
 
