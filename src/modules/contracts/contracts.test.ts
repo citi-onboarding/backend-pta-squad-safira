@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { ContractCreateError } from "./contracts.errors.js";
 import { contractListSchema } from "./contracts.schemas.js";
 import { ContractsService, getNoticeStatus } from "./contracts.service.js";
 import type {
@@ -330,6 +331,60 @@ describe("ContractsService list", () => {
     await expect(serviceWith().list({})).resolves.toEqual({
       contratos: [],
       resumo: { emDia: 0, avisar: 0, prazoDeAvisoVencido: 0, vencido: 0 },
+    });
+  });
+});
+
+// IA-04: saving from the triage confirms the document as the signed-in manager.
+describe("ContractsService create", () => {
+  const managerId = "30000000-0000-4000-8000-000000000001";
+  const documentoId = "40000000-0000-4000-8000-000000000001";
+  const input = {
+    numero: "CT-EX-01",
+    clienteId: firstClient.id,
+    inicio: "2026-10-01",
+    fim: "2027-01-14",
+    avisoPrevioDias: 30,
+    renovacaoAutomatica: false,
+    temAditivo: false,
+    arquivo: "CT-EX-01.pdf",
+    documentoId,
+  };
+
+  function createWith(create: ContractsRepository["create"]) {
+    const repository = {
+      list: vi.fn<ContractsRepository["list"]>(),
+      findById: vi.fn<ContractsRepository["findById"]>(),
+      create: vi.fn(create),
+    } satisfies ContractsRepository;
+    return { repository, service: new ContractsService(repository, () => now) };
+  }
+
+  it("passes the computed deadline and the confirming manager to the repository", async () => {
+    const { repository, service } = createWith(() =>
+      Promise.resolve(contract({ documentoId })),
+    );
+
+    await service.create(input, managerId);
+
+    expect(repository.create).toHaveBeenCalledWith({
+      ...input,
+      dataLimiteAviso: "2026-12-15",
+      confirmadoPorId: managerId,
+    });
+  });
+
+  it.each([
+    ["DOCUMENTO_JA_CONFIRMADO", 409],
+    ["DOCUMENTO_INVALIDO", 422],
+  ] as const)("answers %s with %d and its code", async (codigo, status) => {
+    const { service } = createWith(() =>
+      Promise.reject(new ContractCreateError(codigo)),
+    );
+
+    await expect(service.create(input, managerId)).rejects.toMatchObject({
+      status,
+      extensions: { codigo },
     });
   });
 });

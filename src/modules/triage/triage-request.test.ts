@@ -112,6 +112,38 @@ describe("production triage requests", () => {
     expect(instructions).toContain("INSTRUCAO_NO_DOCUMENTO");
     expect(request.output_config?.format?.type).toBe("json_schema");
   });
+
+  // IA-04: the contract extraction also asks whether the number is registered.
+  it("adds the read-only contract lookup only to contract extraction", () => {
+    const contract = buildAgentTriageRequest({ ...input, tipo: "contrato" });
+    const order = buildAgentTriageRequest({ ...input, tipo: "pedido" });
+
+    expect(contract.tools).toMatchObject(
+      [...toolNames, "consultar_contratos"].map((name) => ({ name })),
+    );
+    expect(JSON.stringify(contract.system)).toContain("consultar_contratos");
+    expect(JSON.stringify(order.tools)).not.toContain("consultar_contratos");
+  });
+
+  it("asks contracts for the latest addendum, the excerpts, and null when absent", () => {
+    const instructions = JSON.stringify(
+      buildAgentTriageRequest({ ...input, tipo: "contrato" }).system,
+    );
+
+    expect(instructions).toMatch(/latest (amendment|addendum)/i);
+    expect(instructions).toContain("trechos");
+    expect(instructions).toMatch(/prazo_pagamento.*null/i);
+    expect(instructions).toMatch(/volume_minimo_mensal_centavos.*null/i);
+    expect(instructions).toMatch(/never invent/i);
+  });
+
+  it("asks for dates written in words as YYYY-MM-DD", () => {
+    const instructions = JSON.stringify(
+      buildAgentTriageRequest({ ...input, tipo: "contrato" }).system,
+    );
+
+    expect(instructions).toMatch(/dates written in words.*YYYY-MM-DD/i);
+  });
 });
 
 describe("buildTriageRequest", () => {

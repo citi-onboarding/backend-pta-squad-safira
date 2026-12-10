@@ -248,7 +248,10 @@ describe("POST /contratos", () => {
       .send(createBody)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(createBody);
+    expect(contractsService.create).toHaveBeenCalledWith(
+      createBody,
+      signedInUserId,
+    );
     expect(contractDetailSchema.parse(response.body)).toEqual(detail);
   });
 
@@ -281,7 +284,7 @@ describe("POST /contratos", () => {
       .send(body)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(body);
+    expect(contractsService.create).toHaveBeenCalledWith(body, signedInUserId);
     expect(contractDetailSchema.parse(response.body)).toEqual(expectedDetail);
   });
 
@@ -299,7 +302,7 @@ describe("POST /contratos", () => {
       .send(body)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(body);
+    expect(contractsService.create).toHaveBeenCalledWith(body, signedInUserId);
     expect(contractDetailSchema.parse(response.body).inicio).toBe(body.inicio);
   });
 
@@ -405,6 +408,20 @@ describe("POST /contratos", () => {
       "DOCUMENTO_NAO_ENCONTRADO",
       { ...createBody, documentoId: documentId },
     ],
+    [
+      "document already confirmed",
+      409,
+      "Conflict",
+      "DOCUMENTO_JA_CONFIRMADO",
+      { ...createBody, documentoId: documentId },
+    ],
+    [
+      "document of another type or state",
+      422,
+      "Unprocessable Entity",
+      "DOCUMENTO_INVALIDO",
+      { ...createBody, documentoId: documentId },
+    ],
   ] as const)(
     "responds %s with the service problem",
     async (scenario, status, title, codigo, body) => {
@@ -421,7 +438,10 @@ describe("POST /contratos", () => {
         .send(body)
         .expect(status);
 
-      expect(contractsService.create).toHaveBeenCalledWith(body);
+      expect(contractsService.create).toHaveBeenCalledWith(
+        body,
+        signedInUserId,
+      );
       expectProblem(response, status);
       expect(contractCreateProblemSchema.parse(response.body)).toMatchObject({
         type,

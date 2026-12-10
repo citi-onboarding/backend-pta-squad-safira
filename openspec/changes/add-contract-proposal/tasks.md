@@ -16,9 +16,12 @@
 
 ## 3. Implementation (Red, stacked PR)
 
-- [ ] 3.1 Start `feat/contractProposalImpl` on the contract branch. With the fake Anthropic client, add tests for a contract with a printed end, a term in months, dates in words, an addendum, the payment terms "30 dias", "à vista", and "30/60/90", a registered number, a term already over, and `consultar_contratos`.
-- [ ] 3.2 Add contract tests for the document confirmation: 201 with the document confirmed in the same transaction, 409 on the second save, 422 for another type or state, and the document unchanged when the contract fails. Cover the transaction with PostgreSQL integration tests.
-- [ ] 3.3 Run the new tests and record the expected failures.
+- [x] 3.1 Start `feat/contractProposalImpl` on the contract branch. With the fake Anthropic client, add tests for a contract with a printed end, a term in months, dates in words, an addendum, the payment terms "30 dias", "à vista", and "30/60/90", a registered number, a term already over, and `consultar_contratos`. Tests: `payment-term.test.ts`, `contract-proposal.test.ts`, the contract cases in `triage-request.test.ts` (lookup tool, addendum, excerpts, nulls, dates in words), and two route cases in `triage.router.test.ts` (proposal with the lookup, and the registered-number alert recomputed on reopen).
+- [x] 3.2 Add contract tests for the document confirmation: 201 with the document confirmed in the same transaction, 409 on the second save, 422 for another type or state, and the document unchanged when the contract fails. Cover the transaction with PostgreSQL integration tests. Also: the router passes the signed-in manager to `create`, the service passes `confirmadoPorId` to the repository, and two concurrent saves of one document give 201 and 409 `DOCUMENTO_JA_CONFIRMADO`.
+- [x] 3.3 Run the new tests and record the expected failures. Result, 09/12, Node 22.23.5:
+  - Unit, 6 files: 14 of 145 fail. `payment-term.js` and `contract-proposal.js` do not exist; the prompt has no `consultar_contratos`, addendum, excerpt, or dates-in-words instructions; the triage returns `contrato: null`; the router calls `create` without the manager; the service does not pass `confirmadoPorId`. The service mapping of `DOCUMENTO_JA_CONFIRMADO` and `DOCUMENTO_INVALIDO` already passes from the contract PR.
+  - Integration, `contracts.integration.test.ts`: 6 of 16 fail. The document stays `AGUARDANDO_CONFIRMACAO`, the second save and the race give 201 instead of 409, and other types or states give 201 instead of 422. The rollback case passes, since the document is not touched today.
+  - Typecheck fails only on the missing modules, `contractNumberExists`, and the second `create` argument.
 
 ## 4. Implementation (Green)
 
