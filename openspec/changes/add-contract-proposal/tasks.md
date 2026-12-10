@@ -40,7 +40,11 @@
 
 ## 6. Implementation (Consolidation)
 
-- [ ] 6.1 Review with `/code-review` and `/citi-code-review` and fix the findings with tests.
+- [ ] 6.1 Review with `/code-review` and `/citi-code-review` and fix the findings with tests. `/citi-code-review`, 10/12: request changes, with 1 critical and 3 improvements.
+  - Critical 1, fixed: the OpenAPI kept the contract PR's "until the IA-04 implementation" wording. Red: `describes the document confirmation as live` failed on the 409 text. Green: the four texts describe the confirmation as live; `openapi.json` regenerated; 36 of 36 contract OpenAPI and schema tests; `openapi:check` passes. Refactor: skipped, text only.
+  - Improvement 2, open: a confirmed triage shows `CONTRATO_JA_CADASTRADO` about its own contract. The spec is updated first.
+  - Improvement 3, open: a document discarded during the save answers `DOCUMENTO_JA_CONFIRMADO` instead of `DOCUMENTO_INVALIDO`.
+  - Improvement 4, open: `confirmadoEm` uses `new Date()` in the repository instead of the service clock.
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results in the implementation PR.
 - [ ] 6.3 Run the spike contracts through the real triage and grade them with `gradeContract`, only with the PM's approval, since this sends client PDFs to the model provider and spends quota. Record the table in the PR, or record that it was not run.
 - [ ] 6.4 Write `docs/changes/add-contract-proposal.md`, and the handoff to QA-01 and to whoever is on S3T14 (`consultar_contratos` in the allowed tools).

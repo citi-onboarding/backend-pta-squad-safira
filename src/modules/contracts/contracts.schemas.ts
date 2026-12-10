@@ -188,7 +188,7 @@ export const contractCreateProblemSchema = z
     requestId: z.string(),
     codigo: z.enum(CONTRACT_PROBLEM_CODES).openapi({
       description:
-        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO, from the IA-04 implementation, are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO, from the IA-04 implementation (a document that is not a CONTRATO awaiting confirmation), are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
+        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO (a document that is not a CONTRATO awaiting confirmation) are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
     }),
   })
   .openapi("ContractCreateProblem");

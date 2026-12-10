@@ -187,26 +187,15 @@ describe("contracts OpenAPI contract", () => {
     ]);
   });
 
-  // The contract PR publishes the codes before the implementation emits them;
-  // the text must not describe the confirmation as live yet.
-  it("says the document confirmation arrives with the IA-04 implementation", () => {
+  // IA-04: the implementation confirms the document, so the published text
+  // describes it as live, without the contract PR's "until" wording.
+  it("describes the document confirmation as live", () => {
     const create = contracts?.post;
     assert(create, "POST /contratos is missing from openapi.json");
     const conflict = create.responses?.["409"];
     const unprocessable = create.responses?.["422"];
     assert(conflict && !isReferenceObject(conflict), "Missing 409");
     assert(unprocessable && !isReferenceObject(unprocessable), "Missing 422");
-
-    expect(create.description).toMatch(
-      /until the IA-04 implementation, documentoId is only checked to exist/i,
-    );
-    expect(conflict.description).toMatch(
-      /DOCUMENTO_JA_CONFIRMADO.*from the IA-04 implementation/i,
-    );
-    expect(unprocessable.description).toMatch(
-      /DOCUMENTO_INVALIDO.*from the IA-04 implementation/i,
-    );
-
     const problem = document.components?.schemas?.ContractCreateProblem;
     assert(
       problem && !isReferenceObject(problem),
@@ -214,12 +203,20 @@ describe("contracts OpenAPI contract", () => {
     );
     const codigo = problem.properties?.codigo;
     assert(codigo && !isReferenceObject(codigo), "Missing codigo");
-    expect(codigo.description).toMatch(
-      /DOCUMENTO_JA_CONFIRMADO, from the IA-04 implementation/i,
+
+    expect(create.description).toMatch(
+      /it is marked CONFIRMADO, with the signed-in manager and the time, in the same transaction/i,
     );
-    expect(codigo.description).toMatch(
-      /DOCUMENTO_INVALIDO, from the IA-04 implementation/i,
-    );
+    expect(conflict.description).toMatch(/DOCUMENTO_JA_CONFIRMADO: /);
+    expect(unprocessable.description).toMatch(/DOCUMENTO_INVALIDO: /);
+    for (const text of [
+      create.description,
+      conflict.description,
+      unprocessable.description,
+      codigo.description,
+    ]) {
+      expect(text).not.toMatch(/IA-04 implementation/i);
+    }
   });
 
   it("publishes POST /contratos with valid examples and the shared detail response schema", () => {
