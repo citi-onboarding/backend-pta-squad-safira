@@ -45,19 +45,22 @@ Let salespeople review the lines of a purchase order PDF against the current cat
 
 ## Validations executed
 
-| Command                 | Result                                                                                                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm format:check`     | Exit 0. All matched files follow Prettier formatting.                                                                                                                                                                         |
-| `pnpm verify`           | Exit 0. Typecheck and lint passed. Vitest passed 1,740 tests in 96 files and 3 architecture checks in 1 file. OpenSpec, OpenAPI consistency, and skill parity passed.                                                         |
-| `pnpm spec:validate`    | 30 passed, 0 failed in strict mode.                                                                                                                                                                                           |
-| `pnpm test:coverage`    | 1,740 tests passed. Configured shared-code coverage was 98.47% statements (582/591), 94.97% branches (340/358), 97.68% functions (169/173), and 98.72% lines (543/550).                                                       |
-| `pnpm build`            | Exit 0. Typecheck and production compilation completed.                                                                                                                                                                       |
-| `pnpm test:integration` | 248 passed in 18 files using PostgreSQL via Testcontainers.                                                                                                                                                                   |
-| `pnpm test:container`   | Exit 0. Built the application and migration images, applied 5 existing migrations, and checked `/health/live`, `/health/ready`, `/openapi.json`, and `/docs/`. The command reported `Production container smoke test passed.` |
+The focused Green run passed 37 tests in the two triage suites, including the four tests from Red.
 
-The table above records the original implementation verification. The review adjustments are in Red with the revised OpenSpec validated in strict mode (30 passed).
+| Command                  | Result                                                                                                                                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm format`            | Exit 0. Prettier completed across the repository.                                                                                                                                                                              |
+| `pnpm format:check`      | Exit 0. All matched files follow Prettier formatting.                                                                                                                                                                          |
+| `pnpm verify`            | Exit 1 after retrying with loopback access. Typecheck and lint passed. Vitest reported 1,799 passed and 1 failed in 98 files. The failed test reported the missing generated `.claude/skills/citi-understanding-check` mirror. |
+| `pnpm test:architecture` | Exit 0. All 3 architecture tests passed in 1 file.                                                                                                                                                                             |
+| `pnpm spec:validate`     | Exit 0. All 30 items passed in strict mode.                                                                                                                                                                                    |
+| `pnpm openapi:check`     | Exit 0. The generated API contract matches the checked-in document.                                                                                                                                                            |
+| `pnpm test:coverage`     | Exit 1. Vitest reported 1,799 passed and 1 failed in 98 files, with the same missing mirror. Vitest emitted no coverage percentages.                                                                                           |
+| `pnpm build`             | Exit 0. Typecheck and production compilation completed.                                                                                                                                                                        |
+| `pnpm test:integration`  | Exit 0. All 248 tests passed in 18 files using PostgreSQL via Testcontainers.                                                                                                                                                  |
+| `pnpm test:container`    | Exit 0. Built both images, applied 5 existing migrations, and checked `/health/live`, `/health/ready`, `/openapi.json`, and `/docs/`. The command reported `Production container smoke test passed.`                           |
 
-The original manual walkthrough includes two synthetic PDF inputs. The automated tests use an injected model client.
+Host checks used Node.js 24.22.1 and pnpm 12.5.1. The container images used Node.js 22.23.2.
 
 ## Related artifacts
 
@@ -78,7 +81,7 @@ The original manual walkthrough includes two synthetic PDF inputs. The automated
 
 A manual run with the live Anthropic model on five synthetic PDFs found repeated observations across classification and extraction. It also found an extraction observation claiming that 250 m was left unconverted while the item review showed a three-roll suggestion. The model treated "Favor manter as condições do contrato anterior" as an instruction to the system.
 
-The SDD specifies that tool-enabled purchase order extraction receives the classification observations and reports only new ones. Exact duplicates are still discarded when the two stages are combined. The prompt directs the model to leave unit review, roll conversion, inactive status, ERP table price, and catalog matching to the per-item review. The synthetic example assigns the request to keep prior contract terms to `CONDICAO_DE_PAGAMENTO_SOLICITADA`. The calibration is in Red.
+The SDD specifies that tool-enabled purchase order extraction receives the classification observations and reports only new ones. Exact duplicates are still discarded when the two stages are combined. The prompt directs the model to leave unit review, roll conversion, inactive status, ERP table price, and catalog matching to the per-item review. The synthetic example assigns the request to keep prior contract terms to `CONDICAO_DE_PAGAMENTO_SOLICITADA`.
 
 ### ERP roll table
 

@@ -463,7 +463,11 @@ export async function runDocumentTriageAgent(
       PropostaPedido | PropostaContrato
     >(
       dependencies,
-      buildAgentTriageRequest({ ...input, tipo }),
+      buildAgentTriageRequest({
+        ...input,
+        tipo,
+        observacoesDaClassificacao: classification.data.observacoes,
+      }),
       proposalSchema(tipo),
       trace,
     );
