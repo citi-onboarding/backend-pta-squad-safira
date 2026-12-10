@@ -274,15 +274,35 @@ describe("contract proposal contract", () => {
       "an unknown excerpt",
       { trechos: { ...contratoValido.trechos, inicio: "x" } },
     ],
-    [
-      "an excerpt longer than 300 characters",
-      { trechos: { ...contratoValido.trechos, fim: "x".repeat(301) } },
-    ],
   ])("rejects a proposal with %s", (_label, fields) => {
     expect(
       propostaContratoSchema.safeParse({ ...contratoValido, ...fields })
         .success,
     ).toBe(false);
+  });
+
+  // Structured outputs do not enforce maxLength; an excerpt only supports the
+  // review, so a long one is cut instead of failing the triage.
+  it("cuts a model excerpt longer than 300 characters to its first 300", () => {
+    const longo = "a".repeat(300) + "b";
+
+    const proposta = propostaContratoSchema.parse({
+      ...contratoValido,
+      trechos: { ...contratoValido.trechos, renovacao: longo },
+    });
+
+    expect(proposta.trechos.renovacao).toBe("a".repeat(300));
+  });
+
+  it("keeps an excerpt of exactly 300 characters", () => {
+    const exato = "a".repeat(300);
+
+    const proposta = propostaContratoSchema.parse({
+      ...contratoValido,
+      trechos: { ...contratoValido.trechos, fim: exato },
+    });
+
+    expect(proposta.trechos.fim).toBe(exato);
   });
 
   it("rejects a notice deadline sent by the model", () => {
@@ -717,6 +737,18 @@ describe("triage review result contract", () => {
       expect(triageResultSchema.safeParse(result).success).toBe(false);
     },
   );
+
+  it("keeps the 300-character limit on the excerpts of the response", () => {
+    const result = {
+      ...contractResult,
+      contrato: {
+        ...reviewContract,
+        trechos: { ...reviewContract.trechos, renovacao: "a".repeat(301) },
+      },
+    };
+
+    expect(triageResultSchema.safeParse(result).success).toBe(false);
+  });
 
   it("rejects a proposal date that is not YYYY-MM-DD", () => {
     const result = {

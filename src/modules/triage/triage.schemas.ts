@@ -68,7 +68,15 @@ const codigoCliente = z.string().regex(/^C\d{4}$/);
 const codigoProduto = z.string().regex(/^P\d{5}$/);
 const textoDoDocumento = z.string().nullable();
 // A short excerpt of the contract a value came from, or null (IA-04).
-const trechoDoContrato = z.string().max(300).nullable();
+const TRECHO_MAX_LENGTH = 300;
+const trechoDoContrato = z.string().max(TRECHO_MAX_LENGTH).nullable();
+// Structured outputs do not enforce maxLength, and an excerpt only supports
+// the review: the model's longer excerpt is cut instead of failing the triage.
+// `overwrite` keeps the schema representable for the model, unlike `transform`.
+const trechoLidoPeloModelo = z
+  .string()
+  .overwrite((trecho) => trecho.slice(0, TRECHO_MAX_LENGTH))
+  .nullable();
 
 const alertaSchema = z.strictObject({
   categoria: z.enum(categoriasDeAlertaDoModelo),
@@ -115,11 +123,11 @@ export const propostaContratoSchema = z
     tem_aditivo: z.boolean(),
     // Where each value came from, for the "Do contrato" excerpts of the form.
     trechos: z.strictObject({
-      fim: trechoDoContrato,
-      aviso_previo: trechoDoContrato,
-      renovacao: trechoDoContrato,
-      prazo_pagamento: trechoDoContrato,
-      volume_minimo: trechoDoContrato,
+      fim: trechoLidoPeloModelo,
+      aviso_previo: trechoLidoPeloModelo,
+      renovacao: trechoLidoPeloModelo,
+      prazo_pagamento: trechoLidoPeloModelo,
+      volume_minimo: trechoLidoPeloModelo,
     }),
     alertas: z.array(alertaSchema),
   })

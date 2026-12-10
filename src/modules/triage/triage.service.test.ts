@@ -162,6 +162,34 @@ describe("production document triage agent", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  // IA-04: an excerpt only supports the review, so a long one must not turn a
+  // readable contract into ERRO.
+  it("keeps a contract whose excerpt is longer than 300 characters", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "contrato",
+          motivo: contractReason,
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        finalResponse({
+          ...contract,
+          trechos: { ...contract.trechos, renovacao: "a".repeat(301) },
+        }),
+      );
+
+    await expect(
+      runDocumentTriageAgent(dependencies, input),
+    ).resolves.toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+    });
+  });
+
   it("returns the reason and a document instruction for OUTRO after classification", async () => {
     const { create, dependencies, findByCnpj, findByName, input } = setup();
     const reason = "O documento é um comprovante de entrega.";

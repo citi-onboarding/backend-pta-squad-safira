@@ -187,6 +187,41 @@ describe("contracts OpenAPI contract", () => {
     ]);
   });
 
+  // The contract PR publishes the codes before the implementation emits them;
+  // the text must not describe the confirmation as live yet.
+  it("says the document confirmation arrives with the IA-04 implementation", () => {
+    const create = contracts?.post;
+    assert(create, "POST /contratos is missing from openapi.json");
+    const conflict = create.responses?.["409"];
+    const unprocessable = create.responses?.["422"];
+    assert(conflict && !isReferenceObject(conflict), "Missing 409");
+    assert(unprocessable && !isReferenceObject(unprocessable), "Missing 422");
+
+    expect(create.description).toMatch(
+      /until the IA-04 implementation, documentoId is only checked to exist/i,
+    );
+    expect(conflict.description).toMatch(
+      /DOCUMENTO_JA_CONFIRMADO.*from the IA-04 implementation/i,
+    );
+    expect(unprocessable.description).toMatch(
+      /DOCUMENTO_INVALIDO.*from the IA-04 implementation/i,
+    );
+
+    const problem = document.components?.schemas?.ContractCreateProblem;
+    assert(
+      problem && !isReferenceObject(problem),
+      "Missing ContractCreateProblem component",
+    );
+    const codigo = problem.properties?.codigo;
+    assert(codigo && !isReferenceObject(codigo), "Missing codigo");
+    expect(codigo.description).toMatch(
+      /DOCUMENTO_JA_CONFIRMADO, from the IA-04 implementation/i,
+    );
+    expect(codigo.description).toMatch(
+      /DOCUMENTO_INVALIDO, from the IA-04 implementation/i,
+    );
+  });
+
   it("publishes POST /contratos with valid examples and the shared detail response schema", () => {
     const create = contracts?.post;
     assert(create, "POST /contratos is missing from openapi.json");
