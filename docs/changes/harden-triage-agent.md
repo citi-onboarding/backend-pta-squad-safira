@@ -63,11 +63,9 @@ Run on Node 22.23.2 on 2026-12-09, Windows 10, with `develop` up to #68 merged.
   strict OpenSpec validations, OpenAPI, skills): passed.
 - `pnpm test:integration`: passed, 235 tests in 17 files.
 - `pnpm build`: passed.
-- `pnpm test:container`: the script failed because a local API container held
-  port 3001. A copy outside the repository that publishes host port 3011 passed,
-  with both migrations applied.
-- `pnpm test:coverage`: last run before #67 and #68 and before the second
-  migration, 98.36% lines.
+- `pnpm test:coverage`: passed on the final code, 1,768 tests, 98.36% lines.
+- `pnpm test:container`: passed with the original command, all 7 migrations
+  applied, after stopping the local API container that held port 3001.
 - `openspec validate harden-triage-agent --strict`: passed (part of `verify`).
 
 ## Related artifacts
