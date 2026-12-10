@@ -36,7 +36,7 @@
 
 ## 5. Implementation (Refactor)
 
-- [ ] 5.1 Improve the changed code without changing behavior, keeping module isolation and the transaction boundary. Rerun the affected suites.
+- [x] 5.1 Improve the changed code without changing behavior, keeping module isolation and the transaction boundary. Rerun the affected suites. Done, 10/12: the agent runs one typed turn per document type, so the contract proposal needs no cast; `contractForReview` takes only the proposal and the customer, and the caller decides when a contract applies. Unit (triage, contracts, spike): 25 files, 547 of 547; typecheck and lint pass. Integration (triage and contracts): 33 of 33.
 
 ## 6. Implementation (Consolidation)
 

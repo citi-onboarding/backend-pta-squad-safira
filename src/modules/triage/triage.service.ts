@@ -22,7 +22,6 @@ import type { createDocumentStorage } from "./document-storage.js";
 import {
   buildAgentClassificationRequest,
   buildAgentTriageRequest,
-  proposalSchema,
   toCustomerReference,
 } from "./triage-request.js";
 import type { CustomerReference } from "./triage-request.js";
@@ -30,6 +29,8 @@ import {
   agentClassificationSchema,
   contractToolArguments,
   customerToolArguments,
+  propostaContratoSchema,
+  propostaPedidoSchema,
   triageExecutionSchema,
 } from "./triage.schemas.js";
 import type {
@@ -349,23 +350,31 @@ export async function runDocumentTriageAgent(
   let nomeNoDocumento: string | null = null;
   let contratoProposto: PropostaContrato | null = null;
   if (tipo !== "outro") {
-    const extraction = await runStructuredTurn<
-      PropostaPedido | PropostaContrato
-    >(
-      dependencies,
-      buildAgentTriageRequest({ ...input, tipo }),
-      proposalSchema(tipo),
-      trace,
-    );
-    if (!extraction.ok) return unread(extraction.error);
-    // The schema for each type is chosen by `tipo`, so a contract read here is
-    // always a contract proposal.
+    const request = buildAgentTriageRequest({ ...input, tipo });
+    // One turn per type, so a contract keeps its proposal type without a cast.
+    let proposta: PropostaPedido | PropostaContrato;
     if (tipo === "contrato") {
-      contratoProposto = extraction.data as PropostaContrato;
+      const turn = await runStructuredTurn(
+        dependencies,
+        request,
+        propostaContratoSchema,
+        trace,
+      );
+      if (!turn.ok) return unread(turn.error);
+      proposta = contratoProposto = turn.data;
+    } else {
+      const turn = await runStructuredTurn(
+        dependencies,
+        request,
+        propostaPedidoSchema,
+        trace,
+      );
+      if (!turn.ok) return unread(turn.error);
+      proposta = turn.data;
     }
-    cnpjNoDocumento = extraction.data.cnpj_no_documento;
-    nomeNoDocumento = extraction.data.nome_cliente_no_documento;
-    for (const observation of extraction.data.alertas) {
+    cnpjNoDocumento = proposta.cnpj_no_documento;
+    nomeNoDocumento = proposta.nome_cliente_no_documento;
+    for (const observation of proposta.alertas) {
       const alreadyReported = observacoes.some(
         ({ categoria, detalhe }) =>
           categoria === observation.categoria &&
@@ -469,14 +478,13 @@ function internalTriageError(): HttpProblem {
 
 // Computed on every read, so the registry alerts follow current data (IA-04).
 async function contractForReview(
-  { cliente, execucao }: StoredTriage,
-  contratoProposto: PropostaContrato | null | undefined,
+  proposta: PropostaContrato,
+  cliente: CustomerRecord | null,
   repository: Pick<TriageRepository, "contractNumberExists">,
   today: string,
-): Promise<TriageResult["contrato"]> {
-  if (execucao.resultado.tipo !== "CONTRATO" || !contratoProposto) return null;
+): Promise<NonNullable<TriageResult["contrato"]>> {
   return buildContractProposal({
-    proposta: contratoProposto,
+    proposta,
     cliente: cliente
       ? {
           id: cliente.id,
@@ -484,9 +492,7 @@ async function contractForReview(
           razaoSocial: cliente.razaoSocial,
         }
       : null,
-    numeroJaCadastrado: await repository.contractNumberExists(
-      contratoProposto.numero,
-    ),
+    numeroJaCadastrado: await repository.contractNumberExists(proposta.numero),
     today,
   });
 }
@@ -519,9 +525,9 @@ async function asReviewResult(
     passos: execucao.passos,
     pedido: null,
     contrato:
-      situacao === "ERRO"
-        ? null
-        : await contractForReview(record, contratoProposto, repository, today),
+      situacao !== "ERRO" && snapshot.tipo === "CONTRATO" && contratoProposto
+        ? await contractForReview(contratoProposto, cliente, repository, today)
+        : null,
   };
   if (situacao === "ERRO") {
     return { ...common, situacao, tipo: null, motivo: null };
