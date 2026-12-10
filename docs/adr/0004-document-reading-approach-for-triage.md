@@ -307,7 +307,7 @@ cache. Customer lookups run in memory, so database time is not included.
 Run it from the backend repository folder, in PowerShell. The key is typed at
 a hidden prompt and stays only in that terminal session. The script reads no
 `.env` file; the PDFs and `referencia-clientes.json` stay outside the
-repository, in `..materiais-distrilux`.
+repository, in `..\materiais-distrilux`.
 
 ```powershell
 # Dry run: counts the documents and calls nothing.
@@ -316,7 +316,7 @@ pnpm exec tsx scripts/agent-spike/measure-triage.ts
 $secure = Read-Host "Anthropic API key" -AsSecureString
 $env:ANTHROPIC_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
 pnpm exec tsx scripts/agent-spike/measure-triage.ts --execute |
-  Tee-Object ..materiais-distriluxspikemedicao-ia-05.txt
+  Tee-Object ..\materiais-distrilux\spike\medicao-ia-05.txt
 Remove-Item Env:ANTHROPIC_API_KEY
 ```
 

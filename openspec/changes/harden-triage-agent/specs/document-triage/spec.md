@@ -69,6 +69,11 @@ Production triage SHALL classify a readable PDF as `PEDIDO`, `CONTRATO`, or `OUT
 - **WHEN** the model reports an embedded instruction during classification of a readable `OUTRO` document
 - **THEN** the result includes `INSTRUCAO_NO_DOCUMENTO` with the text in `observacoes` after the classification, without an extraction request
 
+#### Scenario: Model calls an allowed tool with invalid arguments
+
+- **WHEN** the model calls `buscar_cliente_por_cnpj` or `buscar_cliente_por_nome` with arguments outside the tool's schema
+- **THEN** nothing is looked up, the model receives a tool error with the validation error, and this counts as the single new attempt of the request: the triage continues with a valid reply, and a second reply outside the schema, an invalid answer or invalid arguments, records `ERRO`
+
 #### Scenario: Model keeps asking for customer data
 
 - **WHEN** the model answers five consecutive replies of one request with customer lookups and asks for a sixth lookup round

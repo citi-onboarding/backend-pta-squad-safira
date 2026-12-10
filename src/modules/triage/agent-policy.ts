@@ -57,13 +57,6 @@ export function retryDelayMs(error: unknown): number {
     : PROVIDER_RETRY_DELAY_MS;
 }
 
-/** PROVISIONAL (PM to confirm): a lookup records the value the model sent. */
-export function recordedLookupInput(
-  input: Record<string, string>,
-): Record<string, string> {
-  return input;
-}
-
 export function recordedToolName(name: string): string {
   // The model invents this text. Cut by code point, never inside a pair.
   return Array.from(name).slice(0, 100).join("");

@@ -26,12 +26,10 @@ calls, tokens, and estimated cost.
   keeps upload, review, and recording.
 - `pricing.ts` moved from `scripts/agent-spike/` to the triage module; the spike
   imports it from there.
-- Migration `20261209120000_add_agent_run_details` adds `modelo`, `tentativas`,
-  `tokensEntrada`, and `tokensSaida` to `ExecucaoAgente`.
-- Migration `20261209130000_allow_unknown_agent_run_attempts` makes `tentativas`
-  nullable without a default and clears the 1 written on older rows, so a record
-  from before IA-05 has no call count. A refused tool name is stored with at most
-  100 characters.
+- Migration `20261209120000_add_agent_run_details` adds the nullable columns
+  `modelo`, `tentativas`, `tokensEntrada`, and `tokensSaida` to `ExecucaoAgente`,
+  with no default, so a record from before IA-05 has no call count. A refused
+  tool name is stored with at most 100 characters.
 - `scripts/agent-spike/measure-triage.ts` measures the production flow with the
   real model.
 
@@ -59,13 +57,14 @@ calls, tokens, and estimated cost.
 Run on Node 22.23.2 on 2026-12-09, Windows 10, with `develop` up to #68 merged.
 
 - `pnpm format:check`: passed.
-- `pnpm verify` (typecheck, lint, 1,768 unit tests, 3 architecture tests, 31
+- `pnpm verify` (typecheck, lint, 1,771 unit tests, 3 architecture tests, 31
   strict OpenSpec validations, OpenAPI, skills): passed.
-- `pnpm test:integration`: passed, 235 tests in 17 files.
+- `pnpm test:integration`: passed, 234 tests in 17 files.
 - `pnpm build`: passed.
-- `pnpm test:coverage`: passed on the final code, 1,768 tests, 98.36% lines.
-- `pnpm test:container`: passed with the original command, all 7 migrations
-  applied, after stopping the local API container that held port 3001.
+- `pnpm test:coverage`: passed on the final code, 1,771 tests, 98.36% lines.
+- `pnpm test:container`: passed with the original command, after stopping the
+  local API container that held port 3001 (before the PM review merged the two
+  migrations into one; not run again).
 - `openspec validate harden-triage-agent --strict`: passed (part of `verify`).
 
 ## Related artifacts
@@ -83,11 +82,16 @@ command is in ADR-0004, section "Measurement of the full flow (IA-05)".
 
 ## Implementation notes
 
-- Provisional choices: a lookup records the CNPJ or name the model sent; a rate
-  limit (429) never reaches the fallback model; `Retry-After` is read only in
-  seconds; one completed call without a checked price makes the whole cost null.
+- Confirmed by the PM on 10/12: a lookup records the CNPJ or name the model
+  sent; a rate limit (429) never reaches the fallback model; `Retry-After` is
+  read only in seconds; once the fallback answers, the rest of the document
+  stays on it; one completed call without a checked price makes the whole cost
+  null. The limits in `agent-policy.ts` stay provisional until the measurement.
 - A timed-out call counts as a call but has no tokens or cost, although the
   provider may bill it.
-- An allowed tool with invalid arguments records `ERRO` without a new attempt.
-- The real-model measurement has not been run.
+- An allowed tool with invalid arguments runs nothing and goes back to the model
+  as a tool error; it shares the single new attempt with an answer outside the
+  schema (PM review, 10/12).
+- The real-model measurement has not been run. It is due before the
+  homologation (QA-01), and its result goes into ADR-0004.
 - The `document-triage` delta must be archived after `add-document-triage`.

@@ -675,6 +675,77 @@ describe("allowed tools", () => {
     expect(create).toHaveBeenCalledTimes(6);
     expect(result.ferramentasChamadas).toHaveLength(5);
   });
+
+  const invalidLookup = {
+    type: "tool_use",
+    id: "toolu_empty",
+    name: "buscar_cliente_por_cnpj",
+    input: { cnpj: " " },
+  } as const;
+
+  it("gives an allowed tool with invalid arguments one new attempt with the validation error", async () => {
+    const { create, dependencies, findByCnpj, input } = setup();
+    create
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [invalidLookup],
+      })
+      .mockResolvedValueOnce(classified)
+      .mockResolvedValueOnce(finalResponse(order));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "PEDIDO",
+    });
+    expect(findByCnpj).not.toHaveBeenCalled();
+    const reply = create.mock.calls[1]?.[0].messages.at(-1);
+    expect(reply).toMatchObject({
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: invalidLookup.id,
+          is_error: true,
+          content: expect.stringContaining("cnpj") as unknown,
+        },
+      ],
+    });
+    expect(result.ferramentasChamadas).toEqual([]);
+    expect(result.passos).toContainEqual(
+      expect.objectContaining({ acao: "RETRY_INVALID_RESPONSE" }),
+    );
+  });
+
+  it("records invalid tool arguments twice as unread", async () => {
+    const { create, dependencies, findByCnpj, input } = setup();
+    create.mockResolvedValue({
+      stop_reason: "tool_use",
+      content: [invalidLookup],
+    });
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({ ...unread, erro: "INVALID_MODEL_RESPONSE" });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(findByCnpj).not.toHaveBeenCalled();
+  });
+
+  it("shares the single new attempt between invalid tool arguments and an invalid answer", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [invalidLookup],
+      })
+      .mockResolvedValueOnce(finalResponse({ legivel: true, observacoes: [] }));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({ ...unread, erro: "INVALID_MODEL_RESPONSE" });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("provider retry and fallback", () => {

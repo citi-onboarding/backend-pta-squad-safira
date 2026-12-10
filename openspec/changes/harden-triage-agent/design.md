@@ -20,7 +20,7 @@ See proposal.md for the motivation. The IA-02 agent loop lives in `src/modules/t
 
 ### One allowed-tool list
 
-`allowed-tools.ts` holds each tool's name, description, and Zod argument schema. The request builder offers exactly these tools, and the loop checks the same object before running anything. The service keeps a handler per tool typed as `Record<AllowedToolName, ...>`, so adding `consultar_contratos` (S3T16) without a handler fails typecheck. A refused call returns a `tool_result` with `is_error: true`; the turn continues and counts toward the five rounds. An allowed tool with invalid arguments still records `ERRO` as in IA-02.
+`allowed-tools.ts` holds each tool's name, description, and Zod argument schema. The request builder offers exactly these tools, and the loop checks the same object before running anything. The service keeps a handler per tool typed as `Record<AllowedToolName, ...>`, so adding `consultar_contratos` (S3T16) without a handler fails typecheck. A refused call returns a `tool_result` with `is_error: true`; the turn continues and counts toward the five rounds. An allowed tool with invalid arguments runs nothing and returns a `tool_result` with `is_error: true` and the validation error; it shares the request's single new attempt with an answer outside the schema, so a second invalid reply records `ERRO`.
 
 Alternative rejected: refusing by failing the whole turn (IA-02 behavior). US-023 asks for refusal and continuation, and failing the turn lets a document force an `ERRO` with one hidden instruction.
 
@@ -59,7 +59,7 @@ Each completed call contributes its requested model and its token usage (`input`
 
 ### Migration
 
-`<timestamp>_add_agent_run_details` adds `modelo TEXT NULL`, `tentativas INTEGER NOT NULL DEFAULT 1`, `tokensEntrada INTEGER NULL`, `tokensSaida INTEGER NULL`. `20261209130000_allow_unknown_agent_run_attempts` then drops the default and the NOT NULL of `tentativas` and sets to null the 1 that the first migration wrote on existing rows (`tentativas` 1 with no model and no input tokens). Both are meant to be deployed together; a database where IA-05 already ran between them also loses the count of a run whose only call failed. Neither removes a column or a table; rollback is a forward migration that drops the columns.
+`20261209120000_add_agent_run_details` adds `modelo TEXT NULL`, `tentativas INTEGER NULL`, `tokensEntrada INTEGER NULL`, `tokensSaida INTEGER NULL`, with no default, so rows written before IA-05 have a null call count. It removes no column or table and updates no row; rollback is a forward migration that drops the columns.
 
 ### Image injection test
 

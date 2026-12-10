@@ -8,7 +8,6 @@ import {
   DOCUMENT_BUDGET_MS,
   MAX_LOOKUP_ROUNDS,
   providerFailure,
-  recordedLookupInput,
   recordedModel,
   recordedToolName,
   retryDelayMs,
@@ -143,12 +142,12 @@ type TurnResult<T> = { ok: true; data: T } | { ok: false; error: CallFailure };
 type ToolLookup = (
   customers: CustomerLookups,
   input: unknown,
-) => Promise<{
-  entrada: Record<string, string>;
-  matches: readonly CustomerReference[];
-} | null>;
+) => Promise<
+  | { entrada: Record<string, string>; matches: readonly CustomerReference[] }
+  | { problem: string }
+>;
 
-/** Validates a tool's arguments and looks them up; null means invalid ones. */
+/** Validates a tool's arguments and looks them up, or says what is invalid. */
 function customerLookup<Args extends Record<string, string>>(
   schema: ZodType<Args>,
   find: (
@@ -158,9 +157,9 @@ function customerLookup<Args extends Record<string, string>>(
 ): ToolLookup {
   return async (customers, input) => {
     const args = schema.safeParse(input);
-    if (!args.success) return null;
+    if (!args.success) return { problem: describeIssues(args.error) };
     return {
-      entrada: recordedLookupInput(args.data),
+      entrada: args.data,
       matches: await find(customers, args.data),
     };
   };
@@ -323,12 +322,15 @@ function customerCount(count: number): string {
   return count === 1 ? "1 cliente" : `${String(count)} clientes`;
 }
 
-/** Runs one requested tool, or refuses it. Null means invalid arguments. */
+/**
+ * Runs one requested tool, or refuses it. Invalid arguments run nothing and
+ * go back to the model as an error, like an answer outside the schema.
+ */
 async function runTool(
   customers: CustomerLookups,
   block: Anthropic.ToolUseBlockParam,
   trace: AgentTrace,
-): Promise<Anthropic.ToolResultBlockParam | null> {
+): Promise<{ result: Anthropic.ToolResultBlockParam; invalid: boolean }> {
   if (!isAllowedTool(block.name)) {
     trace.ferramentasChamadas.push({
       nome: recordedToolName(block.name),
@@ -343,14 +345,27 @@ async function runTool(
         "Um pedido de ferramenta fora da lista permitida foi recusado; nada foi executado.",
     });
     return {
-      type: "tool_result",
-      tool_use_id: block.id,
-      is_error: true,
-      content: "This tool is not available. Nothing was executed.",
+      result: {
+        type: "tool_result",
+        tool_use_id: block.id,
+        is_error: true,
+        content: "This tool is not available. Nothing was executed.",
+      },
+      invalid: false,
     };
   }
   const lookup = await toolLookups[block.name](customers, block.input);
-  if (lookup === null) return null;
+  if ("problem" in lookup) {
+    return {
+      result: {
+        type: "tool_result",
+        tool_use_id: block.id,
+        is_error: true,
+        content: `The arguments do not match the tool's format:\n${lookup.problem}\nCall the tool again with corrected arguments.`,
+      },
+      invalid: true,
+    };
+  }
   const { entrada, matches } = lookup;
   trace.ferramentasChamadas.push({
     nome: block.name,
@@ -364,11 +379,19 @@ async function runTool(
     detalhe: `${customerLookups[block.name]} encontrou ${customerCount(matches.length)}.`,
   });
   return {
-    type: "tool_result",
-    tool_use_id: block.id,
-    content: JSON.stringify(matches.map(toCustomerReference)),
+    result: {
+      type: "tool_result",
+      tool_use_id: block.id,
+      content: JSON.stringify(matches.map(toCustomerReference)),
+    },
+    invalid: false,
   };
 }
+
+const retryInvalidResponse = {
+  acao: "RETRY_INVALID_RESPONSE",
+  detalhe: "O agente pediu a resposta de novo porque ela veio fora do formato.",
+};
 
 async function runStructuredTurn<T>(
   dependencies: AgentDependencies,
@@ -402,11 +425,7 @@ async function runStructuredTurn<T>(
       if (answer.ok) return answer;
       if (answerRetried) return invalid;
       answerRetried = true;
-      trace.passos.push({
-        acao: "RETRY_INVALID_RESPONSE",
-        detalhe:
-          "O agente pediu a resposta de novo porque ela veio fora do formato.",
-      });
+      trace.passos.push(retryInvalidResponse);
       const previous = conversationContent(response.content);
       if (previous.length > 0) {
         messages.push({ role: "assistant", content: previous });
@@ -426,11 +445,22 @@ async function runStructuredTurn<T>(
     );
     if (toolCalls.length === 0) return invalid;
 
+    // Invalid arguments share the single new attempt of the answer.
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
+    let invalidArguments = false;
     for (const block of toolCalls) {
-      const result = await runTool(dependencies.customers, block, trace);
-      if (result === null) return invalid;
+      const { result, invalid: wrong } = await runTool(
+        dependencies.customers,
+        block,
+        trace,
+      );
+      invalidArguments ||= wrong;
       toolResults.push(result);
+    }
+    if (invalidArguments) {
+      if (answerRetried) return invalid;
+      answerRetried = true;
+      trace.passos.push(retryInvalidResponse);
     }
 
     messages.push(
