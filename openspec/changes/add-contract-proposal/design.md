@@ -78,7 +78,7 @@ The three are added to `categoriasDeAlertaDoCadastro`, as the task asks. `contra
 - **Output:** `{ numero, cadastrado }`. Nothing else about the contract.
 - The tool is offered only during contract extraction, besides the customer tools.
 - The alert in decision 6 does not depend on the model calling the tool: code checks the number on every read.
-- The S3T14 list of allowed tools (`allowed-tools.ts`) is not on `develop`. The task asks to warn whoever is on S3T14 to add this tool to it.
+- IA-05 (S3T14) reached `develop` while this change was open. It added the allowed tool list (`allowed-tools.ts`), refuses any other tool, and treats invalid arguments as the single new attempt. `consultar_contratos` joins that list, bound to the contract extraction. Each request offers only its own tools, and the agent allows exactly what the request offered, so a lookup asked during classification or purchase order extraction is refused like an unknown tool. The call is recorded in the IA-05 shape: `entrada: { numero }`, `totalResultados` 1 or 0, and `codigos: []`, since customer codes do not apply.
 
 ### 8. `antecedenciaAvisoDias` is always 30 in the proposal
 

@@ -47,6 +47,7 @@
     - Red: the new `contracts.repository.test.ts` answered `DOCUMENTO_JA_CONFIRMADO` for a discarded document, and the service passed no `confirmadoEm`.
     - Green: when the conditional update touches no row, the repository rolls back and reads the document again with the ordered checks, so a discarded document gives `DOCUMENTO_INVALIDO`. The service passes `confirmadoEm` from its clock. Contracts unit 127 of 127; contracts and triage integration 34 of 34.
     - Refactor: none needed.
+  - Merge of IA-05 (`develop` at 050c764), 10/12. IA-05 moved the agent loop to `triage-agent.ts` and added the allowed tool list. Spec first: `consultar_contratos` is allowed only in the contract extraction request, a call elsewhere is refused, invalid arguments count as the single new attempt, and the call is recorded in the IA-05 shape (`entrada`, `codigos: []`).
 - [ ] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, and `pnpm test:integration`, and record the results in the implementation PR.
 - [ ] 6.3 Run the spike contracts through the real triage and grade them with `gradeContract`, only with the PM's approval, since this sends client PDFs to the model provider and spends quota. Record the table in the PR, or record that it was not run.
 - [ ] 6.4 Write `docs/changes/add-contract-proposal.md`, and the handoff to QA-01 and to whoever is on S3T14 (`consultar_contratos` in the allowed tools).

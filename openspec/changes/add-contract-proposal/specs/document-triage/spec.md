@@ -112,12 +112,24 @@ These categories SHALL appear only in `contrato.alertas`. `CONTRATO_VENCIDO` SHA
 
 ### Requirement: Read-only contract number lookup
 
-During contract extraction the model SHALL have the read-only tool `consultar_contratos` besides the customer tools. Its input SHALL be `{ numero }`, and it SHALL answer only `{ numero, cadastrado }`. The tool SHALL NOT write, and it SHALL NOT expose other contract data (RN-19, ADR 0004). The execution record SHALL count each call like the other tools.
+During contract extraction the model SHALL have the read-only tool `consultar_contratos` besides the customer tools. Its input SHALL be `{ numero }`, and it SHALL answer only `{ numero, cadastrado }`. The tool SHALL NOT write, and it SHALL NOT expose other contract data (RN-19, ADR 0004). The execution record SHALL count each call like the other tools: the looked-up number as the input, 1 result when the number is registered and 0 otherwise, and no customer codes.
+
+The allowed tool list SHALL be the list offered in each model request. `consultar_contratos` SHALL be allowed only in the contract extraction request. A call to it during classification or purchase order extraction SHALL be refused like any tool outside the allowed list: nothing runs, the model receives an error result, and the execution records the call as refused with a step. Arguments outside its schema SHALL be handled like those of the customer tools: nothing is looked up, the model receives the validation error, and this counts as the single new attempt of the request.
 
 #### Scenario: Model checks a number
 
 - **WHEN** the model calls `consultar_contratos` with a registered number
-- **THEN** the tool answers `cadastrado: true` and nothing else about the contract, and the execution records the call
+- **THEN** the tool answers `cadastrado: true` and nothing else about the contract, and the execution records the call with the number as input, 1 result, and no customer codes
+
+#### Scenario: Model checks a number outside a contract extraction
+
+- **WHEN** the model calls `consultar_contratos` while classifying a document or extracting a purchase order
+- **THEN** nothing is looked up, the model receives an error result for that request, the execution records the call as refused with a step, and the request continues to its answer
+
+#### Scenario: Model checks a number with invalid arguments
+
+- **WHEN** the model calls `consultar_contratos` during contract extraction with arguments outside its schema
+- **THEN** nothing is looked up, the model receives the validation error, and this counts as the single new attempt of the request: the triage continues with a valid reply, and a second reply outside the schema records `ERRO`
 
 ## MODIFIED Requirements
 
