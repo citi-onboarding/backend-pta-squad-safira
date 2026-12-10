@@ -51,7 +51,7 @@ export type CategoriaDeAlertaDoModelo =
 export type CategoriaDeAlertaDoCadastro =
   (typeof categoriasDeAlertaDoCadastro)[number];
 
-const codigoCliente = z.string().regex(/^C\d{4}$/);
+export const codigoCliente = z.string().regex(/^C\d{4}$/);
 const codigoProduto = z.string().regex(/^P\d{5}$/);
 const textoDoDocumento = z.string().nullable();
 

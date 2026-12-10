@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import { codigoCliente } from "./triage.schemas.js";
+
 const customerCodeArguments = z.strictObject({
-  cliente: z.string().regex(/^C\d{4}$/),
+  cliente: codigoCliente,
 });
 
 /**
