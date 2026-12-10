@@ -34,7 +34,9 @@ succeed.
    `/citi-understanding-check` before its pull request goes up. If it has not
    run for this task, stop here and run it with the developer; only then
    continue. Never fill in or open the pull request before it, and never run
-   the check on the developer's behalf.
+   the check on the developer's behalf. A Claude Code hook
+   (`.claude/settings.json`) blocks `gh pr create` until the check ran on the
+   branch; `pnpm understanding:skip` skips it and tells the PM.
 
 1. Read `.github/pull_request_template.md` **from this repository**. Its sections
    differ between repositories — never assume a shape you have seen elsewhere.
