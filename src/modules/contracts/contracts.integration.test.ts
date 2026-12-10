@@ -39,6 +39,7 @@ const apiNumbers = [
   "CT-EX-DOCUMENT-ROLLBACK",
   "CT-EX-DOCUMENT-RACE-A",
   "CT-EX-DOCUMENT-RACE-B",
+  "CT-EX-CORRECTED-CLIENT",
 ] as const;
 const seedNumbers = ["CT-SEED-01", "CT-SEED-02", "CT-SEED-03", "CT-SEED-04"];
 const seedSummary = { emDia: 1, avisar: 1, prazoDeAvisoVencido: 1, vencido: 1 };
@@ -213,7 +214,11 @@ describe("contracts with PostgreSQL", () => {
 
     // IA-04: a contract document awaiting confirmation, as the triage leaves it.
     async function contractDocument(
-      overrides: { tipo?: "CONTRATO" | "PEDIDO"; situacao?: string } = {},
+      overrides: {
+        tipo?: "CONTRATO" | "PEDIDO";
+        situacao?: string;
+        clienteId?: string;
+      } = {},
     ) {
       const db = integrationDatabase();
       const sender = await db.usuario.findFirstOrThrow({
@@ -223,7 +228,7 @@ describe("contracts with PostgreSQL", () => {
       return db.documento.create({
         data: {
           arquivo: "contrato-revisado.pdf",
-          clienteId: clientId,
+          clienteId: overrides.clienteId ?? clientId,
           tipo: overrides.tipo ?? "CONTRATO",
           situacao: (overrides.situacao ??
             "AGUARDANDO_CONFIRMACAO") as "AGUARDANDO_CONFIRMACAO",
@@ -257,6 +262,36 @@ describe("contracts with PostgreSQL", () => {
       expect(confirmed.situacao).toBe("CONFIRMADO");
       expect(confirmed.confirmadoPorId).toBe(fernanda.id);
       expect(confirmed.confirmadoEm).toBeInstanceOf(Date);
+    });
+
+    // The triage may identify the wrong customer; the manager corrects it.
+    it("saves the client chosen in review even when the triage identified another", async () => {
+      const manager = await signInAsManager();
+      const db = integrationDatabase();
+      const triaged = await db.cliente.findUniqueOrThrow({
+        where: { codigoErp: "C9002" },
+        select: { id: true },
+      });
+      const document = await contractDocument({ clienteId: triaged.id });
+
+      const created = await manager
+        .post(path)
+        .send({
+          ...createBody("CT-EX-CORRECTED-CLIENT"),
+          documentoId: document.id,
+        })
+        .expect(201);
+
+      expect(contractDetailSchema.parse(created.body)).toMatchObject({
+        cliente: { id: clientId },
+        documentoId: document.id,
+      });
+      await expect(
+        db.documento.findUniqueOrThrow({
+          where: { id: document.id },
+          select: { situacao: true },
+        }),
+      ).resolves.toEqual({ situacao: "CONFIRMADO" });
     });
 
     it("returns 409 DOCUMENTO_JA_CONFIRMADO when the document is saved again", async () => {

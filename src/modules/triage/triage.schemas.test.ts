@@ -242,6 +242,54 @@ describe("contract proposal contract", () => {
     ).toBe(false);
   });
 
+  // IA-04: code computes dates from these, so an absurd value must not reach it.
+  it.each([1, 120])("accepts a duration of %s months", (vigencia_meses) => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        fim: null,
+        vigencia_meses,
+        data_base_vigencia: "2025-12-10",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a duration above 120 months", () => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        fim: null,
+        vigencia_meses: 121,
+        data_base_vigencia: "2025-12-10",
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([0, 3650])("accepts a notice period of %s days", (aviso) => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        aviso_previo_dias: aviso,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a notice period above 3650 days, the limit for saving a contract", () => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        aviso_previo_dias: 3651,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("reads the contract number without surrounding spaces", () => {
+    expect(
+      propostaContratoSchema.parse({ ...contratoValido, numero: " CT-001 " })
+        .numero,
+    ).toBe("CT-001");
+  });
+
   // IA-04: a contract without them must not make the model invent a value.
   it("accepts a contract without payment term or minimum volume", () => {
     const proposta = {

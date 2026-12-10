@@ -105,16 +105,20 @@ export const propostaPedidoSchema = z.strictObject({
 
 export const propostaContratoSchema = z
   .strictObject({
-    numero: z.string(),
+    // Stored numbers never have surrounding spaces, so the registry check
+    // must not see them either (IA-04).
+    numero: z.string().trim(),
     cliente: codigoCliente.nullable(),
     nome_cliente_no_documento: textoDoDocumento,
     cnpj_no_documento: textoDoDocumento,
     inicio: z.iso.date(),
     fim: z.iso.date().nullable(),
     // When the document states only a duration, code computes the end (RN-19).
-    vigencia_meses: z.number().int().positive().nullable(),
+    // IA-04: code computes dates from these, so an absurd value is an answer
+    // outside the schema. The notice limit is the one for saving a contract.
+    vigencia_meses: z.number().int().positive().max(120).nullable(),
     data_base_vigencia: z.iso.date().nullable(),
-    aviso_previo_dias: z.number().int().nonnegative(),
+    aviso_previo_dias: z.number().int().nonnegative().max(3650),
     renovacao_automatica: z.boolean(),
     // Null when the contract states none: the model never invents a value
     // (IA-04). Code normalizes the printed term into days.

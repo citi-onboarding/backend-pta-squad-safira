@@ -195,6 +195,40 @@ describe("production document triage agent", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  // IA-04: code computes dates from these, so a value above its limit is an
+  // answer outside the schema and gets the single new attempt.
+  it.each([
+    ["a notice period above 3650 days", { aviso_previo_dias: 3651 }],
+    [
+      "a term above 120 months",
+      { fim: null, vigencia_meses: 121, data_base_vigencia: "2026-01-01" },
+    ],
+  ])("asks once more for a contract with %s", async (_case, fields) => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "contrato",
+          motivo: contractReason,
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(finalResponse({ ...contract, ...fields }))
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+    });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(result.passos).toContainEqual(
+      expect.objectContaining({ acao: "RETRY_INVALID_RESPONSE" }),
+    );
+  });
+
   // IA-04: an excerpt only supports the review, so a long one must not turn a
   // readable contract into ERRO.
   it("keeps a contract whose excerpt is longer than 300 characters", async () => {

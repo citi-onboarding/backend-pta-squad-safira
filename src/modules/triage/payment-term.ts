@@ -6,6 +6,8 @@ export interface PrazoPagamentoNormalizado {
 }
 
 const NUMBER = /\d+/g;
+// One number of days, optionally with the number in words: "30 (trinta) dias".
+const DAYS = /\b(\d+)\s*(?:\([^)]*\)\s*)?(?:dias|ddl|dd)\b/;
 const CASH = /\ba vista\b/;
 const MAX_DIAS = 2_147_483_647;
 
@@ -18,8 +20,9 @@ function semAcentos(texto: string): string {
 
 /**
  * IA-04: the model returns the payment term as printed; code turns it into
- * days. Cash is 0 days, one whole number is that many days, and anything else
- * (installments, no number) is left for the manager to check.
+ * days. Cash is 0 days, one whole number of days ("N dias", "N dd", "N ddl")
+ * is that many days, and anything else (installments, a day of the month, no
+ * number) is left for the manager to check.
  */
 export function normalizarPrazoPagamento(
   texto: string | null,
@@ -29,7 +32,9 @@ export function normalizarPrazoPagamento(
   const numeros = normalizado.match(NUMBER) ?? [];
   const avista = CASH.test(normalizado);
   if (avista && numeros.length === 0) return { dias: 0, aConferir: false };
-  const dias = !avista && numeros.length === 1 ? Number(numeros[0]) : null;
+  const emDias =
+    !avista && numeros.length === 1 ? DAYS.exec(normalizado) : null;
+  const dias = emDias ? Number(emDias[1]) : null;
   // The contracts API stores the term as a PostgreSQL integer.
   if (dias !== null && dias <= MAX_DIAS) return { dias, aConferir: false };
   return { dias: null, aConferir: true };

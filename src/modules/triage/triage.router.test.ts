@@ -405,6 +405,76 @@ describe("document triage routes", () => {
     );
   });
 
+  it("checks the contract number without the spaces the model left around it", async () => {
+    const { app, repository, create } = testApp();
+    repository.contractNumberExists.mockResolvedValue(true);
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        modelOutput({ ...contractProposal, numero: " CF-2025-014 " }),
+      );
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(201);
+    const result = triageResultSchema.parse(response.body);
+
+    expect(result.contrato).toMatchObject({
+      numero: "CF-2025-014",
+      alertas: expect.arrayContaining([
+        expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+      ]) as unknown,
+    });
+    expect(repository.contractNumberExists).toHaveBeenLastCalledWith(
+      "CF-2025-014",
+      result.id,
+    );
+  });
+
+  // IA-04: code computes dates from the notice period, so an absurd value
+  // must never reach it and turn the upload or a later read into a 500.
+  it("records a contract whose notice period stays above the limit as ERRO and reopens it", async () => {
+    const { app, create } = testApp();
+    const absurd = modelOutput({
+      ...contractProposal,
+      aviso_previo_dias: 1_000_000_000,
+    });
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(absurd)
+      .mockResolvedValueOnce(absurd);
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(201);
+    const created = triageResultSchema.parse(response.body);
+
+    expect(created).toMatchObject({ situacao: "ERRO", contrato: null });
+    const reopen = await request(app)
+      .get("/triagem/" + created.id)
+      .set("Cookie", await session())
+      .expect(200);
+    expect(triageResultSchema.parse(reopen.body)).toMatchObject({
+      situacao: "ERRO",
+    });
+  });
+
   it("records the result and execution together and reopens with a current portfolio flag", async () => {
     const { app, repository, customers, create } = testApp();
     create.mockReset();

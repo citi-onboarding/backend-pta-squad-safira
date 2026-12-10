@@ -11,6 +11,8 @@ describe("normalizarPrazoPagamento", () => {
     ["pagamento em 28 dias da emissão da nota", 28],
     ["45 DDL", 45],
     [" 60 dias ", 60],
+    ["30 (trinta) dias", 30],
+    ["45 dd", 45],
   ])("reads %j as %d days", (texto, dias) => {
     expect(normalizarPrazoPagamento(texto)).toEqual({ dias, aConferir: false });
   });
@@ -33,6 +35,11 @@ describe("normalizarPrazoPagamento", () => {
     "à vista ou 30 dias",
     "2147483648 dias",
     "",
+    // A count of installments or a day of the month is not a number of days.
+    "Pagamento em 3 parcelas mensais",
+    "Vencimento todo dia 10",
+    "dia 10 do mês seguinte",
+    "30",
   ])("leaves %j for the manager to check", (texto) => {
     expect(normalizarPrazoPagamento(texto)).toEqual({
       dias: null,

@@ -17,6 +17,18 @@ For a document classified as `CONTRATO`, the portal SHALL extract a contract pro
 
 The model MAY leave the payment term, the minimum volume, and any excerpt null, and MUST NOT invent them. An excerpt only supports the review, so a longer excerpt from the model MUST NOT turn the triage into `ERRO`: the portal SHALL keep its first 300 characters. With an addendum in the same document, the proposal SHALL report the term and conditions of the latest addendum and `temAditivo: true` (US-020, criterion 4). Nothing SHALL be saved by the triage (RN-10).
 
+The portal SHALL read the model's contract number without leading or trailing whitespace, in the proposal and in every registry check. The model's notice period SHALL be an integer from 0 through 3650 days, the same limit as saving a contract, and its term in months, when present, an integer from 1 through 120. An answer outside these limits SHALL be handled like any answer outside the schema: one new attempt, then `ERRO`.
+
+#### Scenario: Contract number with surrounding spaces
+
+- **WHEN** the model reports `numero: " CT-001 "` and a contract `CT-001` is registered
+- **THEN** `contrato.numero` is `CT-001` and `contrato.alertas` includes `CONTRATO_JA_CADASTRADO`
+
+#### Scenario: Notice period or term above its limit
+
+- **WHEN** the model reports a notice period above 3650 days or a term above 120 months
+- **THEN** the portal asks for the answer once more; a valid second answer gives `AGUARDANDO_CONFIRMACAO`, and a second answer outside the limits records `ERRO`, and both the upload and every later read return the recorded triage without an HTTP 500
+
 #### Scenario: Contract with a printed end date
 
 - **WHEN** a manager uploads a contract that states its start, its end, a 60-day notice period, and automatic renewal
@@ -66,8 +78,8 @@ The portal SHALL compute every contract date in code, never take it from the mod
 The portal SHALL keep the payment term as printed in `prazoPagamentoNoDocumento` and normalize `prazoPagamentoDias` in code:
 
 - "à vista" (any letter case, with or without accents) SHALL give 0;
-- a text with one whole number of days SHALL give that number;
-- a text with several numbers, such as an installment schedule, or with no number SHALL give null and the alert `PRAZO_DE_PAGAMENTO_A_CONFERIR`;
+- a text with exactly one whole number, followed by "dias", "dd", or "ddl" (any letter case), optionally with the number in words in parentheses between them, such as "30 (trinta) dias", SHALL give that number;
+- any other text SHALL give null and the alert `PRAZO_DE_PAGAMENTO_A_CONFERIR`: several numbers, such as an installment schedule, a number of installments ("em 3 parcelas"), a day of the month ("todo dia 10"), or no number;
 - an absent term SHALL give null and no alert.
 
 #### Scenario: Thirty days
@@ -79,6 +91,11 @@ The portal SHALL keep the payment term as printed in `prazoPagamentoNoDocumento`
 
 - **WHEN** the contract states "à vista"
 - **THEN** `prazoPagamentoDias` is 0
+
+#### Scenario: Number of installments or day of the month
+
+- **WHEN** the contract states "Pagamento em 3 parcelas mensais" or "Vencimento todo dia 10"
+- **THEN** `prazoPagamentoDias` is null and `contrato.alertas` includes `PRAZO_DE_PAGAMENTO_A_CONFERIR`
 
 #### Scenario: Installment schedule
 
