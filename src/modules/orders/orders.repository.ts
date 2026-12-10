@@ -23,11 +23,7 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
-import {
-  documentDraftProblem,
-  isSubmissionStartStatus,
-  SUBMISSION_START_STATUSES,
-} from "./orders.service.js";
+import { documentDraftProblem } from "./orders.service.js";
 import type {
   CreateDocumentDraftInput,
   FinishSubmissionInput,
@@ -346,19 +342,13 @@ export class PrismaOrdersRepository implements OrdersRepository {
     order,
     usuarioId,
     now,
-    staleBefore,
   }: LockSubmissionInput): Promise<boolean> {
-    const stale =
-      order.status === "ENVIANDO" && order.atualizadoEm < staleBefore;
-    if (!stale && !isSubmissionStartStatus(order.status))
-      return Promise.resolve(false);
-
     return this.database.$transaction(async (transaction) => {
       const { count } = await transaction.pedido.updateMany({
         where: {
           id: order.id,
+          status: order.status,
           atualizadoEm: order.atualizadoEm,
-          status: stale ? "ENVIANDO" : { in: [...SUBMISSION_START_STATUSES] },
         },
         data: { status: "ENVIANDO", atualizadoEm: now },
       });

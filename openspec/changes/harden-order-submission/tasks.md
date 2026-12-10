@@ -16,12 +16,12 @@
 - [x] 3.1 Export the wait calculation from `src/shared/erp/` and use it in the read retry, with the existing ERP client tests unchanged.
 - [x] 3.2 Inject the wait into `OrdersService`, use it in `createOrderInErp` and pass it where the service is mounted.
 - [x] 3.3 Answer by the saved status after the second lock failure and in the check right after the lock.
-- [ ] 3.4 Run the focused tests, report the results and obtain confirmation before Refactor.
+- [x] 3.4 Run the focused tests, report the results and obtain confirmation before Refactor.
 
 ## 4. Refactor
 
-- [ ] 4.1 Move the lock decision to the service, reduce `lockSubmission` to the conditional update and update `orders-test-doubles.ts`. No test changes for this item; run the submission tests before and after.
-- [ ] 4.2 Review names and duplication, then rerun the focused tests.
+- [x] 4.1 Move the lock decision to the service, reduce `lockSubmission` to the conditional update and update `orders-test-doubles.ts`. No test changes for this item; run the submission tests before and after.
+- [x] 4.2 Review names and duplication, then rerun the focused tests.
 
 ## 5. Consolidation
 

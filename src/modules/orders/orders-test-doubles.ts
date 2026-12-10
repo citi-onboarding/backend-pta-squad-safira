@@ -17,7 +17,6 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
-import { isSubmissionStartStatus } from "./orders.service.js";
 import type {
   FinishSubmissionInput,
   LockSubmissionInput,
@@ -289,14 +288,12 @@ export class InMemoryOrdersRepository implements OrdersRepository {
     order,
     usuarioId,
     now,
-    staleBefore,
   }: LockSubmissionInput): Promise<boolean> {
     const current = this.orders.get(order.id);
-    if (current?.atualizadoEm.getTime() !== order.atualizadoEm.getTime())
-      return Promise.resolve(false);
-    const stale =
-      current.status === "ENVIANDO" && current.atualizadoEm < staleBefore;
-    if (!stale && !isSubmissionStartStatus(current.status))
+    if (
+      current?.status !== order.status ||
+      current.atualizadoEm.getTime() !== order.atualizadoEm.getTime()
+    )
       return Promise.resolve(false);
     current.historico.push({
       de: current.status,

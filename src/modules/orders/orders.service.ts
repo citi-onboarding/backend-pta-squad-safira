@@ -165,24 +165,27 @@ export interface OrderListRecord {
   criadoPor: { id: string; nome: string };
 }
 
-export const SUBMISSION_START_STATUSES = [
+/** After this long in ENVIANDO, another request may take the send over. */
+const SUBMISSION_LEASE_MS = 180_000;
+
+const SUBMISSION_START_STATUSES = [
   "RASCUNHO",
   "BLOQUEADO_POR_CREDITO",
   "ERRO_DE_ENVIO",
 ] as const;
-export type SubmissionStartStatus = (typeof SUBMISSION_START_STATUSES)[number];
+type SubmissionStartStatus = (typeof SUBMISSION_START_STATUSES)[number];
 
-export function isSubmissionStartStatus(
+function isSubmissionStartStatus(
   status: StatusPedido | null,
 ): status is SubmissionStartStatus {
   return SUBMISSION_START_STATUSES.some((candidate) => candidate === status);
 }
 
 export interface LockSubmissionInput {
+  /** As read: the lock is taken only while its status and time still match. */
   order: OrderRecord;
   usuarioId: string;
   now: Date;
-  staleBefore: Date;
 }
 
 export interface FinishSubmissionInput {
@@ -642,6 +645,15 @@ function shouldRetrySubmission(
   );
 }
 
+/** A send starts from a start status or takes over a stale ENVIANDO. */
+function mayTakeSubmissionLock(order: OrderRecord, now: Date): boolean {
+  if (isSubmissionStartStatus(order.status)) return true;
+  return (
+    order.status === "ENVIANDO" &&
+    now.getTime() - order.atualizadoEm.getTime() > SUBMISSION_LEASE_MS
+  );
+}
+
 function previousSubmissionStatus(order: OrderRecord): SubmissionStartStatus {
   const history = [...order.historico].sort(
     (a, b) => b.em.getTime() - a.em.getTime(),
@@ -901,14 +913,9 @@ export class OrdersService {
     // conditional write fails, another request changed the order: read it
     // once more and redo steps 1 and 2 with the current status, then try the
     // lock one last time. No loop: a second failure answers by the saved status.
-    const staleBefore = new Date(now.getTime() - 180_000);
-    const lock = (order: OrderRecord) =>
-      this.repository.lockSubmission({
-        order,
-        usuarioId: user.id,
-        now,
-        staleBefore,
-      });
+    const lock = async (order: OrderRecord) =>
+      mayTakeSubmissionLock(order, now) &&
+      this.repository.lockSubmission({ order, usuarioId: user.id, now });
     if (!(await lock(initial))) {
       initial = await this.accessible(user, id);
       if (initial.status === "ENVIANDO") throw submissionConflict("ENVIANDO");
