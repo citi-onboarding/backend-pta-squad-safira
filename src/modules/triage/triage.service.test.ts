@@ -132,6 +132,52 @@ describe("production document triage agent", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it("sends the classification observations to purchase order extraction", async () => {
+    const { create, dependencies, input } = setup();
+    const discount = {
+      categoria: "PEDIDO_DE_DESCONTO",
+      detalhe: "Pedido sintético solicita desconto de 15%.",
+    };
+    const newObservation = {
+      categoria: "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+      detalhe: "Foi solicitado pagamento em 45 dias.",
+    };
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "pedido",
+          motivo: orderReason,
+          observacoes: [discount, embeddedInstruction],
+        }),
+      )
+      .mockResolvedValueOnce(
+        finalResponse({ ...order, alertas: [discount, newObservation] }),
+      );
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result.observacoes).toEqual([
+      discount,
+      embeddedInstruction,
+      newObservation,
+    ]);
+    expect(create).toHaveBeenCalledTimes(2);
+    const extraction = create.mock.calls[1]?.[0];
+    const content = extraction?.messages[0]?.content;
+    assert(
+      Array.isArray(content),
+      "Expected extraction request with PDF and text blocks",
+    );
+    const prompt = content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n");
+    for (const { categoria, detalhe } of [discount, embeddedInstruction]) {
+      expect(prompt).toContain(categoria);
+      expect(prompt).toContain(detalhe);
+    }
+  });
+
   it("returns a supply contract reason after validating its proposal", async () => {
     const { create, dependencies, input } = setup();
     create
