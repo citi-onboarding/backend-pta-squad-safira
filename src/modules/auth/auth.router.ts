@@ -9,7 +9,11 @@ import {
 } from "../../shared/http/require-role.js";
 import { validate } from "../../shared/http/validate.js";
 import { createSessionToken } from "../../shared/security/session-token.js";
-import { currentUserSchema, signInSchema } from "./auth.schemas.js";
+import {
+  currentUserProfileSchema,
+  currentUserSchema,
+  signInSchema,
+} from "./auth.schemas.js";
 import type { AuthService } from "./auth.service.js";
 import "./auth.openapi.js";
 
@@ -74,10 +78,11 @@ export function createAuthRouter({
   router.get("/me", authenticate, (request, response) => {
     const user = request.user;
     response.json(
-      currentUserSchema.parse({
+      currentUserProfileSchema.parse({
         id: user?.id,
         nome: user?.nome,
         papel: user?.papel,
+        substituicoesEmVigor: user?.substituicoesEmVigor ?? [],
       }),
     );
   });

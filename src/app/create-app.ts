@@ -33,6 +33,9 @@ import { OrdersService } from "../modules/orders/orders.service.js";
 import { PrismaProductsRepository } from "../modules/products/products.repository.js";
 import { createProductsRouter } from "../modules/products/products.router.js";
 import { ProductsService } from "../modules/products/products.service.js";
+import { PrismaSubstitutionsRepository } from "../modules/substitutions/substitutions.repository.js";
+import { createSubstitutionsRouter } from "../modules/substitutions/substitutions.router.js";
+import { SubstitutionsService } from "../modules/substitutions/substitutions.service.js";
 import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
 import { createSyncRouter } from "../modules/sync/sync.router.js";
 import { SyncService } from "../modules/sync/sync.service.js";
@@ -238,6 +241,16 @@ export function createApp({
     createContractsRouter({
       contractsService: new ContractsService(
         new PrismaContractsRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
+  app.use(
+    "/substituicoes",
+    createSubstitutionsRouter({
+      substitutionsService: new SubstitutionsService(
+        new PrismaSubstitutionsRepository(database),
         () => new Date(),
       ),
       authenticate,

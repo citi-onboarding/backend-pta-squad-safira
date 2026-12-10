@@ -20,7 +20,7 @@ openApiRegistry.registerPath({
   tags: ["Customers"],
   summary: "Search clients of the signed-in user's portfolio",
   description:
-    "A salesperson only finds clients of their own portfolio (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
+    "A salesperson only finds clients of their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
   request: { query: customerSearchQuerySchema },
   responses: {
     200: {

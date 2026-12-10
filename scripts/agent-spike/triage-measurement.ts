@@ -138,9 +138,9 @@ export async function measureTriage({
     });
     const viewer = {
       id: randomUUID(),
-      papel: "GERENTE",
-      codigoVendedor: null,
-    } as const;
+      papel: "GERENTE" as const,
+      codigosVendedor: [],
+    };
 
     const runs: MeasuredRun[] = [];
     log(`Sending ${count}.`);

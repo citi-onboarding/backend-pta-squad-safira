@@ -88,6 +88,7 @@ function createTestApp(signedInRole: Papel = "ADMINISTRADOR") {
             papel: signedInRole,
             ativo: true,
             codigoVendedor: null,
+            codigosVendedor: [],
           }),
       }),
     }),

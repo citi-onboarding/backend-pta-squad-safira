@@ -747,11 +747,11 @@ export class OrdersService {
         "Your role does not give access to orders.",
       );
     }
-    if (own.codigoVendedor !== undefined && vendedor !== "") {
+    if (own.codigosVendedor !== undefined && vendedor !== "") {
       throw new OrderListForbiddenError();
     }
     const filter: PortfolioFilter =
-      vendedor === "" ? own : { codigoVendedor: vendedor };
+      vendedor === "" ? own : { codigosVendedor: [vendedor] };
 
     const criteria: OrderListCriteria = {
       filter,

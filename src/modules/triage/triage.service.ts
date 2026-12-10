@@ -128,7 +128,7 @@ function orderLookupsFor(
 }
 
 type ReviewState = TriageResult["situacao"];
-type Viewer = Pick<SessionUser, "id" | "papel" | "codigoVendedor">;
+type Viewer = Pick<SessionUser, "id" | "papel" | "codigosVendedor">;
 
 export interface NewTriage {
   id: string;

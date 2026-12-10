@@ -10,12 +10,23 @@ import { HttpProblem } from "./problem.js";
 
 export const SESSION_COOKIE_NAME = "distrilux_session";
 
+/** A portfolio the signed-in user covers today (vacation substitute). */
+export interface ActiveSubstitution {
+  id: string;
+  vendedorNome: string;
+  codigoVendedor: string;
+  fim: string;
+}
+
 export interface SessionUser {
   id: string;
   nome: string;
   papel: Papel;
   ativo: boolean;
   codigoVendedor: string | null;
+  /** The portfolios of the user: the own code first, then the covered ones. */
+  codigosVendedor: string[];
+  substituicoesEmVigor?: ActiveSubstitution[];
 }
 
 export interface AuthenticateOptions {
@@ -27,12 +38,28 @@ export interface AuthenticateOptions {
 
 export interface PortfolioUser {
   papel: Papel;
-  codigoVendedor: string | null;
+  codigosVendedor: string[];
 }
 
-// Client filter for lists and searches: {} for every portfolio, a salesperson
-// code for one portfolio, or null when the user sees no client at all.
-export type ClientPortfolioFilter = { codigoVendedor?: string } | null;
+// Client filter for lists and searches: {} for every portfolio, the salesperson
+// codes the user may see, or null when the user sees no client at all.
+export type ClientPortfolioFilter = { codigosVendedor?: string[] } | null;
+
+export function portfolioCodes(
+  own: string | null,
+  covered: readonly string[],
+): string[] {
+  return [...new Set(own === null ? covered : [own, ...covered])];
+}
+
+/** The database condition on clients of a portfolio filter. */
+export function portfolioWhere({
+  codigosVendedor,
+}: NonNullable<ClientPortfolioFilter>): { codigoVendedor?: { in: string[] } } {
+  return codigosVendedor === undefined
+    ? {}
+    : { codigoVendedor: { in: codigosVendedor } };
+}
 
 const rolesWithEveryPortfolio: readonly Papel[] = ["GERENTE", "FINANCEIRO"];
 
@@ -131,11 +158,11 @@ export function canAccessClient(
     return true;
   }
 
-  if (user.papel !== "VENDEDOR" || user.codigoVendedor === null) {
+  if (user.papel !== "VENDEDOR" || clientSalespersonCode === null) {
     return false;
   }
 
-  return user.codigoVendedor === clientSalespersonCode;
+  return user.codigosVendedor.includes(clientSalespersonCode);
 }
 
 export function clientPortfolioFilter(
@@ -145,9 +172,9 @@ export function clientPortfolioFilter(
     return {};
   }
 
-  if (user.papel !== "VENDEDOR" || user.codigoVendedor === null) {
+  if (user.papel !== "VENDEDOR" || user.codigosVendedor.length === 0) {
     return null;
   }
 
-  return { codigoVendedor: user.codigoVendedor };
+  return { codigosVendedor: user.codigosVendedor };
 }

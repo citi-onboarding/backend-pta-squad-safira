@@ -7,7 +7,10 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
-import { clientPortfolioFilter } from "../../shared/http/require-role.js";
+import {
+  clientPortfolioFilter,
+  portfolioWhere,
+} from "../../shared/http/require-role.js";
 import type { PortfolioUser } from "../../shared/http/require-role.js";
 import type { CustomerRecord } from "./customer-identification.js";
 import {
@@ -176,7 +179,7 @@ export class PrismaTriageRepository
     const portfolio = viewer ? clientPortfolioFilter(viewer) : {};
     if (portfolio === null) return null;
     return this.database.cliente.findUnique({
-      where: { ...where, ...portfolio },
+      where: { ...where, ...portfolioWhere(portfolio) },
       select: {
         id: true,
         status: true,

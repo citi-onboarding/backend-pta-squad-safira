@@ -55,9 +55,9 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
     criteria: ChurnRiskListCriteria,
   ): Promise<ChurnRiskRecord[]> {
     const portfolio =
-      criteria.codigoVendedor === undefined
+      criteria.codigosVendedor === undefined
         ? Prisma.empty
-        : Prisma.sql`AND c."codigoVendedor" = ${criteria.codigoVendedor}`;
+        : Prisma.sql`AND c."codigoVendedor" = ANY(${criteria.codigosVendedor})`;
     return this.selectItems(
       Prisma.sql`r."calculadoEm" = ${utcTimestamp(criteria.calculadoEm)}
         AND r.faixa IN ('ALTO', 'MEDIO')
