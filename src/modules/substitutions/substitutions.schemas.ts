@@ -1,6 +1,11 @@
 import { z } from "../../shared/http/openapi-zod.js";
+import { NO_COVERAGE_REASONS } from "../../shared/substitutions/coverage.js";
 
-export const SUBSTITUTION_STATUSES = ["EM_VIGOR", "AGENDADA"] as const;
+export const SUBSTITUTION_STATUSES = [
+  "EM_VIGOR",
+  "AGENDADA",
+  "SEM_EFEITO",
+] as const;
 
 export const substitutionIdSchema = z.strictObject({ id: z.uuid() });
 
@@ -50,7 +55,11 @@ export const substitutionSchema = z
     fim: z.iso.date(),
     situacao: z.enum(SUBSTITUTION_STATUSES).openapi({
       description:
-        "EM_VIGOR when inicio is today or earlier, AGENDADA otherwise.",
+        "SEM_EFEITO, whatever the dates, when the substitution gives no coverage; otherwise EM_VIGOR when inicio is today or earlier and AGENDADA when it is later.",
+    }),
+    motivoSemEfeito: z.enum(NO_COVERAGE_REASONS).nullable().openapi({
+      description:
+        "Why it gives no coverage; null unless situacao is SEM_EFEITO. With more than one cause, the first in the order of the values. VENDEDOR is the covered user.",
     }),
     criadoEm: z.iso.datetime(),
   })

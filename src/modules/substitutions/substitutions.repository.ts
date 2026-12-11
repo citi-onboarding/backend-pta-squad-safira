@@ -6,8 +6,15 @@ import type {
   SubstitutionsStore,
 } from "./substitutions.service.js";
 
+// papel and ativo decide the coverage; they are not part of the answer.
 const personFields = {
-  select: { id: true, nome: true, codigoVendedor: true },
+  select: {
+    id: true,
+    nome: true,
+    papel: true,
+    ativo: true,
+    codigoVendedor: true,
+  },
 } as const;
 
 const substitutionFields = {
@@ -58,13 +65,7 @@ export class PrismaSubstitutionsRepository implements SubstitutionsRepository {
         findUsers: (ids) =>
           transaction.usuario.findMany({
             where: { id: { in: ids } },
-            select: {
-              id: true,
-              nome: true,
-              papel: true,
-              ativo: true,
-              codigoVendedor: true,
-            },
+            ...personFields,
           }),
         hasOverlap: async (id, inicio, fim) =>
           (await transaction.substituicao.findFirst({

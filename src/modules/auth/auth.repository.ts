@@ -6,6 +6,7 @@ import {
 import type { Database } from "../../shared/database/create-database.js";
 import { portfolioCodes } from "../../shared/http/require-role.js";
 import type { SessionUser } from "../../shared/http/require-role.js";
+import { noCoverageReason } from "../../shared/substitutions/coverage.js";
 import type { AuthRepository, AuthUserRecord } from "./auth.service.js";
 
 export class PrismaAuthRepository implements AuthRepository {
@@ -44,16 +45,18 @@ export class PrismaAuthRepository implements AuthRepository {
             encerradaEm: null,
             inicio: { lte: today },
             fim: { gte: today },
-            vendedor: {
-              papel: "VENDEDOR",
-              ativo: true,
-              codigoVendedor: { not: null },
-            },
           },
           select: {
             id: true,
             fim: true,
-            vendedor: { select: { nome: true, codigoVendedor: true } },
+            vendedor: {
+              select: {
+                nome: true,
+                papel: true,
+                ativo: true,
+                codigoVendedor: true,
+              },
+            },
           },
           orderBy: [{ vendedor: { nome: "asc" } }, { id: "asc" }],
         },
@@ -62,19 +65,20 @@ export class PrismaAuthRepository implements AuthRepository {
     if (user === null) return null;
 
     const { substituicoesComoSubstituto, ...account } = user;
-    const covered =
-      account.papel === "VENDEDOR" ? substituicoesComoSubstituto : [];
-    const substituicoesEmVigor = covered.flatMap(({ id, fim, vendedor }) =>
-      vendedor.codigoVendedor === null
-        ? []
-        : [
-            {
-              id,
-              vendedorNome: vendedor.nome,
-              codigoVendedor: vendedor.codigoVendedor,
-              fim: toDateOnly(fim),
-            },
-          ],
+    const substituicoesEmVigor = substituicoesComoSubstituto.flatMap(
+      ({ id, fim, vendedor }) =>
+        // The null check only narrows the type: the rule already refuses it.
+        noCoverageReason(vendedor, account) !== null ||
+        vendedor.codigoVendedor === null
+          ? []
+          : [
+              {
+                id,
+                vendedorNome: vendedor.nome,
+                codigoVendedor: vendedor.codigoVendedor,
+                fim: toDateOnly(fim),
+              },
+            ],
     );
     return {
       ...account,

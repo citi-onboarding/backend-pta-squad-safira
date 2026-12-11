@@ -276,6 +276,10 @@ describe("vacation substitutions with PostgreSQL", () => {
     it.each([
       ["inactive", { ativo: false }],
       ["no longer a salesperson", { papel: "GERENTE" as const }],
+      [
+        "no longer a salesperson and without a code",
+        { papel: "GERENTE" as const, codigoVendedor: null },
+      ],
     ])("ignores a covered salesperson who is %s", async (_case, change) => {
       await insert("patricia", "juliana", "2027-01-04", "2027-01-15");
       const where = { id: ids.patricia };
@@ -285,7 +289,11 @@ describe("vacation substitutions with PostgreSQL", () => {
       } finally {
         await database.usuario.update({
           where,
-          data: { ativo: true, papel: "VENDEDOR" },
+          data: {
+            ativo: true,
+            papel: "VENDEDOR",
+            codigoVendedor: users.patricia.codigoVendedor,
+          },
         });
       }
     });
@@ -432,6 +440,50 @@ describe("vacation substitutions with PostgreSQL", () => {
 
       expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
       await expect(database.substituicao.count()).resolves.toBe(1);
+    }
+  });
+
+  it.each([
+    ["VENDEDOR_INATIVO", "patricia", { ativo: false }],
+    ["VENDEDOR_NAO_E_VENDEDOR", "patricia", { papel: "GERENTE" as const }],
+    // The database refuses a VENDEDOR without a code, so the code is only
+    // missing on someone who also left the role, and the role comes first.
+    [
+      "VENDEDOR_NAO_E_VENDEDOR",
+      "patricia",
+      { papel: "GERENTE" as const, codigoVendedor: null },
+    ],
+    ["SUBSTITUTO_INATIVO", "juliana", { ativo: false }],
+    ["SUBSTITUTO_NAO_E_VENDEDOR", "juliana", { papel: "GERENTE" as const }],
+  ] as const)("lists as %s, and ends", async (reason, user, change) => {
+    const manager = await signInAs("gerente");
+    const row = await insert("patricia", "juliana", today(), today(5));
+    const where = { id: ids[user] };
+    const situation = async () => {
+      const response = await manager.get("/substituicoes").expect(200);
+      return (
+        response.body.itens as {
+          situacao: string;
+          motivoSemEfeito: string | null;
+        }[]
+      ).map((item) => [item.situacao, item.motivoSemEfeito]);
+    };
+    await expect(situation()).resolves.toEqual([["EM_VIGOR", null]]);
+
+    await database.usuario.update({ where, data: change });
+    try {
+      await expect(situation()).resolves.toEqual([["SEM_EFEITO", reason]]);
+      await manager.post(`/substituicoes/${row.id}/encerrar`).expect(204);
+      await expect(situation()).resolves.toEqual([]);
+    } finally {
+      await database.usuario.update({
+        where,
+        data: {
+          ativo: true,
+          papel: "VENDEDOR",
+          codigoVendedor: users[user].codigoVendedor,
+        },
+      });
     }
   });
 

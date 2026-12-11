@@ -31,10 +31,11 @@ Keep a salesperson's clients served during vacations: the sales manager names a 
 - An order the substitute opens has the substitute as creator and stays in the client's portfolio.
 - Overlapping substitutions of the same covered salesperson answer 409, also when sent at the same time.
 - A salesperson without substitutions behaves as before.
+- A listed substitution that gives no coverage has `situacao` `SEM_EFEITO` and its cause in `motivoSemEfeito`. The session and the list decide this with the same function, `src/shared/substitutions/coverage.ts`. It can still be ended, and until then it keeps refusing an overlapping substitution of the same salesperson.
 
 ## Impact
 
-- API: four new operations and one new property in `GET /auth/me`. A web client that validates that answer strictly must accept `substituicoesEmVigor`.
+- API: four new operations and one new property in `GET /auth/me`. A web client that validates that answer strictly must accept `substituicoesEmVigor`. A client that validates the substitution item strictly must accept `motivoSemEfeito` and the `SEM_EFEITO` value.
 - Database: one new table. The previous version of the API runs against the new schema.
 - Security: widens which clients a salesperson can read and write, for the period only. A new query that shows clients must apply the portfolio filter.
 - Performance: every protected request also reads the user's substitutions in force.
@@ -50,6 +51,8 @@ On `feat/vacationSubstitute` at `03f9096`, on 2026-12-10:
 - `openspec validate add-vacation-substitute --strict`: valid.
 - `pnpm test:integration`: passed at `c43481b`, 18 files and 247 tests.
 - `pnpm test:container`: passed ("Production container smoke test passed."), applying the 6 migrations, including `20261210052907_add_vacation_substitute`.
+
+On `feat/substitutionNoEffect`, on 2026-12-11, for `SEM_EFEITO` and `motivoSemEfeito`: `pnpm format:check`, `pnpm verify` (1987 unit tests, 3 architecture tests, OpenSpec 33 of 33 valid), `pnpm test:coverage`, `pnpm test:integration` (19 files and 274 tests), and `pnpm build` passed.
 
 ## Related artifacts
 
