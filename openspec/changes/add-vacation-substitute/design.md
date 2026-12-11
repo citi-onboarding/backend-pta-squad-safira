@@ -41,7 +41,7 @@ Rejected: a PostgreSQL exclusion constraint. It needs the `btree_gist` extension
 
 ### HTTP contract
 
-- `GET /substituicoes` → 200 `{ itens }`: substitutions not ended with `fim >= today`, ordered by `inicio` and then the covered salesperson's name. `situacao` is `EM_VIGOR` when `inicio <= today`, otherwise `AGENDADA`.
+- `GET /substituicoes` → 200 `{ itens }`: substitutions not ended with `fim >= today`, ordered by `inicio` and then the covered salesperson's name. `situacao` is `SEM_EFEITO` when the substitution gives no coverage (decision 7), otherwise `EM_VIGOR` when `inicio <= today` and `AGENDADA` when it is later.
 - `GET /substituicoes/vendedores` → 200 `[{ id, nome, codigoVendedor }]`: active salespeople with a code, by name.
 - `POST /substituicoes`, strict body `{ vendedorId, substitutoId, inicio, fim }` → 201 the item. Checks, in order: 400 shape, 422 `VENDEDOR_INVALIDO`, 422 `MESMO_VENDEDOR`, 422 `PERIODO_INVALIDO`, 409 `SUBSTITUICAO_SOBREPOSTA`.
 - `POST /substituicoes/{id}/encerrar` → 204; 400 malformed id; 404 unknown; 409 `SUBSTITUICAO_ENCERRADA` when already ended or `fim < today`.
@@ -78,6 +78,6 @@ None block the implementation. The points below are provisional.
 4. An order opened by the substitute has the substitute as `vendedorId`; after the period the substitute no longer sees it.
 5. The sales manager has no access to `/users`, so `GET /substituicoes/vendedores` lists the salespeople to choose from.
 6. Only overlaps of the same covered salesperson are refused. The same person may cover several salespeople, and a substitute may also be on vacation; coverage is not passed on.
-7. A listed substitution stays listed even if one of its users later loses the salesperson role or code, so the manager can still end it. For that case `codigoVendedor` in the item is nullable, and `situacao` follows the dates only.
+7. A listed substitution stays listed even if one of its users later loses the salesperson role or code, so the manager can still end it. For that case `codigoVendedor` in the item is nullable, and `situacao` is `SEM_EFEITO`, whatever the dates, when the session would give no coverage: the covered user is not an active salesperson with a code, or the substitute is not an active salesperson (a substitute needs no code of their own). The session lookup and the list use the same function, so they cannot diverge.
 8. A substitution that has not started can be ended.
 9. A substitute who is no longer a salesperson covers nothing.

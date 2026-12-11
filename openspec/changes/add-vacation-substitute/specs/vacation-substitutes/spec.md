@@ -83,12 +83,17 @@ Two substitutions of the same covered salesperson that have not been ended MUST 
 
 ### Requirement: List current and future substitutions
 
-The system SHALL list, for the sales manager, the substitutions that have not been ended and whose last day is today or later, ordered by first day and then by the covered salesperson's name. Each SHALL carry `id`, the covered salesperson and the substitute with `id`, `nome`, and `codigoVendedor`, `inicio`, `fim`, `criadoEm`, and `situacao`, which is `EM_VIGOR` when the first day is today or earlier and `AGENDADA` otherwise.
+The system SHALL list, for the sales manager, the substitutions that have not been ended and whose last day is today or later, ordered by first day and then by the covered salesperson's name. Each SHALL carry `id`, the covered salesperson and the substitute with `id`, `nome`, and `codigoVendedor`, `inicio`, `fim`, `criadoEm`, and `situacao`. `situacao` SHALL be `SEM_EFEITO`, whatever the dates, when the substitution gives no coverage because the covered user is no longer an active salesperson with a code, or the substitute is no longer an active salesperson. Otherwise it is `EM_VIGOR` when the first day is today or earlier and `AGENDADA` when it is later.
 
 #### Scenario: Past and ended substitutions
 
 - **WHEN** a substitution ended yesterday or was ended by the manager
 - **THEN** it is not listed
+
+#### Scenario: Substitution without effect
+
+- **WHEN** after a substitution is created the covered salesperson becomes inactive or loses the salesperson code, or the substitute becomes inactive or stops being a salesperson
+- **THEN** it is still listed, with `situacao` `SEM_EFEITO`, and the sales manager can end it with 204
 
 #### Scenario: Order of the list
 

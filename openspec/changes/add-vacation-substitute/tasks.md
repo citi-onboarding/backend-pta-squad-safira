@@ -34,3 +34,10 @@
 
 - [x] 6.1 Write `docs/changes/add-vacation-substitute.md` and evaluate whether an ADR is needed.
 - [x] 6.2 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `pnpm build`, and `openspec validate --all --strict`. 2026-12-10: all passed; `pnpm verify` and `pnpm test:coverage` 1805 unit tests, `pnpm test:integration` 18 files and 247 tests at `c43481b`. `pnpm test:container` also passed.
+
+## 7. Substitutions without effect
+
+- [x] 7.1 Update the spec and decision 7 of the design.
+- [x] 7.2 Red: unit and PostgreSQL tests of `SEM_EFEITO`; run them and see them fail.
+- [ ] 7.3 Green: share the coverage rule between the session and the list, and regenerate `openapi.json`.
+- [ ] 7.4 Refactor, update `docs/changes/add-vacation-substitute.md`, and run the gates.
