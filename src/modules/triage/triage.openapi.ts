@@ -93,6 +93,14 @@ const orderReviewExample = triageResultSchema.parse({
       {
         posicao: 1,
         trechos: ["2 UN Disjuntor bipolar 32 A - R$ 45,00/un"],
+        linhas: [
+          {
+            trecho: "2 UN Disjuntor bipolar 32 A - R$ 45,00/un",
+            quantidade: 2,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: 4_500,
+          },
+        ],
         produto: {
           id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0002",
           codigoErp: "P9002",
@@ -110,6 +118,14 @@ const orderReviewExample = triageResultSchema.parse({
       {
         posicao: 2,
         trechos: ["250 m Cabo flexível 2,5 mm²"],
+        linhas: [
+          {
+            trecho: "250 m Cabo flexível 2,5 mm²",
+            quantidade: 250,
+            unidadeNoDocumento: "m",
+            precoNoDocumentoCentavos: null,
+          },
+        ],
         produto: {
           id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0001",
           codigoErp: "P9001",
@@ -127,6 +143,14 @@ const orderReviewExample = triageResultSchema.parse({
       {
         posicao: 3,
         trechos: ["6 UN Abraçadeira para eletroduto 40 mm"],
+        linhas: [
+          {
+            trecho: "6 UN Abraçadeira para eletroduto 40 mm",
+            quantidade: 6,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: null,
+          },
+        ],
         produto: null,
         quantidade: null,
         unidadeNoDocumento: "UN",
@@ -137,6 +161,20 @@ const orderReviewExample = triageResultSchema.parse({
       {
         posicao: 4,
         trechos: ["4 UN P9100", "6 UN P9100"],
+        linhas: [
+          {
+            trecho: "4 UN P9100",
+            quantidade: 4,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: null,
+          },
+          {
+            trecho: "6 UN P9100",
+            quantidade: 6,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: null,
+          },
+        ],
         produto: {
           id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0100",
           codigoErp: "P9100",
@@ -154,6 +192,14 @@ const orderReviewExample = triageResultSchema.parse({
       {
         posicao: 6,
         trechos: ["1 UN P9099"],
+        linhas: [
+          {
+            trecho: "1 UN P9099",
+            quantidade: 1,
+            unidadeNoDocumento: "UN",
+            precoNoDocumentoCentavos: null,
+          },
+        ],
         produto: {
           id: "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0099",
           codigoErp: "P9099",

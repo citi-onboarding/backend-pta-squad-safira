@@ -225,6 +225,22 @@ const pedidoSchema = z
       z.strictObject({
         posicao: z.int().nonnegative(),
         trechos: z.array(z.string()).min(1),
+        // Each document line the item came from, in the document's order
+        // (follow-up of the PM review of web #46).
+        linhas: z
+          .array(
+            z.strictObject({
+              trecho: z.string(),
+              quantidade: z.number().nonnegative(),
+              unidadeNoDocumento: textoDoDocumento,
+              precoNoDocumentoCentavos: z.int().nonnegative().nullable(),
+            }),
+          )
+          .min(1)
+          .openapi({
+            description:
+              "The document lines the item came from, one per printed line, in the same order as trechos. quantidade is the quantity read, which may be fractional.",
+          }),
         produto: z
           .strictObject({
             id: z.uuid(),

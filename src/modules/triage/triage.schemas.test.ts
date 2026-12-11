@@ -570,9 +570,20 @@ const unreadResult = {
   alertas: [],
 };
 
+// The document lines of an item, one per printed line.
+function linhasOf(trechos: string[], quantidade = 1) {
+  return trechos.map((trecho) => ({
+    trecho,
+    quantidade,
+    unidadeNoDocumento: "m",
+    precoNoDocumentoCentavos: null,
+  }));
+}
+
 const reviewItem = {
   posicao: 1,
   trechos: ["250 m Cabo flexível 2,5 mm²"],
+  linhas: linhasOf(["250 m Cabo flexível 2,5 mm²"], 250),
   produto: {
     id: "30000000-0000-4000-8000-000000000001",
     codigoErp: "P9001",
@@ -871,6 +882,10 @@ describe("triage review result contract", () => {
                 situacao === "CONFIRMAR_SOMA"
                   ? ["1 RL Cabo flexível", "2 RL Cabo flexível"]
                   : reviewItem.trechos,
+              linhas:
+                situacao === "CONFIRMAR_SOMA"
+                  ? linhasOf(["1 RL Cabo flexível", "2 RL Cabo flexível"])
+                  : reviewItem.linhas,
             },
           ],
           totalErpCentavos: hasMatch ? 86_970 : 0,
@@ -1000,6 +1015,7 @@ describe("triage review result contract", () => {
           posicao: 2,
           situacao: "CONFIRMAR_SOMA",
           trechos: ["4 UN P9100", "6 UN P9100"],
+          linhas: linhasOf(["4 UN P9100", "6 UN P9100"], 5),
           quantidade: 10,
         },
       ],

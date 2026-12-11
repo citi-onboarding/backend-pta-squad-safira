@@ -4465,6 +4465,43 @@
                   },
                   "minItems": 1
                 },
+                "linhas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "trecho": {
+                        "type": "string"
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unidadeNoDocumento": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "precoNoDocumentoCentavos": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "trecho",
+                      "quantidade",
+                      "unidadeNoDocumento",
+                      "precoNoDocumentoCentavos"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "description": "The document lines the item came from, one per printed line, in the same order as trechos. quantidade is the quantity read, which may be fractional."
+                },
                 "produto": {
                   "type": [
                     "object",
@@ -4563,6 +4600,7 @@
               "required": [
                 "posicao",
                 "trechos",
+                "linhas",
                 "produto",
                 "quantidade",
                 "unidadeNoDocumento",
@@ -8143,6 +8181,14 @@
                         "trechos": [
                           "2 UN Disjuntor bipolar 32 A - R$ 45,00/un"
                         ],
+                        "linhas": [
+                          {
+                            "trecho": "2 UN Disjuntor bipolar 32 A - R$ 45,00/un",
+                            "quantidade": 2,
+                            "unidadeNoDocumento": "UN",
+                            "precoNoDocumentoCentavos": 4500
+                          }
+                        ],
                         "produto": {
                           "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0002",
                           "codigoErp": "P9002",
@@ -8161,6 +8207,14 @@
                         "posicao": 2,
                         "trechos": [
                           "250 m Cabo flexível 2,5 mm²"
+                        ],
+                        "linhas": [
+                          {
+                            "trecho": "250 m Cabo flexível 2,5 mm²",
+                            "quantidade": 250,
+                            "unidadeNoDocumento": "m",
+                            "precoNoDocumentoCentavos": null
+                          }
                         ],
                         "produto": {
                           "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0001",
@@ -8185,6 +8239,14 @@
                         "trechos": [
                           "6 UN Abraçadeira para eletroduto 40 mm"
                         ],
+                        "linhas": [
+                          {
+                            "trecho": "6 UN Abraçadeira para eletroduto 40 mm",
+                            "quantidade": 6,
+                            "unidadeNoDocumento": "UN",
+                            "precoNoDocumentoCentavos": null
+                          }
+                        ],
                         "produto": null,
                         "quantidade": null,
                         "unidadeNoDocumento": "UN",
@@ -8197,6 +8259,20 @@
                         "trechos": [
                           "4 UN P9100",
                           "6 UN P9100"
+                        ],
+                        "linhas": [
+                          {
+                            "trecho": "4 UN P9100",
+                            "quantidade": 4,
+                            "unidadeNoDocumento": "UN",
+                            "precoNoDocumentoCentavos": null
+                          },
+                          {
+                            "trecho": "6 UN P9100",
+                            "quantidade": 6,
+                            "unidadeNoDocumento": "UN",
+                            "precoNoDocumentoCentavos": null
+                          }
                         ],
                         "produto": {
                           "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0100",
@@ -8216,6 +8292,14 @@
                         "posicao": 6,
                         "trechos": [
                           "1 UN P9099"
+                        ],
+                        "linhas": [
+                          {
+                            "trecho": "1 UN P9099",
+                            "quantidade": 1,
+                            "unidadeNoDocumento": "UN",
+                            "precoNoDocumentoCentavos": null
+                          }
                         ],
                         "produto": {
                           "id": "7b2e4d3f-9c8e-4f6a-8b1c-2d3e4f5a0099",

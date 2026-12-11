@@ -98,6 +98,12 @@ function reviewItem({ posicao, produto, lines }: ReviewGroup): ReviewedItem {
     posicao,
     produto,
     trechos: lines.map(({ trecho_no_documento }) => trecho_no_documento),
+    linhas: lines.map((line) => ({
+      trecho: line.trecho_no_documento,
+      quantidade: line.quantidade,
+      unidadeNoDocumento: line.unidade_no_documento,
+      precoNoDocumentoCentavos: line.preco_unitario_no_documento_centavos,
+    })),
     unidadeNoDocumento: first.unidade_no_documento,
     precoNoDocumentoCentavos: selectPrintedPrice(lines, produto),
   };
