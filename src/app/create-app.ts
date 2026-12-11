@@ -17,6 +17,9 @@ import { recalculateChurnRisk } from "../modules/churn/churn.service.js";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { ContractsService } from "../modules/contracts/contracts.service.js";
+import { PrismaNoticesRepository } from "../modules/notices/notices.repository.js";
+import { createNoticesRouter } from "../modules/notices/notices.router.js";
+import { NoticesService } from "../modules/notices/notices.service.js";
 import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
@@ -237,11 +240,25 @@ export function createApp({
       authenticate,
     }),
   );
+  const contractsService = new ContractsService(
+    new PrismaContractsRepository(database),
+    () => new Date(),
+  );
   app.use(
     "/contratos",
-    createContractsRouter({
-      contractsService: new ContractsService(
-        new PrismaContractsRepository(database),
+    createContractsRouter({ contractsService, authenticate }),
+  );
+  // E03: the notices read the contracts through the same service, so they
+  // share its clock, its status rules, and its order.
+  app.use(
+    "/avisos",
+    createNoticesRouter({
+      noticesService: new NoticesService(
+        {
+          listContracts: async () =>
+            (await contractsService.list({})).contratos,
+        },
+        new PrismaNoticesRepository(database),
         () => new Date(),
       ),
       authenticate,

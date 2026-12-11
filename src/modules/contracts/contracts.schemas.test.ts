@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { ZodType } from "zod";
 
+import { contractListItemSchema } from "../../shared/contracts/contract-list-item.schemas.js";
 import * as schemas from "./contracts.schemas.js";
 
-const {
-  contractDetailSchema,
-  contractListItemSchema,
-  createContractBodySchema,
-} = schemas;
+const { contractDetailSchema, createContractBodySchema } = schemas;
 const contractExports: Record<string, unknown> = schemas;
 
 function createProblemSchema(): ZodType {
@@ -55,6 +52,7 @@ const listItemFields = {
   situacao: "AVISAR",
   diasAteDataLimite: 10,
   avisoTratadoEm: null,
+  avisoTratadoPorNome: null,
 };
 
 const problemTypes = {
@@ -220,6 +218,127 @@ describe("contract response schemas", () => {
       criadoEm: "2026-12-05T12:00:00.000Z",
     });
     expect(result).toMatchObject({ success: true, data: { temAditivo: true } });
+  });
+});
+
+// E03: who handled the notice and when.
+describe("handled contract notice in the responses", () => {
+  const listItem = { ...listItemFields, temAditivo: false };
+
+  it("accepts an unhandled notice with both fields null", () => {
+    expect(contractListItemSchema.safeParse(listItem).success).toBe(true);
+  });
+
+  it("accepts a handled notice with its time and the manager's name", () => {
+    const result = contractListItemSchema.safeParse({
+      ...listItem,
+      avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+    });
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+        avisoTratadoPorNome: "Fernanda Cavalcanti",
+      },
+    });
+  });
+
+  it("rejects a handled time that is not a full date-time", () => {
+    expect(
+      contractListItemSchema.safeParse({
+        ...listItem,
+        avisoTratadoEm: "2026-12-10",
+        avisoTratadoPorNome: "Fernanda Cavalcanti",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires avisoTratadoPorNome", () => {
+    const withoutName: Record<string, unknown> = { ...listItem };
+    delete withoutName.avisoTratadoPorNome;
+    expect(contractListItemSchema.safeParse(withoutName).success).toBe(false);
+  });
+
+  it("carries both fields into the detail", () => {
+    const result = contractDetailSchema.safeParse({
+      ...listItem,
+      avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+      prazoPagamentoDias: null,
+      volumeMinimoCentavos: null,
+      arquivo: validBody.arquivo,
+      documentoId: null,
+      criadoEm: "2026-12-05T12:00:00.000Z",
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("contract notice problems", () => {
+  const noticeProblemTypes = {
+    AVISO_JA_TRATADO: "https://distrilux.dev/problems/notice-already-handled",
+    CONTRATO_SEM_AVISO:
+      "https://distrilux.dev/problems/contract-without-notice",
+  };
+
+  function noticeProblemSchema(): ZodType {
+    const schema = contractExports.contractNoticeProblemSchema;
+    assert(
+      schema instanceof ZodType,
+      "Missing runtime schema: contractNoticeProblemSchema",
+    );
+    return schema;
+  }
+
+  const noticeProblem = {
+    type: noticeProblemTypes.AVISO_JA_TRATADO,
+    title: "Conflict",
+    status: 409,
+    detail: "The notice of this contract is already handled.",
+    instance: "/contratos/10000000-0000-4000-8000-000000000001/aviso-tratado",
+    requestId: "contract-test-request",
+    codigo: "AVISO_JA_TRATADO",
+  };
+
+  it("exports exactly the notice problem codes and their type URIs", () => {
+    expect(schemas).toHaveProperty("CONTRACT_NOTICE_PROBLEM_CODES", [
+      "AVISO_JA_TRATADO",
+      "CONTRATO_SEM_AVISO",
+    ]);
+    expect(schemas).toHaveProperty(
+      "CONTRACT_NOTICE_PROBLEM_TYPES",
+      noticeProblemTypes,
+    );
+  });
+
+  it.each(["AVISO_JA_TRATADO", "CONTRATO_SEM_AVISO"] as const)(
+    "accepts a 409 problem with %s",
+    (codigo) => {
+      expect(
+        noticeProblemSchema().safeParse({
+          ...noticeProblem,
+          type: noticeProblemTypes[codigo],
+          codigo,
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it("rejects a creation code, another status, or a missing code", () => {
+    const schema = noticeProblemSchema();
+    expect(
+      schema.safeParse({ ...noticeProblem, codigo: "CONTRATO_JA_CADASTRADO" })
+        .success,
+      "creation code",
+    ).toBe(false);
+    expect(
+      schema.safeParse({ ...noticeProblem, status: 422 }).success,
+      "status 422",
+    ).toBe(false);
+    const withoutCode: Record<string, unknown> = { ...noticeProblem };
+    delete withoutCode.codigo;
+    expect(schema.safeParse(withoutCode).success, "missing codigo").toBe(false);
   });
 });
 

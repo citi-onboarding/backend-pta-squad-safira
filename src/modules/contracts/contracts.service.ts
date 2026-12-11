@@ -1,5 +1,9 @@
 import type { z } from "zod";
 
+import type {
+  contractListItemSchema,
+  contractStatusSchema,
+} from "../../shared/contracts/contract-list-item.schemas.js";
 import { calcularDataLimiteAviso } from "../../shared/contracts/notice-deadline.js";
 import {
   businessDate,
@@ -7,14 +11,16 @@ import {
 } from "../../shared/credit/business-date.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { ContractCreateError } from "./contracts.errors.js";
-import { CONTRACT_PROBLEM_TYPES } from "./contracts.schemas.js";
+import {
+  CONTRACT_NOTICE_PROBLEM_TYPES,
+  CONTRACT_PROBLEM_TYPES,
+} from "./contracts.schemas.js";
 import type {
   contractDetailSchema,
-  contractListItemSchema,
   contractListSchema,
-  contractStatusSchema,
   contractsQuerySchema,
   createContractBodySchema,
+  ContractNoticeProblemCode,
   ContractProblemCode,
 } from "./contracts.schemas.js";
 
@@ -44,10 +50,21 @@ export type NewContract = CreateContract & {
   confirmadoEm: Date;
 };
 
+/** Who handled a contract notice, and when (E03). */
+export interface NoticeHandling {
+  avisoTratadoPorId: string;
+  avisoTratadoEm: Date;
+}
+
 export interface ContractsRepository {
   list(): Promise<ContractRecord[]>;
   findById(id: string): Promise<ContractRecord | null>;
   create(input: NewContract): Promise<ContractRecord>;
+  /** Stores the handling only if the notice is still unhandled; null otherwise. */
+  markNoticeHandled(
+    id: string,
+    handling: NoticeHandling,
+  ): Promise<ContractRecord | null>;
 }
 
 const createProblems = {
@@ -80,6 +97,21 @@ const createProblems = {
   ContractProblemCode,
   { status: number; title: string; detail: string }
 >;
+
+const noticeProblems = {
+  AVISO_JA_TRATADO: "The notice of this contract is already handled.",
+  CONTRATO_SEM_AVISO: "The contract has no notice to handle.",
+} satisfies Record<ContractNoticeProblemCode, string>;
+
+function noticeProblem(codigo: ContractNoticeProblemCode): HttpProblem {
+  return new HttpProblem(
+    409,
+    "Conflict",
+    noticeProblems[codigo],
+    CONTRACT_NOTICE_PROBLEM_TYPES[codigo],
+    { codigo },
+  );
+}
 
 const summaryKeyByStatus = {
   EM_DIA: "emDia",
@@ -122,7 +154,8 @@ function toListItem(record: ContractRecord, today: string): ContractListItem {
     temAditivo: record.temAditivo,
     dataLimiteAviso: record.dataLimiteAviso,
     ...getNoticeStatus(record, today),
-    avisoTratadoEm: null,
+    avisoTratadoEm: record.avisoTratadoEm?.toISOString() ?? null,
+    avisoTratadoPorNome: record.avisoTratadoPorNome,
   };
 }
 
@@ -212,5 +245,30 @@ export class ContractsService {
       }
       throw error;
     }
+  }
+
+  /** E03: `gerenteId` is the signed-in manager who handled the notice. */
+  async markNoticeHandled(
+    id: string,
+    gerenteId: string,
+  ): Promise<ContractDetail> {
+    const now = this.now();
+    const today = businessDate(now);
+    const record = await this.repository.findById(id);
+    if (!record) {
+      throw new HttpProblem(404, "Not Found", "Contract not found.");
+    }
+    if (record.avisoTratadoEm !== null) throw noticeProblem("AVISO_JA_TRATADO");
+    const { situacao } = getNoticeStatus(record, today);
+    if (situacao === "EM_DIA" || situacao === "VENCIDO") {
+      throw noticeProblem("CONTRATO_SEM_AVISO");
+    }
+    const handled = await this.repository.markNoticeHandled(id, {
+      avisoTratadoPorId: gerenteId,
+      avisoTratadoEm: now,
+    });
+    // Another request handled it between the read and the update.
+    if (!handled) throw noticeProblem("AVISO_JA_TRATADO");
+    return toDetail(handled, today);
   }
 }

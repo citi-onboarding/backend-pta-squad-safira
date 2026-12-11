@@ -7,6 +7,7 @@ import type {
   ContractsRepository,
   CreateContract,
   NewContract,
+  NoticeHandling,
 } from "./contracts.service.js";
 
 const contractFields = {
@@ -21,6 +22,7 @@ const contractFields = {
   temAditivo: true,
   dataLimiteAviso: true,
   avisoTratadoEm: true,
+  avisoTratadoPor: { select: { nome: true } },
   prazoPagamentoDias: true,
   volumeMinimoCentavos: true,
   arquivo: true,
@@ -30,9 +32,10 @@ const contractFields = {
 
 type ContractRow = Prisma.ContratoGetPayload<{ select: typeof contractFields }>;
 
-function toRecord(row: ContractRow): ContractRecord {
+function toRecord({ avisoTratadoPor, ...row }: ContractRow): ContractRecord {
   return {
     ...row,
+    avisoTratadoPorNome: avisoTratadoPor?.nome ?? null,
     inicio: toDateOnly(row.inicio),
     fim: toDateOnly(row.fim),
     dataLimiteAviso: toDateOnly(row.dataLimiteAviso),
@@ -56,6 +59,18 @@ export class PrismaContractsRepository implements ContractsRepository {
       select: contractFields,
     });
     return rows.map(toRecord);
+  }
+
+  async markNoticeHandled(
+    id: string,
+    handling: NoticeHandling,
+  ): Promise<ContractRecord | null> {
+    // Only an unhandled notice is stored, so a racing request touches no row.
+    const { count } = await this.database.contrato.updateMany({
+      where: { id, avisoTratadoEm: null },
+      data: handling,
+    });
+    return count === 0 ? null : this.findById(id);
   }
 
   async findById(id: string): Promise<ContractRecord | null> {
