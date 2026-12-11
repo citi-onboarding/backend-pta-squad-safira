@@ -597,6 +597,45 @@ describe("order proposal review", () => {
     });
   });
 
+  // Follow-up of the PM review of web #46: the screen totals summed items
+  // at each line's printed price.
+  it("keeps each document line of a summed item with its quantity and price", async () => {
+    const fixture = setup(unitProduct);
+    const lines = [1_000, 900, 850].map((price) =>
+      proposedLine(unitProduct, {
+        trecho_no_documento: `2 UN Produto de Teste P99001 - ${price} centavos/un`,
+        preco_unitario_no_documento_centavos: price,
+      }),
+    );
+    const result = await fixture.submitOrder(orderProposal(lines));
+
+    expect(result.pedido?.itens[0]?.linhas).toEqual(
+      lines.map((line) => ({
+        trecho: line.trecho_no_documento,
+        quantidade: line.quantidade,
+        unidadeNoDocumento: line.unidade_no_documento,
+        precoNoDocumentoCentavos: line.preco_unitario_no_documento_centavos,
+      })),
+    );
+  });
+
+  it("keeps the one document line of a single item", async () => {
+    const fixture = setup(unitProduct);
+    const line = proposedLine(unitProduct, {
+      preco_unitario_no_documento_centavos: null,
+    });
+    const result = await fixture.submitOrder(orderProposal([line]));
+
+    expect(result.pedido?.itens[0]?.linhas).toEqual([
+      {
+        trecho: line.trecho_no_documento,
+        quantidade: line.quantidade,
+        unidadeNoDocumento: line.unidade_no_documento,
+        precoNoDocumentoCentavos: null,
+      },
+    ]);
+  });
+
   it("sets item positions on catalog alerts and null on financial alerts", async () => {
     const inactive = syntheticProduct("P99008", { ativo: false });
     const fixture = setup(unitProduct, inactive);
