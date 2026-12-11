@@ -1,12 +1,16 @@
-## RENAMED Requirements
+## REMOVED Requirements
 
-- FROM: `### Requirement: Weekly revenue`
-- TO: `### Requirement: Weekly sales`
+### Requirement: Weekly revenue
 
-- FROM: `### Requirement: Revenue by salesperson and by state`
-- TO: `### Requirement: Sales by salesperson and by state`
+**Reason**: The dashboard shows the week's sales (orders placed) instead of the revenue of the receivables issued in the week (BACK-15, the DistriLux answer of 2026-12-08). The receivable rules of the old requirement no longer apply.
+**Migration**: Read `vendasCentavos` of `GET /painel/semana`, specified by "Weekly sales"; `faturamentoCentavos` is no longer returned.
 
-## MODIFIED Requirements
+### Requirement: Revenue by salesperson and by state
+
+**Reason**: The split follows the week's sales instead of the revenue (BACK-15).
+**Migration**: Read the split specified by "Sales by salesperson and by state".
+
+## ADDED Requirements
 
 ### Requirement: Weekly sales
 

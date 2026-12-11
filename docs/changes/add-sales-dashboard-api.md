@@ -1,11 +1,11 @@
 ---
 change_id: add-sales-dashboard-api
 date: 2026-11-30
-status: in-progress
+status: shipped
 owners: [Luana Allatta Guerra]
 tags: [dashboard, revenue, overdue, churn, api]
 related_adrs: []
-openspec_change: openspec/changes/add-sales-dashboard-api/
+openspec_change: openspec/changes/archive/2026-12-11-add-sales-dashboard-api/
 ---
 
 # Add the sales dashboard API
