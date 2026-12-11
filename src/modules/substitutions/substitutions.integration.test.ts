@@ -276,6 +276,7 @@ describe("vacation substitutions with PostgreSQL", () => {
     it.each([
       ["inactive", { ativo: false }],
       ["no longer a salesperson", { papel: "GERENTE" as const }],
+      ["without a salesperson code", { codigoVendedor: null }],
     ])("ignores a covered salesperson who is %s", async (_case, change) => {
       await insert("patricia", "juliana", "2027-01-04", "2027-01-15");
       const where = { id: ids.patricia };
@@ -285,7 +286,11 @@ describe("vacation substitutions with PostgreSQL", () => {
       } finally {
         await database.usuario.update({
           where,
-          data: { ativo: true, papel: "VENDEDOR" },
+          data: {
+            ativo: true,
+            papel: "VENDEDOR",
+            codigoVendedor: users.patricia.codigoVendedor,
+          },
         });
       }
     });
