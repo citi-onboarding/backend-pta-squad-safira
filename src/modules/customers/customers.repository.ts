@@ -7,6 +7,7 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { TipoRegistro } from "../../shared/database/generated/enums.js";
+import { portfolioWhere } from "../../shared/http/require-role.js";
 import type {
   CustomerRecord,
   CustomerRiskRecord,
@@ -33,10 +34,10 @@ const customerFields = {
 
 function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
   if (texto === undefined) {
-    return { ...filter };
+    return portfolioWhere(filter);
   }
   return {
-    ...filter,
+    ...portfolioWhere(filter),
     OR: [
       { razaoSocial: containsIgnoringCase(texto) },
       { codigoErp: containsIgnoringCase(texto) },
@@ -78,7 +79,7 @@ export class PrismaCustomersRepository implements CustomersRepository {
     // The portfolio filter is part of the lookup, so a client of another
     // portfolio is never loaded and answers like a missing one.
     return this.database.cliente.findFirst({
-      where: { id, ...filter },
+      where: { id, ...portfolioWhere(filter) },
       select: customerFields,
     });
   }

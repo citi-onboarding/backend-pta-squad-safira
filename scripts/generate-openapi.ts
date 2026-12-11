@@ -9,6 +9,7 @@ import "../src/modules/orders/orders.openapi.js";
 import "../src/modules/risk/risk.openapi.js";
 import "../src/modules/contracts/contracts.openapi.js";
 import "../src/modules/triage/triage.openapi.js";
+import "../src/modules/substitutions/substitutions.openapi.js";
 import { createOpenApiDocument } from "../src/shared/http/openapi.js";
 
 await writeFile(
