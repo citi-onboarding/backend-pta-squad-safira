@@ -2960,7 +2960,19 @@
             "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
           },
           "avisoTratadoEm": {
-            "type": "null"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a sales manager marked the notice as handled (E03). Null while it is not handled."
+          },
+          "avisoTratadoPorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the sales manager who marked the notice as handled. Null while it is not handled."
           }
         },
         "required": [
@@ -2976,7 +2988,8 @@
           "dataLimiteAviso",
           "situacao",
           "diasAteDataLimite",
-          "avisoTratadoEm"
+          "avisoTratadoEm",
+          "avisoTratadoPorNome"
         ],
         "additionalProperties": false
       },
@@ -3142,7 +3155,19 @@
             "description": "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline."
           },
           "avisoTratadoEm": {
-            "type": "null"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a sales manager marked the notice as handled (E03). Null while it is not handled."
+          },
+          "avisoTratadoPorNome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the sales manager who marked the notice as handled. Null while it is not handled."
           },
           "prazoPagamentoDias": {
             "type": [
@@ -3189,6 +3214,7 @@
           "situacao",
           "diasAteDataLimite",
           "avisoTratadoEm",
+          "avisoTratadoPorNome",
           "prazoPagamentoDias",
           "volumeMinimoCentavos",
           "arquivo",
@@ -3325,6 +3351,52 @@
           "renovacaoAutomatica",
           "temAditivo",
           "arquivo"
+        ],
+        "additionalProperties": false
+      },
+      "ContractNoticeProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation for developers."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "AVISO_JA_TRATADO",
+              "CONTRATO_SEM_AVISO"
+            ],
+            "description": "AVISO_JA_TRATADO: the notice was already handled, also when two requests race; the first manager and time are kept. CONTRATO_SEM_AVISO: the contract is EM_DIA or VENCIDO, so it has no notice to handle. The web client selects the displayed message using codigo alone."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
         ],
         "additionalProperties": false
       },
@@ -6976,7 +7048,8 @@
                       "dataLimiteAviso": "2026-12-15",
                       "situacao": "AVISAR",
                       "diasAteDataLimite": 10,
-                      "avisoTratadoEm": null
+                      "avisoTratadoEm": null,
+                      "avisoTratadoPorNome": null
                     }
                   ],
                   "resumo": {
@@ -7074,6 +7147,7 @@
                   "situacao": "AVISAR",
                   "diasAteDataLimite": 10,
                   "avisoTratadoEm": null,
+                  "avisoTratadoPorNome": null,
                   "prazoPagamentoDias": null,
                   "volumeMinimoCentavos": null,
                   "arquivo": "CT-EX-01.pdf",
@@ -7198,6 +7272,7 @@
                   "situacao": "AVISAR",
                   "diasAteDataLimite": 10,
                   "avisoTratadoEm": null,
+                  "avisoTratadoPorNome": null,
                   "prazoPagamentoDias": null,
                   "volumeMinimoCentavos": null,
                   "arquivo": "CT-EX-01.pdf",
@@ -7246,6 +7321,150 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contratos/{id}/aviso-tratado": {
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Mark a contract notice as handled",
+        "description": "Stores the signed-in manager and the time as who handled the notice of a contract in AVISAR or PRAZO_DE_AVISO_VENCIDO. A handled notice leaves GET /avisos and does not come back, even when the contract moves to PRAZO_DE_AVISO_VENCIDO. The contract status does not change. The body is empty: no body or an empty JSON object.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "10000000-0000-4000-8000-000000000001",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notice handled; the contract detail with who and when.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "numero": "CT-EX-01",
+                  "cliente": {
+                    "id": "20000000-0000-4000-8000-000000000001",
+                    "codigoErp": "C9001",
+                    "razaoSocial": "Example Supply Client"
+                  },
+                  "inicio": "2026-01-15",
+                  "fim": "2027-01-14",
+                  "avisoPrevioDias": 30,
+                  "antecedenciaAvisoDias": 30,
+                  "renovacaoAutomatica": false,
+                  "temAditivo": false,
+                  "dataLimiteAviso": "2026-12-15",
+                  "situacao": "AVISAR",
+                  "diasAteDataLimite": 10,
+                  "avisoTratadoEm": "2026-12-10T13:00:00.000Z",
+                  "avisoTratadoPorNome": "Fernanda Cavalcanti",
+                  "prazoPagamentoDias": null,
+                  "volumeMinimoCentavos": null,
+                  "arquivo": "CT-EX-01.pdf",
+                  "documentoId": null,
+                  "criadoEm": "2026-12-05T12:00:00.000Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contract ID, a JSON body with any field, or a body that is not JSON.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only users with the GERENTE role may access contracts.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contract not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "AVISO_JA_TRATADO: the notice was already handled. CONTRATO_SEM_AVISO: the contract is EM_DIA or VENCIDO.",
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "AVISO_JA_TRATADO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/notice-already-handled",
+                      "title": "Conflict",
+                      "status": 409,
+                      "detail": "The notice of this contract is already handled.",
+                      "instance": "/contratos/10000000-0000-4000-8000-000000000001/aviso-tratado",
+                      "requestId": "example-request",
+                      "codigo": "AVISO_JA_TRATADO"
+                    }
+                  },
+                  "CONTRATO_SEM_AVISO": {
+                    "value": {
+                      "type": "https://distrilux.dev/problems/contract-without-notice",
+                      "title": "Conflict",
+                      "status": 409,
+                      "detail": "The contract has no notice to handle.",
+                      "instance": "/contratos/10000000-0000-4000-8000-000000000001/aviso-tratado",
+                      "requestId": "example-request",
+                      "codigo": "CONTRATO_SEM_AVISO"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ContractNoticeProblem"
                 }
               }
             }

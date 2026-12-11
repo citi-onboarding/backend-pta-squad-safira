@@ -187,6 +187,64 @@ describe("contracts OpenAPI contract", () => {
     ]);
   });
 
+  // E03: marking a contract notice as handled.
+  it("publishes POST /contratos/{id}/aviso-tratado with the detail and the notice problem", () => {
+    const handled = document.paths?.["/contratos/{id}/aviso-tratado"]?.post;
+    assert(
+      handled,
+      "POST /contratos/{id}/aviso-tratado is missing from openapi.json",
+    );
+    expectParameters(
+      handled,
+      [{ name: "id", in: "path", required: true }],
+      "contractIdSchema",
+    );
+    expectResponses(
+      handled,
+      "200",
+      "contractDetailSchema",
+      "ContractDetail",
+      [...accessErrors, "404"],
+      ["409"],
+    );
+    const conflict: ResponseObject | undefined = handled.responses?.["409"];
+    const examples = expectContent(
+      conflict?.content?.["application/problem+json"],
+      "contractNoticeProblemSchema",
+      "ContractNoticeProblem",
+      "response 409",
+      true,
+    );
+    expect(
+      examples.map((example) => (example as { codigo: string }).codigo),
+    ).toEqual(
+      expect.arrayContaining(["AVISO_JA_TRATADO", "CONTRATO_SEM_AVISO"]),
+    );
+  });
+
+  it("publishes the optional empty JSON body of POST /contratos/{id}/aviso-tratado", () => {
+    const handled = document.paths?.["/contratos/{id}/aviso-tratado"]?.post;
+    const body = handled?.requestBody;
+    assert(body && !isReferenceObject(body), "The request body is missing");
+    expect(body.required ?? false).toBe(false);
+    assert(body.content["application/json"]?.schema, "No JSON body schema");
+    const schema = runtimeSchema("markNoticeHandledBodySchema");
+    expect(schema.safeParse({}).success).toBe(true);
+    expect(schema.safeParse({ avisoTratadoEm: "x" }).success).toBe(false);
+  });
+
+  it("publishes who handled the notice and when in the list item", () => {
+    const item = document.components?.schemas?.ContractListItem;
+    assert(item && !isReferenceObject(item), "ContractListItem is missing");
+    expect(item.required).toEqual(
+      expect.arrayContaining(["avisoTratadoEm", "avisoTratadoPorNome"]),
+    );
+    expect(item.properties).toHaveProperty("avisoTratadoPorNome");
+    expect(JSON.stringify(item.properties?.avisoTratadoEm)).toContain(
+      "date-time",
+    );
+  });
+
   // IA-04: the implementation confirms the document, so the published text
   // describes it as live, without the contract PR's "until" wording.
   it("describes the document confirmation as live", () => {
