@@ -183,6 +183,55 @@ describe("listing substitutions", () => {
   });
 });
 
+describe("substitutions without effect", () => {
+  it.each([
+    ["covered salesperson is inactive", { ...patricia, ativo: false }, juliana],
+    [
+      "covered salesperson has no code",
+      { ...patricia, codigoVendedor: null },
+      juliana,
+    ],
+    ["substitute is inactive", patricia, { ...juliana, ativo: false }],
+    [
+      "substitute is no longer a salesperson",
+      patricia,
+      { ...juliana, papel: "GERENTE" as const },
+    ],
+  ])(
+    "lists one in force and one scheduled when the %s",
+    async (_case, vendedor, substituto) => {
+      const { repository, service } = setup();
+      repository.add(vendedor, substituto, today, today);
+      repository.add(vendedor, substituto, "2026-12-14", "2026-12-18");
+
+      const { itens } = substitutionListSchema.parse(await service.list());
+
+      expect(itens.map(({ situacao }) => situacao)).toEqual([
+        "SEM_EFEITO",
+        "SEM_EFEITO",
+      ]);
+    },
+  );
+
+  it("keeps the status of the dates for a substitute without a code", async () => {
+    const { repository, service } = setup();
+    repository.add(patricia, withoutCode, today, today);
+
+    const { itens } = await service.list();
+
+    expect(itens[0]?.situacao).toBe("EM_VIGOR");
+  });
+
+  it("ends one and keeps the record", async () => {
+    const { repository, service } = setup();
+    const row = repository.add(patricia, inactive, today, today);
+
+    await service.end(row.id);
+
+    expect(repository.rows[0]?.encerradaEm).toEqual(at);
+  });
+});
+
 describe("ending a substitution", () => {
   it.each([
     ["in force", "2026-12-01", today],

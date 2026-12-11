@@ -435,6 +435,47 @@ describe("vacation substitutions with PostgreSQL", () => {
     }
   });
 
+  it.each([
+    ["covered salesperson is inactive", "patricia", { ativo: false }],
+    ["covered salesperson has no code", "patricia", { codigoVendedor: null }],
+    ["substitute is inactive", "juliana", { ativo: false }],
+    [
+      "substitute is no longer a salesperson",
+      "juliana",
+      { papel: "GERENTE" as const },
+    ],
+  ] as const)(
+    "lists as without effect, and ends, when the %s",
+    async (_case, user, change) => {
+      const manager = await signInAs("gerente");
+      const row = await insert("patricia", "juliana", today(), today(5));
+      const where = { id: ids[user] };
+      const situation = async () => {
+        const response = await manager.get("/substituicoes").expect(200);
+        return (response.body.itens as { situacao: string }[]).map(
+          ({ situacao }) => situacao,
+        );
+      };
+      await expect(situation()).resolves.toEqual(["EM_VIGOR"]);
+
+      await database.usuario.update({ where, data: change });
+      try {
+        await expect(situation()).resolves.toEqual(["SEM_EFEITO"]);
+        await manager.post(`/substituicoes/${row.id}/encerrar`).expect(204);
+        await expect(situation()).resolves.toEqual([]);
+      } finally {
+        await database.usuario.update({
+          where,
+          data: {
+            ativo: true,
+            papel: "VENDEDOR",
+            codigoVendedor: users[user].codigoVendedor,
+          },
+        });
+      }
+    },
+  );
+
   it("records the manager who created the substitution", async () => {
     const manager = await signInAs("gerente");
 

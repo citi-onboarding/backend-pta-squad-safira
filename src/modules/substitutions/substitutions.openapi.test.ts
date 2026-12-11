@@ -81,6 +81,7 @@ describe("substitutions OpenAPI contract", () => {
     expect(schema("SubstitutionItem").properties?.situacao?.enum).toEqual([
       "EM_VIGOR",
       "AGENDADA",
+      "SEM_EFEITO",
     ]);
     expect(schema("SubstitutionList").required).toEqual(["itens"]);
   });
