@@ -93,13 +93,13 @@ function createService({
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
       Promise.resolve({ customers, total }),
     ),
-    findById: vi.fn((id: string, filter: { codigoVendedor?: string }) =>
+    findById: vi.fn((id: string, filter: { codigosVendedor?: string[] }) =>
       Promise.resolve(
         customers.find(
           (customer) =>
             customer.id === id &&
-            (filter.codigoVendedor === undefined ||
-              customer.codigoVendedor === filter.codigoVendedor),
+            (filter.codigosVendedor === undefined ||
+              filter.codigosVendedor.includes(customer.codigoVendedor)),
         ) ?? null,
       ),
     ),
@@ -220,10 +220,10 @@ describe("CustomersService.search", () => {
   it("passes the portfolio filter and the first page to the repository", async () => {
     const { service, repository } = createService();
 
-    await service.search({ codigoVendedor: "V01" }, { pagina: 1 });
+    await service.search({ codigosVendedor: ["V01"] }, { pagina: 1 });
 
     expect(repository.search).toHaveBeenCalledWith({
-      filter: { codigoVendedor: "V01" },
+      filter: { codigosVendedor: ["V01"] },
       skip: 0,
       take: 60,
     });
@@ -398,13 +398,13 @@ describe("CustomersService.getProfile", () => {
     const { service, repository } = createService();
 
     const profile = await service.getProfile(
-      { codigoVendedor: "V02" },
+      { codigosVendedor: ["V02"] },
       exemplo.id,
     );
 
     expect(profile).toBeNull();
     expect(repository.findById).toHaveBeenCalledWith(exemplo.id, {
-      codigoVendedor: "V02",
+      codigosVendedor: ["V02"],
     });
   });
 
@@ -412,7 +412,7 @@ describe("CustomersService.getProfile", () => {
     const { service } = createService();
 
     const profile = await service.getProfile(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       exemplo.id,
     );
 
@@ -518,5 +518,30 @@ describe("CustomersService.getProfile churn risk (RN-20)", () => {
     const profile = await service.getProfile({}, exemplo.id);
 
     expect(profile?.risco).toBeNull();
+  });
+});
+
+describe("CustomersService with a covered portfolio", () => {
+  const both = { codigosVendedor: ["V01", "V09"] };
+
+  it("searches both portfolios", async () => {
+    const { service, repository } = createService();
+
+    await service.search(both, { pagina: 1 });
+
+    expect(repository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: both }),
+    );
+  });
+
+  it("opens the profile of a client of the covered portfolio only", async () => {
+    const { service } = createService();
+
+    await expect(service.getProfile(both, semNome.id)).resolves.toMatchObject({
+      codigoVendedor: "V09",
+    });
+    await expect(
+      service.getProfile({ codigosVendedor: ["V01"] }, semNome.id),
+    ).resolves.toBeNull();
   });
 });

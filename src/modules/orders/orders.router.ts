@@ -51,7 +51,7 @@ function orderUser(request: Request): OrderUser {
   return {
     id: user.id,
     papel: user.papel,
-    codigoVendedor: user.codigoVendedor,
+    codigosVendedor: user.codigosVendedor,
   };
 }
 
@@ -91,9 +91,12 @@ export function createOrdersRouter({
 
   router.post("/", writers, async (request, response) => {
     const user = orderUser(request);
-    const { clienteId } = openDraftBodySchema.parse(request.body);
+    const { clienteId, documentoId } = openDraftBodySchema.parse(request.body);
     try {
-      const { order, created } = await ordersService.openDraft(user, clienteId);
+      const { order, created } =
+        documentoId === undefined
+          ? await ordersService.openDraft(user, clienteId)
+          : await ordersService.openDraft(user, clienteId, documentoId);
       response.status(created ? 201 : 200).json(orderSchema.parse(order));
     } catch (error) {
       throw toProblem(error);

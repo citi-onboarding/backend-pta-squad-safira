@@ -41,4 +41,4 @@ Two of DistriLux's six contracts passed their notice deadline without anyone not
 - **Database:** uses the existing `Contrato.avisoTratadoEm`, `avisoTratadoPorId`, `Pedido`, and `HistoricoStatus`. No migration.
 - **Security:** only `GERENTE` reads notices or marks them; other roles get 403. The responses carry only names, codes, and totals already shown on the contract and order screens. No new logs.
 - **Observability:** no change.
-- **Documentation:** OpenAPI, this change, `docs/changes/handle-contract-notices.md`, and ADR 0012 (the notices read the contracts through the app, the shared list item, and the delivery coupled to the web).
+- **Documentation:** OpenAPI, this change, `docs/changes/handle-contract-notices.md`, and ADR 0013 (the notices read the contracts through the app, the shared list item, and the delivery coupled to the web).

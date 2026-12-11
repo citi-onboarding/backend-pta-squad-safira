@@ -60,7 +60,9 @@ function setup(clock: () => Date = () => started) {
     listPedidos: vi.fn().mockResolvedValue(page([])),
     criarPedido: vi.fn().mockRejectedValue(unavailable),
   };
-  const service = new OrdersService(repository, clock, erp);
+  // Records the waits between create attempts instead of sleeping.
+  const wait = vi.fn((_ms: number) => Promise.resolve());
+  const service = new OrdersService(repository, clock, erp, undefined, wait);
 
   async function draft(
     status: StatusPedido = "RASCUNHO",
@@ -83,7 +85,7 @@ function setup(clock: () => Date = () => started) {
     };
   }
 
-  return { credit, erp, prices, page, draft, repository, service };
+  return { credit, erp, prices, page, draft, repository, service, wait };
 }
 
 const expiredTerm = { inicio: "2025-01-01", fim: "2026-12-02" };
@@ -1231,19 +1233,152 @@ describe("order submission: lock race", () => {
     expect(lock).toHaveBeenCalledTimes(2);
   });
 
-  it("answers JA_EM_ENVIO after the second lock fails, without a loop", async () => {
-    const { draft, erp, repository } = setup();
-    const order = await draft();
-    const lock = vi
+  // The first lock fails with the order still in a start status, so the lock
+  // is tried again; the second one fails after the order reached `status`.
+  function failTwice(
+    repository: ReturnType<typeof setup>["repository"],
+    status: StatusPedido,
+  ) {
+    return vi
       .spyOn(repository, "lockSubmission")
-      .mockResolvedValue(false);
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(({ order }) => {
+        saveStatus(repository, order.id, status);
+        return Promise.resolve(false);
+      });
+  }
+
+  describe.each([
+    ["after the second lock fails", failTwice, 2],
+    ["right after taking the lock", changeAfterLock, 1],
+  ] as const)("%s", (_moment, contend, lockCalls) => {
+    it("returns the order saved as sent", async () => {
+      const { draft, erp, repository } = setup();
+      const order = await draft();
+      const lock = contend(repository, "ENVIADO_AO_ERP");
+
+      await expect(order.send()).resolves.toMatchObject({
+        status: "ENVIADO_AO_ERP",
+        numeroErp: "1001",
+      });
+      expect(lock).toHaveBeenCalledTimes(lockCalls);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    });
+
+    it.each(["AGUARDANDO_FINANCEIRO", "APROVADO", "RECUSADO"] as const)(
+      "answers ENVIO_NAO_PERMITIDO for an order saved as %s",
+      async (status) => {
+        const { draft, erp, repository } = setup();
+        const order = await draft();
+        const lock = contend(repository, status);
+
+        await expect(order.send()).rejects.toMatchObject({
+          status: 409,
+          extensions: { codigo: "ENVIO_NAO_PERMITIDO", statusPedido: status },
+        });
+        expect(lock).toHaveBeenCalledTimes(lockCalls);
+        expect(erp.criarPedido).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answers JA_EM_ENVIO for a send in progress", async () => {
+      const { draft, erp, repository } = setup();
+      const order = await draft();
+      const lock = contend(repository, "ENVIANDO");
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 409,
+        extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
+      });
+      expect(lock).toHaveBeenCalledTimes(lockCalls);
+      expect(erp.criarPedido).not.toHaveBeenCalled();
+    });
+
+    // Not an HttpProblem: the error handler answers 500 without details and
+    // logs the cause.
+    it.each(["RASCUNHO", "BLOQUEADO_POR_CREDITO", "ERRO_DE_ENVIO"] as const)(
+      "fails as an internal error naming the saved status %s",
+      async (status) => {
+        const { draft, erp, repository } = setup();
+        const order = await draft();
+        const lock = contend(repository, status);
+
+        const error: unknown = await order.send().then(
+          () => undefined,
+          (reason: unknown) => reason,
+        );
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(HttpProblem);
+        expect((error as Error).message).toContain(status);
+        expect(order.saved()?.status).toBe(status);
+        expect(order.saved()?.historico.at(-1)?.para).not.toBe("ERRO_DE_ENVIO");
+        expect(lock).toHaveBeenCalledTimes(lockCalls);
+        expect(erp.criarPedido).not.toHaveBeenCalled();
+      },
+    );
+  });
+});
+
+// What another request leaves saved while this one competes for the order.
+function saveStatus(
+  repository: ReturnType<typeof setup>["repository"],
+  id: string,
+  status: StatusPedido,
+) {
+  const stored = repository.orders.get(id);
+  if (!stored) throw new Error("Order was not stored.");
+  Object.assign(stored, {
+    status,
+    atualizadoEm: new Date(started.getTime() + 1),
+    ...(status === "ENVIADO_AO_ERP" ? { numeroErp: "1001" } : {}),
+  });
+}
+
+// This request takes the lock, and the order changes before it reads it again.
+function changeAfterLock(
+  repository: ReturnType<typeof setup>["repository"],
+  status: StatusPedido,
+) {
+  const lock = repository.lockSubmission.bind(repository);
+  return vi
+    .spyOn(repository, "lockSubmission")
+    .mockImplementationOnce(async (input) => {
+      const locked = await lock(input);
+      saveStatus(repository, input.order.id, status);
+      return locked;
+    });
+}
+
+describe("order submission: lock lease boundary", () => {
+  async function sendingFor(ageMs: number) {
+    const context = setup();
+    const order = await staleSendFrom(context.draft, "RASCUNHO");
+    order.stored.atualizadoEm = new Date(started.getTime() - ageMs);
+    context.erp.criarPedido.mockResolvedValueOnce(erpOrderFor(order.stored));
+    const lock = vi.spyOn(context.repository, "lockSubmission");
+    return { ...context, order, lock };
+  }
+
+  it("answers JA_EM_ENVIO without locking at exactly 180000 ms", async () => {
+    const { order, lock, erp } = await sendingFor(180_000);
 
     await expect(order.send()).rejects.toMatchObject({
       status: 409,
       extensions: { codigo: "JA_EM_ENVIO", statusPedido: "ENVIANDO" },
     });
-    expect(lock).toHaveBeenCalledTimes(2);
+    expect(lock).not.toHaveBeenCalled();
     expect(erp.criarPedido).not.toHaveBeenCalled();
+  });
+
+  it("takes the lock over and sends at 180001 ms", async () => {
+    const { order, lock, erp } = await sendingFor(180_001);
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(erp.criarPedido).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1523,4 +1658,133 @@ describe("order submission: contract review scenarios", () => {
     });
     expect(erp.criarPedido).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("order submission: wait between create attempts", () => {
+  const erpUnavailable = new ErpIndisponivelError(undefined, {
+    tipo: "INDISPONIVEL",
+    erpStatus: 503,
+  });
+
+  // The create calls and the waits, in the order they happened.
+  function recordSteps({ erp, wait }: ReturnType<typeof setup>) {
+    const steps: string[] = [];
+    wait.mockImplementation((ms) => {
+      steps.push(`wait ${String(ms)}`);
+      return Promise.resolve();
+    });
+    const create = (outcome: () => Promise<unknown>) => () => {
+      steps.push("create");
+      return outcome();
+    };
+    return { steps, create, erp };
+  }
+
+  it.each([
+    ["an unavailable ERP (503)", erpUnavailable],
+    ["the usage limit (429)", new ErpLimiteDeUsoError()],
+  ])(
+    "waits 500 ms and then 1000 ms after %s without Retry-After",
+    async (_case, failure) => {
+      const context = setup();
+      const order = await context.draft();
+      const { steps, create, erp } = recordSteps(context);
+      const fail = create(() => Promise.reject(failure));
+      erp.criarPedido
+        .mockImplementationOnce(fail)
+        .mockImplementationOnce(fail)
+        .mockImplementationOnce(
+          create(() => Promise.resolve(erpOrderFor(order.stored))),
+        );
+
+      await expect(order.send()).resolves.toMatchObject({
+        status: "ENVIADO_AO_ERP",
+      });
+      expect(steps).toEqual([
+        "create",
+        "wait 500",
+        "create",
+        "wait 1000",
+        "create",
+      ]);
+      expect(
+        erp.criarPedido.mock.calls.map((call) => call[1] as unknown),
+      ).toEqual([originalKey, originalKey, originalKey]);
+    },
+  );
+
+  it("does not wait after the third attempt", async () => {
+    const context = setup();
+    const order = await context.draft();
+    const { steps, create, erp } = recordSteps(context);
+    erp.criarPedido.mockImplementation(
+      create(() => Promise.reject(unavailable)),
+    );
+
+    await expect(order.send()).rejects.toMatchObject({
+      status: 502,
+      extensions: { codigo: "ERRO_DE_ENVIO" },
+    });
+    expect(steps).toEqual([
+      "create",
+      "wait 500",
+      "create",
+      "wait 1000",
+      "create",
+    ]);
+    expect(order.saved()?.historico.at(-1)?.motivo).toBe(
+      "O ERP não confirmou o pedido após 3 tentativas.",
+    );
+  });
+
+  // The longer timeout covers a real 5 s sleep, so that a service that ignores
+  // the injected wait fails on the assertion and not on the clock.
+  it("waits for the Retry-After of the ERP instead of the growing wait", async () => {
+    const { draft, erp, wait } = setup();
+    const order = await draft();
+    erp.criarPedido
+      .mockRejectedValueOnce(
+        new ErpIndisponivelError(5, { tipo: "INDISPONIVEL", erpStatus: 503 }),
+      )
+      .mockResolvedValueOnce(erpOrderFor(order.stored));
+
+    await expect(order.send()).resolves.toMatchObject({
+      status: "ENVIADO_AO_ERP",
+    });
+    expect(wait.mock.calls).toEqual([[5000]]);
+  }, 10_000);
+
+  it.each([
+    {
+      remaining: 500,
+      waits: [],
+      attempts: 1,
+      motivo: "O ERP não confirmou o pedido após 1 tentativa.",
+    },
+    {
+      remaining: 800,
+      waits: [[500]],
+      attempts: 2,
+      motivo: "O ERP não confirmou o pedido após 2 tentativas.",
+    },
+  ])(
+    "stops without waiting when the wait would reach the deadline ($remaining ms left)",
+    async ({ remaining, waits, attempts, motivo }) => {
+      let now = started;
+      const { draft, erp, wait } = setup(() => now);
+      const order = await draft();
+      erp.criarPedido.mockImplementation(() => {
+        now = new Date(deadline.getTime() - remaining);
+        return Promise.reject(unavailable);
+      });
+
+      await expect(order.send()).rejects.toMatchObject({
+        status: 502,
+        extensions: { codigo: "ERRO_DE_ENVIO" },
+      });
+      expect(erp.criarPedido).toHaveBeenCalledTimes(attempts);
+      expect(wait.mock.calls).toEqual(waits);
+      expect(order.saved()?.historico.at(-1)?.motivo).toBe(motivo);
+    },
+  );
 });

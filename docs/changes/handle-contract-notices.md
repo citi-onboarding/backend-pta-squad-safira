@@ -4,7 +4,7 @@ date: 2026-12-10
 status: in-progress
 owners: [Luana Allatta Guerra]
 tags: [contracts, notices, orders, api]
-related_adrs: [ADR-0012]
+related_adrs: [ADR-0013]
 openspec_change: openspec/changes/handle-contract-notices/
 ---
 
@@ -18,7 +18,7 @@ Two of DistriLux's six contracts passed their notice deadline unnoticed because 
 
 - `GET /contratos` and `GET /contratos/{id}` return `avisoTratadoEm` (date-time) and the new `avisoTratadoPorNome`, both null while the notice is not handled.
 - `POST /contratos/{id}/aviso-tratado` (`GERENTE`) stores the signed-in manager and the service time. Checks in order: 404, `409 AVISO_JA_TRATADO`, `409 CONTRATO_SEM_AVISO` (`EM_DIA` or `VENCIDO`), then a conditional update where `avisoTratadoEm` is null, so a racing request touches no row and also gets `AVISO_JA_TRATADO`. The body must be absent or an empty JSON object; a body of another media type is refused before the JSON check.
-- New `notices` module with `GET /avisos` (`GERENTE`). Its contracts come from the same `ContractsService` instance as `/contratos`, wired in `src/app/create-app.ts` through the `ContractNoticeSource` port, so status, order, and fields match the contract list (ADR-0012). Its orders are read directly from `Pedido` and the latest `HistoricoStatus` entry into `AGUARDANDO_FINANCEIRO`.
+- New `notices` module with `GET /avisos` (`GERENTE`). Its contracts come from the same `ContractsService` instance as `/contratos`, wired in `src/app/create-app.ts` through the `ContractNoticeSource` port, so status, order, and fields match the contract list (ADR-0013). Its orders are read directly from `Pedido` and the latest `HistoricoStatus` entry into `AGUARDANDO_FINANCEIRO`.
 - `contractStatusSchema`, `contractListItemSchema`, and `clientReferenceSchema` moved to `src/shared/contracts/contract-list-item.schemas.ts`, so both modules publish one `ContractListItem`.
 - New published schemas: `ContractNoticeProblem`, `Notices`, `OrderWaitingForFinance`, and `NoticesProblem`. `openapi.json` regenerated.
 - The seed leaves the `CT-SEED-*` notices unhandled on every run.
@@ -36,7 +36,7 @@ Two of DistriLux's six contracts passed their notice deadline unnoticed because 
 
 ## Impact
 
-- **API, breaking for strict clients:** contract list and detail items gain the required nullable `avisoTratadoPorNome`. The web reads `GET /contratos` with a strict schema, so the web E03 change ships in the same release (ADR-0012). New routes `POST /contratos/{id}/aviso-tratado` and `GET /avisos` are additive.
+- **API, breaking for strict clients:** contract list and detail items gain the required nullable `avisoTratadoPorNome`. The web reads `GET /contratos` with a strict schema, so the web E03 change ships in the same release (ADR-0013). New routes `POST /contratos/{id}/aviso-tratado` and `GET /avisos` are additive.
 - **Database:** no migration. Uses `Contrato.avisoTratadoEm`, `avisoTratadoPorId`, `Pedido`, and `HistoricoStatus`.
 - **Security and privacy:** manager-only routes; responses carry names, codes, and totals already shown on the contract and order screens. No new logs.
 - **Branching:** this branch is stacked on IA-04 (`feat/contractProposalImpl`), which also changes `contracts.schemas.ts` and `contracts.service.ts`; the PR is retargeted to `develop` after IA-04 merges.
@@ -62,7 +62,7 @@ The Red, Green, and Refactor evidence of both rounds is recorded in `tasks.md` (
 - Specifications: `openspec/changes/handle-contract-notices/specs/contract-deadlines/spec.md`, `openspec/changes/handle-contract-notices/specs/pending-notices/spec.md`
 - Design: `openspec/changes/handle-contract-notices/design.md`
 - Tasks: `openspec/changes/handle-contract-notices/tasks.md`
-- ADR: `docs/adr/0012-notices-read-contracts-through-the-app.md`
+- ADR: `docs/adr/0013-notices-read-contracts-through-the-app.md`
 - Related changes: `add-contract-deadlines` (BACK-11), `add-contract-proposal` (IA-04), `block-expired-contract-orders` (ADR-0011)
 
 ## Usage

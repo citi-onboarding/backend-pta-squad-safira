@@ -1,5 +1,5 @@
 ---
-title: ADR-0012
+title: ADR-0013
 status: proposed
 date: 2026-12-10
 owners: [Luana Allatta Guerra]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0012: Notices read contracts through the app and share the contract list item
+# 0013: Notices read contracts through the app and share the contract list item
 
 ## Context
 

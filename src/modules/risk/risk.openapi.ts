@@ -16,7 +16,7 @@ openApiRegistry.registerPath({
   tags: ["Churn risk"],
   summary: "Clients at high and medium churn risk",
   description:
-    "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+    "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own, plus the portfolios they cover as a vacation substitute (RN-08).",
   request: { query: churnRiskListQuerySchema },
   responses: {
     200: {
@@ -38,7 +38,7 @@ openApiRegistry.registerPath({
   tags: ["Churn risk"],
   summary: "Record the contact attempt with a client at risk",
   description:
-    "The salesperson records the attempt for a client of their own portfolio, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
+    "The salesperson records the attempt for a client of their own portfolio, plus the portfolios they cover as a vacation substitute, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
   request: {
     params: riskIdSchema,
     body: {

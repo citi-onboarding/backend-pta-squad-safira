@@ -180,7 +180,7 @@ openApiRegistry.registerPath({
   path: "/pedidos",
   tags: ["Orders"],
   summary: "List the orders the signed-in user can see",
-  description: `Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
+  description: `Scope: a salesperson sees the orders of the clients in their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
   request: { query: orderListQuerySchema },
   responses: {
     200: {
@@ -412,7 +412,7 @@ openApiRegistry.registerPath({
   tags: ["Orders"],
   summary: "Submit an order to the ERP",
   description:
-    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio, plus the portfolios they cover as a vacation substitute. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
   request: {
     params: orderIdSchema,
     body: {

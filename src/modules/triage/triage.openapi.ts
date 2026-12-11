@@ -42,6 +42,7 @@ const customerNotFound = problemResponse(
   "The referenced customer does not exist.",
   triageCustomerNotFoundProblemSchema,
 );
+
 const resultContent = {
   "application/json": { schema: triageResultSchema },
 };

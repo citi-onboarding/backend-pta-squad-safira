@@ -36,6 +36,9 @@ import { OrdersService } from "../modules/orders/orders.service.js";
 import { PrismaProductsRepository } from "../modules/products/products.repository.js";
 import { createProductsRouter } from "../modules/products/products.router.js";
 import { ProductsService } from "../modules/products/products.service.js";
+import { PrismaSubstitutionsRepository } from "../modules/substitutions/substitutions.repository.js";
+import { createSubstitutionsRouter } from "../modules/substitutions/substitutions.router.js";
+import { SubstitutionsService } from "../modules/substitutions/substitutions.service.js";
 import { PrismaSyncRepository } from "../modules/sync/sync.repository.js";
 import { createSyncRouter } from "../modules/sync/sync.router.js";
 import { SyncService } from "../modules/sync/sync.service.js";
@@ -212,6 +215,7 @@ export function createApp({
         () => new Date(),
         erpClient,
         logger,
+        (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       ),
       authenticate,
     }),
@@ -260,17 +264,29 @@ export function createApp({
       authenticate,
     }),
   );
+  app.use(
+    "/substituicoes",
+    createSubstitutionsRouter({
+      substitutionsService: new SubstitutionsService(
+        new PrismaSubstitutionsRepository(database),
+        () => new Date(),
+      ),
+      authenticate,
+    }),
+  );
   const triageClient =
     triageModelClient === undefined
       ? environment.ANTHROPIC_API_KEY
         ? new Anthropic({ apiKey: environment.ANTHROPIC_API_KEY })
         : null
       : triageModelClient;
+  const triageRepository = new PrismaTriageRepository(database);
   app.use(
     "/triagem",
     createTriageRouter({
       triageService: createTriageService({
-        repository: new PrismaTriageRepository(database),
+        repository: triageRepository,
+        orderData: triageRepository,
         storage: createDocumentStorage(environment.UPLOADS_DIR),
         client: triageClient,
         model: environment.TRIAGE_MODEL,

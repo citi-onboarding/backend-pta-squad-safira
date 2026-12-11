@@ -23,9 +23,17 @@ const patricia: SessionUser = {
   papel: "VENDEDOR",
   ativo: true,
   codigoVendedor: "V01",
+  codigosVendedor: ["V01"],
+  substituicoesEmVigor: [],
+};
+const substitution = {
+  id: "019a0000-0000-7000-8000-000000000201",
+  vendedorNome: "Juliana",
+  codigoVendedor: "V02",
+  fim: "2027-01-15",
 };
 
-function createTestApp() {
+function createTestApp(signedInUser: SessionUser = patricia) {
   const signIn = vi.fn((email: string, senha: string) =>
     Promise.resolve(
       email === "patricia@distrilux.com.br" && senha === "right-password"
@@ -49,7 +57,8 @@ function createTestApp() {
       authenticate: createAuthenticate({
         secret,
         secureCookie: false,
-        findUserById: (id) => Promise.resolve(id === userId ? patricia : null),
+        findUserById: (id) =>
+          Promise.resolve(id === userId ? signedInUser : null),
       }),
       sessionSecret: secret,
       secureCookie: false,
@@ -129,7 +138,22 @@ describe("POST /auth/logout", () => {
 });
 
 describe("GET /auth/me", () => {
-  it("returns only id, nome, and papel of the signed-in user", async () => {
+  it("returns the substitutions in force of a substitute", async () => {
+    const { app } = createTestApp({
+      ...patricia,
+      substituicoesEmVigor: [substitution],
+    });
+    const token = await createSessionToken({ userId, secret });
+
+    const response = await request(app)
+      .get("/auth/me")
+      .set("Cookie", `${SESSION_COOKIE_NAME}=${token}`)
+      .expect(200);
+
+    expect(response.body.substituicoesEmVigor).toEqual([substitution]);
+  });
+
+  it("returns id, nome, papel, and an empty list of substitutions", async () => {
     const { app } = createTestApp();
     const token = await createSessionToken({ userId, secret });
 
@@ -142,6 +166,7 @@ describe("GET /auth/me", () => {
       id: userId,
       nome: "Patrícia",
       papel: "VENDEDOR",
+      substituicoesEmVigor: [],
     });
   });
 

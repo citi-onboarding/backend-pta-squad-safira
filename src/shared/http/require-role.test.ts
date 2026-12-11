@@ -10,6 +10,8 @@ import {
   canAccessClient,
   clientPortfolioFilter,
   createAuthenticate,
+  portfolioCodes,
+  portfolioWhere,
   requireRole,
   SESSION_COOKIE_NAME,
 } from "./require-role.js";
@@ -24,6 +26,7 @@ const patricia: SessionUser = {
   papel: "VENDEDOR",
   ativo: true,
   codigoVendedor: "V01",
+  codigosVendedor: ["V01"],
 };
 
 function hoursAfterSignIn(hours: number): Date {
@@ -153,75 +156,100 @@ describe("role guard", () => {
   });
 });
 
+const substitute = {
+  papel: "VENDEDOR" as const,
+  codigosVendedor: ["V01", "V02"],
+};
+const noPortfolio = { papel: "VENDEDOR" as const, codigosVendedor: [] };
+
+describe("salesperson portfolio codes", () => {
+  it("puts the own code first and then the covered ones", () => {
+    expect(portfolioCodes("V01", ["V02", "V03"])).toEqual([
+      "V01",
+      "V02",
+      "V03",
+    ]);
+  });
+
+  it("does not repeat a code", () => {
+    expect(portfolioCodes("V01", ["V02", "V01", "V02"])).toEqual([
+      "V01",
+      "V02",
+    ]);
+  });
+
+  it("keeps only the covered codes without an own code", () => {
+    expect(portfolioCodes(null, ["V02"])).toEqual(["V02"]);
+    expect(portfolioCodes(null, [])).toEqual([]);
+  });
+});
+
 describe("salesperson portfolio", () => {
-  it("allows a salesperson to access a client from the own portfolio", () => {
-    expect(
-      canAccessClient({ papel: "VENDEDOR", codigoVendedor: "V01" }, "V01"),
-    ).toBe(true);
+  it.each([
+    ["the own portfolio", "V01", true],
+    ["a covered portfolio", "V02", true],
+    ["another portfolio", "V03", false],
+    ["no salesperson", null, false],
+  ])("answers a salesperson for a client of %s", (_case, code, allowed) => {
+    expect(canAccessClient(substitute, code)).toBe(allowed);
   });
 
-  it("denies a salesperson access to a client from another portfolio", () => {
-    expect(
-      canAccessClient({ papel: "VENDEDOR", codigoVendedor: "V01" }, "V02"),
-    ).toBe(false);
-  });
+  it.each(["GERENTE", "FINANCEIRO"] as const)(
+    "allows %s to access a client of any portfolio",
+    (papel) => {
+      expect(canAccessClient({ papel, codigosVendedor: [] }, "V02")).toBe(true);
+    },
+  );
 
-  it("allows the sales manager to access a client of any portfolio", () => {
-    expect(
-      canAccessClient({ papel: "GERENTE", codigoVendedor: null }, "V02"),
-    ).toBe(true);
-  });
-
-  it("allows the finance role to access a client of any portfolio", () => {
-    expect(
-      canAccessClient({ papel: "FINANCEIRO", codigoVendedor: null }, "V02"),
-    ).toBe(true);
-  });
-
-  it("denies a salesperson without a code access to a client with a salesperson", () => {
-    expect(
-      canAccessClient({ papel: "VENDEDOR", codigoVendedor: null }, "V01"),
-    ).toBe(false);
-  });
-
-  it("denies a salesperson without a code access to a client without a salesperson", () => {
-    expect(
-      canAccessClient({ papel: "VENDEDOR", codigoVendedor: null }, null),
-    ).toBe(false);
+  it("denies a salesperson with no portfolio, even a client without code", () => {
+    expect(canAccessClient(noPortfolio, "V01")).toBe(false);
+    expect(canAccessClient(noPortfolio, null)).toBe(false);
   });
 
   it("denies the administrator access to clients", () => {
     expect(
-      canAccessClient({ papel: "ADMINISTRADOR", codigoVendedor: null }, "V01"),
+      canAccessClient(
+        { papel: "ADMINISTRADOR", codigosVendedor: ["V01"] },
+        "V01",
+      ),
     ).toBe(false);
   });
 });
 
 describe("salesperson portfolio filter for client lists", () => {
-  it("limits a salesperson to the clients with their own code", () => {
-    expect(
-      clientPortfolioFilter({ papel: "VENDEDOR", codigoVendedor: "V01" }),
-    ).toEqual({ codigoVendedor: "V01" });
+  it("limits a salesperson to the own and covered codes", () => {
+    expect(clientPortfolioFilter(substitute)).toEqual({
+      codigosVendedor: ["V01", "V02"],
+    });
   });
 
   it.each(["GERENTE", "FINANCEIRO"] as const)(
     "includes the clients of every portfolio for %s",
     (papel) => {
-      expect(clientPortfolioFilter({ papel, codigoVendedor: null })).toEqual(
-        {},
-      );
+      expect(clientPortfolioFilter({ papel, codigosVendedor: [] })).toEqual({});
     },
   );
 
-  it("includes no client for a salesperson without a code", () => {
-    expect(
-      clientPortfolioFilter({ papel: "VENDEDOR", codigoVendedor: null }),
-    ).toBeNull();
+  it("includes no client for a salesperson with no portfolio", () => {
+    expect(clientPortfolioFilter(noPortfolio)).toBeNull();
   });
 
   it("includes no client for the administrator", () => {
     expect(
-      clientPortfolioFilter({ papel: "ADMINISTRADOR", codigoVendedor: "V01" }),
+      clientPortfolioFilter({
+        papel: "ADMINISTRADOR",
+        codigosVendedor: ["V01"],
+      }),
     ).toBeNull();
+  });
+
+  it("turns the filter into the client condition of the database", () => {
+    expect(portfolioWhere({})).toEqual({});
+    expect(portfolioWhere({ codigosVendedor: ["V01", "V02"] })).toEqual({
+      codigoVendedor: { in: ["V01", "V02"] },
+    });
+    expect(portfolioWhere({ codigosVendedor: [] })).toEqual({
+      codigoVendedor: { in: [] },
+    });
   });
 });

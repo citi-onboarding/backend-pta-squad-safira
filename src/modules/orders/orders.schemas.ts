@@ -154,7 +154,7 @@ export const orderListQuerySchema = z.strictObject({
   // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
   vendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+      "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
     example: "Patrícia Lins",
   }),
   pagina: z.coerce
