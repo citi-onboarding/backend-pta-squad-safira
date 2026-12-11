@@ -40,4 +40,4 @@
 - [x] 7.1 Update the spec and decision 7 of the design.
 - [x] 7.2 Red: unit and PostgreSQL tests of `SEM_EFEITO` and `motivoSemEfeito`; run them and see them fail.
 - [x] 7.3 Green: share the coverage rule between the session and the list, and regenerate `openapi.json`.
-- [ ] 7.4 Refactor, update `docs/changes/add-vacation-substitute.md`, and run the gates.
+- [x] 7.4 Refactor, update `docs/changes/add-vacation-substitute.md`, and run the gates.

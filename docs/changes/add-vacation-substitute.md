@@ -52,6 +52,8 @@ On `feat/vacationSubstitute` at `03f9096`, on 2026-12-10:
 - `pnpm test:integration`: passed at `c43481b`, 18 files and 247 tests.
 - `pnpm test:container`: passed ("Production container smoke test passed."), applying the 6 migrations, including `20261210052907_add_vacation_substitute`.
 
+On `feat/substitutionNoEffect`, on 2026-12-11, for `SEM_EFEITO` and `motivoSemEfeito`: `pnpm format:check`, `pnpm verify` (1987 unit tests, 3 architecture tests, OpenSpec 33 of 33 valid), `pnpm test:coverage`, `pnpm test:integration` (19 files and 274 tests), and `pnpm build` passed.
+
 ## Related artifacts
 
 - [Proposal](../../openspec/changes/add-vacation-substitute/proposal.md)
