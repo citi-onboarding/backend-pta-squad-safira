@@ -167,6 +167,52 @@ describe("production document triage agent", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it("sends the classification observations to purchase order extraction", async () => {
+    const { create, dependencies, input } = setup();
+    const discount = {
+      categoria: "PEDIDO_DE_DESCONTO",
+      detalhe: "Pedido sintético solicita desconto de 15%.",
+    };
+    const newObservation = {
+      categoria: "CONDICAO_DE_PAGAMENTO_SOLICITADA",
+      detalhe: "Foi solicitado pagamento em 45 dias.",
+    };
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "pedido",
+          motivo: orderReason,
+          observacoes: [discount, embeddedInstruction],
+        }),
+      )
+      .mockResolvedValueOnce(
+        finalResponse({ ...order, alertas: [discount, newObservation] }),
+      );
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result.observacoes).toEqual([
+      discount,
+      embeddedInstruction,
+      newObservation,
+    ]);
+    expect(create).toHaveBeenCalledTimes(2);
+    const extraction = create.mock.calls[1]?.[0];
+    const content = extraction?.messages[0]?.content;
+    assert(
+      Array.isArray(content),
+      "Expected extraction request with PDF and text blocks",
+    );
+    const prompt = content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n");
+    for (const { categoria, detalhe } of [discount, embeddedInstruction]) {
+      expect(prompt).toContain(categoria);
+      expect(prompt).toContain(detalhe);
+    }
+  });
+
   it("returns a supply contract reason after validating its proposal", async () => {
     const { create, dependencies, input } = setup();
     create
@@ -613,15 +659,22 @@ describe("allowed tools", () => {
     await runDocumentTriageAgent(dependencies, input);
 
     const allowed = Object.keys(allowedTools);
-    expect(allowed).toEqual([
+    const customerTools = [
       "buscar_cliente_por_cnpj",
       "buscar_cliente_por_nome",
+    ];
+    expect(allowed).toEqual([
+      ...customerTools,
+      "buscar_produto",
+      "situacao_do_cliente",
+      "consultar_credito",
+      "consultar_titulos_vencidos",
     ]);
-    for (const [request] of create.mock.calls) {
-      expect(
+    expect(
+      create.mock.calls.map(([request]) =>
         request.tools?.map((tool) => ("name" in tool ? tool.name : null)),
-      ).toEqual(allowed);
-    }
+      ),
+    ).toEqual([customerTools, allowed]);
   });
 
   it.each([
@@ -1084,9 +1137,9 @@ describe("triage execution record", () => {
 
   const viewer = {
     id: "20000000-0000-4000-8000-000000000001",
-    papel: "VENDEDOR",
-    codigoVendedor: "V0001",
-  } as const;
+    papel: "VENDEDOR" as const,
+    codigosVendedor: ["V0001"],
+  };
 
   it("records the model, calls, summed tokens with cache, and the summed cost", async () => {
     const { create, submit, written } = service("claude-haiku-5-5");

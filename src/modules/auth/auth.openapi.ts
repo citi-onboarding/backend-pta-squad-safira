@@ -1,5 +1,9 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
-import { currentUserSchema, signInSchema } from "./auth.schemas.js";
+import {
+  currentUserProfileSchema,
+  currentUserSchema,
+  signInSchema,
+} from "./auth.schemas.js";
 
 openApiRegistry.register("CurrentUser", currentUserSchema);
 
@@ -42,7 +46,7 @@ openApiRegistry.registerPath({
   responses: {
     200: {
       description: "Signed-in user",
-      content: { "application/json": { schema: currentUserSchema } },
+      content: { "application/json": { schema: currentUserProfileSchema } },
     },
     401: { description: "No valid session" },
   },

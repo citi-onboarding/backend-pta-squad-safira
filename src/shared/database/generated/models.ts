@@ -9,6 +9,7 @@
  * 🟢 You can import this file directly.
  */
 export type * from './models/Usuario.js'
+export type * from './models/Substituicao.js'
 export type * from './models/Cliente.js'
 export type * from './models/Produto.js'
 export type * from './models/Titulo.js'

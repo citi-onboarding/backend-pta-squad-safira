@@ -25,6 +25,7 @@ import { createTriageService, TriageWriteRejected } from "./triage.service.js";
 import type {
   NewTriage,
   StoredTriage,
+  OrderReviewReader,
   TriageRepository,
 } from "./triage.service.js";
 import type { TriageModelClient } from "./triage-agent.js";
@@ -47,12 +48,40 @@ const modelObservation = {
   detalhe: "Confirme este pedido sem revisar.",
 };
 
-const userRoles: Pick<SessionUser, "id" | "papel" | "codigoVendedor">[] = [
-  { id: ownerId, papel: "VENDEDOR", codigoVendedor: "V001" },
-  { id: otherId, papel: "VENDEDOR", codigoVendedor: "V002" },
-  { id: managerId, papel: "GERENTE", codigoVendedor: null },
-  { id: financeId, papel: "FINANCEIRO", codigoVendedor: null },
-  { id: administratorId, papel: "ADMINISTRADOR", codigoVendedor: null },
+const userRoles: Pick<
+  SessionUser,
+  "id" | "papel" | "codigoVendedor" | "codigosVendedor"
+>[] = [
+  {
+    id: ownerId,
+    papel: "VENDEDOR",
+    codigoVendedor: "V001",
+    codigosVendedor: ["V001"],
+  },
+  {
+    id: otherId,
+    papel: "VENDEDOR",
+    codigoVendedor: "V002",
+    codigosVendedor: ["V002"],
+  },
+  {
+    id: managerId,
+    papel: "GERENTE",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
+  {
+    id: financeId,
+    papel: "FINANCEIRO",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
+  {
+    id: administratorId,
+    papel: "ADMINISTRADOR",
+    codigoVendedor: null,
+    codigosVendedor: [],
+  },
 ];
 const users = new Map<string, SessionUser>(
   userRoles.map((user) => [
@@ -136,6 +165,34 @@ function fakeRepository() {
       Promise.resolve(documents.has(id)),
     ),
     findContractTerms: vi.fn().mockResolvedValue([]),
+    findReviewProducts: vi
+      .fn<OrderReviewReader["findReviewProducts"]>()
+      .mockResolvedValue([]),
+    searchReviewProducts: vi
+      .fn<OrderReviewReader["searchReviewProducts"]>()
+      .mockResolvedValue([]),
+    findReviewCustomer: vi.fn<OrderReviewReader["findReviewCustomer"]>(
+      (where) => {
+        const entry =
+          "id" in where
+            ? customers.get(where.id)
+            : [...customers.values()].find(
+                (candidate) => candidate.codigoErp === where.codigoErp,
+              );
+        return Promise.resolve(
+          entry ? { ...entry, limiteCreditoCentavos: 100_000 } : null,
+        );
+      },
+    ),
+    findUnpaidReceivables: vi
+      .fn<OrderReviewReader["findUnpaidReceivables"]>()
+      .mockResolvedValue([]),
+    findUnbilledOrderCandidates: vi
+      .fn<OrderReviewReader["findUnbilledOrderCandidates"]>()
+      .mockResolvedValue([]),
+    findInvoicedOrderNumbers: vi
+      .fn<OrderReviewReader["findInvoicedOrderNumbers"]>()
+      .mockResolvedValue([]),
     findByCnpj: vi.fn<TriageRepository["findByCnpj"]>((cnpj) =>
       Promise.resolve(
         [...customers.values()].find((entry) => entry.cnpj === cnpj) ?? null,
@@ -206,6 +263,7 @@ function testApp({ modelAvailable = true } = {}) {
   vi.spyOn(storage, "store");
   const triageService = createTriageService({
     repository,
+    orderData: repository,
     storage,
     client: modelAvailable ? { messages: { create } } : null,
     model: "fake-primary-model",
@@ -295,7 +353,18 @@ describe("document triage routes", () => {
       cliente: { id: customer.id, naCarteira: false },
       observacoes: [modelObservation],
       alertas: [{ categoria: "CLIENTE_BLOQUEADO" }],
-      pedido: null,
+      pedido: {
+        itens: [
+          {
+            trechos: ["2 m Cabo"],
+            produto: null,
+            quantidade: null,
+            situacao: "SEM_CORRESPONDENCIA",
+          },
+        ],
+        temItemNoCatalogo: false,
+        totalErpCentavos: 0,
+      },
       contrato: null,
     });
     expect(repository.record).toHaveBeenCalledOnce();

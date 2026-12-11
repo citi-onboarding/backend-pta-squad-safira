@@ -23,6 +23,11 @@ export * from './enums.js';
  */
 export type Usuario = Prisma.UsuarioModel
 /**
+ * Model Substituicao
+ * 
+ */
+export type Substituicao = Prisma.SubstituicaoModel
+/**
  * Model Cliente
  * 
  */

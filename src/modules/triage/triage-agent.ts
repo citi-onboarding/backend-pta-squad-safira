@@ -77,9 +77,33 @@ export interface CustomerLookups {
   findByName(name: string): Promise<readonly CustomerReference[]>;
 }
 
+interface ProductReference {
+  codigo: string;
+  descricao: string;
+  unidade: string;
+  ativo: boolean;
+  precoTabelaCentavos: number;
+}
+
+/** Order queries; null when the uploader cannot be answered for the code. */
+export interface OrderLookups {
+  searchProducts(term: string): Promise<readonly ProductReference[]>;
+  findStatus(code: string): Promise<string | null>;
+  findAvailableCredit(code: string): Promise<number | null>;
+  findOverdueReceivables(code: string): Promise<readonly object[] | null>;
+}
+
+const noOrderData: OrderLookups = {
+  searchProducts: () => Promise.resolve([]),
+  findStatus: () => Promise.resolve(null),
+  findAvailableCredit: () => Promise.resolve(null),
+  findOverdueReceivables: () => Promise.resolve(null),
+};
+
 interface AgentDependencies {
   client: TriageModelClient;
   customers: CustomerLookups;
+  orders?: OrderLookups;
   clock: AgentClock;
 }
 
@@ -121,6 +145,7 @@ export type AgentResult = AgentTrace & {
   cnpjNoDocumento: string | null;
   nomeNoDocumento: string | null;
   observacoes: ModelObservation[];
+  itensPropostos: PropostaPedido["itens"] | null;
 } & (
     | {
         situacao: "AGUARDANDO_CONFIRMACAO";
@@ -139,40 +164,164 @@ export type AgentResult = AgentTrace & {
 type CallFailure = Exclude<AgentFailure, "UNREADABLE_DOCUMENT">;
 type TurnResult<T> = { ok: true; data: T } | { ok: false; error: CallFailure };
 
+interface ToolOutcome {
+  content: unknown;
+  totalResultados: number;
+  codigos: string[];
+  passo: AgentTrace["passos"][number];
+  isError?: true;
+}
+
 type ToolLookup = (
-  customers: CustomerLookups,
+  dependencies: AgentDependencies,
   input: unknown,
 ) => Promise<
-  | { entrada: Record<string, string>; matches: readonly CustomerReference[] }
-  | { problem: string }
+  (ToolOutcome & { entrada: Record<string, string> }) | { problem: string }
 >;
 
 /** Validates a tool's arguments and looks them up, or says what is invalid. */
+function toolLookup<Args extends Record<string, string>>(
+  schema: ZodType<Args>,
+  run: (dependencies: AgentDependencies, args: Args) => Promise<ToolOutcome>,
+): ToolLookup {
+  return async (dependencies, input) => {
+    const args = schema.safeParse(input);
+    if (!args.success) return { problem: describeIssues(args.error) };
+    return { entrada: args.data, ...(await run(dependencies, args.data)) };
+  };
+}
+
+function customerCount(count: number): string {
+  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
+}
+
 function customerLookup<Args extends Record<string, string>>(
   schema: ZodType<Args>,
+  subject: string,
   find: (
     customers: CustomerLookups,
     args: Args,
   ) => Promise<readonly CustomerReference[]>,
 ): ToolLookup {
-  return async (customers, input) => {
-    const args = schema.safeParse(input);
-    if (!args.success) return { problem: describeIssues(args.error) };
+  return toolLookup(schema, async ({ customers }, args) => {
+    const matches = await find(customers, args);
     return {
-      entrada: args.data,
-      matches: await find(customers, args.data),
+      content: matches.map(toCustomerReference),
+      totalResultados: matches.length,
+      codigos: matches.map(({ codigo }) => codigo),
+      passo: {
+        acao: "LOOK_UP_CUSTOMER",
+        detalhe: `${subject} encontrou ${customerCount(matches.length)}.`,
+      },
     };
-  };
+  });
 }
+
+/**
+ * A valid argument that cannot be answered (find returns null) is a tool error
+ * that does not spend the new attempt.
+ */
+function orderLookup<Args extends Record<string, string>>(
+  schema: ZodType<Args>,
+  subject: string,
+  [singular, plural]: readonly [string, string],
+  find: (
+    orders: OrderLookups,
+    args: Args,
+  ) => Promise<Omit<ToolOutcome, "passo" | "isError"> | null>,
+): ToolLookup {
+  return toolLookup(schema, async ({ orders = noOrderData }, args) => {
+    const found = await find(orders, args);
+    const step = (outcome: string) => ({
+      acao: "LOOK_UP_ORDER_DATA",
+      detalhe: `${subject} ${outcome}.`,
+    });
+    if (!found) {
+      return {
+        content: {
+          error: "The customer code was not found or is not accessible.",
+        },
+        totalResultados: 0,
+        codigos: [],
+        passo: step("não pôde ser concluída"),
+        isError: true,
+      };
+    }
+    const noun = found.totalResultados === 1 ? singular : plural;
+    return {
+      ...found,
+      passo: step(`encontrou ${String(found.totalResultados)} ${noun}`),
+    };
+  });
+}
+
+const results = ["resultado", "resultados"] as const;
 
 const toolLookups: Record<AllowedToolName, ToolLookup> = {
   buscar_cliente_por_cnpj: customerLookup(
     allowedTools.buscar_cliente_por_cnpj.arguments,
+    "A busca do cliente pelo CNPJ",
     (customers, { cnpj }) => customers.findByCnpj(cnpj),
   ),
   buscar_cliente_por_nome: customerLookup(
     allowedTools.buscar_cliente_por_nome.arguments,
+    "A busca do cliente pelo nome",
     (customers, { nome }) => customers.findByName(nome),
+  ),
+  buscar_produto: orderLookup(
+    allowedTools.buscar_produto.arguments,
+    "A busca de produtos",
+    ["produto", "produtos"],
+    async (orders, { termo }) => {
+      const products = await orders.searchProducts(termo);
+      return {
+        content: products,
+        totalResultados: products.length,
+        codigos: products.map(({ codigo }) => codigo),
+      };
+    },
+  ),
+  situacao_do_cliente: orderLookup(
+    allowedTools.situacao_do_cliente.arguments,
+    "A consulta da situação do cliente",
+    results,
+    async (orders, { cliente }) => {
+      const status = await orders.findStatus(cliente);
+      return status === null
+        ? null
+        : { content: { status }, totalResultados: 1, codigos: [cliente] };
+    },
+  ),
+  consultar_credito: orderLookup(
+    allowedTools.consultar_credito.arguments,
+    "A consulta de crédito",
+    results,
+    async (orders, { cliente }) => {
+      const limiteDisponivelCentavos =
+        await orders.findAvailableCredit(cliente);
+      return limiteDisponivelCentavos === null
+        ? null
+        : {
+            content: { limiteDisponivelCentavos },
+            totalResultados: 1,
+            codigos: [cliente],
+          };
+    },
+  ),
+  consultar_titulos_vencidos: orderLookup(
+    allowedTools.consultar_titulos_vencidos.arguments,
+    "A consulta de títulos vencidos",
+    ["título vencido", "títulos vencidos"],
+    async (orders, { cliente }) => {
+      const overdue = await orders.findOverdueReceivables(cliente);
+      return overdue === null
+        ? null
+        : {
+            content: overdue,
+            totalResultados: overdue.length,
+            codigos: [cliente],
+          };
+    },
   ),
 };
 
@@ -313,25 +462,17 @@ async function callModel(
   }
 }
 
-const customerLookups: Record<AllowedToolName, string> = {
-  buscar_cliente_por_cnpj: "A busca do cliente pelo CNPJ",
-  buscar_cliente_por_nome: "A busca do cliente pelo nome",
-};
-
-function customerCount(count: number): string {
-  return count === 1 ? "1 cliente" : `${String(count)} clientes`;
-}
-
 /**
  * Runs one requested tool, or refuses it. Invalid arguments run nothing and
  * go back to the model as an error, like an answer outside the schema.
  */
 async function runTool(
-  customers: CustomerLookups,
+  dependencies: AgentDependencies,
+  offered: ReadonlySet<string>,
   block: Anthropic.ToolUseBlockParam,
   trace: AgentTrace,
 ): Promise<{ result: Anthropic.ToolResultBlockParam; invalid: boolean }> {
-  if (!isAllowedTool(block.name)) {
+  if (!isAllowedTool(block.name) || !offered.has(block.name)) {
     trace.ferramentasChamadas.push({
       nome: recordedToolName(block.name),
       entrada: null,
@@ -354,7 +495,7 @@ async function runTool(
       invalid: false,
     };
   }
-  const lookup = await toolLookups[block.name](customers, block.input);
+  const lookup = await toolLookups[block.name](dependencies, block.input);
   if ("problem" in lookup) {
     return {
       result: {
@@ -366,23 +507,21 @@ async function runTool(
       invalid: true,
     };
   }
-  const { entrada, matches } = lookup;
+  const { entrada, content, totalResultados, codigos, passo, isError } = lookup;
   trace.ferramentasChamadas.push({
     nome: block.name,
     entrada,
-    totalResultados: matches.length,
-    codigos: matches.map(({ codigo }) => codigo),
+    totalResultados,
+    codigos,
     recusada: false,
   });
-  trace.passos.push({
-    acao: "LOOK_UP_CUSTOMER",
-    detalhe: `${customerLookups[block.name]} encontrou ${customerCount(matches.length)}.`,
-  });
+  trace.passos.push(passo);
   return {
     result: {
       type: "tool_result",
       tool_use_id: block.id,
-      content: JSON.stringify(matches.map(toCustomerReference)),
+      ...(isError ? { is_error: true } : {}),
+      content: JSON.stringify(content),
     },
     invalid: false,
   };
@@ -405,6 +544,9 @@ async function runStructuredTurn<T>(
   const turn = { providerRetried: false };
   let answerRetried = false;
   let round = 0;
+  const offered = new Set(
+    request.tools?.map((tool) => ("name" in tool ? tool.name : "")),
+  );
 
   for (;;) {
     const call = await callModel(
@@ -450,7 +592,8 @@ async function runStructuredTurn<T>(
     let invalidArguments = false;
     for (const block of toolCalls) {
       const { result, invalid: wrong } = await runTool(
-        dependencies.customers,
+        dependencies,
+        offered,
         block,
         trace,
       );
@@ -515,6 +658,7 @@ export async function runDocumentTriageAgent(
       cnpjNoDocumento: null,
       nomeNoDocumento: null,
       observacoes,
+      itensPropostos: null,
       erro,
     };
   }
@@ -546,19 +690,25 @@ export async function runDocumentTriageAgent(
 
   let cnpjNoDocumento: string | null = null;
   let nomeNoDocumento: string | null = null;
+  let itensPropostos: PropostaPedido["itens"] | null = null;
   if (tipo !== "outro") {
     const extraction = await runStructuredTurn<
       PropostaPedido | PropostaContrato
     >(
       dependencies,
       run,
-      buildAgentTriageRequest({ ...input, tipo }),
+      buildAgentTriageRequest({
+        ...input,
+        tipo,
+        observacoesDaClassificacao: classification.data.observacoes,
+      }),
       proposalSchema(tipo),
       trace,
     );
     if (!extraction.ok) return unread(extraction.error);
     cnpjNoDocumento = extraction.data.cnpj_no_documento;
     nomeNoDocumento = extraction.data.nome_cliente_no_documento;
+    if ("itens" in extraction.data) itensPropostos = extraction.data.itens;
     for (const observation of extraction.data.alertas) {
       const alreadyReported = observacoes.some(
         ({ categoria, detalhe }) =>
@@ -581,6 +731,7 @@ export async function runDocumentTriageAgent(
     cnpjNoDocumento,
     nomeNoDocumento,
     observacoes,
+    itensPropostos,
     erro: null,
   };
 }

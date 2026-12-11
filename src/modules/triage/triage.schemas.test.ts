@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { allowedTools } from "./allowed-tools.js";
 import {
   categoriasDeAlertaDoCadastro,
   categoriasDeAlertaDoModelo,
   classificacaoComMotivoSchema,
   classificacaoSchema,
-  orderToolArguments,
   propostaContratoSchema,
   propostaPedidoSchema,
   triageExecutionSchema,
@@ -158,7 +158,7 @@ describe("order proposal contract", () => {
 
 describe("order lookup arguments", () => {
   it("accepts a product search term and requires it to be nonempty", () => {
-    const schema = orderToolArguments.buscar_produto;
+    const schema = allowedTools.buscar_produto.arguments;
 
     expect(schema.parse({ termo: "Cabo flexível" })).toEqual({
       termo: "Cabo flexível",
@@ -172,7 +172,7 @@ describe("order lookup arguments", () => {
     "consultar_credito",
     "consultar_titulos_vencidos",
   ] as const)("requires a valid ERP customer code for %s", (tool) => {
-    const schema = orderToolArguments[tool];
+    const schema = allowedTools[tool].arguments;
 
     expect(schema.parse({ cliente: "C9001" })).toEqual({ cliente: "C9001" });
     for (const cliente of ["C901", "c9001", "C90001", "X9001"]) {

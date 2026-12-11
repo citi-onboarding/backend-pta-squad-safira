@@ -82,6 +82,70 @@
         ],
         "additionalProperties": false
       },
+      "CurrentUserProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "VENDEDOR",
+              "GERENTE",
+              "FINANCEIRO",
+              "ADMINISTRADOR"
+            ]
+          },
+          "substituicoesEmVigor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveSubstitution"
+            },
+            "description": "The portfolios the user covers today (America/Recife), by salesperson name. Empty for who covers nobody and for other roles."
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "papel",
+          "substituicoesEmVigor"
+        ],
+        "additionalProperties": false
+      },
+      "ActiveSubstitution": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendedorNome": {
+            "type": "string",
+            "example": "Patrícia"
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day, included."
+          }
+        },
+        "required": [
+          "id",
+          "vendedorNome",
+          "codigoVendedor",
+          "fim"
+        ],
+        "additionalProperties": false
+      },
       "CustomerPage": {
         "type": "object",
         "properties": {
@@ -4291,7 +4355,8 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Available credit in cents. Null when no customer is selected or when the selected customer is outside the salesperson's portfolio."
           },
           "temItemNoCatalogo": {
             "type": "boolean"
@@ -4828,6 +4893,217 @@
           "codigo"
         ],
         "additionalProperties": false
+      },
+      "SubstitutionList": {
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubstitutionItem"
+            }
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      },
+      "SubstitutionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendedor": {
+            "$ref": "#/components/schemas/SubstitutionPerson"
+          },
+          "substituto": {
+            "$ref": "#/components/schemas/SubstitutionPerson"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "EM_VIGOR",
+              "AGENDADA"
+            ],
+            "description": "EM_VIGOR when inicio is today or earlier, AGENDADA otherwise."
+          },
+          "criadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "vendedor",
+          "substituto",
+          "inicio",
+          "fim",
+          "situacao",
+          "criadoEm"
+        ],
+        "additionalProperties": false
+      },
+      "SubstitutionPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string",
+            "example": "Juliana"
+          },
+          "codigoVendedor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null only if the user lost the salesperson code after the substitution was created.",
+            "example": "Juliana Freitas"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "codigoVendedor"
+        ],
+        "additionalProperties": false
+      },
+      "SubstitutionSalespeople": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SubstitutionSalesperson"
+        }
+      },
+      "SubstitutionSalesperson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string",
+            "example": "Patrícia"
+          },
+          "codigoVendedor": {
+            "type": "string",
+            "example": "Patrícia Lins"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "codigoVendedor"
+        ],
+        "additionalProperties": false
+      },
+      "SubstitutionProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://distrilux.dev/problems/overlapping-substitution"
+          },
+          "title": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "English explanation for developers; not for the screen."
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "VENDEDOR_INVALIDO",
+              "MESMO_VENDEDOR",
+              "PERIODO_INVALIDO",
+              "SUBSTITUICAO_SOBREPOSTA",
+              "SUBSTITUICAO_ENCERRADA"
+            ],
+            "description": "Stable code of the rule; the web client shows its own text for it. SUBSTITUICAO_SOBREPOSTA and SUBSTITUICAO_ENCERRADA come with 409, every other code with 422."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "CreateSubstitution": {
+        "type": "object",
+        "properties": {
+          "vendedorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who goes on vacation."
+          },
+          "substitutoId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who covers them."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date",
+            "description": "First day, included. Not before today (America/Recife).",
+            "example": "2027-01-04"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day, included. Not before inicio.",
+            "example": "2027-01-15"
+          }
+        },
+        "required": [
+          "vendedorId",
+          "substitutoId",
+          "inicio",
+          "fim"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4933,31 +5209,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "nome": {
-                      "type": "string"
-                    },
-                    "papel": {
-                      "type": "string",
-                      "enum": [
-                        "VENDEDOR",
-                        "GERENTE",
-                        "FINANCEIRO",
-                        "ADMINISTRADOR"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "nome",
-                    "papel"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CurrentUserProfile"
                 }
               }
             }
@@ -4974,7 +5226,7 @@
           "Customers"
         ],
         "summary": "Search clients of the signed-in user's portfolio",
-        "description": "A salesperson only finds clients of their own portfolio (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
+        "description": "A salesperson only finds clients of their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08); the sales manager and the finance role find every client. At most 60 clients per page, ordered by company name.",
         "parameters": [
           {
             "schema": {
@@ -6159,7 +6411,7 @@
           "Orders"
         ],
         "summary": "List the orders the signed-in user can see",
-        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
+        "description": "Scope: a salesperson sees the orders of the clients in their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most 25 orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.",
         "parameters": [
           {
             "schema": {
@@ -6210,11 +6462,11 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+              "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
               "example": "Patrícia Lins"
             },
             "required": false,
-            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+            "description": "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
             "name": "vendedor",
             "in": "query"
           },
@@ -6405,7 +6657,7 @@
           "Orders"
         ],
         "summary": "Submit an order to the ERP",
-        "description": "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+        "description": "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio, plus the portfolios they cover as a vacation substitute. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
         "parameters": [
           {
             "schema": {
@@ -6800,7 +7052,7 @@
           "Churn risk"
         ],
         "summary": "Clients at high and medium churn risk",
-        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own (RN-08).",
+        "description": "The ATIVO clients of the latest calculation in the ALTO and MEDIO bands (US-027), with revenue and last purchase from the receivables (RN-17, RN-18) and the contact deadline of the high band (question 20). The sales manager and the finance role see every portfolio; a salesperson sees only their own, plus the portfolios they cover as a vacation substitute (RN-08).",
         "parameters": [
           {
             "schema": {
@@ -6856,7 +7108,7 @@
           "Churn risk"
         ],
         "summary": "Record the contact attempt with a client at risk",
-        "description": "The salesperson records the attempt for a client of their own portfolio, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
+        "description": "The salesperson records the attempt for a client of their own portfolio, plus the portfolios they cover as a vacation substitute, and the sales manager for any client (question 20). Records the outcome, the next action, the current time, and the signed-in user on the client's current risk and returns the updated item. The outcome CLIENTE_PERDIDO marks the client as lost (question 18).",
         "parameters": [
           {
             "schema": {
@@ -7854,6 +8106,165 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/TriageDiscardConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/substituicoes": {
+      "get": {
+        "tags": [
+          "Substitutions"
+        ],
+        "summary": "Current and future vacation substitutions",
+        "description": "Substitutions that were not ended and whose last day is today (America/Recife) or later, by first day and then by the covered salesperson's name.",
+        "responses": {
+          "200": {
+            "description": "The substitutions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager manages substitutions"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Substitutions"
+        ],
+        "summary": "Name a vacation substitute",
+        "description": "From inicio to fim, both included, the substitute sees and serves the clients of the covered salesperson's whole portfolio, who keeps their own access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubstitution"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The substitution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager manages substitutions"
+          },
+          "409": {
+            "description": "SUBSTITUICAO_SOBREPOSTA: the covered salesperson already has a substitution, not ended, with a day in this period.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VENDEDOR_INVALIDO: one of the users is not an active salesperson with a code. MESMO_VENDEDOR: both are the same user. PERIODO_INVALIDO: fim before inicio, or inicio before today.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/substituicoes/vendedores": {
+      "get": {
+        "tags": [
+          "Substitutions"
+        ],
+        "summary": "Salespeople to choose from",
+        "description": "Active salespeople with a salesperson code, by name.",
+        "responses": {
+          "200": {
+            "description": "The salespeople",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionSalespeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager manages substitutions"
+          }
+        }
+      }
+    },
+    "/substituicoes/{id}/encerrar": {
+      "post": {
+        "tags": [
+          "Substitutions"
+        ],
+        "summary": "End a substitution",
+        "description": "The record is kept. The substitute loses the access on the next request.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended"
+          },
+          "400": {
+            "description": "Malformed substitution id"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Only the sales manager manages substitutions"
+          },
+          "404": {
+            "description": "Substitution not found"
+          },
+          "409": {
+            "description": "SUBSTITUICAO_ENCERRADA: already ended, or its last day has passed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstitutionProblem"
                 }
               }
             }
