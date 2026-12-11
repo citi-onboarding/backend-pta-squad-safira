@@ -103,23 +103,42 @@ export const propostaPedidoSchema = z.strictObject({
   alertas: z.array(alertaSchema),
 });
 
+// IA-04: code computes the end and the notice deadline from the model's
+// dates, so a year far outside a supply contract is an answer outside the
+// schema, not a date to compute with.
+const dataDoContrato = z.iso
+  .date()
+  .refine((data) => data >= "1900-01-01" && data <= "2100-12-31", {
+    message: "Expected a date from 1900-01-01 through 2100-12-31",
+  });
+
 export const propostaContratoSchema = z
   .strictObject({
-    numero: z.string(),
+    // Stored numbers never have surrounding spaces, so the registry check
+    // must not see them either (IA-04).
+    numero: z.string().trim().min(1),
     cliente: codigoCliente.nullable(),
     nome_cliente_no_documento: textoDoDocumento,
     cnpj_no_documento: textoDoDocumento,
-    inicio: z.iso.date(),
-    fim: z.iso.date().nullable(),
+    inicio: dataDoContrato,
+    fim: dataDoContrato.nullable(),
     // When the document states only a duration, code computes the end (RN-19).
-    vigencia_meses: z.number().int().positive().nullable(),
-    data_base_vigencia: z.iso.date().nullable(),
-    aviso_previo_dias: z.number().int().nonnegative(),
+    // IA-04: code computes dates from these, so an absurd value is an answer
+    // outside the schema. The notice limit is the one for saving a contract.
+    vigencia_meses: z.number().int().positive().max(120).nullable(),
+    data_base_vigencia: dataDoContrato.nullable(),
+    aviso_previo_dias: z.number().int().nonnegative().max(3650),
     renovacao_automatica: z.boolean(),
     // Null when the contract states none: the model never invents a value
     // (IA-04). Code normalizes the printed term into days.
     prazo_pagamento: textoDoDocumento,
-    volume_minimo_mensal_centavos: z.number().int().nonnegative().nullable(),
+    // The limit for saving a contract (a PostgreSQL integer).
+    volume_minimo_mensal_centavos: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(2_147_483_647)
+      .nullable(),
     tem_aditivo: z.boolean(),
     // Where each value came from, for the "Do contrato" excerpts of the form.
     trechos: z.strictObject({

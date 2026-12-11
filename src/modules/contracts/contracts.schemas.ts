@@ -1,9 +1,13 @@
 import { daysBetween } from "../../shared/credit/business-date.js";
+import {
+  ANTECEDENCIA_AVISO_PADRAO_DIAS,
+  contractListItemSchema,
+  contractNumber,
+  contractStatusSchema,
+  nonNegativeInteger,
+  noticeLeadTime,
+} from "../../shared/contracts/contract-list-item.schemas.js";
 import { z } from "../../shared/http/openapi-zod.js";
-
-export const contractStatusSchema = z
-  .enum(["EM_DIA", "AVISAR", "PRAZO_DE_AVISO_VENCIDO", "VENCIDO"])
-  .openapi("ContractNoticeStatus");
 
 export const contractsQuerySchema = z.strictObject({
   situacao: contractStatusSchema.optional().openapi({
@@ -25,25 +29,8 @@ export const contractIdSchema = z.strictObject({
   }),
 });
 
-const contractNumber = z
-  .string()
-  .min(1)
-  .regex(/^\S(?:[\s\S]*\S)?$/, {
-    error: "Contract number must have no leading or trailing whitespace.",
-  });
-const nonNegativeInteger = z.int().min(0);
 const postgresNonNegativeInteger = nonNegativeInteger.max(2_147_483_647);
 const earliestContractDate = "0001-01-01";
-/** Question 19: notice 30 days before the deadline unless the contract sets more. */
-export const ANTECEDENCIA_AVISO_PADRAO_DIAS = 30;
-const noticeLeadTime = z
-  .int()
-  .min(ANTECEDENCIA_AVISO_PADRAO_DIAS)
-  .max(3650)
-  .openapi({
-    description:
-      "Calendar days before dataLimiteAviso when the contract enters AVISAR. 30 by default; the sales team may set a longer lead time per contract, never a shorter one.",
-  });
 const contractFilename = z.string().min(1).openapi({
   description: "Filename of the contract PDF.",
 });
@@ -87,33 +74,6 @@ export const createContractBodySchema = z
     },
   )
   .openapi("CreateContract");
-
-export const contractListItemSchema = z
-  .strictObject({
-    id: z.uuid(),
-    numero: contractNumber,
-    cliente: z.strictObject({
-      id: z.uuid(),
-      codigoErp: z.string(),
-      razaoSocial: z.string(),
-    }),
-    inicio: z.iso.date(),
-    fim: z.iso.date(),
-    avisoPrevioDias: nonNegativeInteger,
-    antecedenciaAvisoDias: noticeLeadTime,
-    renovacaoAutomatica: z.boolean(),
-    temAditivo: z.boolean(),
-    dataLimiteAviso: z.iso.date().openapi({
-      description: "End date minus the notice period in calendar days.",
-    }),
-    situacao: contractStatusSchema,
-    diasAteDataLimite: z.int().openapi({
-      description:
-        "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline.",
-    }),
-    avisoTratadoEm: z.null(),
-  })
-  .openapi("ContractListItem");
 
 export const contractSummarySchema = z
   .strictObject({
@@ -188,7 +148,41 @@ export const contractCreateProblemSchema = z
     requestId: z.string(),
     codigo: z.enum(CONTRACT_PROBLEM_CODES).openapi({
       description:
-        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO, from the IA-04 implementation, are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO, from the IA-04 implementation (a document that is not a CONTRATO awaiting confirmation), are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
+        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO (a document that is not a CONTRATO awaiting confirmation) are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
     }),
   })
   .openapi("ContractCreateProblem");
+
+// E03: marking a contract notice as handled.
+export const CONTRACT_NOTICE_PROBLEM_CODES = [
+  "AVISO_JA_TRATADO",
+  "CONTRATO_SEM_AVISO",
+] as const;
+
+export type ContractNoticeProblemCode =
+  (typeof CONTRACT_NOTICE_PROBLEM_CODES)[number];
+
+export const CONTRACT_NOTICE_PROBLEM_TYPES: Record<
+  ContractNoticeProblemCode,
+  string
+> = {
+  AVISO_JA_TRATADO: "https://distrilux.dev/problems/notice-already-handled",
+  CONTRATO_SEM_AVISO: "https://distrilux.dev/problems/contract-without-notice",
+};
+
+export const contractNoticeProblemSchema = z
+  .strictObject({
+    type: z.url(),
+    title: z.string(),
+    status: z.literal(409),
+    detail: z.string().openapi({ description: "Explanation for developers." }),
+    instance: z.string(),
+    requestId: z.string(),
+    codigo: z.enum(CONTRACT_NOTICE_PROBLEM_CODES).openapi({
+      description:
+        "AVISO_JA_TRATADO: the notice was already handled, also when two requests race; the first manager and time are kept. CONTRATO_SEM_AVISO: the contract is EM_DIA or VENCIDO, so it has no notice to handle. The web client selects the displayed message using codigo alone.",
+    }),
+  })
+  .openapi("ContractNoticeProblem");
+
+export const markNoticeHandledBodySchema = z.strictObject({});

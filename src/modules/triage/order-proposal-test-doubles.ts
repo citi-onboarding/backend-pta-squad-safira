@@ -258,6 +258,8 @@ export function setupOrderProposal(role: "VENDEDOR" | "GERENTE" = "VENDEDOR") {
         ({ where }: { where: { clienteId: string } }) =>
           contracts.get(where.clienteId) ?? [],
       ),
+      // IA-04: no synthetic contract number is registered.
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     documento: {
       create: vi.fn(

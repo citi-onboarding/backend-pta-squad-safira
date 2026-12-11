@@ -125,6 +125,21 @@ export class PrismaTriageRepository
     return readContractTerms(this.database, customerId);
   }
 
+  async contractNumberExists(
+    numero: string,
+    ignorarDocumentoId?: string,
+  ): Promise<boolean> {
+    const contract = await this.database.contrato.findUnique({
+      where: { numero },
+      select: { documentoId: true },
+    });
+    return (
+      contract !== null &&
+      (ignorarDocumentoId === undefined ||
+        contract.documentoId !== ignorarDocumentoId)
+    );
+  }
+
   findByCnpj(cnpj: string): Promise<CustomerRecord | null> {
     return this.database.cliente.findUnique({
       where: { cnpj },

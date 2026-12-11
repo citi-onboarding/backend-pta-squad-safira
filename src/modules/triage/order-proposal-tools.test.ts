@@ -139,13 +139,15 @@ describe("read-only order extraction tools", () => {
   it("lists the four order lookups with the customer searches and offers them to order extraction only", () => {
     const all = [...customerToolNames, ...orderToolNames].sort();
 
-    expect(Object.keys(allowedTools).sort()).toEqual(all);
+    expect(Object.keys(allowedTools).sort()).toEqual(
+      [...all, "consultar_contratos"].sort(),
+    );
     expect(toolNamesOf(buildAgentClassificationRequest(modelInput))).toEqual(
       [...customerToolNames].sort(),
     );
     expect(
       toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "contrato" })),
-    ).toEqual([...customerToolNames].sort());
+    ).toEqual([...customerToolNames, "consultar_contratos"].sort());
     expect(
       toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "pedido" })),
     ).toEqual(all);

@@ -29,6 +29,7 @@ import type {
   CustomerDirectory,
   CustomerRecord,
 } from "./customer-identification.js";
+import { buildContractProposal } from "./contract-proposal.js";
 import type { createDocumentStorage } from "./document-storage.js";
 import { calculateOrderReview } from "./order-review.js";
 import type { ReviewCredit, ReviewProduct } from "./order-review.js";
@@ -47,6 +48,7 @@ import type {
 } from "./triage-agent.js";
 import { triageExecutionSchema } from "./triage.schemas.js";
 import type {
+  PropostaContrato,
   PropostaPedido,
   TriageExecution,
   TriageResult,
@@ -170,6 +172,14 @@ export interface OrderReviewReader {
 
 export interface TriageRepository extends CustomerDirectory {
   findCustomerById(id: string): Promise<CustomerRecord | null>;
+  /**
+   * Whether a contract with this number is registered (IA-04), leaving out
+   * the one saved from `ignorarDocumentoId`, when given.
+   */
+  contractNumberExists(
+    numero: string,
+    ignorarDocumentoId?: string,
+  ): Promise<boolean>;
   record(triage: NewTriage): Promise<StoredTriage>;
   documentExists(id: string): Promise<boolean>;
   findById(id: string): Promise<StoredTriage | null>;
@@ -230,6 +240,33 @@ function internalTriageError(): HttpProblem {
   );
 }
 
+// Computed on every read, so the registry alerts follow current data (IA-04).
+// The contract saved from this triage's own document is its outcome, not a
+// duplicate, so it does not raise CONTRATO_JA_CADASTRADO.
+async function contractForReview(
+  documentoId: string,
+  proposta: PropostaContrato,
+  cliente: CustomerRecord | null,
+  repository: Pick<TriageRepository, "contractNumberExists">,
+  today: string,
+): Promise<NonNullable<TriageResult["contrato"]>> {
+  return buildContractProposal({
+    proposta,
+    cliente: cliente
+      ? {
+          id: cliente.id,
+          codigoErp: cliente.codigoErp,
+          razaoSocial: cliente.razaoSocial,
+        }
+      : null,
+    numeroJaCadastrado: await repository.contractNumberExists(
+      proposta.numero,
+      documentoId,
+    ),
+    today,
+  });
+}
+
 async function loadOrderReview(
   repository: OrderReviewReader,
   lines: PropostaPedido["itens"],
@@ -263,7 +300,9 @@ async function asReviewResult(
   today: string,
 ): Promise<TriageResult> {
   const { cliente, execucao, situacao } = record;
-  const { itensPropostos, ...snapshot } = execucao.resultado;
+  // The stored proposals are not part of the result; `pedido` and `contrato`
+  // are computed on every read.
+  const { itensPropostos, contratoProposto, ...snapshot } = execucao.resultado;
   const common = {
     ...snapshot,
     id: record.id,
@@ -290,7 +329,16 @@ async function asReviewResult(
             today,
           )
         : null,
-    contrato: null,
+    contrato:
+      situacao !== "ERRO" && snapshot.tipo === "CONTRATO" && contratoProposto
+        ? await contractForReview(
+            record.id,
+            contratoProposto,
+            cliente,
+            repository,
+            today,
+          )
+        : null,
   };
   if (situacao === "ERRO") {
     return { ...common, situacao, tipo: null, motivo: null };
@@ -307,6 +355,7 @@ function unreadUpload(error: FileFailure): AgentResult {
     situacao: "ERRO",
     tipo: null,
     motivo: null,
+    contratoProposto: null,
     cnpjNoDocumento: null,
     nomeNoDocumento: null,
     observacoes: [],
@@ -459,6 +508,10 @@ export function createTriageService({
           ? await runDocumentTriageAgent(
               {
                 client: availableClient,
+                contracts: {
+                  numberExists: (numero) =>
+                    repository.contractNumberExists(numero),
+                },
                 orders: orderLookupsFor(orderData, viewer, businessDate(now())),
                 customers: {
                   async findByCnpj(cnpj) {
@@ -526,6 +579,9 @@ export function createTriageService({
           candidatos: identity.candidatos,
           observacoes: agent.observacoes,
           alertas: identity.alertas,
+          ...(agent.contratoProposto
+            ? { contratoProposto: agent.contratoProposto }
+            : {}),
           ...(agent.itensPropostos === null
             ? {}
             : { itensPropostos: agent.itensPropostos }),

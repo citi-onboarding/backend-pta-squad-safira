@@ -165,6 +165,9 @@ function fakeRepository() {
       Promise.resolve(documents.has(id)),
     ),
     findContractTerms: vi.fn().mockResolvedValue([]),
+    contractNumberExists: vi
+      .fn<TriageRepository["contractNumberExists"]>()
+      .mockResolvedValue(false),
     findReviewProducts: vi
       .fn<OrderReviewReader["findReviewProducts"]>()
       .mockResolvedValue([]),
@@ -318,7 +321,218 @@ function recordedInput(calls: [NewTriage][]): NewTriage {
   return first;
 }
 
+// IA-04: a contract stated as 12 months from 15/01/2026, paid in 30/60/90.
+const contractProposal = {
+  numero: "CF-2025-014",
+  cliente: null,
+  nome_cliente_no_documento: null,
+  cnpj_no_documento: customer.cnpj,
+  inicio: "2026-01-15",
+  fim: null,
+  vigencia_meses: 12,
+  data_base_vigencia: "2026-01-15",
+  aviso_previo_dias: 30,
+  renovacao_automatica: true,
+  prazo_pagamento: "30/60/90",
+  volume_minimo_mensal_centavos: null,
+  tem_aditivo: true,
+  trechos: {
+    fim: "vigência de 12 meses a contar de 15/01/2026",
+    aviso_previo: "aviso prévio de 30 dias",
+    renovacao: "renovação automática por igual período",
+    prazo_pagamento: "pagamento em 30/60/90 dias",
+    volume_minimo: null,
+  },
+  alertas: [],
+};
+
 describe("document triage routes", () => {
+  it("proposes a contract with dates from code and keeps the proposal in the execution", async () => {
+    const { app, repository, create } = testApp();
+    repository.contractNumberExists.mockResolvedValue(true);
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce({
+        stop_reason: "tool_use",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_contract",
+            name: "consultar_contratos",
+            input: { numero: "CF-2025-014" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(modelOutput(contractProposal));
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(201);
+    const result = triageResultSchema.parse(response.body);
+    expect(result).toMatchObject({
+      tipo: "CONTRATO",
+      pedido: null,
+      contrato: {
+        numero: "CF-2025-014",
+        cliente: {
+          id: customer.id,
+          codigoErp: customer.codigoErp,
+          razaoSocial: customer.razaoSocial,
+        },
+        inicio: "2026-01-15",
+        fim: "2027-01-14",
+        fimCalculadoPelaVigencia: true,
+        dataLimiteAviso: "2026-12-15",
+        renovacaoAutomatica: true,
+        prazoPagamentoDias: null,
+        prazoPagamentoNoDocumento: "30/60/90",
+        volumeMinimoCentavos: null,
+        temAditivo: true,
+        antecedenciaAvisoDias: 30,
+        trechos: {
+          fim: "vigência de 12 meses a contar de 15/01/2026",
+          renovacao: "renovação automática por igual período",
+          volumeMinimo: null,
+        },
+        alertas: [
+          { categoria: "CONTRATO_JA_CADASTRADO" },
+          { categoria: "PRAZO_DE_PAGAMENTO_A_CONFERIR" },
+        ],
+      },
+    });
+    expect(result.passos).toContainEqual({
+      acao: "LOOK_UP_CONTRACT",
+      detalhe: "A consulta do contrato pelo número encontrou 1 contrato.",
+    });
+    const write = recordedInput(repository.record.mock.calls);
+    expect(write.execucao.resultado.contratoProposto).toEqual(contractProposal);
+    expect(write.execucao.ferramentasChamadas).toContainEqual({
+      nome: "consultar_contratos",
+      entrada: { numero: "CF-2025-014" },
+      totalResultados: 1,
+      codigos: [],
+      recusada: false,
+    });
+    expect(repository.contractNumberExists).toHaveBeenCalledWith("CF-2025-014");
+  });
+
+  it("shows the registered-number alert when a contract is saved after the upload", async () => {
+    const { app, repository, create } = testApp();
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(modelOutput(contractProposal));
+    const created = triageResultSchema.parse(
+      (await postFile(app, generatedPdf(1))).body,
+    );
+    expect(created.contrato).not.toBeNull();
+    expect(created.contrato?.alertas).not.toContainEqual(
+      expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+    );
+
+    repository.contractNumberExists.mockResolvedValue(true);
+    const reopen = await request(app)
+      .get("/triagem/" + created.id)
+      .set("Cookie", await session())
+      .expect(200);
+
+    expect(
+      triageResultSchema.parse(reopen.body).contrato?.alertas,
+    ).toContainEqual(
+      expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+    );
+    // The read ignores the contract saved from this triage's own document.
+    expect(repository.contractNumberExists).toHaveBeenLastCalledWith(
+      "CF-2025-014",
+      created.id,
+    );
+  });
+
+  it("checks the contract number without the spaces the model left around it", async () => {
+    const { app, repository, create } = testApp();
+    repository.contractNumberExists.mockResolvedValue(true);
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        modelOutput({ ...contractProposal, numero: " CF-2025-014 " }),
+      );
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(201);
+    const result = triageResultSchema.parse(response.body);
+
+    expect(result.contrato).toMatchObject({
+      numero: "CF-2025-014",
+      alertas: expect.arrayContaining([
+        expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+      ]) as unknown,
+    });
+    expect(repository.contractNumberExists).toHaveBeenLastCalledWith(
+      "CF-2025-014",
+      result.id,
+    );
+  });
+
+  // IA-04: code computes dates from the notice period, so an absurd value
+  // must never reach it and turn the upload or a later read into a 500.
+  it("records a contract whose notice period stays above the limit as ERRO and reopens it", async () => {
+    const { app, create } = testApp();
+    const absurd = modelOutput({
+      ...contractProposal,
+      aviso_previo_dias: 1_000_000_000,
+    });
+    create.mockReset();
+    create
+      .mockResolvedValueOnce(
+        modelOutput({
+          legivel: true,
+          tipo: "contrato",
+          motivo: "O documento é um contrato de fornecimento.",
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(absurd)
+      .mockResolvedValueOnce(absurd);
+
+    const response = await postFile(app, generatedPdf(1));
+
+    expect(response.status).toBe(201);
+    const created = triageResultSchema.parse(response.body);
+
+    expect(created).toMatchObject({ situacao: "ERRO", contrato: null });
+    const reopen = await request(app)
+      .get("/triagem/" + created.id)
+      .set("Cookie", await session())
+      .expect(200);
+    expect(triageResultSchema.parse(reopen.body)).toMatchObject({
+      situacao: "ERRO",
+    });
+  });
+
   it("records the result and execution together and reopens with a current portfolio flag", async () => {
     const { app, repository, customers, create } = testApp();
     create.mockReset();

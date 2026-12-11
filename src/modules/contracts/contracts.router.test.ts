@@ -14,10 +14,12 @@ import {
 import { createSessionToken } from "../../shared/security/session-token.js";
 import { createContractsRouter } from "./contracts.router.js";
 import {
+  CONTRACT_NOTICE_PROBLEM_TYPES,
   CONTRACT_PROBLEM_TYPES,
   contractCreateProblemSchema,
   contractDetailSchema,
   contractListSchema,
+  contractNoticeProblemSchema,
   contractProblemSchema,
 } from "./contracts.schemas.js";
 import type { ContractsService, CreateContract } from "./contracts.service.js";
@@ -34,6 +36,7 @@ const documentId = "40000000-0000-4000-8000-000000000001";
 const requestId = "contracts-test-request";
 const listPath = "/contratos";
 const detailPath = `${listPath}/${contractId}`;
+const handledPath = `${detailPath}/aviso-tratado`;
 
 const createBody = {
   numero: "CT-EX-01",
@@ -61,6 +64,7 @@ const item = {
   situacao: "AVISAR",
   diasAteDataLimite: 10,
   avisoTratadoEm: null,
+  avisoTratadoPorNome: null,
 } as const;
 const list = {
   contratos: [item],
@@ -75,11 +79,20 @@ const detail = {
   criadoEm: "2026-10-01T15:00:00.000Z",
 };
 
+const handledDetail = {
+  ...detail,
+  avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+  avisoTratadoPorNome: "Test user",
+};
+
 function createTestApp(role: Papel = "GERENTE") {
   const contractsService = {
     list: vi.fn<ContractsService["list"]>().mockResolvedValue(list),
     getById: vi.fn<ContractsService["getById"]>().mockResolvedValue(detail),
     create: vi.fn<ContractsService["create"]>().mockResolvedValue(detail),
+    markNoticeHandled: vi
+      .fn<ContractsService["markNoticeHandled"]>()
+      .mockResolvedValue(handledDetail),
   };
   const app = express();
   app.use(pinoHttp({ level: "silent", genReqId: () => requestId }));
@@ -128,6 +141,7 @@ describe("access to contracts", () => {
     ["get", listPath],
     ["get", detailPath],
     ["post", listPath],
+    ["post", handledPath],
   ] as const;
 
   it.each(operations)(
@@ -141,6 +155,7 @@ describe("access to contracts", () => {
       expect(contractsService.list).not.toHaveBeenCalled();
       expect(contractsService.getById).not.toHaveBeenCalled();
       expect(contractsService.create).not.toHaveBeenCalled();
+      expect(contractsService.markNoticeHandled).not.toHaveBeenCalled();
     },
   );
 
@@ -160,6 +175,7 @@ describe("access to contracts", () => {
     expect(contractsService.list).not.toHaveBeenCalled();
     expect(contractsService.getById).not.toHaveBeenCalled();
     expect(contractsService.create).not.toHaveBeenCalled();
+    expect(contractsService.markNoticeHandled).not.toHaveBeenCalled();
   });
 });
 
@@ -249,7 +265,10 @@ describe("POST /contratos", () => {
       .send(createBody)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(createBody);
+    expect(contractsService.create).toHaveBeenCalledWith(
+      createBody,
+      signedInUserId,
+    );
     expect(contractDetailSchema.parse(response.body)).toEqual(detail);
   });
 
@@ -282,7 +301,7 @@ describe("POST /contratos", () => {
       .send(body)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(body);
+    expect(contractsService.create).toHaveBeenCalledWith(body, signedInUserId);
     expect(contractDetailSchema.parse(response.body)).toEqual(expectedDetail);
   });
 
@@ -300,7 +319,7 @@ describe("POST /contratos", () => {
       .send(body)
       .expect(201);
 
-    expect(contractsService.create).toHaveBeenCalledWith(body);
+    expect(contractsService.create).toHaveBeenCalledWith(body, signedInUserId);
     expect(contractDetailSchema.parse(response.body).inicio).toBe(body.inicio);
   });
 
@@ -406,6 +425,20 @@ describe("POST /contratos", () => {
       "DOCUMENTO_NAO_ENCONTRADO",
       { ...createBody, documentoId: documentId },
     ],
+    [
+      "document already confirmed",
+      409,
+      "Conflict",
+      "DOCUMENTO_JA_CONFIRMADO",
+      { ...createBody, documentoId: documentId },
+    ],
+    [
+      "document of another type or state",
+      422,
+      "Unprocessable Entity",
+      "DOCUMENTO_INVALIDO",
+      { ...createBody, documentoId: documentId },
+    ],
   ] as const)(
     "responds %s with the service problem",
     async (scenario, status, title, codigo, body) => {
@@ -422,12 +455,118 @@ describe("POST /contratos", () => {
         .send(body)
         .expect(status);
 
-      expect(contractsService.create).toHaveBeenCalledWith(body);
+      expect(contractsService.create).toHaveBeenCalledWith(
+        body,
+        signedInUserId,
+      );
       expectProblem(response, status);
       expect(contractCreateProblemSchema.parse(response.body)).toMatchObject({
         type,
         title,
         detail: scenario,
+        codigo,
+      });
+    },
+  );
+});
+
+// E03: the signed-in manager marks the notice as handled.
+describe("POST /contratos/:id/aviso-tratado", () => {
+  it("passes the UUID and the signed-in manager and returns the detail", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(handledPath)
+      .set("Cookie", await sessionCookie())
+      .expect(200);
+
+    expect(contractsService.markNoticeHandled).toHaveBeenCalledWith(
+      contractId,
+      signedInUserId,
+    );
+    expect(contractDetailSchema.parse(response.body)).toEqual(handledDetail);
+  });
+
+  it("accepts an empty JSON object", async () => {
+    const { app } = createTestApp();
+
+    await request(app)
+      .post(handledPath)
+      .set("Cookie", await sessionCookie())
+      .send({})
+      .expect(200);
+  });
+
+  it("responds 400 to a body with a field and stores nothing", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(handledPath)
+      .set("Cookie", await sessionCookie())
+      .send({ avisoTratadoEm: "2026-01-01T00:00:00Z" })
+      .expect(400);
+
+    expectProblem(response, 400);
+    expect(contractsService.markNoticeHandled).not.toHaveBeenCalled();
+  });
+
+  it("responds 400 to a body that is not JSON and stores nothing", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(handledPath)
+      .set("Cookie", await sessionCookie())
+      .type("form")
+      .send("avisoTratadoEm=2026-01-01")
+      .expect(400);
+
+    expectProblem(response, 400);
+    expect(contractsService.markNoticeHandled).not.toHaveBeenCalled();
+  });
+
+  it("responds 400 to a malformed UUID", async () => {
+    const { app, contractsService } = createTestApp();
+
+    const response = await request(app)
+      .post(`${listPath}/not-a-uuid/aviso-tratado`)
+      .set("Cookie", await sessionCookie())
+      .expect(400);
+
+    expectProblem(response, 400);
+    expect(contractsService.markNoticeHandled).not.toHaveBeenCalled();
+  });
+
+  it("responds 404 when the service finds no contract", async () => {
+    const { app, contractsService } = createTestApp();
+    contractsService.markNoticeHandled.mockRejectedValueOnce(
+      new HttpProblem(404, "Not Found", "Contract not found."),
+    );
+
+    const response = await request(app)
+      .post(handledPath)
+      .set("Cookie", await sessionCookie())
+      .expect(404);
+
+    expectProblem(response, 404);
+  });
+
+  it.each(["AVISO_JA_TRATADO", "CONTRATO_SEM_AVISO"] as const)(
+    "responds 409 %s with the notice problem",
+    async (codigo) => {
+      const { app, contractsService } = createTestApp();
+      const type = CONTRACT_NOTICE_PROBLEM_TYPES[codigo];
+      contractsService.markNoticeHandled.mockRejectedValueOnce(
+        new HttpProblem(409, "Conflict", codigo, type, { codigo }),
+      );
+
+      const response = await request(app)
+        .post(handledPath)
+        .set("Cookie", await sessionCookie())
+        .expect(409);
+
+      expectProblem(response, 409);
+      expect(contractNoticeProblemSchema.parse(response.body)).toMatchObject({
+        type,
         codigo,
       });
     },

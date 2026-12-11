@@ -76,12 +76,21 @@ const orderToolNames = [
   "consultar_titulos_vencidos",
 ] as const satisfies readonly AllowedToolName[];
 
+// IA-04: offered only to supply contract extraction.
+const contractToolNames = [
+  "consultar_contratos",
+] as const satisfies readonly AllowedToolName[];
+
 const toolNames = Object.keys(allowedTools) as AllowedToolName[];
 const customerToolNames = toolNames.filter(
-  (name) => !(orderToolNames as readonly string[]).includes(name),
+  (name) =>
+    !(orderToolNames as readonly string[]).includes(name) &&
+    !(contractToolNames as readonly string[]).includes(name),
 );
 
 const allowedAgentActions = `You can read the document and consult the customer registry using only ${customerToolNames.join(" and ")}. You never write, send, confirm, or change anything.`;
+
+const contractAgentActions = `You can read the document and consult the customer and contract registries using only ${[...customerToolNames, ...contractToolNames].join(" and ")}. You never write, send, confirm, or change anything.`;
 
 export function triageInstructions(
   tipo: TipoDeDocumento,
@@ -89,8 +98,10 @@ export function triageInstructions(
 ): string {
   const agentOrder = useCustomerTools && tipo === "pedido";
   const actions = agentOrder
-    ? `You can read the document and consult the customer registry and catalog using only the supplied tools: ${toolNames.join(", ")}. You never write, send, confirm, or change anything.`
-    : allowedAgentActions;
+    ? `You can read the document and consult the customer registry and catalog using only the supplied tools: ${[...customerToolNames, ...orderToolNames].join(", ")}. You never write, send, confirm, or change anything.`
+    : tipo === "contrato"
+      ? contractAgentActions
+      : allowedAgentActions;
   const specific =
     tipo === "pedido"
       ? [
@@ -110,9 +121,16 @@ export function triageInstructions(
           "- Quantities are numbers in the unit the document uses; keep that unit in unidade_no_documento.",
         ]
       : [
-          "- When an amendment changes a term, report the amended value and set tem_aditivo to true.",
-          "- Write dates as YYYY-MM-DD and amounts as integer cents.",
+          "- When the file has amendments, report the term and conditions of the latest addendum and set tem_aditivo to true.",
+          "- Write dates as YYYY-MM-DD and amounts as integer cents. Report dates written in words as YYYY-MM-DD too.",
           "- When the term is stated only as a duration from a date (for example 12 months from the signature), set fim to null and report vigencia_meses and data_base_vigencia as written; do not calculate the end. Otherwise set both to null.",
+          "- Copy prazo_pagamento as printed, or use null when the contract states no payment term. Use volume_minimo_mensal_centavos null when it states no minimum volume. Never invent a value.",
+          "- In trechos, copy the short excerpt, at most 300 characters, that each value came from, or null when the document does not state it.",
+          ...(useCustomerTools
+            ? [
+                `- Use ${contractToolNames[0]} with the contract number to read whether it is already registered.`,
+              ]
+            : []),
         ];
 
   return [
@@ -296,14 +314,19 @@ export function buildClassificationRequest(input: ClassificationRequestInput) {
   };
 }
 
-const customerTools = customerToolNames.map((name): Anthropic.Tool => ({
-  name,
-  description: allowedTools[name].description,
-  input_schema: {
-    ...zodOutputFormat(allowedTools[name].arguments).schema,
-    type: "object",
-  },
-}));
+function readTool(name: AllowedToolName): Anthropic.Tool {
+  return {
+    name,
+    description: allowedTools[name].description,
+    input_schema: {
+      ...zodOutputFormat(allowedTools[name].arguments).schema,
+      type: "object",
+    },
+  };
+}
+
+const customerTools = customerToolNames.map(readTool);
+const contractTools = contractToolNames.map(readTool);
 
 // Not zodOutputFormat: it would drop the customer code pattern.
 const orderTools = orderToolNames.map((name): Anthropic.Tool => ({
@@ -364,6 +387,6 @@ export function buildAgentTriageRequest(
     tools:
       input.tipo === "pedido"
         ? [...customerTools, ...orderTools]
-        : customerTools,
+        : [...customerTools, ...contractTools],
   };
 }

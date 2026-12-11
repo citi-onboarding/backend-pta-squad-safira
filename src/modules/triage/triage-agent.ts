@@ -21,11 +21,14 @@ import type { TokenUsage } from "./pricing.js";
 import {
   buildAgentClassificationRequest,
   buildAgentTriageRequest,
-  proposalSchema,
   toCustomerReference,
 } from "./triage-request.js";
 import type { CustomerReference } from "./triage-request.js";
-import { agentClassificationSchema } from "./triage.schemas.js";
+import {
+  agentClassificationSchema,
+  propostaContratoSchema,
+  propostaPedidoSchema,
+} from "./triage.schemas.js";
 import type {
   ModelObservation,
   PropostaContrato,
@@ -77,6 +80,11 @@ export interface CustomerLookups {
   findByName(name: string): Promise<readonly CustomerReference[]>;
 }
 
+/** IA-04: only whether a contract number is registered. */
+export interface ContractLookups {
+  numberExists(numero: string): Promise<boolean>;
+}
+
 interface ProductReference {
   codigo: string;
   descricao: string;
@@ -103,6 +111,7 @@ const noOrderData: OrderLookups = {
 interface AgentDependencies {
   client: TriageModelClient;
   customers: CustomerLookups;
+  contracts: ContractLookups;
   orders?: OrderLookups;
   clock: AgentClock;
 }
@@ -146,6 +155,7 @@ export type AgentResult = AgentTrace & {
   nomeNoDocumento: string | null;
   observacoes: ModelObservation[];
   itensPropostos: PropostaPedido["itens"] | null;
+  contratoProposto: PropostaContrato | null;
 } & (
     | {
         situacao: "AGUARDANDO_CONFIRMACAO";
@@ -193,6 +203,10 @@ function toolLookup<Args extends Record<string, string>>(
 
 function customerCount(count: number): string {
   return count === 1 ? "1 cliente" : `${String(count)} clientes`;
+}
+
+function contractCount(count: number): string {
+  return count === 1 ? "1 contrato" : `${String(count)} contratos`;
 }
 
 function customerLookup<Args extends Record<string, string>>(
@@ -267,6 +281,23 @@ const toolLookups: Record<AllowedToolName, ToolLookup> = {
     allowedTools.buscar_cliente_por_nome.arguments,
     "A busca do cliente pelo nome",
     (customers, { nome }) => customers.findByName(nome),
+  ),
+  // Only whether the number is registered, nothing else about the contract.
+  consultar_contratos: toolLookup(
+    allowedTools.consultar_contratos.arguments,
+    async ({ contracts }, { numero }) => {
+      const cadastrado = await contracts.numberExists(numero);
+      const total = cadastrado ? 1 : 0;
+      return {
+        content: { numero, cadastrado },
+        totalResultados: total,
+        codigos: [],
+        passo: {
+          acao: "LOOK_UP_CONTRACT",
+          detalhe: `A consulta do contrato pelo número encontrou ${contractCount(total)}.`,
+        },
+      };
+    },
   ),
   buscar_produto: orderLookup(
     allowedTools.buscar_produto.arguments,
@@ -659,6 +690,7 @@ export async function runDocumentTriageAgent(
       nomeNoDocumento: null,
       observacoes,
       itensPropostos: null,
+      contratoProposto: null,
       erro,
     };
   }
@@ -691,25 +723,40 @@ export async function runDocumentTriageAgent(
   let cnpjNoDocumento: string | null = null;
   let nomeNoDocumento: string | null = null;
   let itensPropostos: PropostaPedido["itens"] | null = null;
+  let contratoProposto: PropostaContrato | null = null;
   if (tipo !== "outro") {
-    const extraction = await runStructuredTurn<
-      PropostaPedido | PropostaContrato
-    >(
-      dependencies,
-      run,
-      buildAgentTriageRequest({
-        ...input,
-        tipo,
-        observacoesDaClassificacao: classification.data.observacoes,
-      }),
-      proposalSchema(tipo),
-      trace,
-    );
-    if (!extraction.ok) return unread(extraction.error);
-    cnpjNoDocumento = extraction.data.cnpj_no_documento;
-    nomeNoDocumento = extraction.data.nome_cliente_no_documento;
-    if ("itens" in extraction.data) itensPropostos = extraction.data.itens;
-    for (const observation of extraction.data.alertas) {
+    const request = buildAgentTriageRequest({
+      ...input,
+      tipo,
+      observacoesDaClassificacao: classification.data.observacoes,
+    });
+    // One turn per type, so each proposal keeps its own type without a cast.
+    let proposta: PropostaPedido | PropostaContrato;
+    if (tipo === "contrato") {
+      const extraction = await runStructuredTurn(
+        dependencies,
+        run,
+        request,
+        propostaContratoSchema,
+        trace,
+      );
+      if (!extraction.ok) return unread(extraction.error);
+      proposta = contratoProposto = extraction.data;
+    } else {
+      const extraction = await runStructuredTurn(
+        dependencies,
+        run,
+        request,
+        propostaPedidoSchema,
+        trace,
+      );
+      if (!extraction.ok) return unread(extraction.error);
+      proposta = extraction.data;
+      itensPropostos = extraction.data.itens;
+    }
+    cnpjNoDocumento = proposta.cnpj_no_documento;
+    nomeNoDocumento = proposta.nome_cliente_no_documento;
+    for (const observation of proposta.alertas) {
       const alreadyReported = observacoes.some(
         ({ categoria, detalhe }) =>
           categoria === observation.categoria &&
@@ -732,6 +779,7 @@ export async function runDocumentTriageAgent(
     nomeNoDocumento,
     observacoes,
     itensPropostos,
+    contratoProposto,
     erro: null,
   };
 }
