@@ -9,7 +9,7 @@ The weekly summary SHALL count the clients in the high (`ALTO`) and medium (`MED
 - **WHEN** no churn risk was calculated
 - **THEN** the high and medium counts are 0 and the calculation time is `null`
 
-#### Scenario: Only the latest calculation counts
+#### Scenario: Only the latest calculation of each client counts
 
 - **WHEN** a client was high risk on 2026-11-20 and low risk on 2026-11-27, and another client was medium risk on 2026-11-27
 - **THEN** the high count is 0, the medium count is 1, and the calculation time is 2026-11-27
