@@ -276,7 +276,10 @@ describe("vacation substitutions with PostgreSQL", () => {
     it.each([
       ["inactive", { ativo: false }],
       ["no longer a salesperson", { papel: "GERENTE" as const }],
-      ["without a salesperson code", { codigoVendedor: null }],
+      [
+        "no longer a salesperson and without a code",
+        { papel: "GERENTE" as const, codigoVendedor: null },
+      ],
     ])("ignores a covered salesperson who is %s", async (_case, change) => {
       await insert("patricia", "juliana", "2027-01-04", "2027-01-15");
       const where = { id: ids.patricia };
@@ -442,7 +445,13 @@ describe("vacation substitutions with PostgreSQL", () => {
 
   it.each([
     ["VENDEDOR_INATIVO", "patricia", { ativo: false }],
-    ["VENDEDOR_SEM_CODIGO", "patricia", { codigoVendedor: null }],
+    // The database refuses a VENDEDOR without a code, so the code is only
+    // missing on someone who also left the role.
+    [
+      "VENDEDOR_SEM_CODIGO",
+      "patricia",
+      { papel: "GERENTE" as const, codigoVendedor: null },
+    ],
     ["VENDEDOR_NAO_E_VENDEDOR", "patricia", { papel: "GERENTE" as const }],
     ["SUBSTITUTO_INATIVO", "juliana", { ativo: false }],
     ["SUBSTITUTO_NAO_E_VENDEDOR", "juliana", { papel: "GERENTE" as const }],
