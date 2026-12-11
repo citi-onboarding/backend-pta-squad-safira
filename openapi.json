@@ -5006,9 +5006,25 @@
             "type": "string",
             "enum": [
               "EM_VIGOR",
-              "AGENDADA"
+              "AGENDADA",
+              "SEM_EFEITO"
             ],
-            "description": "EM_VIGOR when inicio is today or earlier, AGENDADA otherwise."
+            "description": "SEM_EFEITO, whatever the dates, when the substitution gives no coverage; otherwise EM_VIGOR when inicio is today or earlier and AGENDADA when it is later."
+          },
+          "motivoSemEfeito": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "VENDEDOR_INATIVO",
+              "VENDEDOR_NAO_E_VENDEDOR",
+              "VENDEDOR_SEM_CODIGO",
+              "SUBSTITUTO_INATIVO",
+              "SUBSTITUTO_NAO_E_VENDEDOR",
+              null
+            ],
+            "description": "Why it gives no coverage; null unless situacao is SEM_EFEITO. With more than one cause, the first in the order of the values. VENDEDOR is the covered user."
           },
           "criadoEm": {
             "type": "string",
@@ -5022,6 +5038,7 @@
           "inicio",
           "fim",
           "situacao",
+          "motivoSemEfeito",
           "criadoEm"
         ],
         "additionalProperties": false

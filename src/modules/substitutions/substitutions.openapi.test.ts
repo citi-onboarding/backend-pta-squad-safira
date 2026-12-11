@@ -40,6 +40,7 @@ const item = {
   inicio: body.inicio,
   fim: body.fim,
   situacao: "AGENDADA",
+  motivoSemEfeito: null,
   criadoEm: "2026-12-10T12:00:00.000Z",
 };
 
@@ -81,7 +82,21 @@ describe("substitutions OpenAPI contract", () => {
     expect(schema("SubstitutionItem").properties?.situacao?.enum).toEqual([
       "EM_VIGOR",
       "AGENDADA",
+      "SEM_EFEITO",
     ]);
+    expect(
+      schema("SubstitutionItem").properties?.motivoSemEfeito,
+    ).toMatchObject({
+      type: ["string", "null"],
+      enum: [
+        "VENDEDOR_INATIVO",
+        "VENDEDOR_NAO_E_VENDEDOR",
+        "VENDEDOR_SEM_CODIGO",
+        "SUBSTITUTO_INATIVO",
+        "SUBSTITUTO_NAO_E_VENDEDOR",
+        null,
+      ],
+    });
     expect(schema("SubstitutionList").required).toEqual(["itens"]);
   });
 

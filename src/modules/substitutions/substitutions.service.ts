@@ -4,6 +4,7 @@ import {
   toUtcDate,
 } from "../../shared/credit/business-date.js";
 import type { Papel } from "../../shared/database/generated/enums.js";
+import { noCoverageReason } from "../../shared/substitutions/coverage.js";
 import type {
   CreateSubstitutionBody,
   Substitution,
@@ -26,16 +27,10 @@ export interface UserRecord {
   codigoVendedor: string | null;
 }
 
-interface PersonRecord {
-  id: string;
-  nome: string;
-  codigoVendedor: string | null;
-}
-
 export interface SubstitutionRecord {
   id: string;
-  vendedor: PersonRecord;
-  substituto: PersonRecord;
+  vendedor: UserRecord;
+  substituto: UserRecord;
   /** Day-only dates, at midnight UTC. */
   inicio: Date;
   fim: Date;
@@ -107,19 +102,26 @@ function isSalesperson(user: UserRecord): boolean {
   );
 }
 
-function toPerson({ id, nome, codigoVendedor }: PersonRecord): PersonRecord {
+function toPerson({
+  id,
+  nome,
+  codigoVendedor,
+}: UserRecord): Substitution["vendedor"] {
   return { id, nome, codigoVendedor };
 }
 
 function toItem(record: SubstitutionRecord, today: string): Substitution {
   const inicio = toDateOnly(record.inicio);
+  const motivoSemEfeito = noCoverageReason(record.vendedor, record.substituto);
+  const byDates = inicio <= today ? "EM_VIGOR" : "AGENDADA";
   return {
     id: record.id,
     vendedor: toPerson(record.vendedor),
     substituto: toPerson(record.substituto),
     inicio,
     fim: toDateOnly(record.fim),
-    situacao: inicio <= today ? "EM_VIGOR" : "AGENDADA",
+    situacao: motivoSemEfeito === null ? byDates : "SEM_EFEITO",
+    motivoSemEfeito,
     criadoEm: record.criadoEm.toISOString(),
   };
 }
