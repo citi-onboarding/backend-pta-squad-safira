@@ -29,7 +29,7 @@
 - [x] 4.1 Use `git mv` to move `notice-deadline.ts` and its test from `src/modules/triage/` to `src/shared/contracts/`. Update the existing import in `scripts/agent-spike/grader.ts` and run the moved tests.
 - [x] 4.2 Implement `contracts.repository.ts` for list, lookup, and creation, and `contracts.service.ts` for the injected Recife clock, status, filters, summary, and deadline persistence. Map a Prisma contract-number uniqueness violation to 409.
 - [x] 4.3 Implement `contracts.router.ts` with manager-only access, request and response validation, and Problem Details. Mount it at `/contratos` in `src/app/create-app.ts`.
-- [x] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife. Assign the `VENCIDO` contract to `C9001` as its only contract and the `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts to `C9002`.
+- [x] 4.4 Upsert the four synthetic contracts in `prisma/seed.ts` by `numero` using dates relative to the run date in Recife. Assign the `VENCIDO` contract to `C9006` as its only contract and the `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts to `C9002`.
 - [x] 4.5 Run the service, router, OpenAPI, and PostgreSQL integration tests until they pass.
 
 ## 5. Refactor
@@ -51,3 +51,7 @@
 - [x] 7.3 Green. Enforce the minimum `inicio` date in the create schema, update the published POST 400 response, and rerun the focused tests.
 - [x] 7.4 Rerun gates. Run formatting, verify, coverage, build, and PostgreSQL integration. Record the results in the change summary and review report.
 - [x] 7.5 Cover the seed rerun on a later business date
+
+## DistriLux answers of 2026-12-08 (PM)
+
+- [x] Question 19: `antecedenciaAvisoDias` per contract, 30 by default and never shorter, in an additive migration; the notice status uses it instead of the fixed 30 days.

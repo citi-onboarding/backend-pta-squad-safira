@@ -8,10 +8,12 @@ import {
   createUserSchema,
   resetPasswordSchema,
   updateUserSchema,
+  USER_PROBLEM_STATUS,
   userIdSchema,
   userListSchema,
   userSchema,
 } from "./users.schemas.js";
+import type { UserProblemCode } from "./users.schemas.js";
 import {
   LastAdministratorError,
   SalespersonCodeRequiredError,
@@ -30,18 +32,37 @@ function userNotFound(): HttpProblem {
   return new HttpProblem(404, "Not Found", "User not found.");
 }
 
+function codedUserProblem(
+  codigo: UserProblemCode,
+  title: string,
+  detail: string,
+): HttpProblem {
+  const { status, type } = USER_PROBLEM_STATUS[codigo];
+  return new HttpProblem(status, title, detail, type, { codigo });
+}
+
 function toProblem(error: unknown): unknown {
   if (error instanceof SalespersonCodeRequiredError) {
-    return new HttpProblem(400, "Bad Request", error.message);
+    return codedUserProblem(
+      "VENDEDOR_SEM_CODIGO",
+      "Bad Request",
+      error.message,
+    );
   }
-  if (
-    error instanceof UserConflictError ||
-    error instanceof LastAdministratorError
-  ) {
-    return new HttpProblem(409, "Conflict", error.message);
+  if (error instanceof UserConflictError) {
+    const codigo =
+      error.field === "email" ? "EMAIL_JA_CADASTRADO" : "VENDEDOR_JA_LIGADO";
+    return codedUserProblem(codigo, "Conflict", error.message);
+  }
+  if (error instanceof LastAdministratorError) {
+    return codedUserProblem("ULTIMO_ADMINISTRADOR", "Conflict", error.message);
   }
   if (error instanceof UnknownSalespersonError) {
-    return new HttpProblem(422, "Unprocessable Content", error.message);
+    return codedUserProblem(
+      "VENDEDOR_DESCONHECIDO",
+      "Unprocessable Content",
+      error.message,
+    );
   }
   return error;
 }
@@ -55,6 +76,10 @@ export function createUsersRouter({
 
   router.get("/", async (_request, response) => {
     response.json(userListSchema.parse(await usersService.list()));
+  });
+
+  router.get("/vendedores-erp", async (_request, response) => {
+    response.json(await usersService.listErpSalespeople());
   });
 
   router.post(

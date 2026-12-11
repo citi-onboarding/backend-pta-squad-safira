@@ -12,8 +12,14 @@ services:
       ERP_API_KEY: ${ERP_API_KEY:-}
       SESSION_SECRET: ${SESSION_SECRET}
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      UPLOADS_DIR: /app/data/uploads
+      TRIAGE_MODEL: ${TRIAGE_MODEL:-claude-haiku-5-5}
+      TRIAGE_FALLBACK_MODEL: ${TRIAGE_FALLBACK_MODEL:-claude-sonnet-5-5}
     ports:
       - "3001:3001"
+    volumes:
+      - triage-uploads:/app/data/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -48,3 +54,4 @@ services:
 
 volumes:
   postgres-data:
+  triage-uploads:

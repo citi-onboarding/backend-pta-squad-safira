@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { ContractCreateError } from "./contracts.errors.js";
 import { contractListSchema } from "./contracts.schemas.js";
 import { ContractsService, getNoticeStatus } from "./contracts.service.js";
 import type {
@@ -30,10 +31,12 @@ function contract(overrides: Partial<ContractRecord> = {}): ContractRecord {
     inicio: "2026-10-01",
     fim: "2027-01-14",
     avisoPrevioDias: 30,
+    antecedenciaAvisoDias: 30,
     renovacaoAutomatica: false,
     temAditivo: false,
     dataLimiteAviso: "2026-12-15",
     avisoTratadoEm: null,
+    avisoTratadoPorNome: null,
     prazoPagamentoDias: null,
     volumeMinimoCentavos: null,
     arquivo: "CT-EX-01.pdf",
@@ -52,6 +55,7 @@ function serviceWith(records: ContractRecord[] = [], clock = () => now) {
         Promise.resolve(records.find((record) => record.id === id) ?? null),
       ),
     create: vi.fn<ContractsRepository["create"]>(),
+    markNoticeHandled: vi.fn<ContractsRepository["markNoticeHandled"]>(),
   } satisfies ContractsRepository;
   return new ContractsService(repository, clock);
 }
@@ -94,10 +98,36 @@ describe("getNoticeStatus", () => {
   ])(
     "calculates status and signed days for %s",
     (_name, fim, dataLimiteAviso, situacao, diasAteDataLimite) => {
-      expect(getNoticeStatus({ fim, dataLimiteAviso }, today)).toEqual({
+      expect(
+        getNoticeStatus(
+          { fim, dataLimiteAviso, antecedenciaAvisoDias: 30 },
+          today,
+        ),
+      ).toEqual({
         situacao,
         diasAteDataLimite,
       });
+    },
+  );
+
+  // Question 19: the sales team may give a contract a longer lead time.
+  it.each([
+    [30, "EM_DIA"],
+    [45, "AVISAR"],
+    [60, "AVISAR"],
+  ])(
+    "uses the contract's lead time of %i days for a deadline in 45 days",
+    (antecedenciaAvisoDias, situacao) => {
+      expect(
+        getNoticeStatus(
+          {
+            fim: "2027-02-18",
+            dataLimiteAviso: "2027-01-19",
+            antecedenciaAvisoDias,
+          },
+          today,
+        ),
+      ).toEqual({ situacao, diasAteDataLimite: 45 });
     },
   );
 });
@@ -205,6 +235,7 @@ describe("ContractsService list", () => {
         numero: `CT-EX-${String(index + 1).padStart(2, "0")}`,
         temAditivo: index % 2 === 1,
         avisoTratadoEm: new Date("2026-12-01T14:00:00Z"),
+        avisoTratadoPorNome: "Fernanda Cavalcanti",
       }),
     );
 
@@ -225,12 +256,15 @@ describe("ContractsService list", () => {
       inicio: "2026-10-01",
       fim: "2027-01-14",
       avisoPrevioDias: 30,
+      antecedenciaAvisoDias: 30,
       renovacaoAutomatica: false,
       temAditivo: false,
       dataLimiteAviso: "2026-12-15",
       situacao: "AVISAR",
       diasAteDataLimite: 10,
-      avisoTratadoEm: null,
+      // E03: who handled the notice and when, as stored.
+      avisoTratadoEm: "2026-12-01T14:00:00.000Z",
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
     });
     expect(result.resumo).toEqual({
       emDia: 0,
@@ -303,5 +337,180 @@ describe("ContractsService list", () => {
       contratos: [],
       resumo: { emDia: 0, avisar: 0, prazoDeAvisoVencido: 0, vencido: 0 },
     });
+  });
+});
+
+// IA-04: saving from the triage confirms the document as the signed-in manager.
+describe("ContractsService create", () => {
+  const managerId = "30000000-0000-4000-8000-000000000001";
+  const documentoId = "40000000-0000-4000-8000-000000000001";
+  const input = {
+    numero: "CT-EX-01",
+    clienteId: firstClient.id,
+    inicio: "2026-10-01",
+    fim: "2027-01-14",
+    avisoPrevioDias: 30,
+    antecedenciaAvisoDias: 30,
+    renovacaoAutomatica: false,
+    temAditivo: false,
+    arquivo: "CT-EX-01.pdf",
+    documentoId,
+  };
+
+  function createWith(create: ContractsRepository["create"]) {
+    const repository = {
+      list: vi.fn<ContractsRepository["list"]>(),
+      findById: vi.fn<ContractsRepository["findById"]>(),
+      create: vi.fn(create),
+      markNoticeHandled: vi.fn<ContractsRepository["markNoticeHandled"]>(),
+    } satisfies ContractsRepository;
+    return { repository, service: new ContractsService(repository, () => now) };
+  }
+
+  it("passes the deadline, the confirming manager, and the service clock's time to the repository", async () => {
+    const { repository, service } = createWith(() =>
+      Promise.resolve(contract({ documentoId })),
+    );
+
+    await service.create(input, managerId);
+
+    expect(repository.create).toHaveBeenCalledWith({
+      ...input,
+      dataLimiteAviso: "2026-12-15",
+      confirmadoPorId: managerId,
+      confirmadoEm: now,
+    });
+  });
+
+  it.each([
+    ["DOCUMENTO_JA_CONFIRMADO", 409],
+    ["DOCUMENTO_INVALIDO", 422],
+  ] as const)("answers %s with %d and its code", async (codigo, status) => {
+    const { service } = createWith(() =>
+      Promise.reject(new ContractCreateError(codigo)),
+    );
+
+    await expect(service.create(input, managerId)).rejects.toMatchObject({
+      status,
+      extensions: { codigo },
+    });
+  });
+});
+
+// E03: a manager marks a contract notice as handled, once.
+describe("ContractsService markNoticeHandled", () => {
+  const managerId = "30000000-0000-4000-8000-000000000001";
+  const handledAt = new Date("2026-12-01T14:00:00Z");
+
+  function handleWith(record: ContractRecord | null) {
+    const repository = {
+      list: vi.fn<ContractsRepository["list"]>(),
+      findById: vi
+        .fn<ContractsRepository["findById"]>()
+        .mockResolvedValue(record),
+      create: vi.fn<ContractsRepository["create"]>(),
+      markNoticeHandled: vi
+        .fn<ContractsRepository["markNoticeHandled"]>()
+        .mockImplementation((_id, handled) =>
+          Promise.resolve(
+            record && {
+              ...record,
+              avisoTratadoEm: handled.avisoTratadoEm,
+              avisoTratadoPorNome: "Fernanda Cavalcanti",
+            },
+          ),
+        ),
+    } satisfies ContractsRepository;
+    return { repository, service: new ContractsService(repository, () => now) };
+  }
+
+  it("stores the manager and the service clock's time for an AVISAR notice", async () => {
+    const record = contract();
+    const { repository, service } = handleWith(record);
+
+    const detail = await service.markNoticeHandled(record.id, managerId);
+
+    expect(repository.markNoticeHandled).toHaveBeenCalledWith(record.id, {
+      avisoTratadoPorId: managerId,
+      avisoTratadoEm: now,
+    });
+    expect(detail).toMatchObject({
+      id: record.id,
+      situacao: "AVISAR",
+      diasAteDataLimite: 10,
+      avisoTratadoEm: now.toISOString(),
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+    });
+  });
+
+  it("handles a notice whose deadline already passed", async () => {
+    const record = contract({
+      fim: "2026-12-30",
+      dataLimiteAviso: "2026-11-30",
+    });
+    const { service } = handleWith(record);
+
+    await expect(
+      service.markNoticeHandled(record.id, managerId),
+    ).resolves.toMatchObject({ situacao: "PRAZO_DE_AVISO_VENCIDO" });
+  });
+
+  it.each([
+    ["EM_DIA", "2027-03-05", "2027-02-03"],
+    ["VENCIDO", "2026-11-25", "2026-10-26"],
+  ])(
+    "answers %s with 409 CONTRATO_SEM_AVISO and stores nothing",
+    async (_situacao, fim, dataLimiteAviso) => {
+      const record = contract({ fim, dataLimiteAviso });
+      const { repository, service } = handleWith(record);
+
+      await expect(
+        service.markNoticeHandled(record.id, managerId),
+      ).rejects.toMatchObject({
+        status: 409,
+        extensions: { codigo: "CONTRATO_SEM_AVISO" },
+      });
+      expect(repository.markNoticeHandled).not.toHaveBeenCalled();
+    },
+  );
+
+  it("answers a handled notice with 409 AVISO_JA_TRATADO, even after the term ended", async () => {
+    const record = contract({
+      fim: "2026-11-25",
+      dataLimiteAviso: "2026-10-26",
+      avisoTratadoEm: handledAt,
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+    });
+    const { repository, service } = handleWith(record);
+
+    await expect(
+      service.markNoticeHandled(record.id, managerId),
+    ).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "AVISO_JA_TRATADO" },
+    });
+    expect(repository.markNoticeHandled).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 AVISO_JA_TRATADO when another request handled it first", async () => {
+    const record = contract();
+    const { repository, service } = handleWith(record);
+    repository.markNoticeHandled.mockResolvedValue(null);
+
+    await expect(
+      service.markNoticeHandled(record.id, managerId),
+    ).rejects.toMatchObject({
+      status: 409,
+      extensions: { codigo: "AVISO_JA_TRATADO" },
+    });
+  });
+
+  it("answers 404 for an unknown contract", async () => {
+    const { repository, service } = handleWith(null);
+
+    await expect(
+      service.markNoticeHandled(randomUUID(), managerId),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(repository.markNoticeHandled).not.toHaveBeenCalled();
   });
 });

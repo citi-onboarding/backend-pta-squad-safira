@@ -73,6 +73,16 @@ enum FaixaRisco {
   ALTO
 }
 
+// Outcome of the contact with a client at risk (question 20). CLIENTE_PERDIDO
+// is how the salesperson marks the client as lost (question 18).
+enum ResultadoContato {
+  VAI_VOLTAR_A_COMPRAR
+  SEM_INTERESSE
+  PROBLEMA_COM_A_DISTRILUX
+  SEM_RESPOSTA
+  CLIENTE_PERDIDO
+}
+
 enum TipoRegistro {
   SINCRONIZACAO_CLIENTES
   SINCRONIZACAO_PRODUTOS
@@ -108,6 +118,30 @@ model Usuario {
   documentosConfirmados Documento[]       @relation("DocumentoConfirmadoPor")
   avisosTratados        Contrato[]
   contatosRegistrados   RiscoChurn[]
+
+  substituicoesComoVendedor   Substituicao[] @relation("SubstituicaoVendedor")
+  substituicoesComoSubstituto Substituicao[] @relation("SubstituicaoSubstituto")
+  substituicoesCriadas        Substituicao[] @relation("SubstituicaoCriadaPor")
+}
+
+// Vacation substitute (question 7): from inicio to fim, both included, the
+// substitute covers the whole portfolio of the salesperson. Never deleted.
+model Substituicao {
+  id           String    @id @default(uuid())
+  vendedorId   String
+  substitutoId String
+  inicio       DateTime  @db.Date
+  fim          DateTime  @db.Date
+  criadoPorId  String
+  criadoEm     DateTime  @default(now())
+  encerradaEm  DateTime?
+
+  vendedor   Usuario @relation("SubstituicaoVendedor", fields: [vendedorId], references: [id], onDelete: Restrict)
+  substituto Usuario @relation("SubstituicaoSubstituto", fields: [substitutoId], references: [id], onDelete: Restrict)
+  criadoPor  Usuario @relation("SubstituicaoCriadaPor", fields: [criadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([vendedorId, inicio, fim])
+  @@index([substitutoId, inicio, fim])
 }
 
 model Cliente {
@@ -178,25 +212,28 @@ model Titulo {
 }
 
 model Contrato {
-  id                   String    @id @default(uuid())
-  numero               String    @unique
-  clienteId            String
-  inicio               DateTime  @db.Date
-  fim                  DateTime  @db.Date
-  avisoPrevioDias      Int
-  renovacaoAutomatica  Boolean
-  prazoPagamentoDias   Int?
+  id                    String    @id @default(uuid())
+  numero                String    @unique
+  clienteId             String
+  inicio                DateTime  @db.Date
+  fim                   DateTime  @db.Date
+  avisoPrevioDias       Int
+  renovacaoAutomatica   Boolean
+  prazoPagamentoDias    Int?
   // Minimum monthly purchase in reais, as written in the contracts.
-  volumeMinimoCentavos Int?
-  temAditivo           Boolean   @default(false)
+  volumeMinimoCentavos  Int?
+  temAditivo            Boolean   @default(false)
+  // Days before dataLimiteAviso when the notice starts (question 19): 30 by
+  // default, and the sales team may set a longer one per contract.
+  antecedenciaAvisoDias Int       @default(30)
   // fim - avisoPrevioDias (RN-11), computed by the service and stored.
-  dataLimiteAviso      DateTime  @db.Date
-  arquivo              String
-  documentoId          String?
+  dataLimiteAviso       DateTime  @db.Date
+  arquivo               String
+  documentoId           String?
   // Who handled the notice and when (US-022).
-  avisoTratadoPorId    String?
-  avisoTratadoEm       DateTime?
-  criadoEm             DateTime  @default(now())
+  avisoTratadoPorId     String?
+  avisoTratadoEm        DateTime?
+  criadoEm              DateTime  @default(now())
 
   cliente         Cliente    @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   documento       Documento? @relation(fields: [documentoId], references: [id], onDelete: Restrict)
@@ -331,6 +368,11 @@ model ExecucaoAgente {
   // AI cost in millionths of a US dollar: one call costs fractions of a cent,
   // so cents would round it to 0. Still an Int, never a Float.
   custoEstimadoMicrodolares Int?
+  // Model of the last completed call, calls made, and tokens summed over them.
+  modelo                    String?
+  tentativas                Int?
+  tokensEntrada             Int?
+  tokensSaida               Int?
   criadoEm                  DateTime @default(now())
 
   documento Documento @relation(fields: [documentoId], references: [id], onDelete: Restrict)
@@ -339,7 +381,7 @@ model ExecucaoAgente {
 }
 
 model RiscoChurn {
-  id                     String     @id @default(uuid())
+  id                     String            @id @default(uuid())
   clienteId              String
   calculadoEm            DateTime
   // 0 to 1. The only Float in the schema: it is not money.
@@ -349,6 +391,9 @@ model RiscoChurn {
   versaoModelo           String
   contatoRegistradoEm    DateTime?
   contatoRegistradoPorId String?
+  // Null only on contacts recorded before question 20 was answered.
+  contatoResultado       ResultadoContato?
+  contatoProximaAcao     String?
 
   cliente              Cliente  @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   contatoRegistradoPor Usuario? @relation(fields: [contatoRegistradoPorId], references: [id], onDelete: Restrict)

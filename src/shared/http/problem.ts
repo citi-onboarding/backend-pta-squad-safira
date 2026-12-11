@@ -3,6 +3,9 @@ import { ZodError } from "zod";
 
 import { loggableError } from "../logging/loggable-error.js";
 
+export const VALIDATION_ERROR_TYPE =
+  "https://distrilux.dev/problems/validation-error";
+
 export class HttpProblem extends Error {
   constructor(
     public readonly status: number,
@@ -37,7 +40,7 @@ export const problemHandler: ErrorRequestHandler = (
       .status(400)
       .type("application/problem+json")
       .json({
-        type: "https://distrilux.dev/problems/validation-error",
+        type: VALIDATION_ERROR_TYPE,
         title: "Validation Error",
         status: 400,
         detail: "The request did not satisfy the expected contract.",

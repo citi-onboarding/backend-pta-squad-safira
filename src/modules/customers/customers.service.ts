@@ -1,4 +1,8 @@
 import {
+  expiredContractDate,
+  type ContractTermReader,
+} from "../../shared/contracts/expired-contract.js";
+import {
   calcularLimiteDisponivel,
   listOverdueReceivables,
   listSentErpOrderNumbers,
@@ -10,7 +14,10 @@ import type {
   ClientReceivable,
   ClientUnbilledOrder,
 } from "../../shared/credit/unpaid-receivables.js";
-import type { StatusCliente } from "../../shared/database/generated/enums.js";
+import type {
+  FaixaRisco,
+  StatusCliente,
+} from "../../shared/database/generated/enums.js";
 import type { ClientPortfolioFilter } from "../../shared/http/require-role.js";
 import { CUSTOMER_PAGE_SIZE } from "./customers.schemas.js";
 import type {
@@ -51,13 +58,20 @@ export interface CustomerSearchCriteria {
   digitosCnpj?: string | undefined;
 }
 
+/** The client's most recent churn-risk calculation, any band. */
+export interface CustomerRiskRecord {
+  faixa: FaixaRisco;
+  motivoPrincipal: string;
+  calculadoEm: Date;
+}
+
 /** End of the last run of each type that read every page (SUCESSO or PARCIAL). */
 export interface LastCompleteSyncs {
   clientesEm: Date | null;
   titulosEm: Date | null;
 }
 
-export interface CustomersRepository {
+export interface CustomersRepository extends ContractTermReader {
   search(
     criteria: CustomerSearchCriteria,
   ): Promise<{ customers: CustomerRecord[]; total: number }>;
@@ -74,6 +88,7 @@ export interface CustomersRepository {
   findLastCompleteSyncs(): Promise<LastCompleteSyncs>;
   /** Latest issue date of the client's receivables, of any origin. */
   findLastReceivableIssueDate(customerId: string): Promise<Date | null>;
+  findLatestRisk(customerId: string): Promise<CustomerRiskRecord | null>;
 }
 
 function groupByCustomer<T extends { clienteId: string }>(
@@ -174,16 +189,21 @@ export class CustomersService {
       { receivables, unbilledOrders, invoicedOrderNumbers },
       salespersonNames,
       lastIssueDate,
+      latestRisk,
+      contracts,
     ] = await Promise.all([
       this.loadCreditData([customer.id]),
       this.repository.findSalespersonNames([customer.codigoVendedor]),
       this.repository.findLastReceivableIssueDate(customer.id),
+      this.repository.findLatestRisk(customer.id),
+      this.repository.findContractTerms(customer.id),
     ]);
     const hoje = businessDate(this.now());
     const { limiteCreditoCentavos, ...registration } = customer;
 
     return {
       ...registration,
+      contratoVencidoEm: expiredContractDate(contracts, hoje),
       vendedorNome: salespersonNames.get(customer.codigoVendedor) ?? null,
       credito: calcularLimiteDisponivel({
         limiteCreditoCentavos,
@@ -198,8 +218,15 @@ export class CustomersService {
       // RN-17: the cutoff between spreadsheet and ERP is applied when the
       // receivables are written, so the latest of either origin counts.
       ultimoPedidoEm: lastIssueDate?.toISOString() ?? null,
-      // Contract pull request of S3T05: the implementation reads RiscoChurn.
-      risco: null,
+      // RN-20: the newest calculation of this client, even outside the latest
+      // global calculation or in the BAIXO band.
+      risco:
+        latestRisk === null
+          ? null
+          : {
+              ...latestRisk,
+              calculadoEm: latestRisk.calculadoEm.toISOString(),
+            },
       ultimaSincronizacao: {
         clientesEm: syncs.clientesEm?.toISOString() ?? null,
         titulosEm: syncs.titulosEm?.toISOString() ?? null,

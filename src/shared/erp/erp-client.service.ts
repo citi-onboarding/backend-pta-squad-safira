@@ -183,6 +183,20 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
+/**
+ * How long to wait after the failed attempt number `attempt`: the Retry-After
+ * of the ERP when it sends one, otherwise a wait that doubles at each attempt.
+ */
+export function erpRetryDelayMs(
+  attempt: number,
+  retryAfterSeconds?: number,
+  baseMs = DEFAULT_RETRY_BASE_DELAY_MS,
+): number {
+  return retryAfterSeconds === undefined
+    ? baseMs * 2 ** (attempt - 1)
+    : retryAfterSeconds * 1000;
+}
+
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -376,9 +390,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
       }
     }
 
-    return retryAfterSeconds === undefined
-      ? retryBaseDelayMs * 2 ** (used - 1)
-      : retryAfterSeconds * 1000;
+    return erpRetryDelayMs(used, retryAfterSeconds, retryBaseDelayMs);
   }
 
   function validate<T>(schema: z.ZodType<T>, data: unknown, path: string): T {

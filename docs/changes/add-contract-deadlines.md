@@ -19,15 +19,16 @@ Give the sales manager a place to save reviewed supply contracts and see which r
 - `GET /contratos` lists contracts in ascending `dataLimiteAviso` order, using `numero` to break ties. The optional `situacao` and `clienteId` filters apply to the rows. `resumo` counts every contract across the four statuses. The list includes `temAditivo`, as requested by the PM.
 - `GET /contratos/:id` returns the full detail. `POST /contratos` saves a reviewed contract and returns the same detail with 201. The server stores `dataLimiteAviso` as `fim` minus `avisoPrevioDias` calendar days. When there is an addendum, the submitted dates already describe the latest term.
 - All three operations require a `GERENTE` session and validate requests and responses against the schemas published in the contract PR (#44).
+- Each contract carries `antecedenciaAvisoDias` (question 19, answered on 2026-12-08): 30 by default, and the sales team may set a longer lead time when creating the contract, never a shorter one. An additive migration adds the column with default 30.
 - The development seed upserts four fixtures by `numero`. Each run refreshes their dates relative to the current date in Recife.
 
 ## Resulting behavior
 
-- Status is derived at request time using the Recife calendar date. If `fim` is before today, the status is `VENCIDO`. Otherwise a past deadline is `PRAZO_DE_AVISO_VENCIDO`, a deadline today or within 30 days is `AVISAR`, and a later deadline is `EM_DIA`. `diasAteDataLimite` is a signed calendar-day count.
+- Status is derived at request time using the Recife calendar date. If `fim` is before today, the status is `VENCIDO`. Otherwise a past deadline is `PRAZO_DE_AVISO_VENCIDO`, a deadline today or within the contract's `antecedenciaAvisoDias` (30 by default) is `AVISAR`, and a later deadline is `EM_DIA`. `diasAteDataLimite` is a signed calendar-day count.
 - An unauthenticated request receives 401. An authenticated `VENDEDOR`, `FINANCEIRO`, or `ADMINISTRADOR` receives 403. A valid contract UUID with no matching row receives 404.
 - Invalid requests receive 400. The validation response identifies `inicio` in `errors` when the start date is before `0001-01-01`, and `fim` when the end date is before the start date. The POST also rejects client-supplied `dataLimiteAviso` or `situacao`.
 - POST uses `ContractCreateProblem` for 409 with `codigo: "CONTRATO_JA_CADASTRADO"`, including concurrent inserts, or 422 with `codigo: "CLIENTE_NAO_ENCONTRADO"` or `codigo: "DOCUMENTO_NAO_ENCONTRADO"`. The frontend uses `codigo` to select the displayed message. `detail` explains the error to developers.
-- On the seed run date, `CT-SEED-04` is the only seeded contract for `C9001` and is `VENCIDO`. The three contracts for `C9002` are `CT-SEED-01` (`EM_DIA`), `CT-SEED-02` (`AVISAR`), and `CT-SEED-03` (`PRAZO_DE_AVISO_VENCIDO`).
+- On the seed run date, `CT-SEED-04` is the only seeded contract for `C9006` and is `VENCIDO`. The three contracts for `C9002` are `CT-SEED-01` (`EM_DIA`), `CT-SEED-02` (`AVISAR`), and `CT-SEED-03` (`PRAZO_DE_AVISO_VENCIDO`).
 
 ## Impact
 
@@ -42,7 +43,7 @@ Give the sales manager a place to save reviewed supply contracts and see which r
 | FRONT-07 | Read `resumo` from `GET /contratos` for dashboard counts. The counts stay global even when the list is filtered.                                                                                                                                                                                                     |
 | FRONT-09 | Use the ordered list, filters, `temAditivo`, and detail for the contract screen. Submit the reviewed data with POST and select error text by `codigo`.                                                                                                                                                               |
 | IA-04    | Import `calcularDataLimiteAviso` from `src/shared/contracts/notice-deadline.ts` for the proposed contract. The server calculates the same deadline when saving the reviewed term. Add the planned `DOCUMENTO_JA_CONFIRMADO` code to the shared contract problem definitions when implementing document confirmation. |
-| S3T15    | Use `C9001` for the expired-contract notice. Its only seeded contract is `CT-SEED-04`, with status `VENCIDO` on the seed date.                                                                                                                                                                                       |
+| S3T15    | Use `C9006` for the expired-contract notice. Its only seeded contract is `CT-SEED-04`, with status `VENCIDO` on the seed date.                                                                                                                                                                                       |
 | BACK-12  | Reuse the stored deadline and derived status for the notice flow. BACK-11 returns `avisoTratadoEm: null`. BACK-12 owns the notice list and marking a notice as handled.                                                                                                                                              |
 
 ## Validations executed

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { startSyncSchedule } from "./sync.schedule.js";
+import { startSchedule } from "../../shared/schedule/start-schedule.js";
 
 const HOUR = 60 * 60 * 1000;
 
-describe("startSyncSchedule", () => {
+describe("startSchedule", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -13,7 +13,7 @@ describe("startSyncSchedule", () => {
     vi.useFakeTimers();
     const run = vi.fn().mockResolvedValue({ skipped: false });
 
-    const schedule = startSyncSchedule({ run, intervalMs: HOUR });
+    const schedule = startSchedule({ run, intervalMs: HOUR });
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(1);
 
@@ -33,7 +33,7 @@ describe("startSyncSchedule", () => {
       .mockRejectedValueOnce(new Error("database down"))
       .mockResolvedValue({ skipped: false });
 
-    const schedule = startSyncSchedule({ run, intervalMs: HOUR, onError });
+    const schedule = startSchedule({ run, intervalMs: HOUR, onError });
     await vi.advanceTimersByTimeAsync(HOUR);
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -50,7 +50,7 @@ describe("startSyncSchedule", () => {
           finish = resolve;
         }),
     );
-    const schedule = startSyncSchedule({ run, intervalMs: HOUR });
+    const schedule = startSchedule({ run, intervalMs: HOUR });
     await vi.advanceTimersByTimeAsync(0);
 
     let stopped = false;

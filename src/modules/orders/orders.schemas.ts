@@ -1,3 +1,7 @@
+import {
+  contractExpiryDateSchema,
+  customerContractExpirySchema,
+} from "../../shared/contracts/contract-expiry.schemas.js";
 import { creditPositionSchema } from "../../shared/credit/credit-position.schemas.js";
 import {
   StatusCliente,
@@ -15,7 +19,7 @@ export const ORDER_MAX_QUANTITY = 9999 as const;
 export const orderIdSchema = z.strictObject({ id: z.uuid() });
 
 export const openDraftBodySchema = z
-  .strictObject({ clienteId: z.uuid() })
+  .strictObject({ clienteId: z.uuid(), documentoId: z.uuid().optional() })
   .openapi("OpenOrderDraft");
 
 // A line is not strict: a unit price or any other extra property is dropped
@@ -95,6 +99,7 @@ export const orderSchema = z
       codigoErp: z.string().openapi({ example: "C9001" }),
       razaoSocial: z.string(),
       status: z.enum(StatusCliente),
+      contratoVencidoEm: customerContractExpirySchema,
     }),
     vendedor: orderSalespersonSchema.openapi({
       description: ORDER_SALESPERSON_DESCRIPTION,
@@ -149,7 +154,7 @@ export const orderListQuerySchema = z.strictObject({
   // "Patrícia Lins"), so the code is free text, as in the dashboard filter.
   vendedor: z.string().trim().max(100).optional().openapi({
     description:
-      "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio for a salesperson.",
+      "A codigoVendedor from GET /pedidos/vendedores, the salesperson's name in the ERP, which the ERP uses as the code (for example Patrícia Lins); send it URL-encoded. Lists only orders of clients in that portfolio. Only the sales manager and the finance role may send it. A salesperson who sends a non-empty value gets 403. Empty or only spaces is the same as omitting it: every portfolio for the sales manager and finance, the own portfolio, plus the portfolios they cover as a vacation substitute, for a salesperson.",
     example: "Patrícia Lins",
   }),
   pagina: z.coerce
@@ -317,6 +322,41 @@ export const orderProblemSchema = z
   })
   .openapi("OrderProblem");
 
+// Problem type URI of each code of POST /pedidos with a document (IA-03),
+// in the pattern of ORDER_PROBLEM_TYPES.
+export const OPEN_DRAFT_PROBLEM_TYPES = {
+  CLIENTE_BLOQUEADO: ORDER_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
+  CLIENTE_INATIVO: ORDER_PROBLEM_TYPES.CLIENTE_INATIVO,
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
+  DOCUMENTO_DE_OUTRO_CLIENTE:
+    "https://distrilux.dev/problems/document-for-another-client",
+} as const;
+
+const openDraftProblemSchema = orderProblemSchema.omit({ produtoId: true });
+
+export const openDraftConflictProblemSchema = openDraftProblemSchema
+  .extend({
+    status: z.literal(409),
+    codigo: z.literal("DOCUMENTO_JA_CONFIRMADO"),
+  })
+  .openapi("OpenDraftConflictProblem");
+
+export const openDraftUnprocessableProblemSchema = openDraftProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.enum([
+      "CLIENTE_BLOQUEADO",
+      "CLIENTE_INATIVO",
+      "DOCUMENTO_NAO_ENCONTRADO",
+      "DOCUMENTO_INVALIDO",
+      "DOCUMENTO_DE_OUTRO_CLIENTE",
+    ]),
+  })
+  .openapi("OpenDraftUnprocessableProblem");
+
 export type OrderProblem = z.infer<typeof orderProblemSchema>;
 export type OpenDraftBody = z.infer<typeof openDraftBodySchema>;
 export type SetItemsBody = z.infer<typeof setItemsBodySchema>;
@@ -387,6 +427,17 @@ export const orderInsufficientCreditProblemSchema = submissionProblemSchema
     excedenteCentavos: z.int().positive(),
   })
   .openapi("OrderInsufficientCreditProblem");
+
+export const orderExpiredContractProblemSchema = submissionProblemSchema
+  .extend({
+    status: z.literal(422),
+    codigo: z.literal("CONTRATO_VENCIDO"),
+    contratoVencidoEm: contractExpiryDateSchema.openapi({
+      description:
+        "End date (YYYY-MM-DD) of the customer's latest contract, which ended before today in America/Recife. Submission is allowed again once a renewal is registered, including one starting in the future.",
+    }),
+  })
+  .openapi("OrderExpiredContractProblem");
 
 export const orderInactiveCustomerProblemSchema = submissionProblemSchema
   .extend({

@@ -39,10 +39,27 @@ Each returned contract SHALL carry its current `situacao` and the signed calenda
 
 1. `VENCIDO` when `fim` is before today.
 2. `PRAZO_DE_AVISO_VENCIDO` when `dataLimiteAviso` is before today and `fim` is today or later.
-3. `AVISAR` when `fim` is today or later and the deadline is today or within the next 30 calendar days.
+3. `AVISAR` when `fim` is today or later and the deadline is today or within the contract's `antecedenciaAvisoDias` calendar days.
 4. `EM_DIA` otherwise.
 
 The value of `renovacaoAutomatica` MUST have no effect on status or the day count.
+
+`antecedenciaAvisoDias` SHALL be 30 by default; the sales team MAY set a longer lead time per contract when creating it, never a shorter one, so a value below 30 or above 3650 MUST be rejected with 400 (question 19, answered by DistriLux on 2026-12-08). Each returned contract SHALL carry its `antecedenciaAvisoDias`.
+
+#### Scenario: Contract with a longer lead time
+
+- **WHEN** an in-force contract with `antecedenciaAvisoDias` 60 is returned 45 calendar days before its notice deadline
+- **THEN** `situacao` is `AVISAR` and `diasAteDataLimite` is 45
+
+#### Scenario: Contract created without a lead time
+
+- **WHEN** a contract is created without `antecedenciaAvisoDias`
+- **THEN** it is stored and returned with `antecedenciaAvisoDias` 30
+
+#### Scenario: Lead time shorter than the default
+
+- **WHEN** a contract is created with `antecedenciaAvisoDias` 29
+- **THEN** the response is 400 and nothing is stored
 
 #### Scenario: Deadline more than 30 days away
 
@@ -137,8 +154,8 @@ The query MUST accept only optional `situacao` (one of the four notice statuses)
 
 #### Scenario: Filter by client
 
-- **WHEN** the seed has run in a fresh development database and a sales manager supplies the UUID of `C9001` as `clienteId` on the same Recife date
-- **THEN** `contratos` contains exactly one contract, belonging to `C9001` and classified as `VENCIDO`
+- **WHEN** the seed has run in a fresh development database and a sales manager supplies the UUID of `C9006` as `clienteId` on the same Recife date
+- **THEN** `contratos` contains exactly one contract, belonging to `C9006` and classified as `VENCIDO`
 
 #### Scenario: Combine filters without affecting the summary
 
@@ -369,7 +386,7 @@ The OpenAPI document SHALL publish the two `/contratos` operations and `GET /con
 
 ### Requirement: Representative contracts in the development seed
 
-The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9001` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. The `VENCIDO` contract SHALL be the only contract for `C9001` so S3T15 can show the expired-contract notice for that active client. The `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts SHALL belong to `C9002`. Repeated runs MUST preserve a single row per seed number and refresh dates.
+The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-SEED-04` associated with the existing seeded clients `C9006` and `C9002`. Dates SHALL be relative to the Recife calendar date of each seed run and produce one contract in each notice status on that date. The `VENCIDO` contract SHALL be the only contract for `C9006` so S3T15 can show the expired-contract notice for that active client. The `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO` contracts SHALL belong to `C9002`. Repeated runs MUST preserve a single row per seed number and refresh dates.
 
 #### Scenario: A manager lists the seeded examples
 
@@ -379,7 +396,7 @@ The seed SHALL write four synthetic contracts numbered `CT-SEED-01` through `CT-
 #### Scenario: Seed contracts are assigned to the expected clients
 
 - **WHEN** the seed has run in a fresh development database and a sales manager lists contracts on the same Recife date
-- **THEN** the only contract for `C9001` is the `VENCIDO` fixture and the three contracts for `C9002` have statuses `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO`
+- **THEN** the only contract for `C9006` is the `VENCIDO` fixture and the three contracts for `C9002` have statuses `EM_DIA`, `AVISAR`, and `PRAZO_DE_AVISO_VENCIDO`
 
 #### Scenario: Rerun the seed on a later business date
 

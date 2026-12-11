@@ -220,6 +220,9 @@ export type UsuarioWhereInput = {
   documentosConfirmados?: Prisma.DocumentoListRelationFilter
   avisosTratados?: Prisma.ContratoListRelationFilter
   contatosRegistrados?: Prisma.RiscoChurnListRelationFilter
+  substituicoesComoVendedor?: Prisma.SubstituicaoListRelationFilter
+  substituicoesComoSubstituto?: Prisma.SubstituicaoListRelationFilter
+  substituicoesCriadas?: Prisma.SubstituicaoListRelationFilter
 }
 
 export type UsuarioOrderByWithRelationInput = {
@@ -238,6 +241,9 @@ export type UsuarioOrderByWithRelationInput = {
   documentosConfirmados?: Prisma.DocumentoOrderByRelationAggregateInput
   avisosTratados?: Prisma.ContratoOrderByRelationAggregateInput
   contatosRegistrados?: Prisma.RiscoChurnOrderByRelationAggregateInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoOrderByRelationAggregateInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoOrderByRelationAggregateInput
+  substituicoesCriadas?: Prisma.SubstituicaoOrderByRelationAggregateInput
 }
 
 export type UsuarioWhereUniqueInput = Prisma.AtLeast<{
@@ -259,6 +265,9 @@ export type UsuarioWhereUniqueInput = Prisma.AtLeast<{
   documentosConfirmados?: Prisma.DocumentoListRelationFilter
   avisosTratados?: Prisma.ContratoListRelationFilter
   contatosRegistrados?: Prisma.RiscoChurnListRelationFilter
+  substituicoesComoVendedor?: Prisma.SubstituicaoListRelationFilter
+  substituicoesComoSubstituto?: Prisma.SubstituicaoListRelationFilter
+  substituicoesCriadas?: Prisma.SubstituicaoListRelationFilter
 }, "id" | "email" | "codigoVendedor">
 
 export type UsuarioOrderByWithAggregationInput = {
@@ -307,6 +316,9 @@ export type UsuarioCreateInput = {
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateInput = {
@@ -325,6 +337,9 @@ export type UsuarioUncheckedCreateInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUpdateInput = {
@@ -343,6 +358,9 @@ export type UsuarioUpdateInput = {
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateInput = {
@@ -361,6 +379,9 @@ export type UsuarioUncheckedUpdateInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioCreateManyInput = {
@@ -435,14 +456,14 @@ export type UsuarioMinOrderByAggregateInput = {
   atualizadoEm?: Prisma.SortOrder
 }
 
-export type UsuarioNullableScalarRelationFilter = {
-  is?: Prisma.UsuarioWhereInput | null
-  isNot?: Prisma.UsuarioWhereInput | null
-}
-
 export type UsuarioScalarRelationFilter = {
   is?: Prisma.UsuarioWhereInput
   isNot?: Prisma.UsuarioWhereInput
+}
+
+export type UsuarioNullableScalarRelationFilter = {
+  is?: Prisma.UsuarioWhereInput | null
+  isNot?: Prisma.UsuarioWhereInput | null
 }
 
 export type StringFieldUpdateOperationsInput = {
@@ -463,6 +484,48 @@ export type NullableStringFieldUpdateOperationsInput = {
 
 export type DateTimeFieldUpdateOperationsInput = {
   set?: Date | string
+}
+
+export type UsuarioCreateNestedOneWithoutSubstituicoesComoVendedorInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoVendedorInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesComoVendedorInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+}
+
+export type UsuarioCreateNestedOneWithoutSubstituicoesComoSubstitutoInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoSubstitutoInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesComoSubstitutoInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+}
+
+export type UsuarioCreateNestedOneWithoutSubstituicoesCriadasInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesCriadasInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesCriadasInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+}
+
+export type UsuarioUpdateOneRequiredWithoutSubstituicoesComoVendedorNestedInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoVendedorInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesComoVendedorInput
+  upsert?: Prisma.UsuarioUpsertWithoutSubstituicoesComoVendedorInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UsuarioUpdateToOneWithWhereWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUpdateWithoutSubstituicoesComoVendedorInput>, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoVendedorInput>
+}
+
+export type UsuarioUpdateOneRequiredWithoutSubstituicoesComoSubstitutoNestedInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoSubstitutoInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesComoSubstitutoInput
+  upsert?: Prisma.UsuarioUpsertWithoutSubstituicoesComoSubstitutoInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UsuarioUpdateToOneWithWhereWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUpdateWithoutSubstituicoesComoSubstitutoInput>, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoSubstitutoInput>
+}
+
+export type UsuarioUpdateOneRequiredWithoutSubstituicoesCriadasNestedInput = {
+  create?: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesCriadasInput>
+  connectOrCreate?: Prisma.UsuarioCreateOrConnectWithoutSubstituicoesCriadasInput
+  upsert?: Prisma.UsuarioUpsertWithoutSubstituicoesCriadasInput
+  connect?: Prisma.UsuarioWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UsuarioUpdateToOneWithWhereWithoutSubstituicoesCriadasInput, Prisma.UsuarioUpdateWithoutSubstituicoesCriadasInput>, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesCriadasInput>
 }
 
 export type UsuarioCreateNestedOneWithoutAvisosTratadosInput = {
@@ -555,6 +618,294 @@ export type UsuarioUpdateOneWithoutContatosRegistradosNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UsuarioUpdateToOneWithWhereWithoutContatosRegistradosInput, Prisma.UsuarioUpdateWithoutContatosRegistradosInput>, Prisma.UsuarioUncheckedUpdateWithoutContatosRegistradosInput>
 }
 
+export type UsuarioCreateWithoutSubstituicoesComoVendedorInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
+}
+
+export type UsuarioUncheckedCreateWithoutSubstituicoesComoVendedorInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoUncheckedCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
+}
+
+export type UsuarioCreateOrConnectWithoutSubstituicoesComoVendedorInput = {
+  where: Prisma.UsuarioWhereUniqueInput
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoVendedorInput>
+}
+
+export type UsuarioCreateWithoutSubstituicoesComoSubstitutoInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
+}
+
+export type UsuarioUncheckedCreateWithoutSubstituicoesComoSubstitutoInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoUncheckedCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
+}
+
+export type UsuarioCreateOrConnectWithoutSubstituicoesComoSubstitutoInput = {
+  where: Prisma.UsuarioWhereUniqueInput
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoSubstitutoInput>
+}
+
+export type UsuarioCreateWithoutSubstituicoesCriadasInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+}
+
+export type UsuarioUncheckedCreateWithoutSubstituicoesCriadasInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  papel: $Enums.Papel
+  ativo?: boolean
+  codigoVendedor?: string | null
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  pedidos?: Prisma.PedidoUncheckedCreateNestedManyWithoutVendedorInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedCreateNestedManyWithoutUsuarioInput
+  documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
+  avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+}
+
+export type UsuarioCreateOrConnectWithoutSubstituicoesCriadasInput = {
+  where: Prisma.UsuarioWhereUniqueInput
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesCriadasInput>
+}
+
+export type UsuarioUpsertWithoutSubstituicoesComoVendedorInput = {
+  update: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoVendedorInput>
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoVendedorInput>
+  where?: Prisma.UsuarioWhereInput
+}
+
+export type UsuarioUpdateToOneWithWhereWithoutSubstituicoesComoVendedorInput = {
+  where?: Prisma.UsuarioWhereInput
+  data: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesComoVendedorInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoVendedorInput>
+}
+
+export type UsuarioUpdateWithoutSubstituicoesComoVendedorInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
+}
+
+export type UsuarioUncheckedUpdateWithoutSubstituicoesComoVendedorInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUncheckedUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
+}
+
+export type UsuarioUpsertWithoutSubstituicoesComoSubstitutoInput = {
+  update: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoSubstitutoInput>
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesComoSubstitutoInput>
+  where?: Prisma.UsuarioWhereInput
+}
+
+export type UsuarioUpdateToOneWithWhereWithoutSubstituicoesComoSubstitutoInput = {
+  where?: Prisma.UsuarioWhereInput
+  data: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesComoSubstitutoInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesComoSubstitutoInput>
+}
+
+export type UsuarioUpdateWithoutSubstituicoesComoSubstitutoInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
+}
+
+export type UsuarioUncheckedUpdateWithoutSubstituicoesComoSubstitutoInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUncheckedUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
+}
+
+export type UsuarioUpsertWithoutSubstituicoesCriadasInput = {
+  update: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesCriadasInput>
+  create: Prisma.XOR<Prisma.UsuarioCreateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedCreateWithoutSubstituicoesCriadasInput>
+  where?: Prisma.UsuarioWhereInput
+}
+
+export type UsuarioUpdateToOneWithWhereWithoutSubstituicoesCriadasInput = {
+  where?: Prisma.UsuarioWhereInput
+  data: Prisma.XOR<Prisma.UsuarioUpdateWithoutSubstituicoesCriadasInput, Prisma.UsuarioUncheckedUpdateWithoutSubstituicoesCriadasInput>
+}
+
+export type UsuarioUpdateWithoutSubstituicoesCriadasInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+}
+
+export type UsuarioUncheckedUpdateWithoutSubstituicoesCriadasInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  papel?: Prisma.EnumPapelFieldUpdateOperationsInput | $Enums.Papel
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  codigoVendedor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pedidos?: Prisma.PedidoUncheckedUpdateManyWithoutVendedorNestedInput
+  mudancasDeStatus?: Prisma.HistoricoStatusUncheckedUpdateManyWithoutUsuarioNestedInput
+  documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
+  documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
+  avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
+  contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+}
+
 export type UsuarioCreateWithoutAvisosTratadosInput = {
   id?: string
   nome: string
@@ -570,6 +921,9 @@ export type UsuarioCreateWithoutAvisosTratadosInput = {
   documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutAvisosTratadosInput = {
@@ -587,6 +941,9 @@ export type UsuarioUncheckedCreateWithoutAvisosTratadosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutAvisosTratadosInput = {
@@ -620,6 +977,9 @@ export type UsuarioUpdateWithoutAvisosTratadosInput = {
   documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutAvisosTratadosInput = {
@@ -637,6 +997,9 @@ export type UsuarioUncheckedUpdateWithoutAvisosTratadosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioCreateWithoutPedidosInput = {
@@ -654,6 +1017,9 @@ export type UsuarioCreateWithoutPedidosInput = {
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutPedidosInput = {
@@ -671,6 +1037,9 @@ export type UsuarioUncheckedCreateWithoutPedidosInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutPedidosInput = {
@@ -704,6 +1073,9 @@ export type UsuarioUpdateWithoutPedidosInput = {
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutPedidosInput = {
@@ -721,6 +1093,9 @@ export type UsuarioUncheckedUpdateWithoutPedidosInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioCreateWithoutMudancasDeStatusInput = {
@@ -738,6 +1113,9 @@ export type UsuarioCreateWithoutMudancasDeStatusInput = {
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutMudancasDeStatusInput = {
@@ -755,6 +1133,9 @@ export type UsuarioUncheckedCreateWithoutMudancasDeStatusInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutMudancasDeStatusInput = {
@@ -788,6 +1169,9 @@ export type UsuarioUpdateWithoutMudancasDeStatusInput = {
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutMudancasDeStatusInput = {
@@ -805,6 +1189,9 @@ export type UsuarioUncheckedUpdateWithoutMudancasDeStatusInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioCreateWithoutDocumentosEnviadosInput = {
@@ -822,6 +1209,9 @@ export type UsuarioCreateWithoutDocumentosEnviadosInput = {
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutDocumentosEnviadosInput = {
@@ -839,6 +1229,9 @@ export type UsuarioUncheckedCreateWithoutDocumentosEnviadosInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutDocumentosEnviadosInput = {
@@ -861,6 +1254,9 @@ export type UsuarioCreateWithoutDocumentosConfirmadosInput = {
   documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutDocumentosConfirmadosInput = {
@@ -878,6 +1274,9 @@ export type UsuarioUncheckedCreateWithoutDocumentosConfirmadosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedCreateNestedManyWithoutContatoRegistradoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutDocumentosConfirmadosInput = {
@@ -911,6 +1310,9 @@ export type UsuarioUpdateWithoutDocumentosEnviadosInput = {
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutDocumentosEnviadosInput = {
@@ -928,6 +1330,9 @@ export type UsuarioUncheckedUpdateWithoutDocumentosEnviadosInput = {
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUpsertWithoutDocumentosConfirmadosInput = {
@@ -956,6 +1361,9 @@ export type UsuarioUpdateWithoutDocumentosConfirmadosInput = {
   documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutDocumentosConfirmadosInput = {
@@ -973,6 +1381,9 @@ export type UsuarioUncheckedUpdateWithoutDocumentosConfirmadosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
   contatosRegistrados?: Prisma.RiscoChurnUncheckedUpdateManyWithoutContatoRegistradoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioCreateWithoutContatosRegistradosInput = {
@@ -990,6 +1401,9 @@ export type UsuarioCreateWithoutContatosRegistradosInput = {
   documentosEnviados?: Prisma.DocumentoCreateNestedManyWithoutEnviadoPorInput
   documentosConfirmados?: Prisma.DocumentoCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoCreateNestedManyWithoutAvisoTratadoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioUncheckedCreateWithoutContatosRegistradosInput = {
@@ -1007,6 +1421,9 @@ export type UsuarioUncheckedCreateWithoutContatosRegistradosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutEnviadoPorInput
   documentosConfirmados?: Prisma.DocumentoUncheckedCreateNestedManyWithoutConfirmadoPorInput
   avisosTratados?: Prisma.ContratoUncheckedCreateNestedManyWithoutAvisoTratadoPorInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutVendedorInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutSubstitutoInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedCreateNestedManyWithoutCriadoPorInput
 }
 
 export type UsuarioCreateOrConnectWithoutContatosRegistradosInput = {
@@ -1040,6 +1457,9 @@ export type UsuarioUpdateWithoutContatosRegistradosInput = {
   documentosEnviados?: Prisma.DocumentoUpdateManyWithoutEnviadoPorNestedInput
   documentosConfirmados?: Prisma.DocumentoUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUpdateManyWithoutAvisoTratadoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUpdateManyWithoutCriadoPorNestedInput
 }
 
 export type UsuarioUncheckedUpdateWithoutContatosRegistradosInput = {
@@ -1057,6 +1477,9 @@ export type UsuarioUncheckedUpdateWithoutContatosRegistradosInput = {
   documentosEnviados?: Prisma.DocumentoUncheckedUpdateManyWithoutEnviadoPorNestedInput
   documentosConfirmados?: Prisma.DocumentoUncheckedUpdateManyWithoutConfirmadoPorNestedInput
   avisosTratados?: Prisma.ContratoUncheckedUpdateManyWithoutAvisoTratadoPorNestedInput
+  substituicoesComoVendedor?: Prisma.SubstituicaoUncheckedUpdateManyWithoutVendedorNestedInput
+  substituicoesComoSubstituto?: Prisma.SubstituicaoUncheckedUpdateManyWithoutSubstitutoNestedInput
+  substituicoesCriadas?: Prisma.SubstituicaoUncheckedUpdateManyWithoutCriadoPorNestedInput
 }
 
 
@@ -1071,6 +1494,9 @@ export type UsuarioCountOutputType = {
   documentosConfirmados: number
   avisosTratados: number
   contatosRegistrados: number
+  substituicoesComoVendedor: number
+  substituicoesComoSubstituto: number
+  substituicoesCriadas: number
 }
 
 export type UsuarioCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1080,6 +1506,9 @@ export type UsuarioCountOutputTypeSelect<ExtArgs extends runtime.Types.Extension
   documentosConfirmados?: boolean | UsuarioCountOutputTypeCountDocumentosConfirmadosArgs
   avisosTratados?: boolean | UsuarioCountOutputTypeCountAvisosTratadosArgs
   contatosRegistrados?: boolean | UsuarioCountOutputTypeCountContatosRegistradosArgs
+  substituicoesComoVendedor?: boolean | UsuarioCountOutputTypeCountSubstituicoesComoVendedorArgs
+  substituicoesComoSubstituto?: boolean | UsuarioCountOutputTypeCountSubstituicoesComoSubstitutoArgs
+  substituicoesCriadas?: boolean | UsuarioCountOutputTypeCountSubstituicoesCriadasArgs
 }
 
 /**
@@ -1134,6 +1563,27 @@ export type UsuarioCountOutputTypeCountContatosRegistradosArgs<ExtArgs extends r
   where?: Prisma.RiscoChurnWhereInput
 }
 
+/**
+ * UsuarioCountOutputType without action
+ */
+export type UsuarioCountOutputTypeCountSubstituicoesComoVendedorArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.SubstituicaoWhereInput
+}
+
+/**
+ * UsuarioCountOutputType without action
+ */
+export type UsuarioCountOutputTypeCountSubstituicoesComoSubstitutoArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.SubstituicaoWhereInput
+}
+
+/**
+ * UsuarioCountOutputType without action
+ */
+export type UsuarioCountOutputTypeCountSubstituicoesCriadasArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.SubstituicaoWhereInput
+}
+
 
 export type UsuarioSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1151,6 +1601,9 @@ export type UsuarioSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   documentosConfirmados?: boolean | Prisma.Usuario$documentosConfirmadosArgs<ExtArgs>
   avisosTratados?: boolean | Prisma.Usuario$avisosTratadosArgs<ExtArgs>
   contatosRegistrados?: boolean | Prisma.Usuario$contatosRegistradosArgs<ExtArgs>
+  substituicoesComoVendedor?: boolean | Prisma.Usuario$substituicoesComoVendedorArgs<ExtArgs>
+  substituicoesComoSubstituto?: boolean | Prisma.Usuario$substituicoesComoSubstitutoArgs<ExtArgs>
+  substituicoesCriadas?: boolean | Prisma.Usuario$substituicoesCriadasArgs<ExtArgs>
   _count?: boolean | Prisma.UsuarioCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["usuario"]>
 
@@ -1198,6 +1651,9 @@ export type UsuarioInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   documentosConfirmados?: boolean | Prisma.Usuario$documentosConfirmadosArgs<ExtArgs>
   avisosTratados?: boolean | Prisma.Usuario$avisosTratadosArgs<ExtArgs>
   contatosRegistrados?: boolean | Prisma.Usuario$contatosRegistradosArgs<ExtArgs>
+  substituicoesComoVendedor?: boolean | Prisma.Usuario$substituicoesComoVendedorArgs<ExtArgs>
+  substituicoesComoSubstituto?: boolean | Prisma.Usuario$substituicoesComoSubstitutoArgs<ExtArgs>
+  substituicoesCriadas?: boolean | Prisma.Usuario$substituicoesCriadasArgs<ExtArgs>
   _count?: boolean | Prisma.UsuarioCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UsuarioIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1212,6 +1668,9 @@ export type $UsuarioPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     documentosConfirmados: Prisma.$DocumentoPayload<ExtArgs>[]
     avisosTratados: Prisma.$ContratoPayload<ExtArgs>[]
     contatosRegistrados: Prisma.$RiscoChurnPayload<ExtArgs>[]
+    substituicoesComoVendedor: Prisma.$SubstituicaoPayload<ExtArgs>[]
+    substituicoesComoSubstituto: Prisma.$SubstituicaoPayload<ExtArgs>[]
+    substituicoesCriadas: Prisma.$SubstituicaoPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1623,6 +2082,9 @@ export interface Prisma__UsuarioClient<T, Null = never, ExtArgs extends runtime.
   documentosConfirmados<T extends Prisma.Usuario$documentosConfirmadosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$documentosConfirmadosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DocumentoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   avisosTratados<T extends Prisma.Usuario$avisosTratadosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$avisosTratadosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ContratoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   contatosRegistrados<T extends Prisma.Usuario$contatosRegistradosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$contatosRegistradosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$RiscoChurnPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  substituicoesComoVendedor<T extends Prisma.Usuario$substituicoesComoVendedorArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$substituicoesComoVendedorArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SubstituicaoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  substituicoesComoSubstituto<T extends Prisma.Usuario$substituicoesComoSubstitutoArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$substituicoesComoSubstitutoArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SubstituicaoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  substituicoesCriadas<T extends Prisma.Usuario$substituicoesCriadasArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Usuario$substituicoesCriadasArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SubstituicaoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2195,6 +2657,78 @@ export type Usuario$contatosRegistradosArgs<ExtArgs extends runtime.Types.Extens
   take?: number
   skip?: number
   distinct?: Prisma.RiscoChurnScalarFieldEnum | Prisma.RiscoChurnScalarFieldEnum[]
+}
+
+/**
+ * Usuario.substituicoesComoVendedor
+ */
+export type Usuario$substituicoesComoVendedorArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Substituicao
+   */
+  select?: Prisma.SubstituicaoSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Substituicao
+   */
+  omit?: Prisma.SubstituicaoOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.SubstituicaoInclude<ExtArgs> | null
+  where?: Prisma.SubstituicaoWhereInput
+  orderBy?: Prisma.SubstituicaoOrderByWithRelationInput | Prisma.SubstituicaoOrderByWithRelationInput[]
+  cursor?: Prisma.SubstituicaoWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.SubstituicaoScalarFieldEnum | Prisma.SubstituicaoScalarFieldEnum[]
+}
+
+/**
+ * Usuario.substituicoesComoSubstituto
+ */
+export type Usuario$substituicoesComoSubstitutoArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Substituicao
+   */
+  select?: Prisma.SubstituicaoSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Substituicao
+   */
+  omit?: Prisma.SubstituicaoOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.SubstituicaoInclude<ExtArgs> | null
+  where?: Prisma.SubstituicaoWhereInput
+  orderBy?: Prisma.SubstituicaoOrderByWithRelationInput | Prisma.SubstituicaoOrderByWithRelationInput[]
+  cursor?: Prisma.SubstituicaoWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.SubstituicaoScalarFieldEnum | Prisma.SubstituicaoScalarFieldEnum[]
+}
+
+/**
+ * Usuario.substituicoesCriadas
+ */
+export type Usuario$substituicoesCriadasArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Substituicao
+   */
+  select?: Prisma.SubstituicaoSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Substituicao
+   */
+  omit?: Prisma.SubstituicaoOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.SubstituicaoInclude<ExtArgs> | null
+  where?: Prisma.SubstituicaoWhereInput
+  orderBy?: Prisma.SubstituicaoOrderByWithRelationInput | Prisma.SubstituicaoOrderByWithRelationInput[]
+  cursor?: Prisma.SubstituicaoWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.SubstituicaoScalarFieldEnum | Prisma.SubstituicaoScalarFieldEnum[]
 }
 
 /**

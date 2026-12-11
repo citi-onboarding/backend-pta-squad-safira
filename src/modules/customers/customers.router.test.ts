@@ -40,6 +40,7 @@ const page: CustomerPage = {
 };
 
 const profile: CustomerProfile = {
+  contratoVencidoEm: null,
   id: exemploId,
   codigoErp: "C9001",
   razaoSocial: "Construtora Exemplo Ltda",
@@ -91,6 +92,7 @@ function createTestApp(
             papel: signedInRole,
             ativo: true,
             codigoVendedor,
+            codigosVendedor: codigoVendedor === null ? [] : [codigoVendedor],
           }),
       }),
     }),
@@ -151,7 +153,7 @@ describe("GET /clientes", () => {
 
     expect(response.body).toEqual(page);
     expect(customersService.search).toHaveBeenCalledWith(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       { busca: "exemplo", pagina: 2 },
     );
   });
@@ -200,7 +202,7 @@ describe("GET /clientes/:id", () => {
 
     expect(response.body).toEqual(profile);
     expect(customersService.getProfile).toHaveBeenCalledWith(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       exemploId,
     );
   });

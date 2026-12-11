@@ -52,6 +52,7 @@ export const AnyNull = runtime.AnyNull
 
 export const ModelName = {
   Usuario: 'Usuario',
+  Substituicao: 'Substituicao',
   Cliente: 'Cliente',
   Produto: 'Produto',
   Titulo: 'Titulo',
@@ -95,6 +96,20 @@ export const UsuarioScalarFieldEnum = {
 } as const
 
 export type UsuarioScalarFieldEnum = (typeof UsuarioScalarFieldEnum)[keyof typeof UsuarioScalarFieldEnum]
+
+
+export const SubstituicaoScalarFieldEnum = {
+  id: 'id',
+  vendedorId: 'vendedorId',
+  substitutoId: 'substitutoId',
+  inicio: 'inicio',
+  fim: 'fim',
+  criadoPorId: 'criadoPorId',
+  criadoEm: 'criadoEm',
+  encerradaEm: 'encerradaEm'
+} as const
+
+export type SubstituicaoScalarFieldEnum = (typeof SubstituicaoScalarFieldEnum)[keyof typeof SubstituicaoScalarFieldEnum]
 
 
 export const ClienteScalarFieldEnum = {
@@ -160,6 +175,7 @@ export const ContratoScalarFieldEnum = {
   prazoPagamentoDias: 'prazoPagamentoDias',
   volumeMinimoCentavos: 'volumeMinimoCentavos',
   temAditivo: 'temAditivo',
+  antecedenciaAvisoDias: 'antecedenciaAvisoDias',
   dataLimiteAviso: 'dataLimiteAviso',
   arquivo: 'arquivo',
   documentoId: 'documentoId',
@@ -259,6 +275,10 @@ export const ExecucaoAgenteScalarFieldEnum = {
   erro: 'erro',
   duracaoMs: 'duracaoMs',
   custoEstimadoMicrodolares: 'custoEstimadoMicrodolares',
+  modelo: 'modelo',
+  tentativas: 'tentativas',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
   criadoEm: 'criadoEm'
 } as const
 
@@ -274,7 +294,9 @@ export const RiscoChurnScalarFieldEnum = {
   motivoPrincipal: 'motivoPrincipal',
   versaoModelo: 'versaoModelo',
   contatoRegistradoEm: 'contatoRegistradoEm',
-  contatoRegistradoPorId: 'contatoRegistradoPorId'
+  contatoRegistradoPorId: 'contatoRegistradoPorId',
+  contatoResultado: 'contatoResultado',
+  contatoProximaAcao: 'contatoProximaAcao'
 } as const
 
 export type RiscoChurnScalarFieldEnum = (typeof RiscoChurnScalarFieldEnum)[keyof typeof RiscoChurnScalarFieldEnum]

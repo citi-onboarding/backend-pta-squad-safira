@@ -398,6 +398,7 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 
 export const ModelName = {
   Usuario: 'Usuario',
+  Substituicao: 'Substituicao',
   Cliente: 'Cliente',
   Produto: 'Produto',
   Titulo: 'Titulo',
@@ -425,7 +426,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "usuario" | "cliente" | "produto" | "titulo" | "contrato" | "pedido" | "itemPedido" | "historicoStatus" | "pedidoHistorico" | "documento" | "execucaoAgente" | "riscoChurn" | "registroSincronizacao"
+    modelProps: "usuario" | "substituicao" | "cliente" | "produto" | "titulo" | "contrato" | "pedido" | "itemPedido" | "historicoStatus" | "pedidoHistorico" | "documento" | "execucaoAgente" | "riscoChurn" | "registroSincronizacao"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -500,6 +501,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.UsuarioCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.UsuarioCountAggregateOutputType> | number
+        }
+      }
+    }
+    Substituicao: {
+      payload: Prisma.$SubstituicaoPayload<ExtArgs>
+      fields: Prisma.SubstituicaoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SubstituicaoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SubstituicaoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        findFirst: {
+          args: Prisma.SubstituicaoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SubstituicaoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        findMany: {
+          args: Prisma.SubstituicaoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>[]
+        }
+        create: {
+          args: Prisma.SubstituicaoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        createMany: {
+          args: Prisma.SubstituicaoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SubstituicaoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>[]
+        }
+        delete: {
+          args: Prisma.SubstituicaoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        update: {
+          args: Prisma.SubstituicaoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        deleteMany: {
+          args: Prisma.SubstituicaoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SubstituicaoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SubstituicaoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>[]
+        }
+        upsert: {
+          args: Prisma.SubstituicaoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SubstituicaoPayload>
+        }
+        aggregate: {
+          args: Prisma.SubstituicaoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSubstituicao>
+        }
+        groupBy: {
+          args: Prisma.SubstituicaoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SubstituicaoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SubstituicaoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SubstituicaoCountAggregateOutputType> | number
         }
       }
     }
@@ -1445,6 +1520,20 @@ export const UsuarioScalarFieldEnum = {
 export type UsuarioScalarFieldEnum = (typeof UsuarioScalarFieldEnum)[keyof typeof UsuarioScalarFieldEnum]
 
 
+export const SubstituicaoScalarFieldEnum = {
+  id: 'id',
+  vendedorId: 'vendedorId',
+  substitutoId: 'substitutoId',
+  inicio: 'inicio',
+  fim: 'fim',
+  criadoPorId: 'criadoPorId',
+  criadoEm: 'criadoEm',
+  encerradaEm: 'encerradaEm'
+} as const
+
+export type SubstituicaoScalarFieldEnum = (typeof SubstituicaoScalarFieldEnum)[keyof typeof SubstituicaoScalarFieldEnum]
+
+
 export const ClienteScalarFieldEnum = {
   id: 'id',
   codigoErp: 'codigoErp',
@@ -1508,6 +1597,7 @@ export const ContratoScalarFieldEnum = {
   prazoPagamentoDias: 'prazoPagamentoDias',
   volumeMinimoCentavos: 'volumeMinimoCentavos',
   temAditivo: 'temAditivo',
+  antecedenciaAvisoDias: 'antecedenciaAvisoDias',
   dataLimiteAviso: 'dataLimiteAviso',
   arquivo: 'arquivo',
   documentoId: 'documentoId',
@@ -1607,6 +1697,10 @@ export const ExecucaoAgenteScalarFieldEnum = {
   erro: 'erro',
   duracaoMs: 'duracaoMs',
   custoEstimadoMicrodolares: 'custoEstimadoMicrodolares',
+  modelo: 'modelo',
+  tentativas: 'tentativas',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
   criadoEm: 'criadoEm'
 } as const
 
@@ -1622,7 +1716,9 @@ export const RiscoChurnScalarFieldEnum = {
   motivoPrincipal: 'motivoPrincipal',
   versaoModelo: 'versaoModelo',
   contatoRegistradoEm: 'contatoRegistradoEm',
-  contatoRegistradoPorId: 'contatoRegistradoPorId'
+  contatoRegistradoPorId: 'contatoRegistradoPorId',
+  contatoResultado: 'contatoResultado',
+  contatoProximaAcao: 'contatoProximaAcao'
 } as const
 
 export type RiscoChurnScalarFieldEnum = (typeof RiscoChurnScalarFieldEnum)[keyof typeof RiscoChurnScalarFieldEnum]
@@ -1888,6 +1984,20 @@ export type ListEnumFaixaRiscoFieldRefInput<$PrismaModel> = FieldRefInputType<$P
 
 
 /**
+ * Reference to a field of type 'ResultadoContato'
+ */
+export type EnumResultadoContatoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ResultadoContato'>
+    
+
+
+/**
+ * Reference to a field of type 'ResultadoContato[]'
+ */
+export type ListEnumResultadoContatoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ResultadoContato[]'>
+    
+
+
+/**
  * Reference to a field of type 'TipoRegistro'
  */
 export type EnumTipoRegistroFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TipoRegistro'>
@@ -2066,6 +2176,7 @@ export interface PrismaClientOptionsWithAdapter extends PrismaClientBaseOptions 
 export type PrismaClientOptions = PrismaClientOptionsWithAccelerateUrl | PrismaClientOptionsWithAdapter
 export type GlobalOmitConfig = {
   usuario?: Prisma.UsuarioOmit
+  substituicao?: Prisma.SubstituicaoOmit
   cliente?: Prisma.ClienteOmit
   produto?: Prisma.ProdutoOmit
   titulo?: Prisma.TituloOmit

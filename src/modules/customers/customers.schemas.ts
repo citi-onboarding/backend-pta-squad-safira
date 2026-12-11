@@ -1,3 +1,4 @@
+import { customerContractExpirySchema } from "../../shared/contracts/contract-expiry.schemas.js";
 import { StatusCliente } from "../../shared/database/generated/enums.js";
 import { creditPositionSchema } from "../../shared/credit/credit-position.schemas.js";
 import { z } from "../../shared/http/openapi-zod.js";
@@ -100,6 +101,7 @@ export const customerProfileSchema = z
     segmento: z.string(),
     status: z.enum(StatusCliente),
     ...salespersonFields,
+    contratoVencidoEm: customerContractExpirySchema,
     credito: creditPositionSchema,
     titulosVencidos: z.array(overdueReceivableSchema).openapi({
       description: "Oldest due date first.",

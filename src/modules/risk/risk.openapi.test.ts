@@ -12,6 +12,7 @@ import {
 interface SchemaObject {
   properties?: Record<string, { enum?: string[]; description?: string }>;
   required?: string[];
+  enum?: string[];
 }
 
 const listItem = {
@@ -56,12 +57,23 @@ describe("churn-risk OpenAPI contract", () => {
     ]);
   });
 
-  it("publishes the contact record with the two conflicts", () => {
+  it("publishes the contact record with its body and the two conflicts", () => {
     const contact =
       document.paths?.["/clientes-em-risco/{riscoId}/contato"]?.post;
 
     expect(contact).toBeDefined();
-    expect(contact?.requestBody).toBeUndefined();
+    expect(contact?.requestBody).toMatchObject({ required: true });
+    expect(schema("RecordChurnRiskContact").required).toEqual([
+      "resultado",
+      "proximaAcao",
+    ]);
+    expect(schema("ChurnContactOutcome").enum).toEqual([
+      "VAI_VOLTAR_A_COMPRAR",
+      "SEM_INTERESSE",
+      "PROBLEMA_COM_A_DISTRILUX",
+      "SEM_RESPOSTA",
+      "CLIENTE_PERDIDO",
+    ]);
     expect(Object.keys(contact?.responses ?? {}).sort()).toEqual([
       "200",
       "400",
@@ -142,6 +154,17 @@ describe("churn-risk OpenAPI contract", () => {
     expect(JSON.stringify(item)).not.toContain("vendasCentavos");
   });
 
+  // PM review of PR #53: the same rule as the profile's last order.
+  it("dates the last purchase by the latest issue date, as the profile does", () => {
+    const description =
+      schema("ChurnRiskListItem").properties?.ultimaCompraEm?.description;
+
+    expect(description).toContain(
+      "Latest issue date of the client's receivables",
+    );
+    expect(description).not.toContain("pedidoErp");
+  });
+
   it("parses an example list with a deadline, a late contact, and a recorded contact", () => {
     const list = {
       calculadoEm: "2026-12-07T09:00:00.000Z",
@@ -162,6 +185,8 @@ describe("churn-risk OpenAPI contract", () => {
           contato: {
             em: "2026-12-08T13:30:00.000Z",
             porNome: "Fernanda Cavalcanti",
+            resultado: "SEM_RESPOSTA",
+            proximaAcao: "Tentar de novo amanhã cedo.",
           },
         },
       ],

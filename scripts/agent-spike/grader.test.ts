@@ -42,6 +42,8 @@ function proposalFrom(
       descricao_no_documento: item.descricao_no_documento,
       quantidade: item.quantidade,
       unidade_no_documento: null,
+      trecho_no_documento: `${String(item.quantidade)} ${item.descricao_no_documento}`,
+      preco_unitario_no_documento_centavos: null,
     })),
     alertas: expected.alertasModelo.map((categoria) => ({
       categoria,
@@ -99,6 +101,13 @@ function contractProposal(
     data_base_vigencia: null,
     nome_cliente_no_documento: "Cliente",
     cnpj_no_documento: null,
+    trechos: {
+      fim: null,
+      aviso_previo: null,
+      renovacao: null,
+      prazo_pagamento: null,
+      volume_minimo: null,
+    },
     alertas: [],
     ...overrides,
   };
@@ -133,6 +142,8 @@ describe("gradeOrder", () => {
         descricao_no_documento: "z",
         quantidade: 1,
         unidade_no_documento: null,
+        trecho_no_documento: "1 z",
+        preco_unitario_no_documento_centavos: null,
       },
     ];
 
@@ -160,12 +171,16 @@ describe("gradeOrder", () => {
           descricao_no_documento: "x",
           quantidade: 80,
           unidade_no_documento: null,
+          trecho_no_documento: "80 x",
+          preco_unitario_no_documento_centavos: null,
         },
         {
           produto: "P00025",
           descricao_no_documento: "x",
           quantidade: 40,
           unidade_no_documento: null,
+          trecho_no_documento: "40 x",
+          preco_unitario_no_documento_centavos: null,
         },
       ],
     });
@@ -237,6 +252,8 @@ describe("gradeOrder", () => {
           descricao_no_documento: "z",
           quantidade: 1,
           unidade_no_documento: null,
+          trecho_no_documento: "1 z",
+          preco_unitario_no_documento_centavos: null,
         },
       ],
     });
@@ -312,6 +329,17 @@ describe("gradeContract", () => {
     );
 
     expect(score.termos).toBe(1);
+  });
+
+  // IA-04: the model may leave an absent term null; against a printed term,
+  // that is a miss, not a match.
+  it("counts a null payment term against a printed one as a miss", () => {
+    const score = gradeContract(
+      expectedContract,
+      contractProposal({ prazo_pagamento: null }),
+    );
+
+    expect(score.termos).toBeCloseTo(5 / 6);
   });
 });
 

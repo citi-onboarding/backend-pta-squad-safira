@@ -1,24 +1,24 @@
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Environment } from "../shared/config/env.js";
+import { parseEnvironment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import type { ErpClient } from "../shared/erp/erp-client.service.js";
-import { createApp } from "./create-app.js";
+import * as logging from "../shared/logging/logger.js";
+import { createApp, stopSchedulesOf } from "./create-app.js";
 
-const environment: Environment = {
+const environment = parseEnvironment({
   NODE_ENV: "test",
   SERVER_HOST: "0.0.0.0",
-  SERVER_PORT: 3001,
+  SERVER_PORT: "3001",
   LOG_LEVEL: "silent",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test",
   ERP_API_URL: "https://erp.example.com",
   ERP_API_KEY: "erp-test-key",
   SESSION_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
-  TRUST_PROXY: 0,
-  corsOrigins: ["http://localhost:5173"],
-};
+  TRUST_PROXY: "0",
+});
 
 const erpClient = {} as ErpClient;
 
@@ -29,6 +29,35 @@ function createDatabaseDouble() {
 }
 
 describe("createApp", () => {
+  it("logs the cause of a scheduled churn failure", async () => {
+    const error = new Error("Synthetic churn transaction failure");
+    const database = Object.assign(createDatabaseDouble(), {
+      $transaction: vi.fn().mockRejectedValue(error),
+    });
+    const logger = logging.createLogger(environment);
+    const logError = vi.spyOn(logger, "error");
+    vi.spyOn(logging, "createLogger").mockReturnValue(logger);
+    vi.useFakeTimers();
+    const app = createApp({
+      database,
+      environment,
+      erpClient,
+      churnSchedule: { intervalMs: 86_400_000 },
+    });
+
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(logError).toHaveBeenCalledWith(
+        { err: error },
+        "Churn calculation failed",
+      );
+    } finally {
+      await stopSchedulesOf(app);
+      vi.useRealTimers();
+    }
+  });
+
   it("serves liveness, readiness, and OpenAPI", async () => {
     const app = createApp({
       database: createDatabaseDouble(),
@@ -117,6 +146,26 @@ describe("createApp", () => {
         "/users",
         "/users/{id}",
         "/users/{id}/redefinir-senha",
+      ]),
+    );
+  });
+
+  it("mounts the triage routes and protects them with session authentication", async () => {
+    const app = createApp({
+      database: createDatabaseDouble(),
+      environment,
+      erpClient,
+    });
+    const response = await request(app).post("/triagem").expect(401);
+    expect(response.body).toMatchObject({ status: 401 });
+    const contract = await request(app).get("/openapi.json").expect(200);
+    expect(Object.keys(contract.body.paths)).toEqual(
+      expect.arrayContaining([
+        "/triagem",
+        "/triagem/{id}",
+        "/triagem/{id}/arquivo",
+        "/triagem/{id}/cliente",
+        "/triagem/{id}/descartar",
       ]),
     );
   });

@@ -1,3 +1,4 @@
+import { readContractTerms } from "../../shared/contracts/expired-contract.js";
 import {
   findInvoicedOrderNumbers,
   findUnbilledOrderCandidates,
@@ -6,8 +7,10 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { TipoRegistro } from "../../shared/database/generated/enums.js";
+import { portfolioWhere } from "../../shared/http/require-role.js";
 import type {
   CustomerRecord,
+  CustomerRiskRecord,
   CustomerSearchCriteria,
   CustomersRepository,
   LastCompleteSyncs,
@@ -31,10 +34,10 @@ const customerFields = {
 
 function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
   if (texto === undefined) {
-    return { ...filter };
+    return portfolioWhere(filter);
   }
   return {
-    ...filter,
+    ...portfolioWhere(filter),
     OR: [
       { razaoSocial: containsIgnoringCase(texto) },
       { codigoErp: containsIgnoringCase(texto) },
@@ -47,6 +50,10 @@ function searchWhere({ filter, texto, digitosCnpj }: CustomerSearchCriteria) {
 
 export class PrismaCustomersRepository implements CustomersRepository {
   constructor(private readonly database: Database) {}
+
+  findContractTerms(customerId: string) {
+    return readContractTerms(this.database, customerId);
+  }
 
   async search(
     criteria: CustomerSearchCriteria,
@@ -72,7 +79,7 @@ export class PrismaCustomersRepository implements CustomersRepository {
     // The portfolio filter is part of the lookup, so a client of another
     // portfolio is never loaded and answers like a missing one.
     return this.database.cliente.findFirst({
-      where: { id, ...filter },
+      where: { id, ...portfolioWhere(filter) },
       select: customerFields,
     });
   }
@@ -109,6 +116,14 @@ export class PrismaCustomersRepository implements CustomersRepository {
       _max: { emissao: true },
     });
     return _max.emissao;
+  }
+
+  async findLatestRisk(customerId: string): Promise<CustomerRiskRecord | null> {
+    return this.database.riscoChurn.findFirst({
+      where: { clienteId: customerId },
+      orderBy: { calculadoEm: "desc" },
+      select: { faixa: true, motivoPrincipal: true, calculadoEm: true },
+    });
   }
 
   async findLastCompleteSyncs(): Promise<LastCompleteSyncs> {

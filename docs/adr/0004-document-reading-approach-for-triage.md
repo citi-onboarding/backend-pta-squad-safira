@@ -286,6 +286,50 @@ limit, ends with "Não foi possível ler este arquivo" (US-018), and the person
 types the data, as with any unreadable document. A 4-page or larger contract
 would hit the page limit, so IA-02 should confirm the limit with the client.
 
+- Decision (2026-12-08, IA-02): the requester confirmed the 3-page and 5 MB
+  (5 MiB in code) limits, with the PM notified. The time and output-token
+  limits belong to IA-05. The original text is kept because this ADR is
+  accepted.
+
+- Decision (2026-12-09, IA-05): the 20-second call limit, the 16,000 output
+  tokens, and a 60-second budget per document are applied in code
+  (`src/modules/triage/agent-policy.ts`), as provisional values. A call over
+  the time limit gets no new attempt, and the record keeps the error and the
+  execution. The original text is kept because this ADR is accepted.
+
+### Measurement of the full flow (IA-05)
+
+The runs above measured one call per document. This measures the production
+flow: classification, extraction, and customer lookups, with any new attempt
+and fallback call. The agent sends no cache control, so every run has a cold
+cache. Customer lookups run in memory, so database time is not included.
+
+Run it from the backend repository folder, in PowerShell. The key is typed at
+a hidden prompt and stays only in that terminal session. The script reads no
+`.env` file; the PDFs and `referencia-clientes.json` stay outside the
+repository, in `..\materiais-distrilux`.
+
+```powershell
+# Dry run: counts the documents and calls nothing.
+pnpm exec tsx scripts/agent-spike/measure-triage.ts
+
+$secure = Read-Host "Anthropic API key" -AsSecureString
+$env:ANTHROPIC_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
+pnpm exec tsx scripts/agent-spike/measure-triage.ts --execute |
+  Tee-Object ..\materiais-distrilux\spike\medicao-ia-05.txt
+Remove-Item Env:ANTHROPIC_API_KEY
+```
+
+Result (to fill in):
+
+| Measure                         | All documents | Orders | Contracts | Target                   |
+| ------------------------------- | ------------- | ------ | --------- | ------------------------ |
+| Documents (errors)              |               |        |           | no errors                |
+| Duration p50                    |               |        |           | under 60 s per document  |
+| Duration maximum                |               |        |           | under 60 s per document  |
+| Mean cost per document (µ$)     |               |        |           | about 1,800 µ$ per order |
+| Run date, model, fallback calls |               |        |           | —                        |
+
 ### Rules that hold for any approach
 
 - The agent only reads, consults, and proposes. Dates and credit are computed
@@ -409,6 +453,10 @@ registry.
 - IA-02 work left by the spike:
   - `@anthropic-ai/sdk` is a dev dependency. It must move to
     `dependencies` when triage is wired to a route.
+    - Correction (2026-12-08, IA-02): this item was inaccurate.
+      `@anthropic-ai/sdk` was already in `dependencies` when IA-02 started,
+      so wiring triage to a route required no dependency move. The original
+      text is kept because this ADR is accepted.
   - Rule 1 of the instructions says "you have no tools". It changes when the
     agent gets the tools above.
   - The classification must show its reason to the person (US-018). The

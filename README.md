@@ -166,4 +166,18 @@ curl --fail http://localhost:3001/health/ready
 
 The image is provider-neutral. Deployment credentials, infrastructure creation, and production migrations belong to an environment-specific delivery repository or workflow.
 
+After applying the migrations, run the first-administrator command once. Load `ADMIN_PASSWORD` into the shell environment from your secret store before starting the command.
+
+```sh
+docker compose run --rm -e ADMIN_NAME=… -e ADMIN_EMAIL=… -e ADMIN_PASSWORD migrate node --import tsx prisma/create-admin.ts
+```
+
+For hosted environments, including Railway staging and production, the deployed image omits `tsx` and `src/`. Run the command from a developer machine after applying migrations. Export `DATABASE_URL` for the target database using the public connection URL on Railway, and load `ADMIN_PASSWORD` into the shell environment from your secret store. Keep the connection URL and password out of chats, pull requests, and documentation.
+
+```sh
+ADMIN_NAME='…' ADMIN_EMAIL='…' pnpm db:create-admin
+```
+
+Sign in with the new account and create subsequent administrators through the user management screen.
+
 See [Architecture](docs/architecture.md), [Contributing](CONTRIBUTING.md), and the [Boilerplate Guide](docs/boilerplate-guide.md).

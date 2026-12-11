@@ -22,12 +22,45 @@ const calculatedAt = z.iso.datetime().openapi({
   example: "2026-12-07T09:00:00.000Z",
 });
 
+export const contactOutcomeSchema = z
+  .enum([
+    "VAI_VOLTAR_A_COMPRAR",
+    "SEM_INTERESSE",
+    "PROBLEMA_COM_A_DISTRILUX",
+    "SEM_RESPOSTA",
+    "CLIENTE_PERDIDO",
+  ])
+  .openapi("ChurnContactOutcome", {
+    description:
+      "Outcome of the contact attempt (question 20). CLIENTE_PERDIDO marks the client as lost after the salesperson checked the situation (question 18).",
+  });
+
+const nextAction = z.string().trim().min(1).max(500).openapi({
+  description: "What happens next with the client, in the user's words.",
+  example: "Ligar de novo na segunda para fechar o pedido da obra.",
+});
+
+export const recordContactBodySchema = z
+  .strictObject({
+    resultado: contactOutcomeSchema,
+    proximaAcao: nextAction,
+  })
+  .openapi("RecordChurnRiskContact");
+
 export const churnRiskContactSchema = z
   .strictObject({
     em: z.iso.datetime().openapi({ example: "2026-12-08T13:30:00.000Z" }),
     porNome: z.string().openapi({
       description: "Name of the user who recorded the contact.",
       example: "Fernanda Cavalcanti",
+    }),
+    resultado: z.union([contactOutcomeSchema, z.null()]).openapi({
+      description:
+        "Null only on contacts recorded before question 20 was answered.",
+    }),
+    proximaAcao: nextAction.nullable().openapi({
+      description:
+        "Null only on contacts recorded before question 20 was answered.",
     }),
   })
   .openapi("ChurnRiskContact");
@@ -78,8 +111,8 @@ export const churnRiskListItemSchema = z
     }),
     prazoContato: z.iso.date().nullable().openapi({
       description:
-        "High band only: 5 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20, provisional). Null in the medium band.",
-      example: "2026-12-14",
+        "High band only: 2 business days (Monday to Friday, holidays not counted) after the first calculation of the client's current run in ALTO (question 20). Null in the medium band.",
+      example: "2026-12-09",
     }),
     contatoAtrasado: z.boolean().openapi({
       description:
@@ -143,6 +176,7 @@ export const churnRiskContactProblemSchema = z
   .openapi("ChurnRiskContactProblem");
 
 export type ChurnRiskListQuery = z.infer<typeof churnRiskListQuerySchema>;
+export type RecordContactBody = z.infer<typeof recordContactBodySchema>;
 export type ChurnRiskContact = z.infer<typeof churnRiskContactSchema>;
 export type ChurnRiskListItem = z.infer<typeof churnRiskListItemSchema>;
 export type ChurnRiskList = z.infer<typeof churnRiskListSchema>;

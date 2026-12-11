@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { ZodType } from "zod";
 
+import { contractListItemSchema } from "../../shared/contracts/contract-list-item.schemas.js";
 import * as schemas from "./contracts.schemas.js";
 
-const {
-  contractDetailSchema,
-  contractListItemSchema,
-  createContractBodySchema,
-} = schemas;
+const { contractDetailSchema, createContractBodySchema } = schemas;
 const contractExports: Record<string, unknown> = schemas;
 
 function createProblemSchema(): ZodType {
@@ -33,6 +30,7 @@ const validBody = {
 
 const numericLimits = [
   { field: "avisoPrevioDias", maximum: 3650 },
+  { field: "antecedenciaAvisoDias", maximum: 3650 },
   { field: "prazoPagamentoDias", maximum: 2_147_483_647 },
   { field: "volumeMinimoCentavos", maximum: 2_147_483_647 },
 ];
@@ -48,11 +46,13 @@ const listItemFields = {
   inicio: validBody.inicio,
   fim: validBody.fim,
   avisoPrevioDias: validBody.avisoPrevioDias,
+  antecedenciaAvisoDias: 30,
   renovacaoAutomatica: validBody.renovacaoAutomatica,
   dataLimiteAviso: "2026-12-15",
   situacao: "AVISAR",
   diasAteDataLimite: 10,
   avisoTratadoEm: null,
+  avisoTratadoPorNome: null,
 };
 
 const problemTypes = {
@@ -60,6 +60,9 @@ const problemTypes = {
     "https://distrilux.dev/problems/contract-already-registered",
   CLIENTE_NAO_ENCONTRADO: "https://distrilux.dev/problems/client-not-found",
   DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
 };
 
 const conflictProblemFields = {
@@ -102,6 +105,33 @@ describe("create contract body", () => {
       expect(result.success).toBe(false);
     },
   );
+
+  // Question 19: 30 days by default; the sales team may only lengthen it.
+  it("defaults the notice lead time to 30 days", () => {
+    expect(createContractBodySchema.parse(validBody)).toHaveProperty(
+      "antecedenciaAvisoDias",
+      30,
+    );
+  });
+
+  it.each([30, 90])("accepts a notice lead time of %i days", (days) => {
+    expect(
+      createContractBodySchema.parse({
+        ...validBody,
+        antecedenciaAvisoDias: days,
+      }),
+    ).toHaveProperty("antecedenciaAvisoDias", days);
+  });
+
+  it("rejects a notice lead time shorter than 30 days", () => {
+    const result = createContractBodySchema.safeParse({
+      ...validBody,
+      antecedenciaAvisoDias: 29,
+    });
+    expect(result.error?.issues.map(({ path }) => path)).toContainEqual([
+      "antecedenciaAvisoDias",
+    ]);
+  });
 
   it("accepts a calculated notice deadline on 0001-01-01", () => {
     const result = createContractBodySchema.safeParse({
@@ -191,13 +221,151 @@ describe("contract response schemas", () => {
   });
 });
 
+// E03: who handled the notice and when.
+describe("handled contract notice in the responses", () => {
+  const listItem = { ...listItemFields, temAditivo: false };
+
+  it("accepts an unhandled notice with both fields null", () => {
+    expect(contractListItemSchema.safeParse(listItem).success).toBe(true);
+  });
+
+  it("accepts a handled notice with its time and the manager's name", () => {
+    const result = contractListItemSchema.safeParse({
+      ...listItem,
+      avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+    });
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+        avisoTratadoPorNome: "Fernanda Cavalcanti",
+      },
+    });
+  });
+
+  it("rejects a handled time that is not a full date-time", () => {
+    expect(
+      contractListItemSchema.safeParse({
+        ...listItem,
+        avisoTratadoEm: "2026-12-10",
+        avisoTratadoPorNome: "Fernanda Cavalcanti",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires avisoTratadoPorNome", () => {
+    const withoutName: Record<string, unknown> = { ...listItem };
+    delete withoutName.avisoTratadoPorNome;
+    expect(contractListItemSchema.safeParse(withoutName).success).toBe(false);
+  });
+
+  it("carries both fields into the detail", () => {
+    const result = contractDetailSchema.safeParse({
+      ...listItem,
+      avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+      avisoTratadoPorNome: "Fernanda Cavalcanti",
+      prazoPagamentoDias: null,
+      volumeMinimoCentavos: null,
+      arquivo: validBody.arquivo,
+      documentoId: null,
+      criadoEm: "2026-12-05T12:00:00.000Z",
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("contract notice problems", () => {
+  const noticeProblemTypes = {
+    AVISO_JA_TRATADO: "https://distrilux.dev/problems/notice-already-handled",
+    CONTRATO_SEM_AVISO:
+      "https://distrilux.dev/problems/contract-without-notice",
+  };
+
+  function noticeProblemSchema(): ZodType {
+    const schema = contractExports.contractNoticeProblemSchema;
+    assert(
+      schema instanceof ZodType,
+      "Missing runtime schema: contractNoticeProblemSchema",
+    );
+    return schema;
+  }
+
+  const noticeProblem = {
+    type: noticeProblemTypes.AVISO_JA_TRATADO,
+    title: "Conflict",
+    status: 409,
+    detail: "The notice of this contract is already handled.",
+    instance: "/contratos/10000000-0000-4000-8000-000000000001/aviso-tratado",
+    requestId: "contract-test-request",
+    codigo: "AVISO_JA_TRATADO",
+  };
+
+  it("exports exactly the notice problem codes and their type URIs", () => {
+    expect(schemas).toHaveProperty("CONTRACT_NOTICE_PROBLEM_CODES", [
+      "AVISO_JA_TRATADO",
+      "CONTRATO_SEM_AVISO",
+    ]);
+    expect(schemas).toHaveProperty(
+      "CONTRACT_NOTICE_PROBLEM_TYPES",
+      noticeProblemTypes,
+    );
+  });
+
+  it.each(["AVISO_JA_TRATADO", "CONTRATO_SEM_AVISO"] as const)(
+    "accepts a 409 problem with %s",
+    (codigo) => {
+      expect(
+        noticeProblemSchema().safeParse({
+          ...noticeProblem,
+          type: noticeProblemTypes[codigo],
+          codigo,
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it("rejects a creation code, another status, or a missing code", () => {
+    const schema = noticeProblemSchema();
+    expect(
+      schema.safeParse({ ...noticeProblem, codigo: "CONTRATO_JA_CADASTRADO" })
+        .success,
+      "creation code",
+    ).toBe(false);
+    expect(
+      schema.safeParse({ ...noticeProblem, status: 422 }).success,
+      "status 422",
+    ).toBe(false);
+    const withoutCode: Record<string, unknown> = { ...noticeProblem };
+    delete withoutCode.codigo;
+    expect(schema.safeParse(withoutCode).success, "missing codigo").toBe(false);
+  });
+});
+
 describe("contract creation problems", () => {
   it("exports exactly the contract creation problem codes", () => {
     expect(schemas).toHaveProperty("CONTRACT_PROBLEM_CODES", [
       "CONTRATO_JA_CADASTRADO",
       "CLIENTE_NAO_ENCONTRADO",
       "DOCUMENTO_NAO_ENCONTRADO",
+      "DOCUMENTO_JA_CONFIRMADO",
+      "DOCUMENTO_INVALIDO",
     ]);
+  });
+
+  // IA-04: saving with documentoId confirms the document.
+  it.each([
+    [409, "DOCUMENTO_JA_CONFIRMADO"],
+    [422, "DOCUMENTO_INVALIDO"],
+  ] as const)("accepts a %d problem with %s", (status, codigo) => {
+    expect(
+      createProblemSchema().safeParse({
+        ...conflictProblemFields,
+        type: problemTypes[codigo],
+        status,
+        codigo,
+      }).success,
+    ).toBe(true);
   });
 
   it("exports the problem type URI for each contract creation code", () => {

@@ -1,9 +1,13 @@
 import { daysBetween } from "../../shared/credit/business-date.js";
+import {
+  ANTECEDENCIA_AVISO_PADRAO_DIAS,
+  contractListItemSchema,
+  contractNumber,
+  contractStatusSchema,
+  nonNegativeInteger,
+  noticeLeadTime,
+} from "../../shared/contracts/contract-list-item.schemas.js";
 import { z } from "../../shared/http/openapi-zod.js";
-
-export const contractStatusSchema = z
-  .enum(["EM_DIA", "AVISAR", "PRAZO_DE_AVISO_VENCIDO", "VENCIDO"])
-  .openapi("ContractNoticeStatus");
 
 export const contractsQuerySchema = z.strictObject({
   situacao: contractStatusSchema.optional().openapi({
@@ -25,13 +29,6 @@ export const contractIdSchema = z.strictObject({
   }),
 });
 
-const contractNumber = z
-  .string()
-  .min(1)
-  .regex(/^\S(?:[\s\S]*\S)?$/, {
-    error: "Contract number must have no leading or trailing whitespace.",
-  });
-const nonNegativeInteger = z.int().min(0);
 const postgresNonNegativeInteger = nonNegativeInteger.max(2_147_483_647);
 const earliestContractDate = "0001-01-01";
 const contractFilename = z.string().min(1).openapi({
@@ -50,6 +47,9 @@ export const createContractBodySchema = z
         "End date on or after inicio. Subtracting avisoPrevioDias calendar days must yield 0001-01-01 or later.",
     }),
     avisoPrevioDias: nonNegativeInteger.max(3650),
+    antecedenciaAvisoDias: noticeLeadTime.default(
+      ANTECEDENCIA_AVISO_PADRAO_DIAS,
+    ),
     renovacaoAutomatica: z.boolean(),
     prazoPagamentoDias: postgresNonNegativeInteger.optional(),
     volumeMinimoCentavos: postgresNonNegativeInteger.optional(),
@@ -74,32 +74,6 @@ export const createContractBodySchema = z
     },
   )
   .openapi("CreateContract");
-
-export const contractListItemSchema = z
-  .strictObject({
-    id: z.uuid(),
-    numero: contractNumber,
-    cliente: z.strictObject({
-      id: z.uuid(),
-      codigoErp: z.string(),
-      razaoSocial: z.string(),
-    }),
-    inicio: z.iso.date(),
-    fim: z.iso.date(),
-    avisoPrevioDias: nonNegativeInteger,
-    renovacaoAutomatica: z.boolean(),
-    temAditivo: z.boolean(),
-    dataLimiteAviso: z.iso.date().openapi({
-      description: "End date minus the notice period in calendar days.",
-    }),
-    situacao: contractStatusSchema,
-    diasAteDataLimite: z.int().openapi({
-      description:
-        "Calendar days until the notice deadline, relative to today in Recife. Negative after the deadline.",
-    }),
-    avisoTratadoEm: z.null(),
-  })
-  .openapi("ContractListItem");
 
 export const contractSummarySchema = z
   .strictObject({
@@ -148,6 +122,8 @@ export const CONTRACT_PROBLEM_CODES = [
   "CONTRATO_JA_CADASTRADO",
   "CLIENTE_NAO_ENCONTRADO",
   "DOCUMENTO_NAO_ENCONTRADO",
+  "DOCUMENTO_JA_CONFIRMADO",
+  "DOCUMENTO_INVALIDO",
 ] as const;
 
 export type ContractProblemCode = (typeof CONTRACT_PROBLEM_CODES)[number];
@@ -157,6 +133,9 @@ export const CONTRACT_PROBLEM_TYPES: Record<ContractProblemCode, string> = {
     "https://distrilux.dev/problems/contract-already-registered",
   CLIENTE_NAO_ENCONTRADO: "https://distrilux.dev/problems/client-not-found",
   DOCUMENTO_NAO_ENCONTRADO: "https://distrilux.dev/problems/document-not-found",
+  DOCUMENTO_JA_CONFIRMADO:
+    "https://distrilux.dev/problems/document-already-confirmed",
+  DOCUMENTO_INVALIDO: "https://distrilux.dev/problems/invalid-document",
 };
 
 export const contractCreateProblemSchema = z
@@ -169,7 +148,41 @@ export const contractCreateProblemSchema = z
     requestId: z.string(),
     codigo: z.enum(CONTRACT_PROBLEM_CODES).openapi({
       description:
-        "CONTRATO_JA_CADASTRADO is returned with 409. CLIENTE_NAO_ENCONTRADO and DOCUMENTO_NAO_ENCONTRADO are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers. IA-04 will add DOCUMENTO_JA_CONFIRMADO for 409.",
+        "CONTRATO_JA_CADASTRADO and DOCUMENTO_JA_CONFIRMADO are returned with 409. CLIENTE_NAO_ENCONTRADO, DOCUMENTO_NAO_ENCONTRADO, and DOCUMENTO_INVALIDO (a document that is not a CONTRATO awaiting confirmation) are returned with 422. The web client selects the displayed message using codigo alone. The detail field is for developers.",
     }),
   })
   .openapi("ContractCreateProblem");
+
+// E03: marking a contract notice as handled.
+export const CONTRACT_NOTICE_PROBLEM_CODES = [
+  "AVISO_JA_TRATADO",
+  "CONTRATO_SEM_AVISO",
+] as const;
+
+export type ContractNoticeProblemCode =
+  (typeof CONTRACT_NOTICE_PROBLEM_CODES)[number];
+
+export const CONTRACT_NOTICE_PROBLEM_TYPES: Record<
+  ContractNoticeProblemCode,
+  string
+> = {
+  AVISO_JA_TRATADO: "https://distrilux.dev/problems/notice-already-handled",
+  CONTRATO_SEM_AVISO: "https://distrilux.dev/problems/contract-without-notice",
+};
+
+export const contractNoticeProblemSchema = z
+  .strictObject({
+    type: z.url(),
+    title: z.string(),
+    status: z.literal(409),
+    detail: z.string().openapi({ description: "Explanation for developers." }),
+    instance: z.string(),
+    requestId: z.string(),
+    codigo: z.enum(CONTRACT_NOTICE_PROBLEM_CODES).openapi({
+      description:
+        "AVISO_JA_TRATADO: the notice was already handled, also when two requests race; the first manager and time are kept. CONTRATO_SEM_AVISO: the contract is EM_DIA or VENCIDO, so it has no notice to handle. The web client selects the displayed message using codigo alone.",
+    }),
+  })
+  .openapi("ContractNoticeProblem");
+
+export const markNoticeHandledBodySchema = z.strictObject({});

@@ -1,3 +1,4 @@
+import { readContractTerms } from "../../shared/contracts/expired-contract.js";
 import type {
   CreditReceivable,
   UnbilledOrderCandidate,
@@ -10,6 +11,7 @@ import {
 import { containsIgnoringCase } from "../../shared/database/contains-ignoring-case.js";
 import type { Database } from "../../shared/database/create-database.js";
 import type { StatusPedido } from "../../shared/database/generated/enums.js";
+import { portfolioWhere } from "../../shared/http/require-role.js";
 import type {
   OrderClientRecord,
   OrderListCriteria,
@@ -22,11 +24,9 @@ import type {
   ReplaceItemsInput,
 } from "./orders.service.js";
 
-import {
-  isSubmissionStartStatus,
-  SUBMISSION_START_STATUSES,
-} from "./orders.service.js";
+import { documentDraftProblem } from "./orders.service.js";
 import type {
+  CreateDocumentDraftInput,
   FinishSubmissionInput,
   LockSubmissionInput,
 } from "./orders.service.js";
@@ -51,7 +51,7 @@ function orderListWhere({
     ...(clienteId === undefined ? {} : { clienteId }),
     ...(status === undefined ? {} : { status }),
     cliente: {
-      ...filter,
+      ...portfolioWhere(filter),
       ...(texto === undefined
         ? {}
         : {
@@ -70,6 +70,10 @@ function orderListWhere({
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
 
+  findContractTerms(customerId: string) {
+    return readContractTerms(this.database, customerId);
+  }
+
   findClient(
     id: string,
     filter: PortfolioFilter,
@@ -77,7 +81,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
     // The portfolio filter is part of the lookup, so a client of another
     // portfolio is never loaded and answers like a missing one.
     return this.database.cliente.findFirst({
-      where: { id, ...filter },
+      where: { id, ...portfolioWhere(filter) },
       select: clientFields,
     });
   }
@@ -118,6 +122,62 @@ export class PrismaOrdersRepository implements OrdersRepository {
         select: { id: true },
       });
       return { id: created.id, created: true };
+    });
+  }
+
+  createDocumentDraft({
+    clienteId,
+    usuarioId,
+    documentoId,
+    confirmadoEm,
+    requireEligibleDocument,
+  }: CreateDocumentDraftInput): Promise<string> {
+    return this.database.$transaction(async (transaction) => {
+      const source = await transaction.documento.findUnique({
+        where: { id: documentoId },
+        select: {
+          arquivo: true,
+          clienteId: true,
+          enviadoPorId: true,
+          tipo: true,
+          situacao: true,
+        },
+      });
+      const { arquivo } = requireEligibleDocument(source);
+      const draft = await transaction.pedido.create({
+        data: {
+          clienteId,
+          documentoId,
+          vendedorId: usuarioId,
+          status: "RASCUNHO",
+          totalCentavos: 0,
+          historico: {
+            create: {
+              de: null,
+              para: "RASCUNHO",
+              usuarioId,
+              motivo: `Criado pela triagem do documento ${arquivo}`,
+            },
+          },
+        },
+        select: { id: true },
+      });
+
+      const { count } = await transaction.documento.updateMany({
+        where: {
+          id: documentoId,
+          situacao: "AGUARDANDO_CONFIRMACAO",
+          tipo: "PEDIDO",
+          clienteId,
+        },
+        data: {
+          situacao: "CONFIRMADO",
+          confirmadoPorId: usuarioId,
+          confirmadoEm,
+        },
+      });
+      if (count === 0) throw documentDraftProblem("DOCUMENTO_JA_CONFIRMADO");
+      return draft.id;
     });
   }
 
@@ -283,19 +343,13 @@ export class PrismaOrdersRepository implements OrdersRepository {
     order,
     usuarioId,
     now,
-    staleBefore,
   }: LockSubmissionInput): Promise<boolean> {
-    const stale =
-      order.status === "ENVIANDO" && order.atualizadoEm < staleBefore;
-    if (!stale && !isSubmissionStartStatus(order.status))
-      return Promise.resolve(false);
-
     return this.database.$transaction(async (transaction) => {
       const { count } = await transaction.pedido.updateMany({
         where: {
           id: order.id,
+          status: order.status,
           atualizadoEm: order.atualizadoEm,
-          status: stale ? "ENVIANDO" : { in: [...SUBMISSION_START_STATUSES] },
         },
         data: { status: "ENVIANDO", atualizadoEm: now },
       });

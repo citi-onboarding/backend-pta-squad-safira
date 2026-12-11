@@ -60,6 +60,8 @@ const proposal = {
       descricao_no_documento: "Cabo",
       quantidade: 10,
       unidade_no_documento: null,
+      trecho_no_documento: "Cabo 10",
+      preco_unitario_no_documento_centavos: null,
     },
   ],
   alertas: [],

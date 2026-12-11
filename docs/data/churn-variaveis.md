@@ -26,7 +26,7 @@ Keep the original database and sync records for audit. A later incremental succe
 
 ## Population and observation dates
 
-A billed purchase comes from `Titulo`, grouped by `(clienteId, pedidoErp)` with the earliest accepted issue date. Each installment contributes its own cent amount on its own issue date. Select titles by issue date within the observation window, regardless of origin. The database enforces uniqueness by `(numero, parcela)` across both origins. Customer eligibility requires an observed purchase on or before the cutoff and recency below 90 days.
+A billed purchase comes from `Titulo`, grouped by `(clienteId, pedidoErp)` with the earliest accepted issue date. Each installment contributes its own cent amount on its own issue date. Select titles by issue date within the observation window, regardless of origin. The database enforces uniqueness by `(numero, parcela)` across both origins. Customer eligibility requires an observed purchase on or before the cutoff and recency below the customer's churn window: 180 days for construction companies (segment starting with "constru") and 90 for the rest (question 18, `src/shared/churn/churn-window.ts`). A construction company only enters cutoffs followed by 180 observed days. The PRD reconciliation below keeps 90 days for every segment.
 
 Generate month-end cutoffs after six fully observed calendar months and with 90 observed days of follow-up. The first accepted issue date defines the left edge. The earlier of the latest observed issue and the previous business day at the start of the last successful ERP receivable sync bounds follow-up. Sales and payments use calendar dates. The sync boundary uses America/Recife, and observed issue dates must span 2026-10-01.
 

@@ -2,9 +2,13 @@ import { z } from "../../shared/http/openapi-zod.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
   ORDER_PAGE_SIZE,
+  OPEN_DRAFT_PROBLEM_TYPES,
   openDraftBodySchema,
+  openDraftConflictProblemSchema,
+  openDraftUnprocessableProblemSchema,
   orderAlreadySendingProblemSchema,
   orderInsufficientCreditProblemSchema,
+  orderExpiredContractProblemSchema,
   orderInactiveCustomerProblemSchema,
   orderCreditUnavailableProblemSchema,
   orderPricesChangedProblemSchema,
@@ -40,15 +44,41 @@ const notInPortfolio = {
   },
 };
 
+const draftClientId = "6a1f3c2e-8b7d-4e5f-9a0b-1c2d3e4f0001";
+const draftProblemExample = {
+  instance: "/pedidos",
+  requestId: "example-request",
+};
+const draftUnprocessableExample = {
+  ...draftProblemExample,
+  title: "Unprocessable Content",
+  status: 422,
+};
+
 openApiRegistry.registerPath({
   method: "post",
   path: "/pedidos",
   tags: ["Orders"],
   summary: "Open an order draft for a client",
   description:
-    "Checks in this order: a client outside the portfolio answers 404; a client that is not ATIVO answers 422; an existing RASCUNHO or BLOQUEADO_POR_CREDITO order of the same client and user answers 200; otherwise a new RASCUNHO answers 201.",
+    "Checks the client portfolio (404) and active status (422) first. Without documentoId, an existing RASCUNHO or BLOQUEADO_POR_CREDITO order for the same client and user answers 200; otherwise a new empty draft answers 201. With documentoId, checks document access, prior confirmation, type and state, then the client. Only the uploader or a GERENTE can use the document. An eligible PEDIDO in AGUARDANDO_CONFIRMACAO always creates a new empty draft and confirms the document in the same transaction. A customer with an expired contract can still confirm a draft. Set the reviewed items through PUT /pedidos/{id}/itens.",
   request: {
-    body: { content: { "application/json": { schema: openDraftBodySchema } } },
+    body: {
+      content: {
+        "application/json": {
+          schema: openDraftBodySchema,
+          examples: {
+            manual: { value: { clienteId: draftClientId } },
+            fromDocument: {
+              value: {
+                clienteId: draftClientId,
+                documentoId: "10000000-0000-4000-8000-000000000001",
+              },
+            },
+          },
+        },
+      },
+    },
   },
   responses: {
     200: {
@@ -56,18 +86,91 @@ openApiRegistry.registerPath({
         "The user's open order for this client, in RASCUNHO or BLOQUEADO_POR_CREDITO",
       content: orderContent,
     },
-    201: { description: "New draft", content: orderContent },
-    400: { description: "Malformed body or client id" },
+    201: {
+      description:
+        "New empty draft. When documentoId is supplied, the document is linked to the draft and marked CONFIRMADO.",
+      content: orderContent,
+    },
+    400: { description: "Malformed body, client ID, or document ID" },
     ...session,
     403: {
       description:
         "The role cannot open orders (finance, administrator, or a salesperson without a salesperson code)",
     },
     ...notInPortfolio,
+    409: {
+      description:
+        "DOCUMENTO_JA_CONFIRMADO: the document is already confirmed.",
+      content: {
+        "application/problem+json": {
+          schema: openDraftConflictProblemSchema,
+          examples: {
+            alreadyConfirmed: {
+              value: openDraftConflictProblemSchema.parse({
+                ...draftProblemExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_JA_CONFIRMADO,
+                title: "Conflict",
+                status: 409,
+                detail: "The document is already confirmed.",
+                codigo: "DOCUMENTO_JA_CONFIRMADO",
+              }),
+            },
+          },
+        },
+      },
+    },
     422: {
       description:
-        "The client is not ATIVO: codigo CLIENTE_BLOQUEADO or CLIENTE_INATIVO",
-      content: problemContent,
+        "CLIENTE_BLOQUEADO or CLIENTE_INATIVO: the client is not active. DOCUMENTO_NAO_ENCONTRADO: the document is missing or inaccessible. DOCUMENTO_INVALIDO: the document is not a PEDIDO in AGUARDANDO_CONFIRMACAO. DOCUMENTO_DE_OUTRO_CLIENTE: the document belongs to a different client.",
+      content: {
+        "application/problem+json": {
+          schema: openDraftUnprocessableProblemSchema,
+          examples: {
+            blockedClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.CLIENTE_BLOQUEADO,
+                detail: "The client is blocked and cannot receive a new order.",
+                codigo: "CLIENTE_BLOQUEADO",
+              }),
+            },
+            inactiveClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.CLIENTE_INATIVO,
+                detail:
+                  "The client is inactive and cannot receive a new order.",
+                codigo: "CLIENTE_INATIVO",
+              }),
+            },
+            documentNotFound: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_NAO_ENCONTRADO,
+                detail: "The document does not exist or is not visible.",
+                codigo: "DOCUMENTO_NAO_ENCONTRADO",
+              }),
+            },
+            invalidDocument: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_INVALIDO,
+                detail:
+                  "The document must be a purchase order awaiting confirmation.",
+                codigo: "DOCUMENTO_INVALIDO",
+              }),
+            },
+            wrongClient: {
+              value: openDraftUnprocessableProblemSchema.parse({
+                ...draftUnprocessableExample,
+                type: OPEN_DRAFT_PROBLEM_TYPES.DOCUMENTO_DE_OUTRO_CLIENTE,
+                detail: "The document belongs to a different client.",
+                codigo: "DOCUMENTO_DE_OUTRO_CLIENTE",
+              }),
+            },
+          },
+        },
+      },
     },
   },
 });
@@ -77,7 +180,7 @@ openApiRegistry.registerPath({
   path: "/pedidos",
   tags: ["Orders"],
   summary: "List the orders the signed-in user can see",
-  description: `Scope: a salesperson sees the orders of the clients in their own portfolio (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
+  description: `Scope: a salesperson sees the orders of the clients in their own portfolio, plus the portfolios they cover as a vacation substitute (RN-08), including orders the sales manager created for those clients; the sales manager and the finance role see every order. Filters combine. At most ${String(ORDER_PAGE_SIZE)} orders per page, newest first by creation time, ties by id ascending. A page past the last one answers 200 with no itens.`,
   request: { query: orderListQuerySchema },
   responses: {
     200: {
@@ -214,6 +317,17 @@ const submissionExamples = {
     totalCentavos: 12500,
     excedenteCentavos: 2500,
   }),
+  CONTRATO_VENCIDO: orderExpiredContractProblemSchema.parse({
+    type: "https://distrilux.dev/problems/order-contract-expired",
+    title: "Unprocessable Content",
+    status: 422,
+    detail:
+      "The customer contract has expired. Renew the contract before submitting the order.",
+    instance: "/pedidos/019a0000-0000-7000-8000-000000000001/enviar",
+    requestId: "example-request",
+    codigo: "CONTRATO_VENCIDO",
+    contratoVencidoEm: "2026-12-07",
+  }),
   CLIENTE_NAO_ATIVO: orderInactiveCustomerProblemSchema.parse({
     type: "https://distrilux.dev/problems/order-customer-not-active",
     title: "Unprocessable Content",
@@ -298,7 +412,7 @@ openApiRegistry.registerPath({
   tags: ["Orders"],
   summary: "Submit an order to the ERP",
   description:
-    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
+    "Available to GERENTE for any portfolio and to VENDEDOR for orders in their own portfolio, plus the portfolios they cover as a vacation substitute. FINANCEIRO and ADMINISTRADOR cannot submit orders. Error details are in English; use codigo for screen copy. The ERP_RECUSOU motivo is supplied in Portuguese.",
   request: {
     params: orderIdSchema,
     body: {
@@ -334,6 +448,7 @@ openApiRegistry.registerPath({
             numero: 1,
             status: "ENVIADO_AO_ERP",
             cliente: {
+              contratoVencidoEm: null,
               id: "019a0000-0000-7000-8000-000000000002",
               codigoErp: "C9001",
               razaoSocial: "Example customer",
@@ -407,11 +522,12 @@ openApiRegistry.registerPath({
     },
     422: {
       description:
-        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio, except after an inconclusive reconciliation or a retried create attempt in the same request: then the order stays in ERRO_DE_ENVIO with the original chaveEnvio and its items locked, because the ERP may already hold it and refuse the repeat. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
+        "CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, CONTRATO_VENCIDO, ERP_RECUSOU, PRODUTO_INDISPONIVEL, or PEDIDO_SEM_ITENS. CONTRATO_VENCIDO is checked after active customer validation and before credit validation, so an expired contract never writes BLOQUEADO_POR_CREDITO, even with insufficient credit. The refusal includes contratoVencidoEm and creates no ERP order. Normally, history records the transition from the previous status to ENVIANDO and back to the previous status, with no separate refusal entry. After inconclusive reconciliation, the order keeps its original chaveEnvio and locked items. The transition from ENVIANDO to ERRO_DE_ENVIO records the reason: Contrato vencido; o envio anterior não pôde ser confirmado no ERP. With CONTRATO_VENCIDO, an order coming from ERRO_DE_ENVIO goes to RASCUNHO with a new chaveEnvio when reconciliation read every ERP page without finding it, as with PRODUTO_INDISPONIVEL. A registered renewal permits submission, including a renewal starting in the future. PEDIDO_SEM_ITENS: the order has no items; it is checked after the status is resolved and before the lock is acquired, so it reaches only RASCUNHO, BLOQUEADO_POR_CREDITO, and ERRO_DE_ENVIO, and the order stays in its status. ENVIADO_AO_ERP still answers 200, ENVIANDO JA_EM_ENVIO, and AGUARDANDO_FINANCEIRO, APROVADO, and RECUSADO ENVIO_NAO_PERMITIDO. No extra fields. PRODUTO_INDISPONIVEL: a product is missing or inactive in the ERP when the prices are read; produtos lists each one to remove, and repeating does not help. The order goes back to its previous status, except an order coming from ERRO_DE_ENVIO, whose items are locked: it goes to RASCUNHO with a new chaveEnvio only when reconciliation read every ERP page without finding it. ERP_RECUSOU returns the order to RASCUNHO with a new chaveEnvio, except after an inconclusive reconciliation or a retried create attempt in the same request: then the order stays in ERRO_DE_ENVIO with the original chaveEnvio and its items locked, because the ERP may already hold it and refuse the repeat. After an inconclusive reconciliation (the scan stopped at its page limit or did not finish), CONTRATO_VENCIDO, CREDITO_INSUFICIENTE, CLIENTE_NAO_ATIVO, and PRODUTO_INDISPONIVEL leave the order in ERRO_DE_ENVIO with its items locked, not in BLOQUEADO_POR_CREDITO, RASCUNHO, or its previous status, because the ERP may already hold it. Do not infer the order status from codigo; read the order (GET /pedidos/{id}).",
       content: {
         "application/problem+json": {
           schema: z.discriminatedUnion("codigo", [
             orderInsufficientCreditProblemSchema,
+            orderExpiredContractProblemSchema,
             orderInactiveCustomerProblemSchema,
             orderErpRejectedProblemSchema,
             orderProductUnavailableProblemSchema,
@@ -421,6 +537,7 @@ openApiRegistry.registerPath({
             insufficientCredit: {
               value: submissionExamples.CREDITO_INSUFICIENTE,
             },
+            expiredContract: { value: submissionExamples.CONTRATO_VENCIDO },
             inactiveCustomer: { value: submissionExamples.CLIENTE_NAO_ATIVO },
             erpRejected: { value: submissionExamples.ERP_RECUSOU },
             productUnavailable: {

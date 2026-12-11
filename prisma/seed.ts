@@ -1,5 +1,7 @@
+import { VERSAO_MODELO_SEED } from "../src/shared/churn/model-version.js";
 import { calcularDataLimiteAviso } from "../src/shared/contracts/notice-deadline.js";
 import {
+  addDays,
   businessDate,
   toDateOnly,
   toUtcDate,
@@ -89,6 +91,28 @@ const clientes = [
     limiteCreditoCentavos: 600_000,
     status: "ATIVO",
   },
+  {
+    codigoErp: "C9005",
+    razaoSocial: "Elétrica Exemplo Ltda",
+    cnpj: "77788899900095",
+    cidade: "Recife",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Patrícia Lins",
+    limiteCreditoCentavos: 1_200_000,
+    status: "ATIVO",
+  },
+  {
+    codigoErp: "C9006",
+    razaoSocial: "Materiais Belo Jardim S.A.",
+    cnpj: "11234567000149",
+    cidade: "Recife",
+    uf: "PE",
+    segmento: "Revenda",
+    codigoVendedor: "Patrícia Lins",
+    limiteCreditoCentavos: 1_000_000,
+    status: "ATIVO",
+  },
 ] as const;
 
 // Fixed, so a second run writes the same rows.
@@ -117,14 +141,61 @@ const contracts = [
   { numero: "CT-SEED-01", clientCode: "C9002", endOffset: 90 },
   { numero: "CT-SEED-02", clientCode: "C9002", endOffset: 40 },
   { numero: "CT-SEED-03", clientCode: "C9002", endOffset: 25 },
-  { numero: "CT-SEED-04", clientCode: "C9001", endOffset: -10 },
+  { numero: "CT-SEED-04", clientCode: "C9006", endOffset: -10 },
 ];
 const avisoPrevioDias = 30;
 
+// S3T05: ERP receivables, so the churn-risk list shows revenue and last
+// purchase. C9001's last purchase is 75 days ago, as its risk reason says.
+const receivables = [
+  {
+    numero: "NF-SEED-01",
+    clientCode: "C9001",
+    issueOffset: -75,
+    valorCentavos: 1_250_000,
+  },
+  {
+    numero: "NF-SEED-02",
+    clientCode: "C9001",
+    issueOffset: -140,
+    valorCentavos: 980_000,
+  },
+  {
+    numero: "NF-SEED-03",
+    clientCode: "C9005",
+    issueOffset: -20,
+    valorCentavos: 310_000,
+  },
+  {
+    numero: "NF-SEED-04",
+    clientCode: "C9005",
+    issueOffset: -110,
+    valorCentavos: 520_000,
+  },
+];
+const receivableTermDays = 30;
+
+// S3T05: one churn-risk calculation dated the day the seed runs, until the
+// weekly calculation of S3T06 writes real ones. S3T06 should not count
+// VERSAO_MODELO_SEED rows when it checks for a recent calculation. C9002 is
+// blocked and Juliana's C9003 and C9004 stay out, so they get no risk.
+const seedRisks = [
+  {
+    clientCode: "C9001",
+    faixa: "ALTO",
+    probabilidade: 0.82,
+    motivoPrincipal: "Está há 75 dias sem comprar.",
+  },
+  {
+    clientCode: "C9005",
+    faixa: "MEDIO",
+    probabilidade: 0.48,
+    motivoPrincipal: "Comprou 40% menos nos últimos 3 meses.",
+  },
+] as const;
+
 function offsetDate(date: string, days: number): Date {
-  const shifted = toUtcDate(date);
-  shifted.setUTCDate(shifted.getUTCDate() + days);
-  return shifted;
+  return toUtcDate(addDays(date, days));
 }
 
 const today = businessDate(new Date());
@@ -166,11 +237,76 @@ try {
       renovacaoAutomatica: false,
       temAditivo: false,
       arquivo: `${numero}.pdf`,
+      // Every run leaves the seed notices unhandled, so the E03 check repeats.
+      avisoTratadoEm: null,
+      avisoTratadoPorId: null,
     };
     await database.contrato.upsert({
       where: { numero },
       update: data,
       create: { ...data, numero },
+    });
+  }
+
+  for (const {
+    numero,
+    clientCode,
+    issueOffset,
+    valorCentavos,
+  } of receivables) {
+    const { id: clienteId } = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: clientCode },
+      select: { id: true },
+    });
+    const vencimento = offsetDate(today, issueOffset + receivableTermDays);
+    const paid = toDateOnly(vencimento) < today;
+    const data = {
+      clienteId,
+      pedidoErp: numero.replace("NF", "PE"),
+      valorCentavos,
+      emissao: offsetDate(today, issueOffset),
+      vencimento,
+      pagamento: paid ? vencimento : null,
+      status: paid ? ("PAGO" as const) : ("EM_ABERTO" as const),
+      origem: "ERP" as const,
+      atualizadoNoErpEm,
+    };
+    await database.titulo.upsert({
+      where: { numero_parcela: { numero, parcela: 1 } },
+      update: data,
+      create: { ...data, numero, parcela: 1 },
+    });
+  }
+
+  // Midnight in Recife (UTC-3, no daylight saving) on the seed day, so the
+  // calculation is never later than the run itself and a contact recorded
+  // today counts within the ALTO run. A rerun keeps a recorded contact.
+  const calculadoEm = new Date(`${today}T03:00:00Z`);
+  // Once the churn model (S3T06) has written a real calculation, a newer seed
+  // calculation would hide it from the list and the dashboard.
+  const realCalculations = await database.riscoChurn.count({
+    where: { versaoModelo: { not: VERSAO_MODELO_SEED } },
+  });
+  // A seed run on an earlier day left its own calculation; kept, it would
+  // join today's in one ALTO run and show C9001 as late right after a seed.
+  if (realCalculations === 0) {
+    await database.riscoChurn.deleteMany({
+      where: {
+        versaoModelo: VERSAO_MODELO_SEED,
+        calculadoEm: { not: calculadoEm },
+      },
+    });
+  }
+  for (const { clientCode, ...risk } of realCalculations > 0 ? [] : seedRisks) {
+    const { id: clienteId } = await database.cliente.findUniqueOrThrow({
+      where: { codigoErp: clientCode },
+      select: { id: true },
+    });
+    const data = { ...risk, versaoModelo: VERSAO_MODELO_SEED };
+    await database.riscoChurn.upsert({
+      where: { clienteId_calculadoEm: { clienteId, calculadoEm } },
+      update: data,
+      create: { ...data, clienteId, calculadoEm },
     });
   }
 

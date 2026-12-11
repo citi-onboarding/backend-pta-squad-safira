@@ -6,6 +6,7 @@ import {
 } from "./customers.schemas.js";
 import type {
   CustomerRecord,
+  CustomerRiskRecord,
   CustomerSearchCriteria,
   ReceivableRecord,
   UnbilledOrderRecord,
@@ -74,24 +75,31 @@ function createService({
   unbilledOrders = [],
   invoicedOrderNumbers = [],
   lastReceivableIssueDate = null,
+  latestRisk = null,
+  contracts = [],
+  at = now,
 }: {
   customers?: CustomerRecord[];
   total?: number;
   unbilledOrders?: UnbilledOrderRecord[];
   invoicedOrderNumbers?: string[];
   lastReceivableIssueDate?: Date | null;
+  latestRisk?: CustomerRiskRecord | null;
+  at?: Date;
+  contracts?: { inicio: string; fim: string }[];
 } = {}) {
   const repository = {
+    findContractTerms: vi.fn(() => Promise.resolve(contracts)),
     search: vi.fn((_criteria: CustomerSearchCriteria) =>
       Promise.resolve({ customers, total }),
     ),
-    findById: vi.fn((id: string, filter: { codigoVendedor?: string }) =>
+    findById: vi.fn((id: string, filter: { codigosVendedor?: string[] }) =>
       Promise.resolve(
         customers.find(
           (customer) =>
             customer.id === id &&
-            (filter.codigoVendedor === undefined ||
-              customer.codigoVendedor === filter.codigoVendedor),
+            (filter.codigosVendedor === undefined ||
+              filter.codigosVendedor.includes(customer.codigoVendedor)),
         ) ?? null,
       ),
     ),
@@ -124,22 +132,98 @@ function createService({
     findLastReceivableIssueDate: vi.fn((_customerId: string) =>
       Promise.resolve(lastReceivableIssueDate),
     ),
+    findLatestRisk: vi.fn((_customerId: string) => Promise.resolve(latestRisk)),
   };
 
   return {
-    service: new CustomersService(repository, () => now),
+    service: new CustomersService(repository, () => at),
     repository,
   };
 }
+
+describe("expired contract in the customer profile", () => {
+  const expired = { inicio: "2026-01-01", fim: "2026-11-26" };
+  const current = { inicio: "2026-11-01", fim: "2026-11-27" };
+  const renewal = { inicio: "2026-12-01", fim: "2027-11-30" };
+
+  it.each([
+    { label: "no contract", contracts: [], expected: null },
+    { label: "current contract", contracts: [current], expected: null },
+    {
+      label: "expired and current contracts",
+      contracts: [expired, current],
+      expected: null,
+    },
+    {
+      label: "latest of two expired contracts",
+      contracts: [expired, { inicio: "2025-01-01", fim: "2025-12-31" }],
+      expected: expired.fim,
+    },
+    { label: "future renewal", contracts: [expired, renewal], expected: null },
+    {
+      label: "expiry without renewal",
+      contracts: [expired],
+      expected: expired.fim,
+    },
+  ])(
+    "returns the expiry decision for $label",
+    async ({ contracts, expected }) => {
+      const { service } = createService({ contracts });
+      expect(await service.getProfile({}, exemplo.id)).toHaveProperty(
+        "contratoVencidoEm",
+        expected,
+      );
+    },
+  );
+
+  it("uses the Recife date when UTC has crossed midnight", async () => {
+    const contracts = [current];
+    const beforeMidnight = createService({
+      contracts,
+      at: new Date("2026-11-28T02:59:59Z"),
+    });
+    const afterMidnight = createService({
+      contracts,
+      at: new Date("2026-11-28T03:00:00Z"),
+    });
+    expect(
+      await beforeMidnight.service.getProfile({}, exemplo.id),
+    ).toHaveProperty("contratoVencidoEm", null);
+    expect(
+      await afterMidnight.service.getProfile({}, exemplo.id),
+    ).toHaveProperty("contratoVencidoEm", current.fim);
+  });
+
+  it("requires a nullable calendar date in the profile schema", async () => {
+    const { service } = createService();
+    const profile = { ...(await service.getProfile({}, exemplo.id)) };
+    Reflect.deleteProperty(profile, "contratoVencidoEm");
+    for (const value of [null, expired.fim]) {
+      expect(
+        customerProfileSchema.safeParse({
+          ...profile,
+          contratoVencidoEm: value,
+        }).success,
+      ).toBe(true);
+    }
+    expect(customerProfileSchema.safeParse(profile).success).toBe(false);
+    expect(
+      customerProfileSchema.safeParse({
+        ...profile,
+        contratoVencidoEm: "2026-02-30",
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("CustomersService.search", () => {
   it("passes the portfolio filter and the first page to the repository", async () => {
     const { service, repository } = createService();
 
-    await service.search({ codigoVendedor: "V01" }, { pagina: 1 });
+    await service.search({ codigosVendedor: ["V01"] }, { pagina: 1 });
 
     expect(repository.search).toHaveBeenCalledWith({
-      filter: { codigoVendedor: "V01" },
+      filter: { codigosVendedor: ["V01"] },
       skip: 0,
       take: 60,
     });
@@ -314,13 +398,13 @@ describe("CustomersService.getProfile", () => {
     const { service, repository } = createService();
 
     const profile = await service.getProfile(
-      { codigoVendedor: "V02" },
+      { codigosVendedor: ["V02"] },
       exemplo.id,
     );
 
     expect(profile).toBeNull();
     expect(repository.findById).toHaveBeenCalledWith(exemplo.id, {
-      codigoVendedor: "V02",
+      codigosVendedor: ["V02"],
     });
   });
 
@@ -328,11 +412,12 @@ describe("CustomersService.getProfile", () => {
     const { service } = createService();
 
     const profile = await service.getProfile(
-      { codigoVendedor: "V01" },
+      { codigosVendedor: ["V01"] },
       exemplo.id,
     );
 
     expect(customerProfileSchema.parse(profile)).toEqual({
+      contratoVencidoEm: null,
       id: exemplo.id,
       codigoErp: "C9001",
       razaoSocial: "Construtora Exemplo Ltda",
@@ -360,7 +445,7 @@ describe("CustomersService.getProfile", () => {
         },
       ],
       ultimoPedidoEm: null,
-      // Contract pull request: always null until the implementation reads RiscoChurn.
+      // No churn risk was calculated for this client.
       risco: null,
       ultimaSincronizacao: {
         clientesEm: "2026-11-27T14:00:00.000Z",
@@ -390,5 +475,73 @@ describe("CustomersService.getProfile last order (RN-17)", () => {
     const profile = await service.getProfile({}, exemplo.id);
 
     expect(profile?.ultimoPedidoEm).toBeNull();
+  });
+});
+
+describe("CustomersService.getProfile churn risk (RN-20)", () => {
+  it("shows the client's most recent calculation", async () => {
+    const { service, repository } = createService({
+      latestRisk: {
+        faixa: "ALTO",
+        motivoPrincipal: "Está há 75 dias sem comprar.",
+        calculadoEm: new Date("2026-12-07T09:00:00Z"),
+      },
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(customerProfileSchema.parse(profile).risco).toEqual({
+      faixa: "ALTO",
+      motivoPrincipal: "Está há 75 dias sem comprar.",
+      calculadoEm: "2026-12-07T09:00:00.000Z",
+    });
+    expect(repository.findLatestRisk).toHaveBeenCalledWith(exemplo.id);
+  });
+
+  it("shows the BAIXO band too", async () => {
+    const { service } = createService({
+      latestRisk: {
+        faixa: "BAIXO",
+        motivoPrincipal: "Compra com regularidade.",
+        calculadoEm: new Date("2026-12-07T09:00:00Z"),
+      },
+    });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.risco?.faixa).toBe("BAIXO");
+  });
+
+  it("shows no risk when none was calculated", async () => {
+    const { service } = createService({ latestRisk: null });
+
+    const profile = await service.getProfile({}, exemplo.id);
+
+    expect(profile?.risco).toBeNull();
+  });
+});
+
+describe("CustomersService with a covered portfolio", () => {
+  const both = { codigosVendedor: ["V01", "V09"] };
+
+  it("searches both portfolios", async () => {
+    const { service, repository } = createService();
+
+    await service.search(both, { pagina: 1 });
+
+    expect(repository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: both }),
+    );
+  });
+
+  it("opens the profile of a client of the covered portfolio only", async () => {
+    const { service } = createService();
+
+    await expect(service.getProfile(both, semNome.id)).resolves.toMatchObject({
+      codigoVendedor: "V09",
+    });
+    await expect(
+      service.getProfile({ codigosVendedor: ["V01"] }, semNome.id),
+    ).resolves.toBeNull();
   });
 });

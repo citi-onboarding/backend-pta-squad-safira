@@ -15,8 +15,14 @@ const envSchema = z.object({
   ERP_API_KEY: z.string().min(1),
   SESSION_SECRET: z.string().min(32),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-  // Optional until the triage module uses it; server-only, never logged.
-  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Compose can supply an empty value when the optional key is absent.
+  ANTHROPIC_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  UPLOADS_DIR: z.string().min(1).default("./data/uploads"),
+  TRIAGE_MODEL: z.string().min(1).default("claude-haiku-5-5"),
+  TRIAGE_FALLBACK_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
 });
 
 export type Environment = z.infer<typeof envSchema> & { corsOrigins: string[] };
