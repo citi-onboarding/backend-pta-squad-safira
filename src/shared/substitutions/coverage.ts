@@ -17,10 +17,19 @@ export interface CoveragePerson {
   codigoVendedor: string | null;
 }
 
-/** Null when the substitute covers the portfolio of the salesperson. */
+/**
+ * The one rule of who covers whom, shared by the session and the list of
+ * substitutions. Null when the substitute covers the salesperson's portfolio.
+ * A substitute needs no code of their own.
+ */
 export function noCoverageReason(
-  _vendedor: CoveragePerson,
-  _substituto: Pick<CoveragePerson, "papel" | "ativo">,
+  vendedor: CoveragePerson,
+  substituto: Pick<CoveragePerson, "papel" | "ativo">,
 ): NoCoverageReason | null {
-  throw new Error("Not implemented");
+  if (!vendedor.ativo) return "VENDEDOR_INATIVO";
+  if (vendedor.codigoVendedor === null) return "VENDEDOR_SEM_CODIGO";
+  if (vendedor.papel !== "VENDEDOR") return "VENDEDOR_NAO_E_VENDEDOR";
+  if (!substituto.ativo) return "SUBSTITUTO_INATIVO";
+  if (substituto.papel !== "VENDEDOR") return "SUBSTITUTO_NAO_E_VENDEDOR";
+  return null;
 }
