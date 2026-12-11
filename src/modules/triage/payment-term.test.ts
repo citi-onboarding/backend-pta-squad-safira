@@ -40,6 +40,9 @@ describe("normalizarPrazoPagamento", () => {
     "Vencimento todo dia 10",
     "dia 10 do mês seguinte",
     "30",
+    // Business days are not calendar days.
+    "30 dias úteis",
+    "30 dias uteis",
   ])("leaves %j for the manager to check", (texto) => {
     expect(normalizarPrazoPagamento(texto)).toEqual({
       dias: null,

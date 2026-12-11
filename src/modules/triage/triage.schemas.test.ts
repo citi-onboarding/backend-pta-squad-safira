@@ -283,6 +283,39 @@ describe("contract proposal contract", () => {
     ).toBe(false);
   });
 
+  // IA-04: code computes the end and the deadline from these dates.
+  it.each([
+    ["a start before 1900", { inicio: "1899-12-31" }],
+    ["an end after 2100", { fim: "2101-01-01" }],
+    [
+      "a term base after 2100",
+      { fim: null, vigencia_meses: 12, data_base_vigencia: "2101-01-01" },
+    ],
+    ["an empty number", { numero: "   " }],
+    [
+      "a minimum volume above the saved limit",
+      { volume_minimo_mensal_centavos: 2_147_483_648 },
+    ],
+  ])("rejects %s", (_case, fields) => {
+    expect(
+      propostaContratoSchema.safeParse({ ...contratoValido, ...fields })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each(["1900-01-01", "2100-12-31"])(
+    "accepts the boundary date %s",
+    (date) => {
+      expect(
+        propostaContratoSchema.safeParse({
+          ...contratoValido,
+          inicio: date,
+          fim: date,
+        }).success,
+      ).toBe(true);
+    },
+  );
+
   it("reads the contract number without surrounding spaces", () => {
     expect(
       propostaContratoSchema.parse({ ...contratoValido, numero: " CT-001 " })

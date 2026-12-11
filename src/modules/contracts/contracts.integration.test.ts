@@ -40,6 +40,7 @@ const apiNumbers = [
   "CT-EX-DOCUMENT-ROLLBACK",
   "CT-EX-DOCUMENT-RACE-A",
   "CT-EX-DOCUMENT-RACE-B",
+  "CT-EX-DOCUMENT-DOUBLE-CLICK",
   "CT-EX-CORRECTED-CLIENT",
   "CT-EX-NOTICE",
   "CT-EX-NOTICE-RACE",
@@ -399,6 +400,35 @@ describe("contracts with PostgreSQL", () => {
           ...createBody("CT-EX-DOCUMENT-RACE-B"),
           documentoId: document.id,
         }),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const conflict = responses.find(({ status }) => status === 409);
+      expect(contractCreateProblemSchema.parse(conflict?.body).codigo).toBe(
+        "DOCUMENTO_JA_CONFIRMADO",
+      );
+      await expect(
+        integrationDatabase().contrato.count({
+          where: { documentoId: document.id },
+        }),
+      ).resolves.toBe(1);
+    });
+
+    // The same form sent twice: the document answers, not the number.
+    it("answers DOCUMENTO_JA_CONFIRMADO when the same form is saved twice at once", async () => {
+      const [firstManager, secondManager] = await Promise.all([
+        signInAsManager(),
+        signInAsManager(),
+      ]);
+      const document = await contractDocument();
+      const body = {
+        ...createBody("CT-EX-DOCUMENT-DOUBLE-CLICK"),
+        documentoId: document.id,
+      };
+
+      const responses = await Promise.all([
+        firstManager.post(path).send(body),
+        secondManager.post(path).send(body),
       ]);
 
       expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);

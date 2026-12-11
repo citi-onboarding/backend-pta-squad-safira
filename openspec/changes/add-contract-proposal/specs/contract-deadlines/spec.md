@@ -17,7 +17,7 @@
 
 The API MUST reject invalid inputs and undeclared fields, including `dataLimiteAviso` and `situacao`, with 400. If `inicio` is before `0001-01-01`, the API MUST return a 400 validation problem with an `errors` entry whose `path` is `inicio`. If `fim` precedes `inicio`, the API MUST return a 400 validation problem with an `errors` entry whose `path` is `fim` and with no `codigo` field. The API SHALL calculate and persist `dataLimiteAviso` as the supplied `fim` minus `avisoPrevioDias` calendar days (RN-11, RN-19). If the calculated deadline is before `0001-01-01`, the API MUST return 400. For a contract with an addendum, the submitted term already describes the latest addendum and MUST be used as supplied.
 
-The 409 and 422 Problem Details responses MUST include `codigo`. A duplicate `numero` MUST return 409 with `codigo: "CONTRATO_JA_CADASTRADO"`, including when creates race. A well-formed reference to an absent client MUST return 422 with `codigo: "CLIENTE_NAO_ENCONTRADO"`. A well-formed reference to an absent document MUST return 422 with `codigo: "DOCUMENTO_NAO_ENCONTRADO"`. A document already confirmed MUST return 409 with `codigo: "DOCUMENTO_JA_CONFIRMADO"`, including when two saves race. A document that is not a `CONTRATO` in `AGUARDANDO_CONFIRMACAO` MUST return 422 with `codigo: "DOCUMENTO_INVALIDO"`. The client of the saved contract MAY differ from the customer the triage identified, because the manager corrects the client during review; the API SHALL NOT compare them. With a valid `documentoId`, the API SHALL store the contract and mark the document `CONFIRMADO`, with the signed-in manager as `confirmadoPorId` and the time as `confirmadoEm`, in the same transaction: when either fails, neither is stored. Successful creation SHALL return 201 with the same fields and formats as the detail response.
+The 409 and 422 Problem Details responses MUST include `codigo`. A duplicate `numero` MUST return 409 with `codigo: "CONTRATO_JA_CADASTRADO"`, including when creates race. A well-formed reference to an absent client MUST return 422 with `codigo: "CLIENTE_NAO_ENCONTRADO"`. A well-formed reference to an absent document MUST return 422 with `codigo: "DOCUMENTO_NAO_ENCONTRADO"`. A document already confirmed MUST return 409 with `codigo: "DOCUMENTO_JA_CONFIRMADO"`, including when two saves of the same document race, even with the same `numero`. A document that is not a `CONTRATO` in `AGUARDANDO_CONFIRMACAO` MUST return 422 with `codigo: "DOCUMENTO_INVALIDO"`. The client of the saved contract MAY differ from the customer the triage identified, because the manager corrects the client during review; the API SHALL NOT compare them. With a valid `documentoId`, the API SHALL store the contract and mark the document `CONFIRMADO`, with the signed-in manager as `confirmadoPorId` and the time as `confirmadoEm`, in the same transaction: when either fails, neither is stored. Successful creation SHALL return 201 with the same fields and formats as the detail response.
 
 #### Scenario: Save, list, and read a reviewed contract
 
@@ -53,6 +53,11 @@ The 409 and 422 Problem Details responses MUST include `codigo`. A duplicate `nu
 
 - **WHEN** a sales manager saves a second contract with the same `documentoId` after the first save
 - **THEN** the response is 409 in Problem Details format with `codigo: "DOCUMENTO_JA_CONFIRMADO"`, and no second contract is stored
+
+#### Scenario: Same form submitted twice at once
+
+- **WHEN** two saves with the same `documentoId` and the same `numero` arrive at the same time
+- **THEN** one returns 201 and the other 409 with `codigo: "DOCUMENTO_JA_CONFIRMADO"`, and only one contract is stored
 
 #### Scenario: Document of another type or state
 

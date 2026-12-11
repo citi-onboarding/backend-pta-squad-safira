@@ -9,6 +9,8 @@ const NUMBER = /\d+/g;
 // One number of days, optionally with the number in words: "30 (trinta) dias".
 const DAYS = /\b(\d+)\s*(?:\([^)]*\)\s*)?(?:dias|ddl|dd)\b/;
 const CASH = /\ba vista\b/;
+// Business days are not calendar days, so the manager checks them.
+const BUSINESS_DAYS = /\buteis\b/;
 const MAX_DIAS = 2_147_483_647;
 
 function semAcentos(texto: string): string {
@@ -33,7 +35,9 @@ export function normalizarPrazoPagamento(
   const avista = CASH.test(normalizado);
   if (avista && numeros.length === 0) return { dias: 0, aConferir: false };
   const emDias =
-    !avista && numeros.length === 1 ? DAYS.exec(normalizado) : null;
+    !avista && numeros.length === 1 && !BUSINESS_DAYS.test(normalizado)
+      ? DAYS.exec(normalizado)
+      : null;
   const dias = emDias ? Number(emDias[1]) : null;
   // The contracts API stores the term as a PostgreSQL integer.
   if (dias !== null && dias <= MAX_DIAS) return { dias, aConferir: false };

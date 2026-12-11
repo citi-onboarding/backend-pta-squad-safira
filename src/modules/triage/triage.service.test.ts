@@ -249,6 +249,11 @@ describe("production document triage agent", () => {
       "a term above 120 months",
       { fim: null, vigencia_meses: 121, data_base_vigencia: "2026-01-01" },
     ],
+    [
+      "a term base in the year 9995",
+      { fim: null, vigencia_meses: 120, data_base_vigencia: "9995-01-01" },
+    ],
+    ["an end in the year 0000", { fim: "0000-01-10" }],
   ])("asks once more for a contract with %s", async (_case, fields) => {
     const { create, dependencies, input } = setup();
     create

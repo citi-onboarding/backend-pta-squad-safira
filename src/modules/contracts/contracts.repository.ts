@@ -92,20 +92,10 @@ export class PrismaContractsRepository implements ContractsRepository {
       // The contract and the document confirmation are stored together or not
       // at all (IA-04).
       return await this.database.$transaction(async (transaction) => {
-        const row = await transaction.contrato.create({
-          select: contractFields,
-          data: {
-            ...input,
-            inicio: toUtcDate(input.inicio),
-            fim: toUtcDate(input.fim),
-            dataLimiteAviso: toUtcDate(input.dataLimiteAviso),
-            prazoPagamentoDias: input.prazoPagamentoDias ?? null,
-            volumeMinimoCentavos: input.volumeMinimoCentavos ?? null,
-            documentoId: documentoId ?? null,
-          },
-        });
         if (documentoId !== undefined) {
-          // Conditional, so a save that lost a race confirms nothing.
+          // Conditional, so a save that lost a race confirms nothing. It runs
+          // first: the same form sent twice waits on the document row and
+          // answers about the document, not about the repeated number.
           const { count } = await transaction.documento.updateMany({
             where: {
               id: documentoId,
@@ -120,6 +110,18 @@ export class PrismaContractsRepository implements ContractsRepository {
           });
           if (count === 0) throw new DocumentChangedDuringSave();
         }
+        const row = await transaction.contrato.create({
+          select: contractFields,
+          data: {
+            ...input,
+            inicio: toUtcDate(input.inicio),
+            fim: toUtcDate(input.fim),
+            dataLimiteAviso: toUtcDate(input.dataLimiteAviso),
+            prazoPagamentoDias: input.prazoPagamentoDias ?? null,
+            volumeMinimoCentavos: input.volumeMinimoCentavos ?? null,
+            documentoId: documentoId ?? null,
+          },
+        });
         return toRecord(row);
       });
     } catch (error) {

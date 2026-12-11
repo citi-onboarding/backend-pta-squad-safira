@@ -94,7 +94,7 @@ The model does not read the lead time (question 19 of 08/12). The proposal retur
 | 2     | Already `CONFIRMADO`                                 | `409 DOCUMENTO_JA_CONFIRMADO`          |
 | 3     | Not a `CONTRATO`, or not in `AGUARDANDO_CONFIRMACAO` | `422 DOCUMENTO_INVALIDO`               |
 
-The transaction creates the contract and updates the document with a conditional `updateMany` (`situacao = AGUARDANDO_CONFIRMACAO`) to `CONFIRMADO`, with `confirmadoPorId` (the signed-in manager) and `confirmadoEm`. If the conditional update touches no row because another request confirmed the document first, the transaction rolls back and the answer is `409 DOCUMENTO_JA_CONFIRMADO`. Without `documentoId`, the current behavior stays.
+The transaction first updates the document with a conditional `updateMany` (`situacao = AGUARDANDO_CONFIRMACAO`) to `CONFIRMADO`, with `confirmadoPorId` (the signed-in manager) and `confirmadoEm`, and then creates the contract. The document comes first so that the same form sent twice waits on the document row and answers `DOCUMENTO_JA_CONFIRMADO`, not `CONTRATO_JA_CADASTRADO` from the repeated number (PM review, 11/12). If the conditional update touches no row because another request confirmed the document first, the transaction rolls back and the answer is `409 DOCUMENTO_JA_CONFIRMADO`. Without `documentoId`, the current behavior stays.
 
 The contracts module reads and updates `Documento` through Prisma in its own repository. Modules do not import each other, so it does not call `triage`.
 
