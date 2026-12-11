@@ -77,5 +77,5 @@ Not applicable.
 
 ## Follow-ups for the PR
 
-1. **ADR-0007 is outdated on the second lock failure.** It says: "An order still in a lock status gets one more lock attempt; a second failure answers JA_EM_ENVIO, so every path ends." A second failure now answers by the saved status. Every path still ends, with no loop.
+1. **ADR-0007 is outdated on the second lock failure.** It says: "An order still in a lock status gets one more lock attempt; a second failure answers JA_EM_ENVIO, so every path ends." A second failure now answers by the saved status. Every path still ends, with no loop. **Done in the PM review of PR #73:** ADR-0007 now describes the answer by the saved status, the wait between create attempts, and the lock decision in the service.
 2. **Three other callers of `submissionConflict` were not changed:** `finish` (when `finishSubmission` writes nothing), the catch of `PedidoNaoEstaEnviandoError` and the lease check of `createOrderInErp`. They can still answer `JA_EM_ENVIO` with `statusPedido: ENVIANDO` for an order saved in another status. It happens only after the request lost its lock, which takes more than three minutes while the deadline is two. Proposal: apply the same status table to them, taking care that a 500 raised inside the `try` of `submitOrder` would be handled as a submission failure.
