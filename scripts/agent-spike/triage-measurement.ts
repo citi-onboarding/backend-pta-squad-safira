@@ -90,6 +90,7 @@ function memoryRepository(
       Promise.resolve(records.find((record) => record.cnpj === cnpj) ?? null),
     listForNameSearch: () => Promise.resolve(records),
     findContractTerms: () => Promise.resolve([]),
+    contractNumberExists: () => Promise.resolve(false),
     findCustomerById: () => Promise.resolve(null),
     documentExists: () => Promise.resolve(false),
     findById: () => Promise.resolve(null),

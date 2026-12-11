@@ -44,6 +44,13 @@ const contratoValido = {
   prazo_pagamento: "30/60/90 dias",
   volume_minimo_mensal_centavos: 4_000_000,
   tem_aditivo: false,
+  trechos: {
+    fim: "vigência até 30 de novembro de 2026",
+    aviso_previo: "aviso prévio de 30 dias",
+    renovacao: null,
+    prazo_pagamento: "pagamento em 30/60/90 dias",
+    volume_minimo: "volume mínimo mensal de R$ 40.000,00",
+  },
   alertas: [],
 };
 
@@ -235,6 +242,150 @@ describe("contract proposal contract", () => {
     ).toBe(false);
   });
 
+  // IA-04: code computes dates from these, so an absurd value must not reach it.
+  it.each([1, 120])("accepts a duration of %s months", (vigencia_meses) => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        fim: null,
+        vigencia_meses,
+        data_base_vigencia: "2025-12-10",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a duration above 120 months", () => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        fim: null,
+        vigencia_meses: 121,
+        data_base_vigencia: "2025-12-10",
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([0, 3650])("accepts a notice period of %s days", (aviso) => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        aviso_previo_dias: aviso,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a notice period above 3650 days, the limit for saving a contract", () => {
+    expect(
+      propostaContratoSchema.safeParse({
+        ...contratoValido,
+        aviso_previo_dias: 3651,
+      }).success,
+    ).toBe(false);
+  });
+
+  // IA-04: code computes the end and the deadline from these dates.
+  it.each([
+    ["a start before 1900", { inicio: "1899-12-31" }],
+    ["an end after 2100", { fim: "2101-01-01" }],
+    [
+      "a term base after 2100",
+      { fim: null, vigencia_meses: 12, data_base_vigencia: "2101-01-01" },
+    ],
+    ["an empty number", { numero: "   " }],
+    [
+      "a minimum volume above the saved limit",
+      { volume_minimo_mensal_centavos: 2_147_483_648 },
+    ],
+  ])("rejects %s", (_case, fields) => {
+    expect(
+      propostaContratoSchema.safeParse({ ...contratoValido, ...fields })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each(["1900-01-01", "2100-12-31"])(
+    "accepts the boundary date %s",
+    (date) => {
+      expect(
+        propostaContratoSchema.safeParse({
+          ...contratoValido,
+          inicio: date,
+          fim: date,
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it("reads the contract number without surrounding spaces", () => {
+    expect(
+      propostaContratoSchema.parse({ ...contratoValido, numero: " CT-001 " })
+        .numero,
+    ).toBe("CT-001");
+  });
+
+  // IA-04: a contract without them must not make the model invent a value.
+  it("accepts a contract without payment term or minimum volume", () => {
+    const proposta = {
+      ...contratoValido,
+      prazo_pagamento: null,
+      volume_minimo_mensal_centavos: null,
+    };
+
+    expect(propostaContratoSchema.parse(proposta)).toEqual(proposta);
+  });
+
+  it("accepts excerpts that are all null", () => {
+    const proposta = {
+      ...contratoValido,
+      trechos: {
+        fim: null,
+        aviso_previo: null,
+        renovacao: null,
+        prazo_pagamento: null,
+        volume_minimo: null,
+      },
+    };
+
+    expect(propostaContratoSchema.safeParse(proposta).success).toBe(true);
+  });
+
+  it.each([
+    ["no excerpts", { trechos: undefined }],
+    [
+      "an unknown excerpt",
+      { trechos: { ...contratoValido.trechos, inicio: "x" } },
+    ],
+  ])("rejects a proposal with %s", (_label, fields) => {
+    expect(
+      propostaContratoSchema.safeParse({ ...contratoValido, ...fields })
+        .success,
+    ).toBe(false);
+  });
+
+  // Structured outputs do not enforce maxLength; an excerpt only supports the
+  // review, so a long one is cut instead of failing the triage.
+  it("cuts a model excerpt longer than 300 characters to its first 300", () => {
+    const longo = "a".repeat(300) + "b";
+
+    const proposta = propostaContratoSchema.parse({
+      ...contratoValido,
+      trechos: { ...contratoValido.trechos, renovacao: longo },
+    });
+
+    expect(proposta.trechos.renovacao).toBe("a".repeat(300));
+  });
+
+  it("keeps an excerpt of exactly 300 characters", () => {
+    const exato = "a".repeat(300);
+
+    const proposta = propostaContratoSchema.parse({
+      ...contratoValido,
+      trechos: { ...contratoValido.trechos, fim: exato },
+    });
+
+    expect(proposta.trechos.fim).toBe(exato);
+  });
+
   it("rejects a notice deadline sent by the model", () => {
     expect(
       propostaContratoSchema.safeParse({
@@ -361,6 +512,49 @@ const classifiedResult = {
   passos: [{ acao: "classification", detalhe: "Classificado como pedido." }],
   pedido: null,
   contrato: null,
+};
+
+// IA-04: a contract proposal as the review result returns it.
+const reviewContract = {
+  numero: "CF-2025-014",
+  cliente: {
+    id: candidate.id,
+    codigoErp: candidate.codigoErp,
+    razaoSocial: candidate.razaoSocial,
+  },
+  inicio: "2026-01-15",
+  fim: "2027-01-14",
+  fimCalculadoPelaVigencia: true,
+  avisoPrevioDias: 30,
+  renovacaoAutomatica: false,
+  prazoPagamentoDias: null,
+  prazoPagamentoNoDocumento: "30/60/90 dias",
+  volumeMinimoCentavos: 4_000_000,
+  temAditivo: true,
+  antecedenciaAvisoDias: 30,
+  dataLimiteAviso: "2026-12-15",
+  trechos: {
+    fim: "vigência de 12 meses a contar de 15/01/2026",
+    avisoPrevio: "aviso prévio de 30 dias",
+    renovacao: null,
+    prazoPagamento: "pagamento em 30/60/90 dias",
+    volumeMinimo: null,
+  },
+  alertas: [
+    {
+      categoria: "PRAZO_DE_PAGAMENTO_A_CONFERIR",
+      detalhe: 'Confira o prazo de pagamento: o contrato diz "30/60/90 dias".',
+    },
+  ],
+};
+
+const contractResult = {
+  ...classifiedResult,
+  tipo: "CONTRATO",
+  motivo: "O documento é um contrato de fornecimento com vigência.",
+  cliente: { ...candidate, status: "ATIVO", naCarteira: true },
+  alertas: [],
+  contrato: reviewContract,
 };
 
 const unreadResult = {
@@ -539,11 +733,111 @@ describe("triage review result contract", () => {
     },
   );
 
-  it("keeps the contract proposal null", () => {
+  it("rejects an incomplete contract proposal", () => {
     expect(
-      triageResultSchema.safeParse({ ...classifiedResult, contrato: {} })
-        .success,
+      triageResultSchema.safeParse({ ...contractResult, contrato: {} }).success,
     ).toBe(false);
+  });
+
+  // IA-04: the contract proposal computed by code.
+  it("accepts a contract result with its proposal", () => {
+    expect(triageResultSchema.parse(contractResult)).toEqual(contractResult);
+  });
+
+  it("accepts a contract proposal without a customer, payment term, or volume", () => {
+    const result = {
+      ...contractResult,
+      identificacao: "NOME",
+      cliente: null,
+      contrato: {
+        ...reviewContract,
+        cliente: null,
+        prazoPagamentoDias: null,
+        prazoPagamentoNoDocumento: null,
+        volumeMinimoCentavos: null,
+      },
+    };
+
+    expect(triageResultSchema.parse(result)).toEqual(result);
+  });
+
+  it.each([
+    ["an order", { tipo: "PEDIDO", motivo: classifiedResult.motivo }],
+    ["another document", { tipo: "OUTRO", motivo: classifiedResult.motivo }],
+  ])("rejects a contract proposal on %s", (_label, fields) => {
+    expect(
+      triageResultSchema.safeParse({ ...contractResult, ...fields }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a contract proposal on an unread document", () => {
+    expect(
+      triageResultSchema.safeParse({
+        ...unreadResult,
+        contrato: reviewContract,
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each(["CLIENTE_BLOQUEADO", "CONTRATO_VENCIDO", "SEM_CNPJ"])(
+    "rejects %s among the contract alerts",
+    (categoria) => {
+      const result = {
+        ...contractResult,
+        contrato: {
+          ...reviewContract,
+          alertas: [{ categoria, detalhe: "Outro alerta." }],
+        },
+      };
+
+      expect(triageResultSchema.safeParse(result).success).toBe(false);
+    },
+  );
+
+  it.each([
+    "CONTRATO_JA_CADASTRADO",
+    "CONTRATO_LIDO_JA_TERMINOU",
+    "PRAZO_DE_PAGAMENTO_A_CONFERIR",
+  ])("keeps %s out of the top-level alerts", (categoria) => {
+    const result = {
+      ...contractResult,
+      alertas: [{ categoria, detalhe: "Alerta do contrato." }],
+    };
+
+    expect(triageResultSchema.safeParse(result).success).toBe(false);
+  });
+
+  it.each([29, 60])(
+    "keeps the proposed lead time at 30, not %d (question 19)",
+    (antecedenciaAvisoDias) => {
+      const result = {
+        ...contractResult,
+        contrato: { ...reviewContract, antecedenciaAvisoDias },
+      };
+
+      expect(triageResultSchema.safeParse(result).success).toBe(false);
+    },
+  );
+
+  it("keeps the 300-character limit on the excerpts of the response", () => {
+    const result = {
+      ...contractResult,
+      contrato: {
+        ...reviewContract,
+        trechos: { ...reviewContract.trechos, renovacao: "a".repeat(301) },
+      },
+    };
+
+    expect(triageResultSchema.safeParse(result).success).toBe(false);
+  });
+
+  it("rejects a proposal date that is not YYYY-MM-DD", () => {
+    const result = {
+      ...contractResult,
+      contrato: { ...reviewContract, dataLimiteAviso: "15/12/2026" },
+    };
+
+    expect(triageResultSchema.safeParse(result).success).toBe(false);
   });
 
   it("accepts an order review with a roll conversion and no selected customer", () => {
@@ -781,6 +1075,18 @@ describe("triage execution result contract", () => {
       legacyExecution,
     );
   });
+
+  it.each([{ contratoProposto: null }, { contratoProposto: contratoValido }])(
+    "accepts contratoProposto as %j",
+    ({ contratoProposto }) => {
+      const execution = {
+        ...legacyExecution,
+        resultado: { ...legacyExecution.resultado, contratoProposto },
+      };
+
+      expect(triageExecutionSchema.parse(execution)).toEqual(execution);
+    },
+  );
 
   it.each([{ itensPropostos: null }, { itensPropostos: pedidoValido.itens }])(
     "accepts itensPropostos as %j",

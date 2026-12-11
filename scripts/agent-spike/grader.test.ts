@@ -101,6 +101,13 @@ function contractProposal(
     data_base_vigencia: null,
     nome_cliente_no_documento: "Cliente",
     cnpj_no_documento: null,
+    trechos: {
+      fim: null,
+      aviso_previo: null,
+      renovacao: null,
+      prazo_pagamento: null,
+      volume_minimo: null,
+    },
     alertas: [],
     ...overrides,
   };
@@ -322,6 +329,17 @@ describe("gradeContract", () => {
     );
 
     expect(score.termos).toBe(1);
+  });
+
+  // IA-04: the model may leave an absent term null; against a printed term,
+  // that is a miss, not a match.
+  it("counts a null payment term against a printed one as a miss", () => {
+    const score = gradeContract(
+      expectedContract,
+      contractProposal({ prazo_pagamento: null }),
+    );
+
+    expect(score.termos).toBeCloseTo(5 / 6);
   });
 });
 

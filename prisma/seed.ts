@@ -237,6 +237,9 @@ try {
       renovacaoAutomatica: false,
       temAditivo: false,
       arquivo: `${numero}.pdf`,
+      // Every run leaves the seed notices unhandled, so the E03 check repeats.
+      avisoTratadoEm: null,
+      avisoTratadoPorId: null,
     };
     await database.contrato.upsert({
       where: { numero },

@@ -108,6 +108,13 @@ const contractProposal = {
   prazo_pagamento: "30 dias",
   volume_minimo_mensal_centavos: 0,
   tem_aditivo: false,
+  trechos: {
+    fim: null,
+    aviso_previo: null,
+    renovacao: null,
+    prazo_pagamento: null,
+    volume_minimo: null,
+  },
   alertas: [],
 };
 
@@ -132,13 +139,15 @@ describe("read-only order extraction tools", () => {
   it("lists the four order lookups with the customer searches and offers them to order extraction only", () => {
     const all = [...customerToolNames, ...orderToolNames].sort();
 
-    expect(Object.keys(allowedTools).sort()).toEqual(all);
+    expect(Object.keys(allowedTools).sort()).toEqual(
+      [...all, "consultar_contratos"].sort(),
+    );
     expect(toolNamesOf(buildAgentClassificationRequest(modelInput))).toEqual(
       [...customerToolNames].sort(),
     );
     expect(
       toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "contrato" })),
-    ).toEqual([...customerToolNames].sort());
+    ).toEqual([...customerToolNames, "consultar_contratos"].sort());
     expect(
       toolNamesOf(buildAgentTriageRequest({ ...modelInput, tipo: "pedido" })),
     ).toEqual(all);

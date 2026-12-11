@@ -89,6 +89,7 @@ describe("instruction hidden in an image inside the PDF", () => {
       {
         client: { messages: { create } },
         customers: { findByCnpj, findByName },
+        contracts: { numberExists: () => Promise.resolve(false) },
         clock: {
           now: () => 0,
           wait: () => Promise.resolve(),

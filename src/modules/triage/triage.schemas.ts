@@ -37,13 +37,26 @@ const orderAlertCategories = [
 // (ORDER_MAX_QUANTITY of the orders module, which this module cannot import).
 export const ORDER_LINE_MAX_QUANTITY = 9999;
 
-/** Alerts that depend on registry data; produced by code, never by the model. */
-export const categoriasDeAlertaDoCadastro = [
+// Registry alerts about the customer, in the result's top-level `alertas`.
+const categoriasDeAlertaDoCliente = [
   "CLIENTE_BLOQUEADO",
   "CLIENTE_INATIVO",
   "CONTRATO_VENCIDO",
   "NOME_PARECIDO",
   "NOME_DIFERENTE_DO_CADASTRO",
+] as const;
+
+// Registry alerts about the contract read (IA-04), only in `contrato.alertas`.
+const categoriasDeAlertaDoContrato = [
+  "CONTRATO_JA_CADASTRADO",
+  "CONTRATO_LIDO_JA_TERMINOU",
+  "PRAZO_DE_PAGAMENTO_A_CONFERIR",
+] as const;
+
+/** Alerts that depend on registry data; produced by code, never by the model. */
+export const categoriasDeAlertaDoCadastro = [
+  ...categoriasDeAlertaDoCliente,
+  ...categoriasDeAlertaDoContrato,
 ] as const;
 
 export type CategoriaDeAlertaDoModelo =
@@ -54,6 +67,16 @@ export type CategoriaDeAlertaDoCadastro =
 export const codigoCliente = z.string().regex(/^C\d{4}$/);
 const codigoProduto = z.string().regex(/^P\d{5}$/);
 const textoDoDocumento = z.string().nullable();
+// A short excerpt of the contract a value came from, or null (IA-04).
+const TRECHO_MAX_LENGTH = 300;
+const trechoDoContrato = z.string().max(TRECHO_MAX_LENGTH).nullable();
+// Structured outputs do not enforce maxLength, and an excerpt only supports
+// the review: the model's longer excerpt is cut instead of failing the triage.
+// `overwrite` keeps the schema representable for the model, unlike `transform`.
+const trechoLidoPeloModelo = z
+  .string()
+  .overwrite((trecho) => trecho.slice(0, TRECHO_MAX_LENGTH))
+  .nullable();
 
 const alertaSchema = z.strictObject({
   categoria: z.enum(categoriasDeAlertaDoModelo),
@@ -80,22 +103,51 @@ export const propostaPedidoSchema = z.strictObject({
   alertas: z.array(alertaSchema),
 });
 
+// IA-04: code computes the end and the notice deadline from the model's
+// dates, so a year far outside a supply contract is an answer outside the
+// schema, not a date to compute with.
+const dataDoContrato = z.iso
+  .date()
+  .refine((data) => data >= "1900-01-01" && data <= "2100-12-31", {
+    message: "Expected a date from 1900-01-01 through 2100-12-31",
+  });
+
 export const propostaContratoSchema = z
   .strictObject({
-    numero: z.string(),
+    // Stored numbers never have surrounding spaces, so the registry check
+    // must not see them either (IA-04).
+    numero: z.string().trim().min(1),
     cliente: codigoCliente.nullable(),
     nome_cliente_no_documento: textoDoDocumento,
     cnpj_no_documento: textoDoDocumento,
-    inicio: z.iso.date(),
-    fim: z.iso.date().nullable(),
+    inicio: dataDoContrato,
+    fim: dataDoContrato.nullable(),
     // When the document states only a duration, code computes the end (RN-19).
-    vigencia_meses: z.number().int().positive().nullable(),
-    data_base_vigencia: z.iso.date().nullable(),
-    aviso_previo_dias: z.number().int().nonnegative(),
+    // IA-04: code computes dates from these, so an absurd value is an answer
+    // outside the schema. The notice limit is the one for saving a contract.
+    vigencia_meses: z.number().int().positive().max(120).nullable(),
+    data_base_vigencia: dataDoContrato.nullable(),
+    aviso_previo_dias: z.number().int().nonnegative().max(3650),
     renovacao_automatica: z.boolean(),
-    prazo_pagamento: z.string(),
-    volume_minimo_mensal_centavos: z.number().int().nonnegative(),
+    // Null when the contract states none: the model never invents a value
+    // (IA-04). Code normalizes the printed term into days.
+    prazo_pagamento: textoDoDocumento,
+    // The limit for saving a contract (a PostgreSQL integer).
+    volume_minimo_mensal_centavos: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(2_147_483_647)
+      .nullable(),
     tem_aditivo: z.boolean(),
+    // Where each value came from, for the "Do contrato" excerpts of the form.
+    trechos: z.strictObject({
+      fim: trechoLidoPeloModelo,
+      aviso_previo: trechoLidoPeloModelo,
+      renovacao: trechoLidoPeloModelo,
+      prazo_pagamento: trechoLidoPeloModelo,
+      volume_minimo: trechoLidoPeloModelo,
+    }),
     alertas: z.array(alertaSchema),
   })
   .refine(
@@ -269,6 +321,55 @@ const pedidoSchema = z
   })
   .openapi("TriageOrder");
 
+const isoDate = z.iso.date();
+
+// The contract proposal for review (IA-04). Every date and the payment term
+// in days are computed by code from what the model read (RN-11, RN-19).
+const contratoSchema = z
+  .strictObject({
+    numero: z.string(),
+    cliente: z
+      .strictObject({
+        id: z.uuid(),
+        codigoErp: z.string(),
+        razaoSocial: z.string(),
+      })
+      .nullable(),
+    inicio: isoDate,
+    fim: isoDate,
+    fimCalculadoPelaVigencia: z.boolean().openapi({
+      description:
+        "True when the end was computed from a term in months: base date + N months − 1 day (provisional rule).",
+    }),
+    avisoPrevioDias: z.int().nonnegative(),
+    renovacaoAutomatica: z.boolean(),
+    prazoPagamentoDias: z.int().nonnegative().nullable(),
+    prazoPagamentoNoDocumento: textoDoDocumento,
+    volumeMinimoCentavos: z.int().nonnegative().nullable(),
+    temAditivo: z.boolean(),
+    antecedenciaAvisoDias: z.literal(30).openapi({
+      description:
+        "Always 30 in the proposal: the model does not read it. The manager may raise it in the form (question 19).",
+    }),
+    dataLimiteAviso: isoDate.openapi({
+      description: "End of term minus the notice period (RN-11).",
+    }),
+    trechos: z.strictObject({
+      fim: trechoDoContrato,
+      avisoPrevio: trechoDoContrato,
+      renovacao: trechoDoContrato,
+      prazoPagamento: trechoDoContrato,
+      volumeMinimo: trechoDoContrato,
+    }),
+    alertas: z.array(
+      z.strictObject({
+        categoria: z.enum(categoriasDeAlertaDoContrato),
+        detalhe: z.string(),
+      }),
+    ),
+  })
+  .openapi("TriageContract");
+
 const triageResultBaseSchema = z.strictObject({
   id: z.uuid(),
   arquivo: z
@@ -283,7 +384,7 @@ const triageResultBaseSchema = z.strictObject({
   observacoes: z.array(alertaSchema),
   alertas: z.array(
     z.strictObject({
-      categoria: z.enum(categoriasDeAlertaDoCadastro),
+      categoria: z.enum(categoriasDeAlertaDoCliente),
       detalhe: z.string(),
     }),
   ),
@@ -300,7 +401,9 @@ const triageResultBaseSchema = z.strictObject({
   pedido: pedidoSchema.nullable().openapi({
     description: "null when the document is not PEDIDO or the triage is ERRO",
   }),
-  contrato: z.null(),
+  contrato: contratoSchema.nullable().openapi({
+    description: "null when the document is not CONTRATO or the triage is ERRO",
+  }),
 });
 
 const tipoDocumentoSchema = z.enum(["PEDIDO", "CONTRATO", "OUTRO"]);
@@ -348,6 +451,13 @@ export const triageResultSchema = z
         message: "CNPJ and INDICADO identifications include the customer.",
       });
     }
+    if (result.tipo !== "CONTRATO" && result.contrato !== null) {
+      context.addIssue({
+        code: "custom",
+        path: ["contrato"],
+        message: "Only a CONTRATO result can include a contract proposal.",
+      });
+    }
     if (result.tipo !== "PEDIDO" && result.pedido !== null) {
       context.addIssue({
         code: "custom",
@@ -381,6 +491,7 @@ const triageExecutionResultSchema = triageResultBaseSchema
     tipo: tipoDocumentoSchema.nullable(),
     motivo: motivoSchema.nullable(),
     itensPropostos: propostaPedidoSchema.shape.itens.nullable().optional(),
+    contratoProposto: propostaContratoSchema.nullable().optional(),
   });
 
 export const triageExecutionSchema = z.strictObject({

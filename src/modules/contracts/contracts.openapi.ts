@@ -1,16 +1,19 @@
 import type { z } from "zod";
 
+import type { contractListItemSchema } from "../../shared/contracts/contract-list-item.schemas.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import {
+  CONTRACT_NOTICE_PROBLEM_TYPES,
   CONTRACT_PROBLEM_TYPES,
   contractCreateProblemSchema,
   contractDetailSchema,
   contractIdSchema,
-  type contractListItemSchema,
   contractListSchema,
+  contractNoticeProblemSchema,
   contractProblemSchema,
   contractsQuerySchema,
   createContractBodySchema,
+  markNoticeHandledBodySchema,
 } from "./contracts.schemas.js";
 
 const createExample = {
@@ -43,6 +46,7 @@ const listItemExample = {
   situacao: "AVISAR",
   diasAteDataLimite: 10,
   avisoTratadoEm: null,
+  avisoTratadoPorNome: null,
 } satisfies z.output<typeof contractListItemSchema>;
 
 const listExample = {
@@ -119,7 +123,7 @@ openApiRegistry.registerPath({
   tags: ["Contracts"],
   summary: "Save a reviewed contract",
   description:
-    "Calculates and stores the notice deadline from the supplied end date and notice period.",
+    "Calculates and stores the notice deadline from the supplied end date and notice period. With documentoId, the document must be a CONTRATO awaiting confirmation: it is marked CONFIRMADO, with the signed-in manager and the time, in the same transaction as the contract.",
   request: {
     body: {
       required: true,
@@ -140,7 +144,8 @@ openApiRegistry.registerPath({
     },
     ...managerAccess,
     409: {
-      description: "A contract with this number already exists.",
+      description:
+        "CONTRATO_JA_CADASTRADO: a contract with this number already exists. DOCUMENTO_JA_CONFIRMADO: the document of documentoId was already confirmed.",
       content: {
         "application/problem+json": {
           schema: contractCreateProblemSchema,
@@ -157,7 +162,8 @@ openApiRegistry.registerPath({
       },
     },
     422: {
-      description: "The referenced client or document does not exist.",
+      description:
+        "CLIENTE_NAO_ENCONTRADO or DOCUMENTO_NAO_ENCONTRADO: the referenced client or document does not exist. DOCUMENTO_INVALIDO: the document is not a CONTRATO awaiting confirmation.",
       content: {
         "application/problem+json": {
           schema: contractCreateProblemSchema,
@@ -170,6 +176,83 @@ openApiRegistry.registerPath({
             requestId: "example-request",
             codigo: "CLIENTE_NAO_ENCONTRADO",
           } satisfies z.output<typeof contractCreateProblemSchema>,
+        },
+      },
+    },
+  },
+});
+
+function noticeProblemExample(
+  codigo: keyof typeof CONTRACT_NOTICE_PROBLEM_TYPES,
+  detail: string,
+) {
+  return {
+    value: {
+      type: CONTRACT_NOTICE_PROBLEM_TYPES[codigo],
+      title: "Conflict",
+      status: 409,
+      detail,
+      instance: "/contratos/10000000-0000-4000-8000-000000000001/aviso-tratado",
+      requestId: "example-request",
+      codigo,
+    } satisfies z.output<typeof contractNoticeProblemSchema>,
+  };
+}
+
+// E03: the signed-in manager marks a contract notice as handled.
+openApiRegistry.registerPath({
+  method: "post",
+  path: "/contratos/{id}/aviso-tratado",
+  tags: ["Contracts"],
+  summary: "Mark a contract notice as handled",
+  description:
+    "Stores the signed-in manager and the time as who handled the notice of a contract in AVISAR or PRAZO_DE_AVISO_VENCIDO. A handled notice leaves GET /avisos and does not come back, even when the contract moves to PRAZO_DE_AVISO_VENCIDO. The contract status does not change. The body is empty: no body or an empty JSON object.",
+  request: {
+    params: contractIdSchema,
+    body: {
+      required: false,
+      content: {
+        "application/json": { schema: markNoticeHandledBodySchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Notice handled; the contract detail with who and when.",
+      content: {
+        "application/json": {
+          schema: contractDetailSchema,
+          example: {
+            ...detailExample,
+            avisoTratadoEm: "2026-12-10T13:00:00.000Z",
+            avisoTratadoPorNome: "Fernanda Cavalcanti",
+          } satisfies z.output<typeof contractDetailSchema>,
+        },
+      },
+    },
+    400: {
+      description:
+        "Invalid contract ID, a JSON body with any field, or a body that is not JSON.",
+      content: problemContent,
+    },
+    ...managerAccess,
+    404: { description: "Contract not found.", content: problemContent },
+    409: {
+      description:
+        "AVISO_JA_TRATADO: the notice was already handled. CONTRATO_SEM_AVISO: the contract is EM_DIA or VENCIDO.",
+      content: {
+        "application/problem+json": {
+          schema: contractNoticeProblemSchema,
+          examples: {
+            AVISO_JA_TRATADO: noticeProblemExample(
+              "AVISO_JA_TRATADO",
+              "The notice of this contract is already handled.",
+            ),
+            CONTRATO_SEM_AVISO: noticeProblemExample(
+              "CONTRATO_SEM_AVISO",
+              "The contract has no notice to handle.",
+            ),
+          },
         },
       },
     },

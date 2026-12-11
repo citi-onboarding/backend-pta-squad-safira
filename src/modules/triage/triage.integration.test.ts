@@ -511,33 +511,106 @@ describe("document triage with PostgreSQL", () => {
     },
   );
 
-  it("records a contract with its classification reason", async () => {
-    const motivo = "O documento define condições de fornecimento.";
-    createMessage
-      .mockResolvedValueOnce(classifier("contrato", motivo))
-      .mockResolvedValueOnce(
-        modelOutput({
-          numero: "SYNTHETIC-CONTRACT",
-          cliente: null,
-          nome_cliente_no_documento: ownCustomer.razaoSocial,
-          cnpj_no_documento: ownCustomer.cnpj,
-          inicio: "2026-01-01",
-          fim: "2026-12-31",
-          vigencia_meses: null,
-          data_base_vigencia: null,
-          aviso_previo_dias: 30,
-          renovacao_automatica: false,
-          prazo_pagamento: "30 dias",
-          volume_minimo_mensal_centavos: 0,
-          tem_aditivo: false,
-          alertas: [],
-        }),
+  function contractProposal(numero: string) {
+    return modelOutput({
+      numero,
+      cliente: null,
+      nome_cliente_no_documento: ownCustomer.razaoSocial,
+      cnpj_no_documento: ownCustomer.cnpj,
+      inicio: "2026-01-01",
+      fim: "2026-12-31",
+      vigencia_meses: null,
+      data_base_vigencia: null,
+      aviso_previo_dias: 30,
+      renovacao_automatica: false,
+      prazo_pagamento: "30 dias",
+      volume_minimo_mensal_centavos: null,
+      tem_aditivo: false,
+      trechos: {
+        fim: "vigência até 31/12/2026",
+        aviso_previo: null,
+        renovacao: null,
+        prazo_pagamento: null,
+        volume_minimo: null,
+      },
+      alertas: [],
+    });
+  }
+
+  // IA-04: the proposal is computed on read and checks the number in the
+  // registry, so a seeded number shows the alert and a new one does not.
+  it.each([
+    ["a new number", "SYNTHETIC-CONTRACT", false],
+    ["a registered number", "CT-SEED-01", true],
+  ])(
+    "proposes a contract with %s and its registry alert",
+    async (_label, numero, registered) => {
+      const motivo = "O documento define condições de fornecimento.";
+      createMessage
+        .mockResolvedValueOnce(classifier("contrato", motivo))
+        .mockResolvedValueOnce(contractProposal(numero));
+
+      const result = triageResultSchema.parse(
+        (await upload(patricia).expect(201)).body,
       );
+
+      expect(result).toMatchObject({
+        tipo: "CONTRATO",
+        motivo,
+        contrato: {
+          numero,
+          cliente: { id: ownCustomer.id, codigoErp: ownCustomer.codigoErp },
+          fim: "2026-12-31",
+          dataLimiteAviso: "2026-12-01",
+          prazoPagamentoDias: 30,
+          volumeMinimoCentavos: null,
+          trechos: { fim: "vigência até 31/12/2026" },
+        },
+      });
+      const alert = expect.objectContaining({
+        categoria: "CONTRATO_JA_CADASTRADO",
+      });
+      if (registered) expect(result.contrato?.alertas).toContainEqual(alert);
+      else expect(result.contrato?.alertas).not.toContainEqual(alert);
+      expect((await stored(result)).tipo).toBe("CONTRATO");
+    },
+  );
+
+  // IA-04: the contract saved from this triage is its outcome, not a duplicate.
+  it("drops the registered-number alert once the triage's own contract is saved", async () => {
+    const numero = "SYNTHETIC-SAVED-CONTRACT";
+    createMessage
+      .mockResolvedValueOnce(
+        classifier("contrato", "O documento define condições de fornecimento."),
+      )
+      .mockResolvedValueOnce(contractProposal(numero));
     const result = triageResultSchema.parse(
       (await upload(patricia).expect(201)).body,
     );
-    expect(result).toMatchObject({ tipo: "CONTRATO", motivo, contrato: null });
-    expect((await stored(result)).tipo).toBe("CONTRATO");
+
+    await manager
+      .post("/contratos")
+      .send({
+        numero,
+        clienteId: ownCustomer.id,
+        inicio: "2026-01-01",
+        fim: "2026-12-31",
+        avisoPrevioDias: 30,
+        antecedenciaAvisoDias: 30,
+        renovacaoAutomatica: false,
+        temAditivo: false,
+        arquivo: "contrato-revisado.pdf",
+        documentoId: result.id,
+      })
+      .expect(201);
+    const reopened = triageResultSchema.parse(
+      (await manager.get("/triagem/" + result.id).expect(200)).body,
+    );
+
+    expect(reopened.situacao).toBe("CONFIRMADO");
+    expect(reopened.contrato?.alertas).not.toContainEqual(
+      expect.objectContaining({ categoria: "CONTRATO_JA_CADASTRADO" }),
+    );
   });
 
   it("records a readable OUTRO after a single classification request", async () => {

@@ -65,11 +65,15 @@ function setup() {
   const findByName = vi
     .fn<Dependencies["customers"]["findByName"]>()
     .mockResolvedValue([registryCustomer]);
+  const numberExists = vi
+    .fn<(numero: string) => Promise<boolean>>()
+    .mockResolvedValue(false);
 
   return {
     create,
     findByCnpj,
     findByName,
+    numberExists,
     clock,
     advance(ms: number) {
       elapsed += ms;
@@ -77,6 +81,7 @@ function setup() {
     dependencies: {
       client: { messages: { create } },
       customers: { findByCnpj, findByName },
+      contracts: { numberExists },
       clock,
     },
     input: {
@@ -127,6 +132,13 @@ const contract = {
   prazo_pagamento: "30 dias",
   volume_minimo_mensal_centavos: 0,
   tem_aditivo: false,
+  trechos: {
+    fim: null,
+    aviso_previo: null,
+    renovacao: null,
+    prazo_pagamento: null,
+    volume_minimo: null,
+  },
   alertas: [],
 };
 
@@ -227,6 +239,73 @@ describe("production document triage agent", () => {
       motivo: contractReason,
     });
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  // IA-04: code computes dates from these, so a value above its limit is an
+  // answer outside the schema and gets the single new attempt.
+  it.each([
+    ["a notice period above 3650 days", { aviso_previo_dias: 3651 }],
+    [
+      "a term above 120 months",
+      { fim: null, vigencia_meses: 121, data_base_vigencia: "2026-01-01" },
+    ],
+    [
+      "a term base in the year 9995",
+      { fim: null, vigencia_meses: 120, data_base_vigencia: "9995-01-01" },
+    ],
+    ["an end in the year 0000", { fim: "0000-01-10" }],
+  ])("asks once more for a contract with %s", async (_case, fields) => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "contrato",
+          motivo: contractReason,
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(finalResponse({ ...contract, ...fields }))
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+    });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(result.passos).toContainEqual(
+      expect.objectContaining({ acao: "RETRY_INVALID_RESPONSE" }),
+    );
+  });
+
+  // IA-04: an excerpt only supports the review, so a long one must not turn a
+  // readable contract into ERRO.
+  it("keeps a contract whose excerpt is longer than 300 characters", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(
+        finalResponse({
+          legivel: true,
+          tipo: "contrato",
+          motivo: contractReason,
+          observacoes: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        finalResponse({
+          ...contract,
+          trechos: { ...contract.trechos, renovacao: "a".repeat(301) },
+        }),
+      );
+
+    await expect(
+      runDocumentTriageAgent(dependencies, input),
+    ).resolves.toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+    });
   });
 
   it("returns the reason and a document instruction for OUTRO after classification", async () => {
@@ -590,6 +669,12 @@ const classified = finalResponse({
   motivo: orderReason,
   observacoes: [],
 });
+const classifiedContract = finalResponse({
+  legivel: true,
+  tipo: "contrato",
+  motivo: contractReason,
+  observacoes: [],
+});
 
 function providerError(status: number, retryAfter?: string): Error {
   return Object.assign(new Error("synthetic provider failure"), {
@@ -615,7 +700,27 @@ function usage(
 }
 
 describe("allowed tools", () => {
-  it("offers the model exactly the tools in the allowed list", async () => {
+  const customerToolNames = [
+    "buscar_cliente_por_cnpj",
+    "buscar_cliente_por_nome",
+  ];
+
+  function offeredTools(call: Parameters<CreateMessage> | undefined) {
+    return call?.[0].tools?.map((tool) => ("name" in tool ? tool.name : null));
+  }
+
+  it("keeps the customer tools, the contract lookup, and the order tools in the allowed list", () => {
+    expect(Object.keys(allowedTools)).toEqual([
+      ...customerToolNames,
+      "consultar_contratos",
+      "buscar_produto",
+      "situacao_do_cliente",
+      "consultar_credito",
+      "consultar_titulos_vencidos",
+    ]);
+  });
+
+  it("offers the customer tools while classifying and adds the order tools to purchase order extraction", async () => {
     const { create, dependencies, input } = setup();
     create
       .mockResolvedValueOnce(classified)
@@ -623,23 +728,31 @@ describe("allowed tools", () => {
 
     await runDocumentTriageAgent(dependencies, input);
 
-    const allowed = Object.keys(allowedTools);
-    const customerTools = [
-      "buscar_cliente_por_cnpj",
-      "buscar_cliente_por_nome",
-    ];
-    expect(allowed).toEqual([
-      ...customerTools,
+    const orderTools = [
       "buscar_produto",
       "situacao_do_cliente",
       "consultar_credito",
       "consultar_titulos_vencidos",
+    ];
+    expect(create.mock.calls.map(offeredTools)).toEqual([
+      customerToolNames,
+      [...customerToolNames, ...orderTools],
     ]);
-    expect(
-      create.mock.calls.map(([request]) =>
-        request.tools?.map((tool) => ("name" in tool ? tool.name : null)),
-      ),
-    ).toEqual([customerTools, allowed]);
+  });
+
+  // IA-04: the contract lookup is allowed only in the contract extraction.
+  it("adds the contract lookup only to the contract extraction request", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(classifiedContract)
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    await runDocumentTriageAgent(dependencies, input);
+
+    expect(create.mock.calls.map(offeredTools)).toEqual([
+      customerToolNames,
+      [...customerToolNames, "consultar_contratos"],
+    ]);
   });
 
   it.each([
@@ -798,6 +911,181 @@ describe("allowed tools", () => {
 
     expect(result).toMatchObject({ ...unread, erro: "INVALID_MODEL_RESPONSE" });
     expect(create).toHaveBeenCalledTimes(2);
+  });
+});
+
+// IA-04: `consultar_contratos` inside the IA-05 allowed tool list.
+describe("contract number lookup", () => {
+  function contractLookup(numero: unknown) {
+    return {
+      stop_reason: "tool_use",
+      content: [
+        {
+          type: "tool_use",
+          id: "toolu_contract",
+          name: "consultar_contratos",
+          input: { numero },
+        },
+      ],
+    } as const;
+  }
+
+  function toolReply(call: Parameters<CreateMessage> | undefined) {
+    return call?.[0].messages.at(-1);
+  }
+
+  it("answers only whether the number is registered and records the call", async () => {
+    const { create, dependencies, input, numberExists } = setup();
+    numberExists.mockResolvedValue(true);
+    create
+      .mockResolvedValueOnce(classifiedContract)
+      .mockResolvedValueOnce(contractLookup(contract.numero))
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+      contratoProposto: { numero: contract.numero },
+    });
+    expect(numberExists).toHaveBeenCalledExactlyOnceWith(contract.numero);
+    const reply = toolReply(create.mock.calls[2]);
+    expect(reply).toMatchObject({
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "toolu_contract" }],
+    });
+    const [block] = Array.isArray(reply?.content) ? reply.content : [];
+    assert(block?.type === "tool_result", "Expected a tool result");
+    assert(typeof block.content === "string", "Expected a JSON tool result");
+    expect(JSON.parse(block.content) as unknown).toEqual({
+      numero: contract.numero,
+      cadastrado: true,
+    });
+    expect(result.ferramentasChamadas).toEqual([
+      {
+        nome: "consultar_contratos",
+        entrada: { numero: contract.numero },
+        totalResultados: 1,
+        codigos: [],
+        recusada: false,
+      },
+    ]);
+    expect(result.passos).toContainEqual({
+      acao: "LOOK_UP_CONTRACT",
+      detalhe: "A consulta do contrato pelo número encontrou 1 contrato.",
+    });
+  });
+
+  it("records an unregistered number with no results", async () => {
+    const { create, dependencies, input } = setup();
+    create
+      .mockResolvedValueOnce(classifiedContract)
+      .mockResolvedValueOnce(contractLookup(contract.numero))
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result.ferramentasChamadas).toMatchObject([
+      { nome: "consultar_contratos", totalResultados: 0, codigos: [] },
+    ]);
+    expect(result.passos).toContainEqual({
+      acao: "LOOK_UP_CONTRACT",
+      detalhe: "A consulta do contrato pelo número encontrou 0 contratos.",
+    });
+  });
+
+  it.each([
+    [
+      "classifying the document",
+      [contractLookup("123"), classified, finalResponse(order)],
+      1,
+    ],
+    [
+      "extracting a purchase order",
+      [classified, contractLookup("123"), finalResponse(order)],
+      2,
+    ],
+  ] as const)(
+    "refuses the lookup while %s, runs nothing, and continues the turn",
+    async (_case, responses, replyCall) => {
+      const { create, dependencies, input, numberExists } = setup();
+      for (const response of responses) create.mockResolvedValueOnce(response);
+
+      const result = await runDocumentTriageAgent(dependencies, input);
+
+      expect(result).toMatchObject({
+        situacao: "AGUARDANDO_CONFIRMACAO",
+        tipo: "PEDIDO",
+      });
+      expect(numberExists).not.toHaveBeenCalled();
+      expect(toolReply(create.mock.calls[replyCall])).toMatchObject({
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_contract",
+            is_error: true,
+          },
+        ],
+      });
+      expect(result.ferramentasChamadas).toEqual([
+        {
+          nome: "consultar_contratos",
+          entrada: null,
+          totalResultados: 0,
+          codigos: [],
+          recusada: true,
+        },
+      ]);
+      expect(result.passos).toContainEqual(
+        expect.objectContaining({ acao: "REFUSE_TOOL" }),
+      );
+    },
+  );
+
+  it("gives invalid lookup arguments the single new attempt with the validation error", async () => {
+    const { create, dependencies, input, numberExists } = setup();
+    create
+      .mockResolvedValueOnce(classifiedContract)
+      .mockResolvedValueOnce(contractLookup(" "))
+      .mockResolvedValueOnce(finalResponse(contract));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({
+      situacao: "AGUARDANDO_CONFIRMACAO",
+      tipo: "CONTRATO",
+    });
+    expect(numberExists).not.toHaveBeenCalled();
+    expect(toolReply(create.mock.calls[2])).toMatchObject({
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_contract",
+          is_error: true,
+          content: expect.stringContaining("numero") as unknown,
+        },
+      ],
+    });
+    expect(result.ferramentasChamadas).toEqual([]);
+    expect(result.passos).toContainEqual(
+      expect.objectContaining({ acao: "RETRY_INVALID_RESPONSE" }),
+    );
+  });
+
+  it("records invalid lookup arguments twice as unread", async () => {
+    const { create, dependencies, input, numberExists } = setup();
+    create
+      .mockResolvedValueOnce(classifiedContract)
+      .mockResolvedValue(contractLookup(" "));
+
+    const result = await runDocumentTriageAgent(dependencies, input);
+
+    expect(result).toMatchObject({ ...unread, erro: "INVALID_MODEL_RESPONSE" });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(numberExists).not.toHaveBeenCalled();
   });
 });
 
@@ -1069,6 +1357,7 @@ describe("triage execution record", () => {
       findByCnpj: () => Promise.resolve(null),
       listForNameSearch: () => Promise.resolve([]),
       findContractTerms: () => Promise.resolve([]),
+      contractNumberExists: () => Promise.resolve(false),
       findCustomerById: () => Promise.resolve(null),
       documentExists: () => Promise.resolve(false),
       findById: () => Promise.resolve(null),
