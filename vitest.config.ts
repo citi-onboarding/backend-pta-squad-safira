@@ -1,8 +1,13 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     environment: "node",
+    // the video skill carries its own node:test suite and sample code
+    exclude: [
+      ...configDefaults.exclude,
+      ".claude/skills/video-arquitetura-citi/**",
+    ],
     setupFiles: ["tests/setup-env.ts"],
     clearMocks: true,
     restoreMocks: true,

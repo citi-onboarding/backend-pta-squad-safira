@@ -1,0 +1,238 @@
+{
+  "titulo": "Arquitetura da funcionalidade de pedidos",
+  "funcionalidade": "Pedidos",
+  "nome": "arquitetura-pedidos",
+  "pronuncia": {
+    "Observable": "obzérvabol"
+  },
+  "cenas": [
+    {
+      "id": "abertura",
+      "tipo": "abertura",
+      "selo": "Arquitetura",
+      "titulo": "Pedidos por dentro:\ncomo o código se **organiza**",
+      "subtitulo": "Onde cada responsabilidade mora e por onde começar a mexer.",
+      "fala": "Esta é a arquitetura da funcionalidade de pedidos. Em poucos minutos, você vai saber onde cada responsabilidade mora e por onde começar a mexer."
+    },
+    {
+      "id": "problema",
+      "tipo": "problema",
+      "titulo": "Uma regra simples: cada arquivo tem **um papel**",
+      "itens": [
+        {
+          "texto": "Tela só mostra e coleta dados",
+          "quando": 0
+        },
+        {
+          "texto": "Serviço concentra as regras do pedido",
+          "quando": 1
+        },
+        {
+          "texto": "Repositório é o único que fala com a API",
+          "quando": 2
+        }
+      ],
+      "fala": "A funcionalidade segue uma regra simples. A tela apenas mostra e coleta dados. O serviço concentra as regras do pedido. E só o repositório conversa com a API."
+    },
+    {
+      "id": "pastas",
+      "tipo": "mapa-pastas",
+      "raiz": "pedidos",
+      "profundidade": 2,
+      "maxLinhas": 13,
+      "titulo": "A pasta reflete as **camadas**",
+      "foco": [
+        "pedidos/components",
+        "pedidos/services",
+        "pedidos/data"
+      ],
+      "notas": [
+        {
+          "caminho": "pedidos/components",
+          "texto": "Telas de lista e de cadastro.",
+          "quando": 1
+        },
+        {
+          "caminho": "pedidos/services",
+          "texto": "Regras de negócio e validação.",
+          "quando": 2
+        },
+        {
+          "caminho": "pedidos/data",
+          "texto": "Acesso à API de pedidos.",
+          "quando": 3
+        }
+      ],
+      "fala": "Abra a pasta de pedidos e a estrutura já conta a história. Em components ficam as telas. Em services ficam as regras de negócio. E em data fica o acesso à API."
+    },
+    {
+      "id": "camadas",
+      "tipo": "camadas",
+      "titulo": "Quatro camadas, um **sentido** de chamada",
+      "camadas": [
+        {
+          "nome": "Apresentação",
+          "descricao": "Telas e rotas",
+          "arquivos": [
+            "pedidos/components/pedido-lista.component.ts",
+            "pedidos/components/pedido-form.component.ts"
+          ],
+          "quando": 0
+        },
+        {
+          "nome": "Aplicação",
+          "descricao": "Regras e validação",
+          "arquivos": [
+            "pedidos/services/pedido.service.ts",
+            "pedidos/services/pedido-validador.service.ts"
+          ],
+          "quando": 1
+        },
+        {
+          "nome": "Dados",
+          "descricao": "Acesso à API",
+          "arquivos": [
+            "pedidos/data/pedido.repository.ts"
+          ],
+          "quando": 2
+        },
+        {
+          "nome": "Domínio",
+          "descricao": "Tipos compartilhados",
+          "arquivos": [
+            "pedidos/models/pedido.model.ts"
+          ],
+          "quando": 3
+        }
+      ],
+      "fala": "A chamada sempre desce em um só sentido. A apresentação chama a aplicação. A aplicação chama a camada de dados. Todas compartilham os tipos do domínio."
+    },
+    {
+      "id": "dependencias",
+      "tipo": "dependencias",
+      "titulo": "O serviço é o **centro**",
+      "centro": "pedidos/services/pedido.service.ts",
+      "fala": "O serviço de pedidos é o centro da funcionalidade. Duas telas dependem dele. Ele, por sua vez, depende do repositório, do validador e dos tipos."
+    },
+    {
+      "id": "fluxo",
+      "tipo": "fluxo",
+      "titulo": "Criar um pedido, **de ponta a ponta**",
+      "passos": [
+        {
+          "rotulo": "Formulário",
+          "detalhe": "salvar(dados)",
+          "arquivo": "pedidos/components/pedido-form.component.ts",
+          "quando": 1
+        },
+        {
+          "rotulo": "Serviço",
+          "detalhe": "criar(dados)",
+          "arquivo": "pedidos/services/pedido.service.ts",
+          "quando": 2
+        },
+        {
+          "rotulo": "Validador",
+          "detalhe": "validar(dados)",
+          "arquivo": "pedidos/services/pedido-validador.service.ts",
+          "quando": 3
+        },
+        {
+          "rotulo": "Repositório",
+          "detalhe": "POST /pedidos",
+          "arquivo": "pedidos/data/pedido.repository.ts",
+          "quando": 4
+        }
+      ],
+      "retorno": "A resposta volta pelo mesmo caminho até a tela",
+      "fala": "Veja o caminho de um novo pedido. O formulário chama o serviço. O serviço pede a validação. Se estiver tudo certo, o repositório envia o pedido para a API."
+    },
+    {
+      "id": "codigo",
+      "tipo": "codigo",
+      "arquivo": "pedidos/services/pedido.service.ts",
+      "simbolo": "PedidoService.criar",
+      "legenda": "O método que orquestra a criação.",
+      "destaque": [
+        {
+          "linhas": [
+            19,
+            19
+          ],
+          "nota": "Primeiro, valida os dados.",
+          "quando": 1
+        },
+        {
+          "linhas": [
+            20,
+            22
+          ],
+          "nota": "Se houver problemas, falha cedo com uma mensagem clara.",
+          "quando": 2
+        },
+        {
+          "linhas": [
+            23,
+            23
+          ],
+          "nota": "Só então delega a gravação ao repositório.",
+          "quando": 3
+        }
+      ],
+      "fala": "Este é o método que orquestra a criação. Primeiro, ele valida os dados. Se houver problemas, falha cedo com uma mensagem clara. Só então delega a gravação ao repositório."
+    },
+    {
+      "id": "decisao",
+      "tipo": "decisao",
+      "titulo": "Por que o validador é **separado**?",
+      "escolha": "Validação em um serviço próprio",
+      "motivo": "A mesma regra pode ser testada sem rede e reaproveitada por outras telas.",
+      "alternativas": [
+        "Validar dentro do componente",
+        "Validar só na API"
+      ],
+      "fala": "Uma decisão importante: a validação vive em um serviço próprio. Assim, a mesma regra é testada sem rede e reaproveitada por outras telas."
+    },
+    {
+      "id": "onde-mexer",
+      "tipo": "onde-mexer",
+      "titulo": "Onde **mexer** em cada mudança",
+      "itens": [
+        {
+          "tarefa": "Nova regra de validação",
+          "arquivo": "pedidos/services/pedido-validador.service.ts",
+          "quando": 1
+        },
+        {
+          "tarefa": "Novo campo no pedido",
+          "arquivo": "pedidos/models/pedido.model.ts",
+          "quando": 2
+        },
+        {
+          "tarefa": "Nova chamada à API",
+          "arquivo": "pedidos/data/pedido.repository.ts",
+          "quando": 3
+        },
+        {
+          "tarefa": "Nova tela",
+          "arquivo": "pedidos/components",
+          "quando": 4
+        }
+      ],
+      "fala": "Na prática, o mapa é este. Regra nova de validação vai no validador. Campo novo começa nos tipos do domínio. Chamada nova à API vai no repositório. E tela nova entra em components."
+    },
+    {
+      "id": "fim",
+      "tipo": "encerramento",
+      "titulo": "Responsabilidade clara,\nmudança **segura**",
+      "chamada": "citi.org.br",
+      "resumo": [
+        "Telas",
+        "Serviços",
+        "Dados",
+        "Tipos"
+      ],
+      "fala": "Com papéis claros, cada mudança tem um lugar certo para acontecer. Software é o meio. Impacto é o fim."
+    }
+  ]
+}
