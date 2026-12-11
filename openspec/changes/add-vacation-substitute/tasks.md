@@ -41,3 +41,4 @@
 - [x] 7.2 Red: unit and PostgreSQL tests of `SEM_EFEITO` and `motivoSemEfeito`; run them and see them fail.
 - [x] 7.3 Green: share the coverage rule between the session and the list, and regenerate `openapi.json`.
 - [x] 7.4 Refactor, update `docs/changes/add-vacation-substitute.md`, and run the gates.
+- [x] 7.5 PM review, 11/12: `VENDEDOR_NAO_E_VENDEDOR` comes before `VENDEDOR_SEM_CODIGO`. The database refuses a salesperson without a code, so the covered user only loses the code by also leaving the role, and the manager must read that cause. Spec, design, and tests first (Red: the rule, the OpenAPI order, and the PostgreSQL case fail); Green: the order in `coverage.ts` and `openapi.json` regenerated.

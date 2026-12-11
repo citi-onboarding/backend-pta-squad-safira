@@ -445,14 +445,14 @@ describe("vacation substitutions with PostgreSQL", () => {
 
   it.each([
     ["VENDEDOR_INATIVO", "patricia", { ativo: false }],
+    ["VENDEDOR_NAO_E_VENDEDOR", "patricia", { papel: "GERENTE" as const }],
     // The database refuses a VENDEDOR without a code, so the code is only
-    // missing on someone who also left the role.
+    // missing on someone who also left the role, and the role comes first.
     [
-      "VENDEDOR_SEM_CODIGO",
+      "VENDEDOR_NAO_E_VENDEDOR",
       "patricia",
       { papel: "GERENTE" as const, codigoVendedor: null },
     ],
-    ["VENDEDOR_NAO_E_VENDEDOR", "patricia", { papel: "GERENTE" as const }],
     ["SUBSTITUTO_INATIVO", "juliana", { ativo: false }],
     ["SUBSTITUTO_NAO_E_VENDEDOR", "juliana", { papel: "GERENTE" as const }],
   ] as const)("lists as %s, and ends", async (reason, user, change) => {

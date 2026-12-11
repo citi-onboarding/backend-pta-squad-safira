@@ -90,8 +90,8 @@ describe("substitutions OpenAPI contract", () => {
       type: ["string", "null"],
       enum: [
         "VENDEDOR_INATIVO",
-        "VENDEDOR_SEM_CODIGO",
         "VENDEDOR_NAO_E_VENDEDOR",
+        "VENDEDOR_SEM_CODIGO",
         "SUBSTITUTO_INATIVO",
         "SUBSTITUTO_NAO_E_VENDEDOR",
         null,

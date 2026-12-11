@@ -83,7 +83,7 @@ Two substitutions of the same covered salesperson that have not been ended MUST 
 
 ### Requirement: List current and future substitutions
 
-The system SHALL list, for the sales manager, the substitutions that have not been ended and whose last day is today or later, ordered by first day and then by the covered salesperson's name. Each SHALL carry `id`, the covered salesperson and the substitute with `id`, `nome`, and `codigoVendedor`, `inicio`, `fim`, `criadoEm`, and `situacao`. `situacao` SHALL be `SEM_EFEITO`, whatever the dates, when the substitution gives no coverage because the covered user is no longer an active salesperson with a code, or the substitute is no longer an active salesperson. Otherwise it is `EM_VIGOR` when the first day is today or earlier and `AGENDADA` when it is later. Each item SHALL also carry `motivoSemEfeito`, which MUST be null unless `situacao` is `SEM_EFEITO` and is otherwise the first that applies of `VENDEDOR_INATIVO`, `VENDEDOR_SEM_CODIGO`, `VENDEDOR_NAO_E_VENDEDOR`, `SUBSTITUTO_INATIVO`, and `SUBSTITUTO_NAO_E_VENDEDOR`, where `VENDEDOR` names the covered user.
+The system SHALL list, for the sales manager, the substitutions that have not been ended and whose last day is today or later, ordered by first day and then by the covered salesperson's name. Each SHALL carry `id`, the covered salesperson and the substitute with `id`, `nome`, and `codigoVendedor`, `inicio`, `fim`, `criadoEm`, and `situacao`. `situacao` SHALL be `SEM_EFEITO`, whatever the dates, when the substitution gives no coverage because the covered user is no longer an active salesperson with a code, or the substitute is no longer an active salesperson. Otherwise it is `EM_VIGOR` when the first day is today or earlier and `AGENDADA` when it is later. Each item SHALL also carry `motivoSemEfeito`, which MUST be null unless `situacao` is `SEM_EFEITO` and is otherwise the first that applies of `VENDEDOR_INATIVO`, `VENDEDOR_NAO_E_VENDEDOR`, `VENDEDOR_SEM_CODIGO`, `SUBSTITUTO_INATIVO`, and `SUBSTITUTO_NAO_E_VENDEDOR`, where `VENDEDOR` names the covered user.
 
 #### Scenario: Past and ended substitutions
 
@@ -99,6 +99,11 @@ The system SHALL list, for the sales manager, the substitutions that have not be
 
 - **WHEN** the covered salesperson and the substitute are both inactive
 - **THEN** `motivoSemEfeito` is `VENDEDOR_INATIVO`
+
+#### Scenario: Covered user left the role and the code
+
+- **WHEN** the covered user stops being a salesperson and loses the salesperson code in the same change
+- **THEN** `motivoSemEfeito` is `VENDEDOR_NAO_E_VENDEDOR`
 
 #### Scenario: Substitution with effect
 

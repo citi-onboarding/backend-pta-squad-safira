@@ -29,8 +29,9 @@ describe("coverage of a substitution", () => {
       { ...manager, ativo: false, codigoVendedor: null },
       inactive,
     ],
-    ["VENDEDOR_SEM_CODIGO", { ...manager, codigoVendedor: null }, inactive],
-    ["VENDEDOR_NAO_E_VENDEDOR", manager, inactive],
+    // Leaving the role is what the manager needs to read, not the lost code.
+    ["VENDEDOR_NAO_E_VENDEDOR", { ...manager, codigoVendedor: null }, inactive],
+    ["VENDEDOR_SEM_CODIGO", withoutCode, inactive],
     ["SUBSTITUTO_INATIVO", active, { ...manager, ativo: false }],
   ])("answers %s first", (reason, vendedor, substituto) => {
     expect(noCoverageReason(vendedor, substituto)).toBe(reason);
