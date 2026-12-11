@@ -34,6 +34,7 @@ import {
   ErpIndisponivelError,
   ErpLimiteDeUsoError,
   ErpRecusouError,
+  erpRetryDelayMs,
 } from "../../shared/erp/erp-client.service.js";
 import { toCreditReceivable } from "../../shared/erp/erp-receivables.js";
 import {
@@ -164,24 +165,27 @@ export interface OrderListRecord {
   criadoPor: { id: string; nome: string };
 }
 
-export const SUBMISSION_START_STATUSES = [
+/** After this long in ENVIANDO, another request may take the send over. */
+const SUBMISSION_LEASE_MS = 180_000;
+
+const SUBMISSION_START_STATUSES = [
   "RASCUNHO",
   "BLOQUEADO_POR_CREDITO",
   "ERRO_DE_ENVIO",
 ] as const;
-export type SubmissionStartStatus = (typeof SUBMISSION_START_STATUSES)[number];
+type SubmissionStartStatus = (typeof SUBMISSION_START_STATUSES)[number];
 
-export function isSubmissionStartStatus(
+function isSubmissionStartStatus(
   status: StatusPedido | null,
 ): status is SubmissionStartStatus {
   return SUBMISSION_START_STATUSES.some((candidate) => candidate === status);
 }
 
 export interface LockSubmissionInput {
+  /** As read: the lock is taken only while its status and time still match. */
   order: OrderRecord;
   usuarioId: string;
   now: Date;
-  staleBefore: Date;
 }
 
 export interface FinishSubmissionInput {
@@ -641,6 +645,15 @@ function shouldRetrySubmission(
   );
 }
 
+/** A send starts from a start status or takes over a stale ENVIANDO. */
+function mayTakeSubmissionLock(order: OrderRecord, now: Date): boolean {
+  if (isSubmissionStartStatus(order.status)) return true;
+  return (
+    order.status === "ENVIANDO" &&
+    now.getTime() - order.atualizadoEm.getTime() > SUBMISSION_LEASE_MS
+  );
+}
+
 function previousSubmissionStatus(order: OrderRecord): SubmissionStartStatus {
   const history = [...order.historico].sort(
     (a, b) => b.em.getTime() - a.em.getTime(),
@@ -686,6 +699,8 @@ export class OrdersService {
     private readonly now: () => Date,
     private readonly erp: ErpCreditReader & Partial<SubmissionErp>,
     private readonly logger?: Pick<Logger, "warn">,
+    private readonly wait: (ms: number) => Promise<void> = (ms) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms)),
   ) {}
 
   /**
@@ -897,28 +912,24 @@ export class OrdersService {
     // 3. The lock. A stale ENVIANDO is taken over and reconciled. When the
     // conditional write fails, another request changed the order: read it
     // once more and redo steps 1 and 2 with the current status, then try the
-    // lock one last time. No loop: a second failure answers JA_EM_ENVIO.
-    const staleBefore = new Date(now.getTime() - 180_000);
-    const lock = (order: OrderRecord) =>
-      this.repository.lockSubmission({
-        order,
-        usuarioId: user.id,
-        now,
-        staleBefore,
-      });
+    // lock one last time. No loop: a second failure answers by the saved status.
+    const lock = async (order: OrderRecord) =>
+      mayTakeSubmissionLock(order, now) &&
+      this.repository.lockSubmission({ order, usuarioId: user.id, now });
     if (!(await lock(initial))) {
       initial = await this.accessible(user, id);
       if (initial.status === "ENVIANDO") throw submissionConflict("ENVIANDO");
       if (this.resolveSubmissionStatus(initial) === "sent")
         return this.toOrder(initial);
-      if (!(await lock(initial))) throw submissionConflict("ENVIANDO");
+      if (!(await lock(initial)))
+        return this.answerContendedSubmission(await this.accessible(user, id));
     }
     const order = await this.load(id);
     if (
       order.status !== "ENVIANDO" ||
       order.atualizadoEm.getTime() !== now.getTime()
     )
-      throw submissionConflict(order.status);
+      return this.answerContendedSubmission(order);
 
     const restoreStatus = previousSubmissionStatus(order);
     let reconciledReplacementKey: string | undefined;
@@ -1210,6 +1221,23 @@ export class OrdersService {
     return "lock";
   }
 
+  /**
+   * The answer of a submission that lost the order to another request, from the
+   * saved status. A status that no 409 of the contract accepts fails as an
+   * internal error (harden-order-submission, design decision 3).
+   */
+  private answerContendedSubmission(order: OrderRecord): Promise<Order> {
+    if (order.status === "ENVIADO_AO_ERP") return this.toOrder(order);
+    if (
+      order.status === "ENVIANDO" ||
+      SUBMISSION_NOT_ALLOWED_STATUSES.includes(order.status)
+    )
+      throw submissionConflict(order.status);
+    throw new Error(
+      `The submission lock was disputed and the order is saved as ${order.status}.`,
+    );
+  }
+
   private async createOrderInErp(
     erp: SubmissionErp,
     order: OrderRecord,
@@ -1243,10 +1271,11 @@ export class OrdersService {
         return await erp.criarPedido(payload, order.chaveEnvio, { prazoFinal });
       } catch (error) {
         if (!shouldRetrySubmission(error) || attempt === 3) throw error;
-        if (error.retryAfterSeconds) {
-          const delay = error.retryAfterSeconds * 1000;
+        const delay = erpRetryDelayMs(attempt, error.retryAfterSeconds);
+        // A Retry-After of 0 asks for no wait.
+        if (delay > 0) {
           if (this.now().getTime() + delay >= prazoFinal.getTime()) throw error;
-          await new Promise<void>((resolve) => setTimeout(resolve, delay));
+          await this.wait(delay);
         }
       }
     }
