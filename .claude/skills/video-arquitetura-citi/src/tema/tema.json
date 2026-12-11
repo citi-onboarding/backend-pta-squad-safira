@@ -1,0 +1,26 @@
+{
+  "nome": "CITi",
+  "cores": {
+    "fundo": "#0a0a0a",
+    "superficie": "#0d0d0d",
+    "superficie2": "#141414",
+    "destaque": "#00db58",
+    "destaqueSuave": "rgba(0, 219, 88, 0.14)",
+    "texto": "#ffffff",
+    "textoSuave": "rgba(255, 255, 255, 0.72)",
+    "textoFraco": "rgba(255, 255, 255, 0.46)",
+    "linha": "rgba(255, 255, 255, 0.10)",
+    "linhaForte": "rgba(255, 255, 255, 0.22)",
+    "aviso": "#f5c542"
+  },
+  "fontes": {
+    "texto": ["Neue Haas Grotesk Display Pro", "Inter", "system-ui", "sans-serif"],
+    "codigo": ["JetBrains Mono", "ui-monospace", "Consolas", "monospace"]
+  },
+  "marca": {
+    "logo": "ativos/marca/citi-icon.svg",
+    "nome": "CITi",
+    "assinatura": "A tecnologia do futuro entregue hoje",
+    "site": "citi.org.br"
+  }
+}

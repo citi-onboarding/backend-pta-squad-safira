@@ -1,0 +1,9 @@
+{
+  "name": "citi-arquitetura-video",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Videos narrados sobre a arquitetura de uma funcionalidade, no visual do CITi.",
+  "scripts": { "test": "node --test testes/*.test.mjs" },
+  "dependencies": { "playwright-core": "1.64.1" }
+}
