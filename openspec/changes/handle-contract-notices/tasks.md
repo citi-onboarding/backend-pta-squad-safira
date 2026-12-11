@@ -47,3 +47,7 @@
   - The integration tests written in Red first ran after Green, with Docker started: they were never seen failing.
   - After the review fixes, 10/12: `format:check` passed; `verify`: 101 files, 1918 tests, architecture 3 of 3, OpenSpec 33/33, `openapi:check`, and `skills:check`; `build` passed; `test:coverage`: 1918 tests, 97.82% statements, 94.69% branches, 96.53% functions, 98.38% lines (measured on `src/shared/**` only); `test:integration`: 18 files, 253 of 253.
 - [x] 5.3 Write `docs/changes/handle-contract-notices.md` and evaluate an ADR; write the handoff for the web and app changes (routes, codes, and the counter as the sum of both lists). Done, 10/12: the change summary (its Usage section is the web and app handoff) and ADR 0013, created with the requester's approval since the change alters the published `ContractListItem` and a module boundary.
+
+## 6. PM review fix (11/12)
+
+- [x] 6.1 `GET /avisos` and its schemas were missing from `openapi.json`: `scripts/generate-openapi.ts` and `scripts/check-openapi.ts` import each module's OpenAPI document by hand, and `notices` was left out, so `openapi:check` passed without it. Red: `tests/architecture/openapi-registration.test.ts`, which requires both scripts to import every `src/modules/*/*.openapi.ts`, failed for `notices`. Green: both scripts import it, and `openapi.json` is regenerated with `/avisos`, `Notices`, `OrderWaitingForFinance`, and `NoticesProblem`.

@@ -3464,6 +3464,194 @@
         ],
         "additionalProperties": false
       },
+      "Notices": {
+        "type": "object",
+        "properties": {
+          "contratos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListItem"
+            },
+            "description": "Contracts in AVISAR or PRAZO_DE_AVISO_VENCIDO whose notice is not handled, equal to their GET /contratos items and in the same order."
+          },
+          "pedidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderWaitingForFinance"
+            },
+            "description": "Orders in AGUARDANDO_FINANCEIRO for more than one business day (Recife calendar, Monday to Friday), the longest wait first."
+          }
+        },
+        "required": [
+          "contratos",
+          "pedidos"
+        ],
+        "additionalProperties": false,
+        "example": {
+          "contratos": [
+            {
+              "id": "10000000-0000-4000-8000-000000000003",
+              "numero": "CT-SEED-03",
+              "cliente": {
+                "id": "20000000-0000-4000-8000-000000000002",
+                "codigoErp": "C9002",
+                "razaoSocial": "Example Retail Client"
+              },
+              "inicio": "2026-01-15",
+              "fim": "2027-01-04",
+              "avisoPrevioDias": 30,
+              "antecedenciaAvisoDias": 30,
+              "renovacaoAutomatica": true,
+              "temAditivo": false,
+              "dataLimiteAviso": "2026-12-05",
+              "situacao": "PRAZO_DE_AVISO_VENCIDO",
+              "diasAteDataLimite": -5,
+              "avisoTratadoEm": null,
+              "avisoTratadoPorNome": null
+            }
+          ],
+          "pedidos": [
+            {
+              "id": "50000000-0000-4000-8000-000000000001",
+              "numero": 42,
+              "cliente": {
+                "id": "20000000-0000-4000-8000-000000000002",
+                "codigoErp": "C9002",
+                "razaoSocial": "Example Retail Client"
+              },
+              "vendedor": {
+                "id": "30000000-0000-4000-8000-000000000002",
+                "nome": "Example Salesperson"
+              },
+              "totalCentavos": 125000,
+              "aguardandoDesde": "2026-12-04T18:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "OrderWaitingForFinance": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigoErp": {
+                "type": "string"
+              },
+              "razaoSocial": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "codigoErp",
+              "razaoSocial"
+            ],
+            "additionalProperties": false
+          },
+          "vendedor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ],
+            "additionalProperties": false
+          },
+          "totalCentavos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "aguardandoDesde": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last time the order entered AGUARDANDO_FINANCEIRO."
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "cliente",
+          "vendedor",
+          "totalCentavos",
+          "aguardandoDesde"
+        ],
+        "additionalProperties": false
+      },
+      "NoticesProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "requestId"
+        ],
+        "additionalProperties": {}
+      },
       "TriageResult": {
         "oneOf": [
           {
@@ -7734,6 +7922,57 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/ContractNoticeProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/avisos": {
+      "get": {
+        "tags": [
+          "Notices"
+        ],
+        "summary": "Contract notices to handle and orders waiting for finance",
+        "description": "Contracts in AVISAR or PRAZO_DE_AVISO_VENCIDO whose notice is not handled (POST /contratos/{id}/aviso-tratado), with the same items and order as GET /contratos, and orders in AGUARDANDO_FINANCEIRO for more than one business day. An order leaves the list when finance decides; it is never marked as handled. The pending count is the length of both lists.",
+        "responses": {
+          "200": {
+            "description": "Notices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The route takes no query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticesProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticesProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the sales manager sees the notices",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticesProblem"
                 }
               }
             }
