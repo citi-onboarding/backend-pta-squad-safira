@@ -68,6 +68,7 @@ describe("creating a substitution", () => {
       inicio: "2026-12-14",
       fim: "2026-12-18",
       situacao: "AGENDADA",
+      motivoSemEfeito: null,
     });
     expect(repository.locked).toEqual([patricia.id]);
   });
@@ -164,11 +165,15 @@ describe("listing substitutions", () => {
     expect(
       substitutionListSchema
         .parse(list)
-        .itens.map((item) => [item.vendedor.nome, item.situacao]),
+        .itens.map((item) => [
+          item.vendedor.nome,
+          item.situacao,
+          item.motivoSemEfeito,
+        ]),
     ).toEqual([
-      ["Juliana", "EM_VIGOR"],
-      ["Álvaro", "AGENDADA"],
-      ["Patrícia", "AGENDADA"],
+      ["Juliana", "EM_VIGOR", null],
+      ["Álvaro", "AGENDADA", null],
+      ["Patrícia", "AGENDADA", null],
     ]);
   });
 
@@ -185,30 +190,38 @@ describe("listing substitutions", () => {
 
 describe("substitutions without effect", () => {
   it.each([
-    ["covered salesperson is inactive", { ...patricia, ativo: false }, juliana],
+    ["VENDEDOR_INATIVO", { ...patricia, ativo: false }, juliana],
+    ["VENDEDOR_SEM_CODIGO", { ...patricia, codigoVendedor: null }, juliana],
     [
-      "covered salesperson has no code",
-      { ...patricia, codigoVendedor: null },
+      "VENDEDOR_NAO_E_VENDEDOR",
+      { ...patricia, papel: "GERENTE" as const },
       juliana,
     ],
-    ["substitute is inactive", patricia, { ...juliana, ativo: false }],
+    ["SUBSTITUTO_INATIVO", patricia, { ...juliana, ativo: false }],
     [
-      "substitute is no longer a salesperson",
+      "SUBSTITUTO_NAO_E_VENDEDOR",
       patricia,
       { ...juliana, papel: "GERENTE" as const },
     ],
+    [
+      "VENDEDOR_INATIVO",
+      { ...patricia, ativo: false },
+      { ...juliana, ativo: false },
+    ],
   ])(
-    "lists one in force and one scheduled when the %s",
-    async (_case, vendedor, substituto) => {
+    "lists one in force and one scheduled as %s",
+    async (reason, vendedor, substituto) => {
       const { repository, service } = setup();
       repository.add(vendedor, substituto, today, today);
       repository.add(vendedor, substituto, "2026-12-14", "2026-12-18");
 
       const { itens } = substitutionListSchema.parse(await service.list());
 
-      expect(itens.map(({ situacao }) => situacao)).toEqual([
-        "SEM_EFEITO",
-        "SEM_EFEITO",
+      expect(
+        itens.map((item) => [item.situacao, item.motivoSemEfeito]),
+      ).toEqual([
+        ["SEM_EFEITO", reason],
+        ["SEM_EFEITO", reason],
       ]);
     },
   );
@@ -219,7 +232,10 @@ describe("substitutions without effect", () => {
 
     const { itens } = await service.list();
 
-    expect(itens[0]?.situacao).toBe("EM_VIGOR");
+    expect(itens[0]).toMatchObject({
+      situacao: "EM_VIGOR",
+      motivoSemEfeito: null,
+    });
   });
 
   it("ends one and keeps the record", async () => {
