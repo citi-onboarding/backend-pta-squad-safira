@@ -12,7 +12,7 @@ import { validarRoteiro } from '../src/roteiro/validar.mjs';
 import { narrar } from '../src/voz/narrar.mjs';
 import { construirPlano } from '../src/render/plano.mjs';
 
-const EXEMPLO = path.join(RAIZ, 'exemplos', 'mini-funcionalidade');
+import { EXEMPLO, exemploComEnv } from './apoio.mjs';
 const roteiro = JSON.parse(fs.readFileSync(path.join(RAIZ, 'exemplos', 'roteiro-exemplo.json'), 'utf8'));
 
 function pastaTemporaria(rot = roteiro) {
@@ -69,7 +69,7 @@ test('cena de codigo por simbolo resolve a faixa e remove a indentacao comum', (
 });
 
 test('arquivo sensivel nunca vira cena de codigo', () => {
-  const mapa = mapear(EXEMPLO);
+  const mapa = mapear(exemploComEnv());
   const avisos = [];
   const d = prepararDados({ tipo: 'codigo', arquivo: 'pedidos/.env' }, mapa, avisos, 0);
   assert.ok(d.erro);

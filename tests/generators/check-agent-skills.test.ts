@@ -279,7 +279,8 @@ describe("this repository", () => {
       encoding: "utf8",
     });
 
-    expect(tracked).not.toMatch(/citi-/);
+    // anchored: video-arquitetura-citi is an authored skill, not a citi-* mirror
+    expect(tracked).not.toMatch(/^\.claude\/skills\/citi-/m);
     expect(tracked).toMatch(/openspec-/);
   });
 });

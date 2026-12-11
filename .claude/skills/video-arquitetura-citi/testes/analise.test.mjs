@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { RAIZ } from '../src/util/base.mjs';
 import { mapear } from '../src/analise/mapear.mjs';
 import { redigir, varrer, arquivoSensivel, MARCADOR } from '../src/analise/segredos.mjs';
 import { declaracoes, extrairImportacoes, papelDe } from '../src/analise/linguagens.mjs';
 
-const EXEMPLO = path.join(RAIZ, 'exemplos', 'mini-funcionalidade');
+import { EXEMPLO, exemploComEnv } from './apoio.mjs';
 
 test('mapear reconhece arquivos, papeis e camadas do exemplo', () => {
   const m = mapear(EXEMPLO);
@@ -27,7 +26,7 @@ test('mapear resolve importacoes relativas (TS) e de pacote (Python)', () => {
 });
 
 test('mapear nao le arquivos sensiveis e nao guarda valores de segredos', () => {
-  const m = mapear(EXEMPLO);
+  const m = mapear(exemploComEnv());
   assert.equal(m.arquivos['pedidos/.env'].sensivel, true);
   assert.equal(m.arquivos['pedidos/.env'].linhas, 0);
   const json = JSON.stringify(m);
